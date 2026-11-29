@@ -40,10 +40,10 @@ No tool archives cards, and nothing defines when a board is "large". The convent
 
 ## Agent instructions
 
-On activation, the package installs its bundled Copilot skill and instructions (namespace `jarvis-kanban`) into `.github/skills/` and `.github/instructions/`. They teach agents how to read and write `kanban.yaml` boards.
+On activation, the package installs its bundled Copilot skill and instructions (namespace `jarvis-kanban`) into `.github/skills/` and `.github/instructions/`. They teach agents how to read and write `kanban.yaml` boards. If Actors work in Git worktrees, the same files are provisioned into each worktree that has an Actor, before its first chat starts; see "Actors in Git worktrees" in the [Core guide](core.md).
 
 ## Configuration
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `jarvis.kanban.autoProvision` | `true` | Provision, and keep current, the bundled Copilot skill and instructions files. Set to `false` to remove them. |
+| `jarvis.kanban.autoProvision` | `true` | Provision, and keep current, the bundled Copilot skill and instructions files in the workspace and in worktrees with Actors. Set to `false` to remove them. |

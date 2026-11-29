@@ -441,7 +441,9 @@ confirm** are assumptions that no run has checked yet.
       drive letter on every platform (``FI-2026-10-28``); the rest of the path is
       case-insensitive only where the file system is (not on Linux). The folder keeps an Actor of
       another workspace, and an Actor of another worktree, with the same name apart. When several remain, take the
-      one modified last and log a warning, because titles are not unique.
+      one modified last and log a warning that includes the working folder
+      (``${matches.length} chats carry the name of Actor "${actorName}" in ${workingFolder}; using ${matches[0].session}``),
+      because titles are not unique (``REQ_COM_CHATNAME`` AC-7).
    2. When none remains, create the chat as described below.
 
    A User who renames the chat of an Actor takes it out of this lookup; the
@@ -515,6 +517,9 @@ confirm** are assumptions that no run has checked yet.
      error.
    * AC-4: Calls for one canonical address are serialized; calls for different
      addresses are not.
+   * AC-5: When several sessions match an Actor in one working folder, the
+     logged warning includes ``workingFolder`` while chat selection (non-archived
+     first, then most recently modified) and routing stay unchanged.
 
 .. spec:: Opening an Actor Chat
    :id: SPEC_COM_OPEN

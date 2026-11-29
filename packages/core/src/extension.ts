@@ -21,7 +21,7 @@ import { DEFAULT_INIT_PROMPT } from './engine/sessions/actorStartupPrompt';
 import { checkForUpdates } from './engine/core/updateCheck';
 import { removeLegacyHookFiles } from './engine/core/legacyHookFiles';
 import { applyGitignore, setIgnoreManagerLogger } from './engine/core/gitignoreManager';
-import { setAssetProvisioningLogger, provisionModuleAssets } from './engine/core/assetProvisioning';
+import { setAssetProvisioningLogger } from './engine/core/assetProvisioning';
 import { announceIfNewVersion, showReleaseNotes } from './engine/core/releaseNotes';
 import { ActorScanner, ActorEntry, ambiguousActorMessage } from './engine/actors/actorScanner';
 import { actorWorkingFolder } from './engine/actors/actorWorktree';
@@ -68,13 +68,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     // Gitignore auto-management (SPEC_CFG_IGNOREMANAGER)
     applyGitignore();
 
-    // Actor instructions provisioning (SPEC_MOD_ACTORRULES)
-    const actorProvisionEnabled = vscode.workspace.getConfiguration('jarvis.actor').get<boolean>('autoProvision', true);
-    void provisionModuleAssets(context, {
-        namespace: 'jarvis-actor',
-        instructionsSourceDir: context.asAbsolutePath('assets/instructions'),
-        enabled: actorProvisionEnabled,
-    });
+    // Actor instructions provisioning (SPEC_MOD_ACTORRULES) registers with the engine below, like every add-on.
 
     // Hook files of earlier versions (SPEC_CFG_HOOKCLEANUP): removed once per activation, never blocks it.
     const workspaceRoot = configPaths.getWorkspaceRoot();
@@ -123,6 +117,14 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     const engine = new JarvisEngine(actorScanner);
     context.subscriptions.push({ dispose: () => engine.dispose() });
     engine.setMessaging(resolveMessagesPath, () => messageProvider.reload());
+    engine.setLogger(log);
+
+    const actorProvisionEnabled = vscode.workspace.getConfiguration('jarvis.actor').get<boolean>('autoProvision', true);
+    void engine.provisionModuleAssets(context, {
+        namespace: 'jarvis-actor',
+        instructionsSourceDir: context.asAbsolutePath('assets/instructions'),
+        enabled: actorProvisionEnabled,
+    });
 
     const activity = new ActorActivity(() => actorScanner.actors.map(actor => ({ id: actor.id, name: actor.name, workingFolder: workingFolderOf(actor) })), () => actorTreeProvider?.refresh());
 
@@ -155,6 +157,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             void vscode.window.showErrorMessage(`Jarvis: ${text}`);
             throw new Error(text);
         }
+        if (actor.worktree) { await engine.provisionWorktree(workingFolder); }
         await ensureActorAgent({ name: actor.name, folder: actor.folder, worktree: actor.worktree, summary: actor.summary });
         return { name: actor.name, address: actor.address ?? actor.name, workingFolder, startupText: startupTextFor(actor) };
     }

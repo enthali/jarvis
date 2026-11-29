@@ -140,7 +140,7 @@ export class MessagePath {
             .sort((a, b) => Number(a.archived) - Number(b.archived) || b.modifiedAt - a.modifiedAt);
         this.log('info', `chat of Actor "${actorName}" in ${workingFolder}: ${matches.length} match(es)${matches.map(m => `\n  ${m.session} | modified ${m.modifiedAt} | ${m.archived ? 'archived | ' : ''}folders ${m.folders.join(', ') || '-'}`).join('')}`);
         if (matches.length > 1) {
-            this.log('warn', `${matches.length} chats carry the name of Actor "${actorName}" in ; using ${matches[0].session}`);
+            this.log('warn', `${matches.length} chats carry the name of Actor "${actorName}" in ${workingFolder}; using ${matches[0].session}`);
         }
         if (matches[0]?.archived) {
             // The same action as Restore in the Agents window; an archived chat is read-only in the editor.

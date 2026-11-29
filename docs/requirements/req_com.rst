@@ -216,6 +216,9 @@ Actor Communication Requirements
      Jarvis restores the one modified last before it opens it or delivers to it,
      because an archived chat is read-only in the editor (User, 2026-10-28). A
      chat that is not archived goes first.
+   * AC-7: When more than one chat matches an Actor in one working folder,
+     Jarvis SHALL log a warning that includes that working folder, while
+     preserving the selection order of AC-6 and routing.
 
 .. req:: Actor State From the Agent Host
    :id: REQ_COM_STATE

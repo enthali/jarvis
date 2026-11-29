@@ -206,7 +206,10 @@ Engine Design Specifications
      the auto-delivery poll loop like any other queued message.
    * AC-9 (``module-skill-provisioning`` CR): ``provisionModuleAssets(context,
      config)`` provisions the calling module's bundled Copilot assets into the
-     workspace and returns when the write and cleanup phases are complete. It
+     workspace root and registers the module so existing discovered worktrees
+     and Worktree Actor sessions created later are provisioned into their
+     working folders as well (``SPEC_MOD_SKILL_PROVISION``), returning when the
+     root write and cleanup phases are complete. It
      never throws to the caller — all failures are logged. See
      ``SPEC_MOD_SKILL_PROVISION`` for the algorithm and ``ModuleAssetConfig``
      shape.

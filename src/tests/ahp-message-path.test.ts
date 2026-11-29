@@ -237,7 +237,7 @@ describe('SPEC_COM_BINDING: finding the chat of an Actor (REQ_COM_CHATNAME AC-2,
         host.addSession('Developer', WORKSPACE, '2026-10-28T11:00:00Z', 'copilotcli:/new');
         const { client, lines } = await connected(host);
         expect((await client.ensureActorChat(REQ('Developer'))).session).toBe('copilotcli:/new');
-        expect(lines.some(l => l.startsWith('warn') && l.includes('2 chats carry the name of Actor "Developer"'))).toBe(true);
+        expect(lines.some(l => l.startsWith('warn') && l.includes('2 chats carry the name of Actor "Developer"') && l.includes(`in ${WORKSPACE};`))).toBe(true);
     });
 
     it('prefers a chat that is not archived, even an older one, and restores nothing', async () => {
@@ -296,6 +296,21 @@ describe('SPEC_COM_BINDING: chats of Actors in worktrees (REQ_ACTOR_WORKTREE)', 
         expect(await client.findActorChat('Developer', WORKSPACE)).toBe(root.uri);
         expect(await client.findActorChat('Developer', WT)).toBe(wt.uri);
         expect(await client.findActorChat('Developer', path.join(os.tmpdir(), 'none'))).toBeUndefined();
+    });
+
+    it('names the worktree folder, not the root, in the warning about duplicate chats, and still takes the newest there', async () => {
+        const host = await new RichHost().start();
+        host.addSession('Developer', WORKSPACE, '2026-10-28T13:00:00Z', 'copilotcli:/root');
+        host.addSession('Developer', WT, '2026-10-28T10:00:00Z', 'copilotcli:/wt-old');
+        host.addSession('Developer', WT, '2026-10-28T11:00:00Z', 'copilotcli:/wt-new');
+        const { client, lines } = await connected(host);
+        expect(await client.findActorChat('Developer', WT)).toBe('copilotcli:/wt-new');
+        const warn = lines.filter(l => l.startsWith('warn') && l.includes('chats carry the name'));
+        expect(warn).toHaveLength(1);
+        expect(warn[0]).toContain(`2 chats carry the name of Actor "Developer" in ${WT}; using copilotcli:/wt-new`);
+        expect(warn[0]).not.toContain(WORKSPACE);
+        await client.findActorChat('Developer', WORKSPACE);
+        expect(lines.filter(l => l.startsWith('warn') && l.includes('chats carry the name'))).toHaveLength(1);
     });
 
     it('creates the chat in the working folder of the Actor, titled with the bare name, one chat per address', async () => {
