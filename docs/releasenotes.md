@@ -1,5 +1,21 @@
 # Release Notes
 
+## v0.37.0 - Actors in Git Worktrees
+
+*2026-11-29*
+
+### Changes
+
+- **actor-worktrees**: Actors can work in separate Git worktrees with their own sessions and context while sharing the workspace message queue. Worktree Actors use qualified names such as `name@worktree`; a bare address resolves locally, and `name@` addresses a root Actor. Create Worktree Actors with the tool or API.
+- **worktree-asset-provisioning**: Configured Core and add-on skills and instructions reach Actor worktrees at startup and before session creation. Duplicate-chat warnings now include the working folder.
+
+### Validation Limits
+
+- Worktree Actor creation from the ACTORS view remains root-only. A worktree opened as its own VS Code workspace uses its own queue.
+- The User observed a worktree Actor's context and a root/worktree message round trip, but not the complete acceptance journeys. Asset provisioning was accepted on automated evidence with real Git worktrees and simulated VS Code and Agent Host; its live Extension Development Host journey was not run.
+
+---
+
 ## v0.36.0 - Actor Mail Indicators and Model Selection
 
 *2026-11-27*
