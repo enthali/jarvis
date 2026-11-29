@@ -49,7 +49,7 @@ describe('SPEC_ENG_ACTORLIST: JarvisEngine.listActors', () => {
     it('projects the Actor scanner cache to the public shape, agent equal to name', () => {
         const actor = { name: 'A', summary: 'S', folder: '/f', id: '/f/actor.yaml' };
         const { engine } = makeEngine([actor]);
-        expect(engine.listActors()).toEqual([{ ...actor, agent: 'A' }]);
+        expect(engine.listActors()).toEqual([{ ...actor, agent: 'A', address: '' }]);
     });
 });
 
@@ -105,8 +105,8 @@ describe('SPEC_ENG_API AC-8: JarvisEngine.sendMessage', () => {
     });
 
     it('refuses an ambiguous destination with an error notification, without queuing (finding 5)', () => {
-        const actor = { name: 'S', summary: '', folder: '/f', id: '/f/actor.yaml' };
-        const dup = { name: 'S', summary: '', folder: '/g', id: '/g/actor.yaml' };
+        const actor = { name: 'S', localName: 'S', address: 'S', summary: '', folder: '/f', id: '/f/actor.yaml' };
+        const dup = { name: 'S', localName: 'S', address: 'S', summary: '', folder: '/g', id: '/g/actor.yaml' };
         const { engine } = makeEngine([actor, dup]);
         const queuePath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-sendmsg-')), 'messages.json');
         engine.setMessaging(() => queuePath, () => {});

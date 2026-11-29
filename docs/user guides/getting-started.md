@@ -65,7 +65,7 @@ Open the Jarvis view in the activity bar. Jarvis scans its folders and fills the
 
 ## 3. Check where actors live
 
-Actors are folders with an `actor.yaml` file. By default, new actors are created in `.jarvis/actors` in your workspace, and the `#jarvis_core_createActor` tool uses the same folder. To use another folder, change `jarvis.actors.folder` under **Settings → Extensions → Jarvis**; new actors then go there. Only direct child folders that contain an `actor.yaml` appear in the ACTORS view.
+Actors are folders with an `actor.yaml` file. By default, new actors are created in `.jarvis/actors` in your workspace, and the `#jarvis_core_createActor` tool uses the same folder. To use another folder, change `jarvis.actors.folder` under **Settings → Extensions → Jarvis**; new actors then go there. Only direct child folders that contain an `actor.yaml` appear in the ACTORS view, plus one group node per Git worktree that has Actors (see "Actors in Git worktrees" in the [Core guide](core.md)).
 
 ## 4. Create your first actor
 
@@ -77,7 +77,7 @@ Click **+** in the ACTORS view title bar. Jarvis asks for three things in turn:
 
 Pressing Escape at any of these steps cancels, and nothing is created. Jarvis then creates the actor folder with its `actor.yaml` and a `context.md` memory file (the name as heading, followed by the description) and opens the Actor's Agent Host chat; `jarvis.actors.openSessionOnCreate` controls the last step.
 
-An agent can do the same with the `#jarvis_core_createActor` tool. It must give a name and a non-blank `summary`, and may give a `model`, which must be one that `jarvis_listModels` returns. A blank summary, or a model that is not available, creates nothing, queues no first message and opens no chat; the answer says why, and for a model it lists the available ones. If an Actor of that name already exists, the answer is `created: false` and nothing changes.
+An agent can do the same with the `#jarvis_core_createActor` tool. It must give a name and a non-blank `summary`, and may give a `model`, which must be one that `jarvis_listModels` returns. A blank summary, or a model that is not available, creates nothing, queues no first message and opens no chat; the answer says why, and for a model it lists the available ones. If an Actor of that name already exists, the answer is `created: false` and nothing changes. To create an Actor inside a Git worktree, see "Actors in Git worktrees" in the [Core guide](core.md).
 
 Actors that were created earlier without a description keep working: when Jarvis prepares a chat for such an Actor, it writes the agent file with the Actor's name as description and no model. A model entry that is already in an agent file is left as it is.
 

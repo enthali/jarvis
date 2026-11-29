@@ -4,16 +4,30 @@ import {
     createActorMessageTools, TOOL_CREATE_SESSION, TOOL_FIND, TOOL_RECEIVE, TOOL_SEND,
     type ActorMessageToolDeps,
 } from '../../packages/core/src/engine/sessions/actorMessageTools';
+import { ActorScanner, canonicalAddress } from '../../packages/core/src/engine/actors/actorScanner';
+import { actorWorkingFolder } from '../../packages/core/src/engine/actors/actorWorktree';
 import { createAnnouncer, type InboxMessage } from '../../packages/core/src/engine/sessions/actorAnnouncements';
 
 interface Harness { deps: ActorMessageToolDeps; inbox: { destination: string; sender: string; text: string; timestamp: string }[]; changed: number; chats: string[]; logs: string[] }
 
-function harness(actors = ['Architect', 'Developer', 'Twin', 'Twin2']): Harness {
+const ROOT = '/ws';
+
+// Names are root Actors, 'name@wt' is the Actor `name` of the worktree `wt`; the scanner is the real one, so addresses resolve as they do in the extension.
+function scannerOf(specs: string[]): ActorScanner {
+    const scanner = new ActorScanner(() => '', () => undefined, () => ROOT);
+    const entries = specs.map(spec => {
+        const [name, worktree] = spec.split('@');
+        const folder = `${ROOT}/.jarvis/actors/${worktree ? worktree + '/' : ''}${name}`;
+        return { id: `${folder}/actor.yaml`, name: worktree ? `${name}@${worktree}` : name, localName: name, summary: `${name} summary`, folder, worktree, address: canonicalAddress(name, worktree) };
+    });
+    (scanner as unknown as { _actors: unknown[] })._actors = entries;
+    return scanner;
+}
+
+function harness(actors = ['Architect', 'Developer', 'Twin', 'Twin', 'Twin2']): Harness {
     const h: Harness = { inbox: [], changed: 0, chats: [], logs: [], deps: undefined as unknown as ActorMessageToolDeps };
     h.deps = {
-        actors: () => actors.map(name => ({ name, summary: `${name} summary` })),
-        lookup: name => name === 'Twin' ? { status: 'ambiguous', message: 'Actor name "Twin" is ambiguous: a, b' }
-            : actors.includes(name) ? { status: 'found', name } : { status: 'unknown' },
+        scanner: scannerOf(actors),
         appendMessage: (destination, sender, text) => { h.inbox.push({ destination, sender, text, timestamp: `t${h.inbox.length}` }); },
         popMessage: destination => {
             const i = h.inbox.findIndex(m => m.destination === destination);
@@ -21,14 +35,14 @@ function harness(actors = ['Architect', 'Developer', 'Twin', 'Twin2']): Harness 
             const [m] = h.inbox.splice(i, 1);
             return { message: m, remaining: h.inbox.filter(x => x.destination === destination).length };
         },
-        ensureChat: async name => { h.chats.push(name); return `copilotcli:/${name}`; },
+        ensureChat: async actor => { h.chats.push(actor.address!); return `copilotcli:/${actor.address}`; },
         changed: () => { h.changed++; },
         log: text => h.logs.push(text),
     };
     return h;
 }
 
-const ctx = (title: string) => ({ session: `copilotcli:/${title}`, title, chat: 'ahp-chat:/x' });
+const ctx = (title: string, workingFolder = ROOT) => ({ session: `copilotcli:/${title}`, title, workingFolder, chat: 'ahp-chat:/x' });
 const toolOf = (h: Harness, name: string) => createActorMessageTools(h.deps).find(t => t.name === name)!;
 
 describe('SPEC_COM_TOOLS: the four tools', () => {
@@ -71,7 +85,7 @@ describe('jarvis_sendMessage', () => {
         const r = await toolOf(h, TOOL_SEND).handler(ctx('Developer'), { session: 'Nobody', text: 'x' });
         expect(r.isError).toBe(true);
         expect(r.text).toContain('"Nobody"');
-        expect(r.text).toContain('Architect, Developer, Twin, Twin2');
+        expect(r.text).toContain('Architect, Developer, Twin2');
         expect(h.inbox).toHaveLength(0);
     });
 
@@ -142,6 +156,52 @@ describe('jarvis_listActors and jarvis_createActorSession', () => {
         expect((await toolOf(h, TOOL_CREATE_SESSION).handler(ctx('Developer'), { actor: 'Twin' })).text).toContain('ambiguous');
         expect((await toolOf(h, TOOL_CREATE_SESSION).handler(ctx('Developer'), {})).isError).toBe(true);
         expect(h.chats).toEqual([]);
+    });
+});
+
+describe('SPEC_ACTOR_ADDRESS in the tools: bare name, name@ and name@worktree', () => {
+    const actors = ['Architect', 'Developer', 'Developer@wt', 'Tester@wt'];
+    const wtFolder = actorWorkingFolder(ROOT, { worktree: 'wt' });
+
+    it('resolves a bare receiver in the location of the caller and stores canonical addresses', async () => {
+        const h = harness(actors);
+        await toolOf(h, TOOL_SEND).handler(ctx('Developer@wt', wtFolder), { session: 'Tester', text: 'in wt' });
+        await toolOf(h, TOOL_SEND).handler(ctx('Developer@wt', wtFolder), { session: 'Architect@', text: 'to root' });
+        await toolOf(h, TOOL_SEND).handler(ctx('Developer'), { session: 'Developer@wt', text: 'to wt' });
+        expect(h.inbox.map(m => [m.sender, m.destination])).toEqual([
+            ['Developer@wt', 'Tester@wt'], ['Developer@wt', 'Architect'], ['Developer', 'Developer@wt'],
+        ]);
+    });
+
+    it('does not find an Actor of another location by its bare name', async () => {
+        const h = harness(actors);
+        expect((await toolOf(h, TOOL_SEND).handler(ctx('Developer@wt', wtFolder), { session: 'Architect', text: 'x' })).isError).toBe(true);
+        expect((await toolOf(h, TOOL_SEND).handler(ctx('Developer'), { session: 'Tester', text: 'x' })).isError).toBe(true);
+        expect(h.inbox).toHaveLength(0);
+    });
+
+    it('takes the caller from title and working folder: the same title in another folder is another Actor', async () => {
+        const h = harness(actors);
+        await toolOf(h, TOOL_SEND).handler(ctx('Developer@wt', wtFolder), { session: 'Developer@', text: 'x' });
+        expect(h.inbox[0]).toMatchObject({ sender: 'Developer@wt', destination: 'Developer' });
+        expect((await toolOf(h, TOOL_SEND).handler(ctx('Developer', '/elsewhere'), { session: 'Architect@', text: 'x' })).isError).toBe(true);
+    });
+
+    it('returns the sender and the listed names in the spelling of the caller', async () => {
+        const h = harness(actors);
+        await toolOf(h, TOOL_SEND).handler(ctx('Developer'), { session: 'Developer@wt', text: 'a' });
+        await toolOf(h, TOOL_SEND).handler(ctx('Tester@wt', wtFolder), { session: 'Developer', text: 'b' });
+        const got = JSON.parse((await toolOf(h, TOOL_RECEIVE).handler(ctx('Developer@wt', wtFolder), {})).text);
+        expect(got.message.sender).toBe('Developer@');
+        const listed = JSON.parse((await toolOf(h, TOOL_FIND).handler(ctx('Developer@wt', wtFolder), {})).text).actors.map((a: { name: string }) => a.name);
+        expect(listed).toEqual(['Architect@', 'Developer@', 'Developer@wt', 'Tester@wt']);
+    });
+
+    it('creates the chat of the Actor of the named location', async () => {
+        const h = harness(actors);
+        const r = await toolOf(h, TOOL_CREATE_SESSION).handler(ctx('Developer'), { actor: 'Tester@wt' });
+        expect(JSON.parse(r.text).actor).toBe('Tester@wt');
+        expect(h.chats).toEqual(['Tester@wt']);
     });
 });
 

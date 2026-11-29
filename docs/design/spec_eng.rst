@@ -4,7 +4,7 @@ Engine Design Specifications
 .. spec:: JarvisCoreApi Contract & Types
    :id: SPEC_ENG_API
    :status: implemented
-   :links: REQ_ENG_CONTRACT; REQ_ENG_ACTORLIST; REQ_ENG_ACTORMARK; REQ_ENG_ACTORINDICATOR; SPEC_ENG_ACTORINDICATOR; REQ_MOD_SKILL_PROVISION; REQ_ACTOR_SCHEMA
+   :links: REQ_ENG_CONTRACT; REQ_ENG_ACTORLIST; REQ_ACTOR_ADDRESS; REQ_ENG_ACTORMARK; REQ_ENG_ACTORINDICATOR; SPEC_ENG_ACTORINDICATOR; REQ_MOD_SKILL_PROVISION; REQ_ACTOR_SCHEMA
 
    **Description:**
    The core extension exposes a versioned ``JarvisCoreApi`` as the return value
@@ -23,6 +23,8 @@ Engine Design Specifications
           agent: string;     // "" when absent
           folder: string;    // absolute Actor folder
           id: string;        // absolute path of actor.yaml
+          address: string;   // canonical address (SPEC_ACTOR_ADDRESS); "" when the Actor has none
+          worktree?: string; // worktree name; absent for a root Actor
       }
 
       export type ToolHandler = (
@@ -136,10 +138,11 @@ Engine Design Specifications
            * Append a message to the Jarvis message queue. Only the sender is
            * not validated: internal/module senders (e.g. heartbeat internals)
            * need not be registered Actors. The
-           * destination is resolved with ActorScanner.resolveName: an
-           * ambiguous name shows an error notification and throws, nothing
-           * is queued (REQ_ACTOR_SCHEMA AC-7); an unknown name is queued
-           * unchanged. Delivered by the auto-delivery poll loop like any
+           * destination is resolved with ActorScanner.resolveAddress from the
+           * root (SPEC_ACTOR_ADDRESS): a found Actor is queued under its
+           * canonical address; an ambiguous one shows an error notification and
+           * throws, nothing is queued (REQ_ACTOR_SCHEMA AC-7); an unknown
+           * value is queued unchanged. Delivered by the auto-delivery poll loop like any
            * other queued message.
            */
           sendMessage(destination: string, sender: string, text: string): void;
@@ -195,7 +198,9 @@ Engine Design Specifications
      queue file (same as ``appendMessage`` internally). It skips sender-name
      validation only, for module-internal senders
      that are not registered Actors. The destination is resolved with
-     ``ActorScanner.resolveName``: an ambiguous destination shows an error
+     ``ActorScanner.resolveAddress`` from the root (``SPEC_ACTOR_ADDRESS``): a
+     found Actor is queued under its canonical address, so ``name@`` is stored as
+     ``name``; an ambiguous destination shows an error
      notification and throws without queuing (``REQ_ACTOR_SCHEMA`` AC-7); an
      unknown destination is queued unchanged. The message is picked up by
      the auto-delivery poll loop like any other queued message.
@@ -401,7 +406,7 @@ Engine Design Specifications
 .. spec:: Platform Actor List API
    :id: SPEC_ENG_ACTORLIST
    :status: implemented
-   :links: REQ_ENG_ACTORLIST; SPEC_ACTOR_SCANNER; SPEC_ENG_ACTORINDICATOR
+   :links: REQ_ENG_ACTORLIST; SPEC_ACTOR_SCANNER; SPEC_ACTOR_ADDRESS; SPEC_ENG_ACTORINDICATOR
 
    **Description:**
    ``JarvisCoreApi.listActors()`` publishes the Actor scanner's cache as
@@ -414,25 +419,34 @@ Engine Design Specifications
       listActors(): JarvisActor[] {
           return actorScanner.actors.map(a => ({
               name: a.name, summary: a.summary, agent: a.name, folder: a.folder, id: a.id,
+              address: a.address ?? '', ...(a.worktree ? { worktree: a.worktree } : {}),
           }));
       }
 
-   The entry shape is that of the former ``jarvis_listActors`` tool; the tool of
-   the same name in ``SPEC_COM_TOOLS`` returns only name and summary.
+   The entry shape is that of the former ``jarvis_listActors`` tool, plus
+   ``address`` and ``worktree``; the tool of
+   the same name in ``SPEC_COM_TOOLS`` returns only name and summary. Because
+   ``ActorEntry.name`` is the canonical name (``name@worktree`` for worktree
+   Actors, bare ``name`` for root Actors), ``JarvisActor.name`` is unique across
+   locations for every addressable Actor, so add-ons that match by ``name`` tell
+   root and worktree Actors apart without ambiguity.
 
    **Consumers:**
 
    * ``kanban``: board discovery scans ``listActors().map(a => a.folder)``;
      owner resolution requires exactly one entry with the given ``name``
-     (``SPEC_KAN_CREATE`` step 1). Duplicates are returned as they are, so
-     the add-on applies the unique-name rule itself.
+     (``SPEC_KAN_CREATE`` step 1). Duplicates within one location are returned
+     as they are, so the add-on applies the unique-name rule itself; same-base-name
+     Actors across locations have distinct ``name`` values (``name`` vs
+     ``name@worktree``) and no longer collide (``REQ_ENG_ACTORLIST`` AC-7).
    * ``pim``: the Actor mail indicators read ``listActors()`` at activation and after every
      ``onDidScanActors`` and apply the unique-name rule themselves (``SPEC_ACTOR_MAIL``).
 
    **Acceptance Criteria:**
 
    * AC-1: ``listActors()`` returns one entry per Actor in the scanner cache
-     with exactly ``name``, ``summary``, ``agent``, ``folder``, ``id``.
+     with ``name``, ``summary``, ``agent``, ``folder``, ``id``, ``address`` and,
+     for a worktree Actor, ``worktree``.
    * AC-2: The method performs no file-system access.
    * AC-3: It returns ``[]`` when no Actor exists or the actors folder is not
      resolvable.
@@ -441,6 +455,8 @@ Engine Design Specifications
    * AC-5: ``onDidScanActors`` is the scanner's ``onDidScan`` event: it fires once after every
      completed rescan, changed or not, and fires nothing extra for a call that returns the
      in-flight promise (``SPEC_ACTOR_SCANNER``).
+   * AC-6: Actors of the same name in different locations are separate entries
+     with different ``address`` values.
 
 
 .. spec:: Actor Node Mark API

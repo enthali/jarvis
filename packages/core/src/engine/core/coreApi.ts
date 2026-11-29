@@ -64,6 +64,7 @@ export class JarvisEngine implements JarvisCoreApi {
     listActors(): JarvisActor[] {
         return this._actorScanner.actors.map(a => ({
             name: a.name, summary: a.summary, agent: a.name, folder: a.folder, id: a.id,
+            address: a.address ?? '', ...(a.worktree !== undefined ? { worktree: a.worktree } : {}),
         }));
     }
 
@@ -149,13 +150,15 @@ export class JarvisEngine implements JarvisCoreApi {
         // Sender-name validation is skipped (module-internal senders need not
         // be Actors). Destination ambiguity is still refused with a
         // user-visible notification, per REQ_ACTOR_SCHEMA AC-7.
-        const lookup = this._actorScanner.resolveName(destination);
+        // The destination resolves from the workspace root; a found Actor is queued under its canonical address.
+        const lookup = this._actorScanner.resolveAddress(destination);
         if (lookup.status === 'ambiguous') {
             const msg = ambiguousActorMessage(destination, lookup.matches);
             void vscode.window.showErrorMessage(`Jarvis: ${msg}`);
             throw new Error(msg);
         }
-        appendMessage(this._resolveMessagesPath(), destination, sender, text);
+        const queued = lookup.status === 'found' && lookup.actor.address ? lookup.actor.address : destination;
+        appendMessage(this._resolveMessagesPath(), queued, sender, text);
         this._onMessageQueued?.();
     }
 

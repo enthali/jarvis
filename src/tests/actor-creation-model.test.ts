@@ -196,7 +196,7 @@ describe('REQ_ACTOR_WHOAMI AC-13/AC-14, REQ_COM_CHATNAME AC-5: automatic prepara
     it('chat preparation never passes a model or queries the catalog', () => {
         const src = read('packages/core/src/extension.ts');
         const prep = src.slice(src.indexOf('async function resolveActorForChat'), src.indexOf('function desktopRegistryDirs'));
-        expect(prep).toMatch(/ensureActorAgent\(\{ name: actor\.name, folder: actor\.folder, summary: actor\.summary \}\)/);
+        expect(prep).toMatch(/ensureActorAgent\(\{ name: actor\.name, folder: actor\.folder, worktree: actor\.worktree, summary: actor\.summary \}\)/);
         expect(prep).not.toMatch(/model|listAvailableModels|listModels/);
         const other = [...src.matchAll(/ensureActorAgent\(/g)].length;
         expect(other).toBe(2);

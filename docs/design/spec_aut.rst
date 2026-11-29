@@ -1182,10 +1182,11 @@ Automation Design Specifications
    * AC-2: All heartbeat destination validation paths (load-time, fire-time,
      ``jarvis_registerJob``) SHALL call ``getValidDestinations(actorScanner)``
      — never with ``undefined``.
-   * AC-3: The valid destination set contains the name of every Actor in
+   * AC-3: The valid destination set contains the address of every Actor in
      ``actorScanner.actors`` that resolves uniquely — destinations naming
-     Actors are valid even when no matching chat tab is open; a name carried
-     by several Actors is invalid (``REQ_ACTOR_SCHEMA`` AC-7).
+     Actors are valid even when no matching chat tab is open; an address carried
+     by several Actors is invalid (``REQ_ACTOR_SCHEMA`` AC-7). The queue step
+     stores the canonical address (``REQ_AUT_HEARTBEAT_RESOLVER_REUSE`` AC-4).
 
 
 .. spec:: Queue Step Fire-Time Skip Behavior (D-1)
@@ -1317,7 +1318,7 @@ Automation Design Specifications
 .. spec:: Shared Resolver Reuse for Heartbeat Validation
    :id: SPEC_AUT_HEARTBEAT_RESOLVER_REUSE
    :status: implemented
-   :links: REQ_AUT_HEARTBEAT_RESOLVER_REUSE; SPEC_COM_TOOLS
+   :links: REQ_AUT_HEARTBEAT_RESOLVER_REUSE; SPEC_COM_TOOLS; SPEC_ACTOR_ADDRESS
 
    **Description:**
    All heartbeat destination validation sites (load-time, fire-time,
@@ -1339,8 +1340,13 @@ Automation Design Specifications
    nothing initialises the module or sets a logger on it.
 
    **Valid destination set definition:**
-   The names of ``actorScanner.actors`` that resolve uniquely, as returned
-   by ``getValidDestinations(actorScanner)`` (``SPEC_ACTOR_SCANNER``). The
+   The addresses of ``actorScanner.actors`` that resolve uniquely, as returned
+   by ``getValidDestinations(actorScanner)`` (``SPEC_ACTOR_SCANNER``): the
+   canonical address of each Actor and, for a root Actor, also ``name@``. A
+   heartbeat has no location of its own, so it is the root as sender
+   (``SPEC_ACTOR_ADDRESS`` Non-Actor senders). The queue step stores
+   ``resolveAddress(destination).actor.address``, so every spelling of one Actor
+   queues the same string. The
    resolver reads no chat session titles and no ``state.vscdb``.
 
    **Consistency guarantee:** any future change to the resolver propagates

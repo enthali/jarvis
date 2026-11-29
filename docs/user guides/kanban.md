@@ -20,7 +20,7 @@ A board file has three top-level keys: `title`, `fields` (exactly one field name
 
 ## Tools
 
-Supply `ownerName` explicitly for every kanban tool; it is not inferred from the calling session.
+Supply `ownerName` explicitly for every kanban tool; it is not inferred from the calling session. The board is found by the Actor's name as Jarvis lists it; for an Actor in a Git worktree that is the qualified name, for example `alice@feature-x`. A name that matches no Actor, or more than one, returns `actor unknown`.
 
 | Tool | Purpose |
 |------|---------|

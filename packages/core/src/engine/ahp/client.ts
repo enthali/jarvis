@@ -99,9 +99,9 @@ export class AhpClient {
 
     // ---- message path (SPEC_COM_CLIENTMODULE, interface of the message path step) ----
 
-    async listActorChatSessions(): Promise<ActorChatSummary[]> { return this.needPath().listActorChatSessions(); }
+    async listActorChatSessions(workingFolder?: string): Promise<ActorChatSummary[]> { return this.needPath().listActorChatSessions(workingFolder); }
 
-    async findActorChat(actorName: string): Promise<string | undefined> { return this.needPath().findActorChat(actorName); }
+    async findActorChat(actorName: string, workingFolder: string): Promise<string | undefined> { return this.needPath().findActorChat(actorName, workingFolder); }
 
     /** Finds the chat of an Actor by its name, or creates it. */
     async ensureActorChat(req: ActorChatRequest): Promise<ActorChat> { return this.needPath().ensureActorChat(req); }

@@ -389,7 +389,7 @@ async function executeQueueStep(
     outputChannel: vscode.LogOutputChannel,
     queuePath: string,
     messageTreeProvider: MessageTreeProvider,
-    scanner?: { actors: { name: string }[] }
+    scanner?: { actors: { name: string }[]; resolveAddress?: (input: string) => { status: string; actor?: { address?: string } } }
 ): Promise<ExecResult> {
     // Fire-time destination re-validation (REQ_AUT_HEARTBEAT_INVALID_STEP_BEHAVIOR)
     const validNames = await getValidDestinations(scanner);
@@ -400,7 +400,9 @@ async function executeQueueStep(
         return { success: true }; // soft skip: job continues
     }
     try {
-        appendMessage(queuePath, step.destination!, step.sender || 'heartbeat', step.text!);
+        const found = scanner?.resolveAddress?.(step.destination!);
+        const destination = (found?.status === 'found' && found.actor?.address) || step.destination!;
+        appendMessage(queuePath, destination, step.sender || 'heartbeat', step.text!);
         messageTreeProvider.reload();
         outputChannel.info(
             `[Heartbeat] queue: destination="${step.destination}" sender="${step.sender || 'heartbeat'}" text="${step.text}"`

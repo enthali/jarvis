@@ -110,7 +110,7 @@ describe('heartbeat: scanner wiring and start-time validation', () => {
     let queuePath: string;
     let commands: Map<string, (...a: any[]) => any>;
     let configHandler: ((e: { affectsConfiguration: (k: string) => boolean }) => void) | undefined;
-    const scanner = { actors: [{ name: 'good' }] };
+    const scanner = { actors: [{ name: 'good', address: 'good' }] };
     const saved: Record<string, unknown> = {};
 
     const channel = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }) as any;

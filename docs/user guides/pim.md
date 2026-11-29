@@ -17,7 +17,7 @@ Outlook as a task source is off by default. Turn on `jarvis.outlook.enabled` to 
 
 ## Mail indicators on Actors
 
-With `jarvis.outlook.enabled` on, an Actor in the ACTORS view shows an icon when Outlook has a mail folder with the Actor's name directly under your default Inbox. The folder name must match the Actor name exactly, including case; a folder nested deeper in the Inbox does not count, and if two Actors have the same name neither shows an icon.
+With `jarvis.outlook.enabled` on, an Actor in the ACTORS view shows an icon when Outlook has a mail folder with the Actor's name directly under your default Inbox. The folder name must match the Actor's name exactly, including case, and a folder nested deeper in the Inbox does not count. For an Actor that works in a Git worktree, the name includes the worktree, so its Inbox subfolder must be called `alice@feature-x`, while the same-named Actor of the workspace keeps using `alice`; the two do not collide. If two Actors have the same name, neither shows an icon.
 
 - A **flag** icon means the folder holds at least one mail with a pending follow-up flag, read or unread. A completed or cleared flag does not count.
 - A **mail** icon means the folder holds unread mail and no pending follow-up flag.

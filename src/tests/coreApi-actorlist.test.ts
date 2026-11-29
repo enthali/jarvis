@@ -85,7 +85,7 @@ describe('REQ_ENG_ACTORLIST AC-3 / SPEC_ENG_ACTORLIST AC-2: listActors never sca
         fs.writeFileSync(path.join(root, 'OnDisk', 'actor.yaml'), 'name: "OnDisk"\nsummary: ""\nagent: ""\n');
         scanner = new ActorScanner(() => root, () => {});
         engine = new JarvisEngine(scanner);
-        cache(scanner, [{ name: 'Cached', summary: 's', folder: '/cached', id: '/cached/actor.yaml' }]);
+        cache(scanner, [{ name: 'Cached', summary: 's', folder: '/cached', id: '/cached/actor.yaml', address: '' }]);
     });
 
     it('does not call ActorScanner.rescan', () => {
@@ -111,7 +111,7 @@ describe('REQ_ENG_ACTORLIST AC-3 / SPEC_ENG_ACTORLIST AC-2: listActors never sca
 
         expect(fsCallCount()).toBe(0);
         for (const spy of asyncSpies) { expect(spy).not.toHaveBeenCalled(); }
-        expect(result).toEqual([{ name: 'Cached', summary: 's', agent: 'Cached', folder: '/cached', id: '/cached/actor.yaml' }]);
+        expect(result).toEqual([{ name: 'Cached', summary: 's', agent: 'Cached', folder: '/cached', id: '/cached/actor.yaml', address: '' }]);
     });
 
     it('returns the cache, not the disk: the Actor on disk does not appear until a scan has run', async () => {
