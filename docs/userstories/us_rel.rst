@@ -36,6 +36,9 @@ Release User Stories
    * AC-3: The version in ``package.json`` matches the git tag, apart from the
      ``-pre`` suffix that marks a pre-release (``US_REL_PRERELEASE``)
    * AC-4: The release notes list what changed
+   * AC-5: Only the User-approved title and release notes become public on the
+     GitHub Release; missing, ambiguous, wrong-channel, or mismatched notes stop
+     publication before anything becomes public.
 
 
 .. story:: Semantic Versioning

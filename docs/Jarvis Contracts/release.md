@@ -80,6 +80,7 @@ Append one line as the last act before handing over, in the same commit that cha
 | Version | Release | Version decided; every version marker updated | pending / complete |
 | Preflight | Release | Build, lint, requirement-level tests, and strict documentation build pass | pending / passed / failed |
 | Release notes | Release | `docs/releasenotes.md` covers every included change | pending / complete |
+| Public content approval | User | User approval of the exact public GitHub Release title (the tag) and body (the matching `docs/releasenotes.md` entry), before the tag is pushed; set by the User only | pending / approved |
 | User-facing documentation | Technical Writer | User-facing documentation describes what this release ships; where a guide or package README states a version, it is the current one | pending / complete / not applicable |
 | Infrastructure impact | Admin | `release.yml` builds and publishes every package this release ships, including new ones | pending / complete / not applicable |
 | Release verification | Quality | Current judgment is `proceed` and Open Findings is `None` | pending |
@@ -179,12 +180,12 @@ Keep this table synchronized with currently open findings. For each finding, tra
 **Owner:** Release<br>
 **Status:** pending | published
 
-Publish only when Release Verification is `proceed` and Open Findings is `None`.
+Publish only when Release Verification is `proceed`, Open Findings is `None` and Public content approval is `approved`. Show the User the exact public content before the tag is pushed: the title is the tag, the body is the output of `node scripts/release-notes-publication.mjs extract --tag v{version} --notes docs/releasenotes.md --out {file}` (add `-pre` to the tag for a pre-release). The command fails for a missing, empty, ambiguous or wrong-channel entry. Any change to the entry after the approval needs a new approval.
 
 1. Archive the included Change Contracts with `git mv` to `docs/changes/v{version}/` and commit the release preparation on `development`.
 2. Bring local `main` up to `origin/main`, squash-merge `development` into `main`, and commit.
 3. Tag `v{version}` for the release channel or `v{version}-pre` for the pre-release channel, as the Contract's `Channel` says, and push `main` and the tag. The tag is irreversible, so check its spelling against the Contract before pushing.
-4. Watch `release.yml` on the tag and `docs.yml` on `main` to completion. Verify the GitHub Release lists every extension and is marked Pre-release if and only if the tag ends in `-pre`, the Marketplace shows the new version (as a pre-release for a `-pre` tag), and the Pages deployment succeeded. A failed `deploy` job of `docs.yml` is re-run on its own; a failed `build` job is a finding.
+4. Watch `release.yml` on the tag and `docs.yml` on `main` to completion. `release.yml` creates the GitHub Release as a draft, verifies its title, body and pre-release flag against the approved content, and only then publishes it and the Marketplace versions; a verification failure leaves an unpublished draft and no Marketplace publication, and is a finding. Verify the GitHub Release lists every extension and is marked Pre-release if and only if the tag ends in `-pre`, the Marketplace shows the new version (as a pre-release for a `-pre` tag), and the Pages deployment succeeded. A failed `deploy` job of `docs.yml` is re-run on its own; a failed `build` job is a finding.
 5. Close every GitHub issue in `Related GitHub Issue(s)` with `Shipped in v{version}.`
 6. Merge `main` back into `development` and push `development`.
 
