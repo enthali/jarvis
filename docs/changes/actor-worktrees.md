@@ -1,6 +1,6 @@
 # Change Contract: actor-worktrees
 
-**Status:** active<br>
+**Status:** closed<br>
 **Current responsibility:** Project Manager<br>
 **Current blocker:** none<br>
 **Created:** 2026-11-29<br>
@@ -67,7 +67,7 @@ Actor teams can work in separate working trees without overwriting one another, 
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization to start the change; set by the User only | approved (2026-11-29 04:34 CET) |
-| Version control | yes | Project Manager | Local branch `feature/actor-worktrees`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/actor-worktrees`; squash-integrated into `development` at `1950d116`; the branch is retained | merged |
 | Product specification | yes | Architect | Changed specification artifacts are linked and checked | complete (strict Sphinx build and `acceptance-criteria-format` test pass) |
 | Infrastructure impact | yes | Admin | Affected infrastructure artifacts are updated, or none is affected | complete (none affected) |
 | Documentation impact | yes | Technical Writer | Affected user-facing documents are updated | complete |
@@ -75,7 +75,7 @@ Actor teams can work in separate working trees without overwriting one another, 
 | Test design | yes | Tester | Requirement-level tests and validation procedures trace to the changed specification | complete (see Test Design) |
 | Quality review and test execution | yes | Quality | Current judgment is `proceed` and `Open Findings` is `None` | proceed |
 | User validation | yes | User | Observable outcome is accepted or changes are requested | accepted (2026-11-29 10:49 CET) |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | closed |
 
 ## Product Specification
 
@@ -262,16 +262,16 @@ After Quality's `proceed`, the Project Manager presents the observable outcome. 
 ## Closure
 
 **Owner:** Project Manager<br>
-**Status:** pending | closed
+**Status:** closed
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** Address-qualified Worktree Actors use their own working folders and context while sharing the root message queue. The User accepted after the live context retest and first-contact ping/pong. The pre-integration Needs check passed at `ab625e5a`; squash commit `1950d116` is on `development`. The feature branch is retained and statistics are in `.syspilot/stats/actor-worktrees-stat.md`.
