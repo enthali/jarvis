@@ -1,6 +1,6 @@
 # Change Contract: release-notes-publication
 
-**Status:** active<br>
+**Status:** closed<br>
 **Current responsibility:** Project Manager<br>
 **Current blocker:** none<br>
 **Created:** 2026-11-29<br>
@@ -61,7 +61,7 @@ GitHub-generated notes become public before a later edit can apply the approved 
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization to start the change; set by the User only | approved (2026-11-29 17:31 CET) |
-| Version control | yes | Project Manager | Local branch `feature/release-notes-publication`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/release-notes-publication`; squash-integrated into `development` at `e53e519d`; the branch is retained | merged |
 | Product specification | yes | Architect | Changed specification artifacts are linked and checked | complete (strict Sphinx build exit 0; format/persona tests 19 passed) |
 | Infrastructure impact | yes | Admin | Affected infrastructure artifacts are updated, or none is affected | complete |
 | Documentation impact | not applicable: no user-facing document describes how the GitHub Release body is produced | Technical Writer | Reviewed README, user guides, and package READMEs; download and pre-release guidance remains accurate | not applicable |
@@ -69,7 +69,7 @@ GitHub-generated notes become public before a later edit can apply the approved 
 | Test design | yes | Tester | Requirement-level tests and validation procedures trace to the changed specification | complete (see Test Design) |
 | Quality review and test execution | yes | Quality | Current judgment is `proceed` and `Open Findings` is `None` | proceed |
 | User validation | yes | User | Observable outcome is accepted or changes are requested | accepted (2026-11-29 18:31 CET; technical evidence) |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | closed |
 
 ## Product Specification
 
@@ -213,16 +213,16 @@ After Quality's `proceed`, the Project Manager presents the observable outcome. 
 ## Closure
 
 **Owner:** Project Manager<br>
-**Status:** pending | closed
+**Status:** closed
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** The workflow prepares a private GitHub Release draft, verifies its title and body, and publishes only after a match. The User accepted on automated evidence; the real GitHub run remains with the v0.37.0 Release Contract. The Needs gate passed at `8d1752c4`. Squash commit `e53e519d` is on `development`, the feature branch is retained, and statistics are in `.syspilot/stats/release-notes-publication-stat.md`.
