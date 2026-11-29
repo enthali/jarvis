@@ -21,6 +21,9 @@ Message Queue Requirements
      entries
    * AC-4: The queue file location SHALL be determined by ``REQ_CFG_FIXEDPATHS``
      (``<workspaceRoot>/.jarvis/messages/queue.json``).
+   * AC-5: ``destination`` and ``sender`` SHALL hold the canonical address of an
+     Actor (``REQ_ACTOR_ADDRESS`` AC-2). One queue file serves the root and all
+     its worktrees, and entries written before worktrees existed stay valid.
 
 .. req:: Message Tree Display
    :id: REQ_MSG_EXPLORER
@@ -104,7 +107,7 @@ Message Queue Requirements
 
 .. req:: Auto-Delivery Configuration Store
   :id: REQ_MSG_AUTODELIVER_CONFIG
-  :status: approved
+  :status: implemented
   :priority: optional
   :links: US_COM_DELIVERY; REQ_MSG_QUEUE; REQ_CFG_FIXEDPATHS
 
@@ -115,7 +118,8 @@ Message Queue Requirements
 
    **Acceptance Criteria:**
 
-   * AC-1: The file SHALL be a JSON array of strings (session destination names)
+   * AC-1: The file SHALL be a JSON array of strings (canonical Actor addresses,
+     ``REQ_ACTOR_ADDRESS`` AC-2)
    * AC-2: The path SHALL be obtained from the central path resolver
      (``REQ_CFG_PATHSINGLESOURCE``). It SHALL NOT be derived from the queue
      path. The previous wording required exactly that derivation, which

@@ -80,6 +80,9 @@ Modular Delivery User Stories
    * AC-6: Where a module chooses to make provisioning optional, turning it off
      removes the files that module previously installed, and turning it back on
      restores them on the next activation.
+   * AC-7: When Actors work in Git worktrees of the workspace, the module's
+     bundled assets are also available in those worktrees without manual setup,
+     respecting opt-out and leaving user files in every location untouched.
 
 
 .. story:: Actor Behavioural Rules Delivered With the Product

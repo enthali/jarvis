@@ -19,14 +19,20 @@ export interface ActorFileCategoryNode {
     actorFolder: string;
 }
 
+export interface ActorGroupNode {
+    kind: 'actorGroup';
+    worktree: string;
+}
+
 export type ActorTreeNode =
     | ActorNode
+    | ActorGroupNode
     | ActorFileCategoryNode
     | ActorFileNode
     | ActorFileFolderNode;
 
 export interface ActivityLike {
-    state(name: string): ActorActivityState;
+    state(id: string): ActorActivityState;
 }
 
 export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>, vscode.Disposable {
@@ -82,7 +88,16 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
 
     async getChildren(element?: ActorTreeNode): Promise<ActorTreeNode[]> {
         if (!element) {
-            return this._scanner.actors.map(actor => ({ kind: 'actor', id: actor.id }));
+            // Root Actors first, then one group per worktree that has an Actor, in scanner order (SPEC_ACTOR_TREE).
+            const actors = this._scanner.actors;
+            const groups = [...new Set(actors.filter(a => a.worktree !== undefined).map(a => a.worktree!))];
+            return [
+                ...actors.filter(a => a.worktree === undefined).map(a => ({ kind: 'actor' as const, id: a.id })),
+                ...groups.map(worktree => ({ kind: 'actorGroup' as const, worktree })),
+            ];
+        }
+        if (element.kind === 'actorGroup') {
+            return this._scanner.actors.filter(a => a.worktree === element.worktree).map(a => ({ kind: 'actor' as const, id: a.id }));
         }
         if (element.kind === 'actor') {
             const actor = this._scanner.getActor(element.id);
@@ -92,7 +107,7 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
         if (element.kind === 'actorFileCategory') {
             if (element.category === 'agent') {
                 const actor = this._scanner.getActor(element.actorId);
-                const agentFile = actor ? await resolveAgentFile(actor.name) : undefined;
+                const agentFile = actor ? await resolveAgentFile(actor) : undefined;
                 if (!agentFile) { return []; }
                 const label = agentFile.split(/[\\/]/).pop() ?? agentFile;
                 return [{ kind: 'actorFile', filePath: agentFile, label }];
@@ -110,7 +125,7 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
 
     private async _actorChildren(actor: ActorEntry): Promise<ActorFileCategoryNode[]> {
         const categories: ActorFileCategoryNode[] = [];
-        const agentFile = await resolveAgentFile(actor.name);
+        const agentFile = await resolveAgentFile(actor);
         if (agentFile) {
             categories.push({ kind: 'actorFileCategory', category: 'agent', actorId: actor.id, actorName: actor.name, actorFolder: actor.folder });
         }
@@ -119,6 +134,11 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
     }
 
     getTreeItem(element: ActorTreeNode): vscode.TreeItem {
+        if (element.kind === 'actorGroup') {
+            const item = new vscode.TreeItem(`@${element.worktree}`, vscode.TreeItemCollapsibleState.Collapsed);
+            item.contextValue = 'jarvisActorGroup';
+            return item;
+        }
         if (element.kind === 'actor') {
             const actor = this._scanner.getActor(element.id);
             const item = new vscode.TreeItem(actor?.name ?? '', vscode.TreeItemCollapsibleState.Collapsed);
@@ -129,7 +149,7 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
             const mark = marks?.[marks.length - 1];
             const indicators = this._indicators.get(element.id);
             const indicator = indicators?.[indicators.length - 1];
-            const state = actor ? this._activity.state(actor.name) : 'idle';
+            const state = actor ? this._activity.state(actor.id) : 'idle';
             if (state === 'error') {
                 item.iconPath = new vscode.ThemeIcon('error', new vscode.ThemeColor('charts.red'));
             } else if (state === 'waiting') {

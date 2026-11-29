@@ -38,7 +38,7 @@ capability modules. Install only what you need.
 
 ### Jarvis Core
 
-- **Actors & sessions** — persistent entities with their own `context.md` memory and Agent Host chats. In the editor window, the ACTORS view shows direct child folders with `actor.yaml`; activity states (Error, Waiting, Working) take priority over the recording mark, then the follow-up flag or unread-mail icon that Jarvis PIM adds. See [Core getting started](packages/core/README.md#getting-started) for folders and chat behavior.
+- **Actors & sessions** — persistent entities with their own `context.md` memory and Agent Host chats. In the editor window, the ACTORS view shows direct child folders with `actor.yaml` and one group node per Git worktree that has Actors; activity states (Error, Waiting, Working) take priority over the recording mark, then the follow-up flag or unread-mail icon that Jarvis PIM adds. See [Core getting started](packages/core/README.md#getting-started) for folders and chat behavior.
 - **Heartbeat scheduler** — cron-based jobs running scripts (Python, PowerShell), VS Code
   commands, or single-shot LLM agent steps. Each agent step must name `vendor` and `model`
   (the model ID); there is no default or fallback. Use **Jarvis: List Language Models** or `jarvis_listModels` to inspect the pairs

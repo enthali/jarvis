@@ -186,44 +186,92 @@ Release Design Specifications
 .. spec:: Release GitHub Actions Workflow
    :id: SPEC_REL_RELEASEACTION
    :status: implemented
-   :links: REQ_REL_RELEASEACTION
+   :links: REQ_REL_RELEASEACTION; REQ_REL_CHANNEL; SPEC_REL_MKTPUBLISH; SPEC_REL_CHANNEL
 
    **Description:**
-   Create ``.github/workflows/release.yml``.
+   ``.github/workflows/release.yml`` publishes only the committed, User-approved
+   release notes as the initial public GitHub Release on both channels
+   (``REQ_REL_RELEASEACTION`` AC-4, AC-6, AC-7). Marketplace OIDC publishing
+   (``SPEC_REL_MKTPUBLISH``) and channel flags (``SPEC_REL_CHANNEL``) stay
+   unchanged and run only after the verified GitHub Release is published.
 
-   .. note::
+   **Extraction and validation helper (``scripts/release-notes-publication.mjs``):**
+   A zero-dependency Node.js (ESM) script + library module invoked by
+   ``release.yml`` (Node 22 is already set up in the job) and imported directly
+   by Vitest tests without publishing a real release.
 
-      The complete current workflow (including the Marketplace publish step and the
-      corrected ``files`` glob) is documented in **SPEC_REL_MKTPUBLISH**.
-      This spec covers the original GitHub Release step only.
+   * **Tag parsing:** accepts only ``^v(\d+\.\d+\.\d+)(-pre)?$``. Any other tag
+     fails. ``version`` is the captured ``MAJOR.MINOR.PATCH``, ``prerelease`` is
+     ``true`` iff the tag ends in ``-pre``, and ``expectedTitle`` is the exact
+     tag (``REQ_REL_RELEASEACTION`` AC-4).
+   * **Section selection in ``docs/releasenotes.md``:** scans all level-2
+     headings ``^##\s+(.+)$`` whose leading version token is ``v<version>``
+     (exact version boundary, not a prefix of another version).
 
-   .. code-block:: yaml
+     * Zero matches → fail (**missing**).
+     * More than one match → fail (**ambiguous**).
+     * Channel check (``REQ_REL_CHANNEL`` AC-7): a heading is a pre-release
+       entry iff it carries ``(Pre-Release)`` right after ``v<version>``
+       (``^##\s+v<version>\s+\(Pre-Release\)``, regardless of what separator or
+       subtitle follows — e.g. ``-`` or ``—``). A ``-pre`` tag
+       matched to a heading without ``(Pre-Release)``, or a stable tag matched
+       to a heading with ``(Pre-Release)``, fails (**wrong channel**).
+   * **Body extraction:** takes the matched ``## `` heading and all lines up to
+     (excluding) the next ``## `` heading or EOF, normalises line endings to LF
+     (``\n``), removes a trailing ``---`` section separator line if present, and
+     trims leading/trailing blank lines. If the content *after* the heading line
+     is empty or whitespace-only → fail (**empty**).
 
-      name: Release Extension
+   **Workflow order in ``.github/workflows/release.yml``:**
 
-      on:
-        push:
-          tags: ['v*']
+   1. **Extract & validate before build** (fail fast): run
+      ``scripts/release-notes-publication.mjs`` against ``docs/releasenotes.md``
+      and ``github.ref_name``, writing the validated body to
+      ``$RUNNER_TEMP/release-body.md``. Any extraction or validation error stops
+      the job before packaging or publication.
+   2. **Build & package all seven VSIXs** (``SPEC_REL_CHANNEL``,
+      ``SPEC_REL_COREGH``).
+   3. **Create draft GitHub Release** (``id: create_release``):
+      ``softprops/action-gh-release@v3`` with ``name: ${{ github.ref_name }}``,
+      ``body_path: ${{ runner.temp }}/release-body.md``, ``draft: true``,
+      ``generate_release_notes: false``,
+      ``prerelease: ${{ endsWith(github.ref_name, '-pre') }}``, and all seven
+      VSIX globs. Nothing is public yet.
+   4. **Verify draft before publishing:** fetch the draft by its release ID
+      ``steps.create_release.outputs.id`` via
+      ``GET /repos/{owner}/{repo}/releases/{id}`` (not ``/releases/tags/{tag}``,
+      which returns 404 for drafts). Compare ``name === expectedTitle``,
+      normalised ``body`` (``\r\n`` → ``\n``, trimmed) ``=== expectedBody``, and
+      ``prerelease === expectedPrerelease``. Any mismatch exits non-zero: the
+      draft stays unpublished and Marketplace publication never runs.
+   5. **Publish verified draft:** ``PATCH /repos/{owner}/{repo}/releases/{id}``
+      with ``{ "draft": false }`` using ``GITHUB_TOKEN``. The verified title and
+      body are the first content ever made public for this release.
+   6. **Marketplace publish:** the six sequential ``vsce publish --oidc`` steps
+      (``SPEC_REL_MKTPUBLISH``).
 
-      permissions:
-        contents: write
+   **Release Contract template (``docs/Jarvis Contracts/release.md``):**
+   Add a User-owned gate recording User approval of the exact public GitHub
+   Release title (tag) and committed body in ``docs/releasenotes.md`` before the
+   tag is pushed (``REQ_REL_RELEASEACTION`` AC-8).
 
-      jobs:
-        release:
-          runs-on: ubuntu-latest
-          steps:
-            - uses: actions/checkout@v4
-            - uses: actions/setup-node@v4
-              with:
-                node-version: '22'
-            - run: npm ci
-            - run: npm run compile
-            - run: npm run package
-            - name: Create GitHub Release
-              uses: softprops/action-gh-release@v2
-              with:
-                files: 'packages/core/*.vsix'
-                generate_release_notes: true
+   **Acceptance Criteria:**
+
+   * AC-1: Extraction selects the exact stable or ``(Pre-Release)`` entry for a
+     valid ``vX.Y.Z`` or ``vX.Y.Z-pre`` tag and sets ``expectedTitle`` equal to
+     the tag.
+   * AC-2: Missing, empty (heading without body content), ambiguous (duplicate
+     version headings), or wrong-channel entries fail before publication.
+   * AC-3: ``.github/workflows/release.yml`` creates the GitHub Release with
+     ``draft: true``, ``generate_release_notes: false``, explicit ``name`` and
+     ``body_path``, and all seven VSIX files.
+   * AC-4: The verification step reads the draft by release ID and fails on any
+     title, body, or pre-release mismatch, leaving the draft unpublished and
+     blocking all Marketplace publish steps.
+   * AC-5: Only after verification succeeds does the workflow publish the draft
+     and run Marketplace OIDC publication.
+   * AC-6: ``docs/Jarvis Contracts/release.md`` records User approval of the exact
+     public GitHub Release title and body as a prerequisite before tag push.
 
 
 .. spec:: Branch Naming in copilot-instructions
@@ -388,9 +436,13 @@ Release Design Specifications
       - name: Package enthali.jarvis-core
         run: cd packages/core && npx vsce package --no-dependencies $CHANNEL_FLAG
 
-      - name: Create GitHub Release
+      - name: Create GitHub Release (draft; verified and published in SPEC_REL_RELEASEACTION)
         uses: softprops/action-gh-release@v3
         with:
+          name: ${{ github.ref_name }}
+          body_path: ${{ runner.temp }}/release-body.md
+          draft: true
+          generate_release_notes: false
           prerelease: ${{ endsWith(github.ref_name, '-pre') }}
 
       - name: Publish enthali.jarvis-core to Marketplace

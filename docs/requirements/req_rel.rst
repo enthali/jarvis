@@ -57,7 +57,7 @@ Release Requirements
    :id: REQ_REL_RELEASEACTION
    :status: implemented
    :priority: mandatory
-   :links: US_REL_RELEASE; REQ_REL_PKGCONTRACT
+   :links: US_REL_RELEASE; REQ_REL_PKGCONTRACT; REQ_REL_CHANNEL; REQ_REL_MKTPUBLISH
 
    **Description:**
    A GitHub Actions workflow SHALL trigger on ``push: tags: v*``, build the
@@ -75,6 +75,20 @@ Release Requirements
    * AC-5: Both ``enthali.jarvis`` (legacy) and ``enthali.jarvis-core`` VSIXs are
      uploaded to the GitHub Release; ``enthali.jarvis`` is NOT published to the
      marketplace
+   * AC-6: The workflow SHALL source the GitHub Release body from the matching
+     version and channel entry of ``docs/releasenotes.md`` in the tagged commit
+     (``REQ_REL_CHANNEL`` AC-7) and SHALL NOT generate release notes from GitHub
+     (``generate_release_notes: false``). Missing, empty, ambiguous, or
+     wrong-channel notes SHALL fail the workflow before publication.
+   * AC-7: The workflow SHALL create the GitHub Release as a draft first, verify
+     that the draft's title equals the tag, its body matches the expected
+     committed body, and its pre-release flag matches the tag channel, and only
+     then publish the draft. Any verification mismatch SHALL fail the workflow,
+     leave the draft unpublished, and prevent Marketplace publication
+     (``REQ_REL_MKTPUBLISH``) from running.
+   * AC-8: The Release Contract template (``docs/Jarvis Contracts/release.md``)
+     SHALL record User approval of the exact public GitHub Release title and
+     body before the release tag is pushed.
 
 
 .. req:: Extension Packaging

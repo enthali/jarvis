@@ -39,12 +39,13 @@ function getAgentIdentity(content: string, filename: string): string {
         : filename;
 }
 
-export async function discoverAgentModes(): Promise<AgentModeEntry[]> {
-    const workspaceFolders = vscode.workspace.workspaceFolders ?? [];
+/** workingFolder given: only that folder is scanned; omitted: every workspace folder (SPEC_ACTOR_AGENT_DISCOVERY AC-5). */
+export async function discoverAgentModes(workingFolder?: string): Promise<AgentModeEntry[]> {
+    const folders = workingFolder ? [workingFolder] : (vscode.workspace.workspaceFolders ?? []).map(f => f.uri.fsPath);
     const agents: AgentModeEntry[] = [];
 
-    for (const workspaceFolder of workspaceFolders) {
-        const agentsDir = path.join(workspaceFolder.uri.fsPath, '.github', 'agents');
+    for (const folder of folders) {
+        const agentsDir = path.join(folder, '.github', 'agents');
         let entries: fs.Dirent[];
         try {
             entries = await fs.promises.readdir(agentsDir, { withFileTypes: true });
@@ -71,7 +72,7 @@ export async function discoverAgentModes(): Promise<AgentModeEntry[]> {
             const agentName = getAgentIdentity(content, entry.name);
             agents.push({
                 name: agentName,
-                filePath: path.relative(workspaceFolder.uri.fsPath, agentPath),
+                filePath: path.relative(folder, agentPath),
             });
         }
     }

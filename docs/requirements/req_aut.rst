@@ -427,6 +427,10 @@ Automation Requirements
      set for heartbeat validation and for ``jarvis_sendMessage`` destination
      and sender validation (``SPEC_COM_TOOLS``).
      The resolver SHALL add no parallel destination enumeration.
+   * AC-4: The valid destination set is that of the root as sender
+     (``REQ_ACTOR_ADDRESS`` AC-5): the canonical addresses of the Actors that
+     resolve uniquely, with ``name@`` accepted as a spelling of a root Actor.
+     A queue step stores the canonical address.
 
 
 .. req:: Step Output Variable Capture and Interpolation

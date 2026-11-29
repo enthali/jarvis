@@ -10,7 +10,7 @@ Actor Design Specifications
 .. spec:: Actor Scanner
    :id: SPEC_ACTOR_SCANNER
    :status: implemented
-   :links: REQ_ACTOR_SCHEMA; REQ_ACTOR_ACTIVATION; REQ_ACTOR_TREE; REQ_EXP_REACTIVECACHE; REQ_CFG_SCANINTERVAL; SPEC_CFG_PATHRESOLVER; SPEC_AUT_HEARTBEAT_RESOLVER_REUSE; SPEC_AUT_JOBREG; SPEC_ENG_ACTORINDICATOR
+   :links: REQ_ACTOR_SCHEMA; REQ_ACTOR_ACTIVATION; REQ_ACTOR_TREE; REQ_ACTOR_WORKTREE; REQ_ACTOR_ADDRESS; SPEC_ACTOR_WORKTREE; SPEC_ACTOR_ADDRESS; REQ_EXP_REACTIVECACHE; REQ_CFG_SCANINTERVAL; SPEC_CFG_PATHRESOLVER; SPEC_AUT_HEARTBEAT_RESOLVER_REUSE; SPEC_AUT_JOBREG; SPEC_ENG_ACTORINDICATOR
 
    **Description:**
    ``ActorScanner`` (``engine/actors/actorScanner.ts``) is the single source
@@ -25,10 +25,13 @@ Actor Design Specifications
    .. code-block:: typescript
 
       export interface ActorEntry {
-          id: string;      // absolute path of actor.yaml (REQ_ACTOR_SCHEMA AC-7)
-          name: string;    // actor.yaml name; fallback: folder name
-          summary: string; // "" when absent
-          folder: string;  // absolute path of the Actor folder
+          id: string;        // absolute path of actor.yaml (REQ_ACTOR_SCHEMA AC-7)
+          name: string;      // canonical display/identity name: bare name for root, "<local>@<worktree>" for addressable worktree Actors (raw YAML name when unaddressable)
+          localName: string; // bare name within the location (without "@<worktree>"); matches folder name on fallback
+          summary: string;   // "" when absent
+          folder: string;    // absolute path of the Actor folder
+          worktree?: string; // name of the worktree group folder; absent for a root Actor (SPEC_ACTOR_WORKTREE)
+          address?: string;  // canonical address (SPEC_ACTOR_ADDRESS); absent when the entry violates REQ_ACTOR_WORKTREE AC-9
       }
 
       export type ActorLookup =
@@ -40,7 +43,8 @@ Actor Design Specifications
           constructor(resolveRoot: () => string, onDidChange: () => void);
           get actors(): ActorEntry[];          // sorted like the tree
           getActor(id: string): ActorEntry | undefined;
-          resolveName(name: string): ActorLookup;  // the unique-name rule
+          resolveName(name: string, worktree?: string): ActorLookup;  // the unique-name rule, per location
+          resolveAddress(input: string, from?: string): ActorLookup;  // SPEC_ACTOR_ADDRESS; `from` = worktree of the sender
           rescan(): Promise<void>;
           readonly onDidScan: vscode.Event<void>;   // after every completed rescan (SPEC_ENG_ACTORINDICATOR)
       }
@@ -55,16 +59,36 @@ Actor Design Specifications
       An empty or unreadable root yields an empty result, not an error
       (``REQ_ACTOR_TREE`` AC-12).
    2. ``readdir`` the root once; for every **directory** entry, test for
-      ``<entry>/actor.yaml``. Nested folders are never visited
-      (``REQ_ACTOR_TREE`` AC-2, AC-11).
-   3. Parse each ``actor.yaml`` with ``js-yaml``. ``name`` falls back to the
-      folder name when the file is unparseable or ``name`` is missing or
-      empty; ``summary`` falls back to ``""``. A legacy ``agent`` key is not
-      read (``REQ_ACTOR_TREE`` AC-3, ``REQ_ACTOR_SCHEMA`` AC-2).
-   4. Key each entry by the absolute ``actor.yaml`` path. Two folders whose
-      YAML names collide stay two entries (``REQ_ACTOR_SCHEMA`` AC-7).
-   5. Sort by ``name`` with ``localeCompare(…, { sensitivity: 'base' })``
-      (``REQ_ACTOR_TREE`` AC-4).
+      ``<entry>/actor.yaml``. An entry that has it is a root Actor and is not
+      entered. An entry without it is the group of the worktree of that name:
+      ``readdir`` it once and test ``<entry>/<child>/actor.yaml`` for every
+      directory child; each hit is an Actor with ``worktree`` = the entry name.
+      No deeper level is visited (``REQ_ACTOR_WORKTREE`` AC-2,
+      ``REQ_ACTOR_TREE`` AC-2, AC-11). An unreadable group yields no Actors.
+   3. Parse each ``actor.yaml`` with ``js-yaml``. ``summary`` falls back to
+      ``""``, and a legacy ``agent`` key is not read
+      (``REQ_ACTOR_TREE`` AC-3, ``REQ_ACTOR_SCHEMA`` AC-2). For a root Actor,
+      ``rawName`` is the YAML ``name`` (fallback: folder name); when
+      ``rawName`` contains no ``@``, ``localName = name = address = rawName``;
+      otherwise ``localName = name = rawName`` and ``address = undefined``.
+      For a worktree Actor in group ``<wt>``, ``rawName`` is the YAML ``name``
+      (fallback: ``<folderName>@<wt>``). When ``<wt>`` contains no ``@``:
+
+      * ``rawName`` has no ``@`` (hand-written bare name) →
+        ``localName = rawName``, ``name = address = "${rawName}@${wt}"``.
+      * ``rawName`` ends with ``@${wt}`` and the prefix before ``@`` is
+        non-empty and contains no ``@`` → ``localName = prefix``,
+        ``name = address = rawName``.
+      * Any other ``rawName`` (mismatched ``@<other>``, empty prefix, multiple
+        ``@``), or a ``<wt>`` containing ``@`` → ``localName = rawName``,
+        ``name = rawName``, ``address = undefined`` (``REQ_ACTOR_WORKTREE``
+        AC-9).
+   4. Key each entry by the absolute ``actor.yaml`` path. Two folders of one
+      location whose ``localName`` collides stay two entries
+      (``REQ_ACTOR_SCHEMA`` AC-7).
+   5. Sort root Actors first, then by ``worktree``, then by ``name``, each with
+      ``localeCompare(…, { sensitivity: 'base' })`` (``REQ_ACTOR_WORKTREE``
+      AC-3).
    6. Compare with the previous cache; call ``onDidChange()`` only when the
       result differs, so a periodic rescan of an unchanged folder does not
       refresh the view.
@@ -116,12 +140,16 @@ Actor Design Specifications
    removed.
 
    **Unique-name resolution** (``REQ_ACTOR_SCHEMA`` AC-7): ``resolveName``
-   is the one place that turns a name into an Actor. It returns ``found``
-   for exactly one entry with that ``name`` (exact, case-sensitive match),
+   is the one place that turns a local name into an Actor of one location (the
+   root when ``worktree`` is omitted). It returns ``found``
+   for exactly one entry of that location with that ``localName`` (exact,
+   case-sensitive match, ``address`` set),
    ``unknown`` for none and ``ambiguous`` with every match for more than one;
    it never picks one of several. The duplicate entries stay in ``actors``
    so the view shows both folders, but no name-based function acts on them.
-   Every core consumer resolves names through it: the client path of the
+   An address is resolved by ``resolveAddress`` (``SPEC_ACTOR_ADDRESS``), which
+   chooses the location and then calls ``resolveName``. Every core consumer
+   resolves names through them: the client path of the
    chat (``resolveActorForChat``, ``SPEC_COM_BINDING``), the
    Actor state (``SPEC_COM_STATE``), ``jarvis_sendMessage``
    (``SPEC_COM_TOOLS``), ``JarvisCoreApi.sendMessage``
@@ -146,8 +174,11 @@ Actor Design Specifications
    **Destination source:** ``getValidDestinations()``
    (``engine/sessions/sessionLookup.ts``,
    ``SPEC_AUT_HEARTBEAT_RESOLVER_REUSE``) returns the names of
-   ``actorScanner.actors`` for which ``resolveName`` is ``found`` — an
-   ambiguous name is not in the set — and nothing else; chat session titles
+   ``actorScanner.actors`` for which ``resolveAddress(address)`` is ``found``
+   — an ambiguous address is not in the set — and nothing else. It holds the
+   canonical address of each such Actor and, for a root Actor, also the
+   spelling ``name@``, so that a membership test accepts every input that
+   resolves from the root (``SPEC_ACTOR_ADDRESS`` Non-Actor senders); chat session titles
    are not valid destinations or senders (``REQ_AUT_HEARTBEAT_RESOLVER_REUSE``
    AC-3). Validators that only test membership (heartbeat load-time,
    fire-time and ``jarvis_registerJob``) therefore refuse an ambiguous name
@@ -158,12 +189,15 @@ Actor Design Specifications
    **Acceptance Criteria:**
 
    * AC-1: Only direct child folders of the resolved root that contain
-     ``actor.yaml`` become entries; nested folders are not visited.
+     ``actor.yaml``, and direct child folders of a folder of the root that has
+     none, become entries; nothing deeper is visited, and an Actor folder is
+     never entered.
    * AC-2: ``id`` is the absolute ``actor.yaml`` path; the name fallback is
      the folder name.
    * AC-3: ``resolveName`` returns ``found`` only for exactly one matching
-     entry, ``unknown`` for none and ``ambiguous`` (with all matches) for
-     several; no core component matches Actor names by any other means.
+     entry of the asked location, ``unknown`` for none and ``ambiguous`` (with
+     all matches) for several; no core component matches Actor names by any
+     other means.
    * AC-4: ``onDidChange`` fires only when the scanned result differs from
      the cache.
    * AC-5: The rescan triggers above are the only ones; no file-system
@@ -173,8 +207,10 @@ Actor Design Specifications
    * AC-7: The periodic rescan is a ``setInterval`` owned by the scanner; no
      heartbeat job is created for it, and a leftover ``"Jarvis: Rescan"``
      job is removed when the heartbeat feature starts.
-   * AC-8: ``getValidDestinations()`` excludes every name that resolves to
-     ``ambiguous``.
+   * AC-8: ``getValidDestinations()`` excludes every address that resolves to
+     ``ambiguous`` and every Actor without ``address``.
+   * AC-10: Actors of the same name in different locations are separate entries
+     with different ``address`` values, and neither is ``ambiguous``.
    * AC-9: An ``ActorEntry`` carries no ``agent``; a legacy ``agent`` key in
      ``actor.yaml`` has no effect on any entry.
 
@@ -224,7 +260,7 @@ Actor Design Specifications
 .. spec:: ACTORS Tree Provider
    :id: SPEC_ACTOR_TREE
    :status: implemented
-   :links: REQ_ACTOR_TREE; REQ_EXP_TREEVIEW; SPEC_ACTOR_SCANNER; SPEC_ACTOR_FILES; SPEC_COM_STATE; SPEC_COM_OPEN; SPEC_ENG_ACTORMARK; SPEC_ENG_ACTORINDICATOR
+   :links: REQ_ACTOR_TREE; REQ_ACTOR_WORKTREE; REQ_EXP_TREEVIEW; SPEC_ACTOR_SCANNER; SPEC_ACTOR_FILES; SPEC_COM_STATE; SPEC_COM_OPEN; SPEC_ENG_ACTORMARK; SPEC_ENG_ACTORINDICATOR
 
    **Description:**
    ``ActorTreeProvider`` (``engine/actors/actorTreeProvider.ts``) is the
@@ -242,10 +278,22 @@ Actor Design Specifications
    .. code-block:: typescript
 
       interface ActorNode { kind: 'actor'; id: string } // id = ActorEntry.id
+      interface ActorGroupNode { kind: 'actorGroup'; worktree: string }
 
       type ActorTreeNode =
-          | ActorNode
+          | ActorNode | ActorGroupNode
           | ActorFileCategoryNode | ActorFileNode | ActorFileFolderNode;
+
+   **Root level and groups:** ``getChildren(undefined)`` returns an ``ActorNode``
+   for each entry of ``scanner.actors`` without ``worktree``, then one
+   ``ActorGroupNode`` for each distinct ``worktree`` value, in the order of the
+   scanner. ``getChildren(group)`` returns the ``ActorNode`` of each entry whose
+   ``worktree`` equals the group's. A group node is a ``TreeItem`` with label
+   ``@${group.worktree}`` (for example ``@Lab``, ``REQ_ACTOR_WORKTREE`` AC-3),
+   ``collapsibleState = Collapsed``, ``contextValue``
+   ``jarvisActorGroup`` and no ``command``; ``package.json`` contributes no menu
+   for that value. A group exists only while it has an Actor, because it is
+   derived from the entries.
 
    **Actor node rendering:**
 
@@ -303,8 +351,9 @@ Actor Design Specifications
    * AC-3: The title bar shows ``$(add)``, ``$(refresh)`` and VS Code's
      Collapse All; Collapse All is provided by ``showCollapseAll`` and needs
      no command of its own.
-   * AC-4: The provider renders no grouping, category or filter nodes at the
-     root level.
+   * AC-4: The provider renders, at the root level, Actor nodes and one group
+     node per worktree that has an Actor, and no category or filter nodes. A
+     group node has no click command and no menu.
    * AC-5: The provider is the only ``TreeDataProvider`` for Actors; no
      generic tree factory or decorator registry exists.
    * AC-6: An Actor node shows the first icon that applies, in this order: the activity state
@@ -349,16 +398,19 @@ Actor Design Specifications
 
       async function actorChildren(actor: ActorEntry): Promise<ActorTreeNode[]> {
           const nodes: ActorTreeNode[] = [];
-          if (await resolveAgentFile(actor.name)) {
+          if (await resolveAgentFile(actor)) {
               nodes.push({ kind: 'actorFileCategory', category: 'agent', actorId: actor.id });
           }
           nodes.push({ kind: 'actorFileCategory', category: 'files', actorId: actor.id });
           return nodes;
       }
 
-   ``resolveAgentFile(name)`` returns the absolute path of the
-   ``*.agent.md`` whose identity equals the Actor name, using
-   ``discoverAgentModes()`` (``SPEC_ACTOR_AGENT_DISCOVERY``). It returns
+   ``resolveAgentFile(actor)`` returns the absolute path of the
+   ``*.agent.md`` whose identity equals ``actor.name`` (the canonical name:
+   bare name for a root Actor, ``<name>@<worktree>`` for a worktree Actor),
+   using ``discoverAgentModes()`` for a root Actor and
+   ``discoverAgentModes(<worktree folder>)`` for a worktree Actor
+   (``SPEC_ACTOR_AGENT_DISCOVERY``, ``SPEC_ACTOR_WORKTREE``). It returns
    ``undefined`` when no agent carries that name; the category is then
    omitted without error (``REQ_ACTOR_FILES_TREE`` AC-4). Discovery runs on
    every call; the former module-level cache (``getAgentModesCached``) is
@@ -439,7 +491,8 @@ Actor Design Specifications
    * AC-2: "Files" and every subfolder are listed by ``readdir`` on each
      expansion, alphabetically, hidden entries included.
    * AC-3: Agent resolution calls ``discoverAgentModes()`` on each
-     evaluation; no module-level cache remains.
+     evaluation, for the working folder of the Actor; no module-level cache
+     remains.
    * AC-4: ``contextValue`` values are exactly those in the table.
    * AC-5: Clicking a file child opens it via ``jarvis.openActorFile``:
      ``.md`` as Markdown Preview in the Docs column, other files in preview
@@ -513,7 +566,7 @@ Actor Design Specifications
 .. spec:: Actor Creation
    :id: SPEC_ACTOR_CREATE
    :status: implemented
-   :links: REQ_ACTOR_CREATE; REQ_ACTOR_CREATETOOL; REQ_ACTOR_SCHEMA; SPEC_ACTOR_SCANNER; SPEC_ACTOR_WHOAMI; SPEC_COM_OPEN; SPEC_AUT_LISTMODELS
+   :links: REQ_ACTOR_CREATE; REQ_ACTOR_CREATETOOL; REQ_ACTOR_WORKTREECREATE; REQ_ACTOR_SCHEMA; SPEC_ACTOR_SCANNER; SPEC_ACTOR_WHOAMI; SPEC_COM_OPEN; SPEC_AUT_LISTMODELS
 
    **Description:**
    ``engine/actors/actorCreation.ts`` owns everything that touches the file
@@ -526,8 +579,15 @@ Actor Design Specifications
 
    .. code-block:: typescript
 
-      /** Throws Error("invalid actor name: <reason>") — REQ_ACTOR_CREATETOOL AC-5. */
+      /** Throws Error("invalid actor name: <reason>") — REQ_ACTOR_CREATETOOL AC-5 (rejects "@"). */
       export function validateActorName(name: string): void;
+
+      /**
+       * Throws Error("invalid worktree name: <reason>") — REQ_ACTOR_WORKTREECREATE AC-2:
+       * the rules of validateActorName, plus the group-folder rule of
+       * REQ_ACTOR_WORKTREE AC-8 (`<actorsFolder>/<worktree>/actor.yaml` exists).
+       */
+      export async function validateWorktreeName(worktree: string, actorsFolder: string): Promise<void>;
 
       /** Same rules as validateActorName; returns the message for InputBox validateInput. */
       export function actorNameProblem(name: string): string | undefined;
@@ -548,33 +608,40 @@ Actor Design Specifications
       export async function validateModel(model: string,
           listModels: () => Promise<{ vendor: string; model: string }[]>): Promise<void>;
 
-      /** mkdir <actorsFolder>/<name>, write actor.yaml and context.md. Caller has checked non-existence and validated the summary. */
+      /** mkdir -p <actorsFolder>[/<worktree>]/<name>, write actor.yaml and context.md. Caller has checked non-existence and validated the summary. */
       export async function writeActorFiles(actorsFolder: string, a: {
-          name: string; summary: string;
+          name: string; summary: string; worktree?: string;
       }): Promise<string /* absolute Actor folder */>;
 
       /**
-       * Rescans, then returns the folder that blocks creating `name`, or undefined:
-       * <actorsFolder>/<name> when it exists on disk (with or without actor.yaml),
-       * otherwise the folder of an Actor whose name is `name` (any resolveName
-       * result other than 'unknown'; for 'ambiguous' the first match).
+       * Rescans, then returns the folder that blocks creating `name` in the
+       * location `worktree` (the root when omitted), or undefined:
+       * <actorsFolder>[/<worktree>]/<name> when it exists on disk (with or
+       * without actor.yaml), otherwise the folder of an Actor of that location
+       * whose name is `name` (any resolveName(name, worktree) result other than
+       * 'unknown'; for 'ambiguous' the first match). An Actor of the same name in
+       * another location does not block.
        */
       export async function existingActorFolder(actorsFolder: string, name: string,
-          scanner: ActorScanner): Promise<string | undefined>;
+          scanner: ActorScanner, worktree?: string): Promise<string | undefined>;
 
-   **File contents** (``REQ_ACTOR_CREATETOOL`` AC-2):
+   **File contents** (``REQ_ACTOR_CREATETOOL`` AC-2,
+   ``REQ_ACTOR_WORKTREECREATE`` AC-8; ``<actorName>`` is ``name`` for a root
+   Actor and ``<name>@<worktree>`` for a worktree Actor):
 
    .. code-block:: yaml
 
-      name: "<name>"
+      name: "<actorName>"
       summary: "<summary>"
 
    Both fields are always written; values are double-quoted with ``\``
-   and ``"`` escaped (``yamlString``). ``context.md`` is ``# <name>\n\n``
+   and ``"`` escaped (``yamlString``). ``context.md`` is ``# <actorName>\n\n``
    followed by ``<summary>\n``. The summary is never blank here, because both
    entry points validate it first; the model is not part of these files, it
    lives only in the agent file (``SPEC_ACTOR_WHOAMI``). The folder name is the
-   verbatim ``name`` (``REQ_ACTOR_SCHEMA`` AC-6).
+   verbatim ``name`` (``REQ_ACTOR_SCHEMA`` AC-6); the group folder of a worktree
+   Actor is the verbatim ``worktree``. The command passes no ``worktree``
+   (``REQ_ACTOR_WORKTREECREATE`` AC-9).
 
    **``jarvis.newActor`` flow** (``REQ_ACTOR_CREATE``):
 
@@ -622,7 +689,7 @@ Actor Design Specifications
    * AC-2: The command and the tool produce byte-identical files for the
      same name, summary and model.
    * AC-3: An existing target folder, or an existing Actor with the same
-     name in any folder, aborts the command before any write; both entry
+     name in the same location, aborts the command before any write; both entry
      points decide this through ``existingActorFolder`` only.
    * AC-4: ``ensureActorAgent`` runs after the files exist, in both entry
      points; its result never aborts the creation.
@@ -638,7 +705,7 @@ Actor Design Specifications
 .. spec:: jarvis_createActor Tool
    :id: SPEC_ACTOR_CREATETOOL
    :status: implemented
-   :links: REQ_ACTOR_CREATETOOL; SPEC_ACTOR_CREATE; SPEC_ACTOR_WHOAMI; SPEC_COM_OPEN; SPEC_ENG_REGISTER_TOOL; SPEC_MSG_QUEUESTORE; REQ_ENG_TOOLREF; SPEC_AUT_LISTMODELS
+   :links: REQ_ACTOR_CREATETOOL; REQ_ACTOR_WORKTREECREATE; SPEC_ACTOR_WORKTREE; SPEC_ACTOR_CREATE; SPEC_ACTOR_WHOAMI; SPEC_COM_OPEN; SPEC_ENG_REGISTER_TOOL; SPEC_MSG_QUEUESTORE; REQ_ENG_TOOLREF; SPEC_AUT_LISTMODELS
 
    **Description:**
    ``jarvis_createActor`` is registered with ``engine.registerTool()``
@@ -654,28 +721,47 @@ Actor Design Specifications
    1. ``validateActorName(name)`` (AC-5).
    2. ``validateActorSummary(summary)`` (``REQ_ACTOR_CREATETOOL`` AC-10).
    3. An ``agent`` input is ignored: it is neither validated nor written
-      (``REQ_ACTOR_CREATETOOL`` AC-1).
+      (``REQ_ACTOR_CREATETOOL`` AC-1). ``createWorktree`` ``true`` without
+      ``worktree`` → throw ``"invalid worktree: createWorktree needs a worktree"``
+      (``REQ_ACTOR_WORKTREECREATE`` AC-1).
    4. Resolve the actors folder; none → throw
-      ``"jarvis_createActor: no workspace open"`` (AC-8).
-   5. ``existingActorFolder(actorsFolder, name, actorScanner)`` returns a
-      folder → return
-      ``{ created: false, reason: 'actor "<name>" already exists; no action taken', path }``
+      ``"jarvis_createActor: no workspace open"`` (AC-8). ``worktree`` given →
+      ``validateWorktreeName(worktree, actorsFolder)``.
+   5. ``worktree`` given → ``worktreeFolder(root, worktree)`` and
+      ``listGitWorktrees(root)`` (``SPEC_ACTOR_WORKTREE``). The worktree exists
+      when the folder is in the list. It does not exist and ``createWorktree`` is
+      not ``true`` → throw ``"worktree not found: <folder>"``, unless step 6 ends
+      the call.
+   6. ``existingActorFolder(actorsFolder, name, actorScanner, worktree)``
+      returns a folder → return
+      ``{ created: false, reason: 'actor "<address>" already exists; no action taken', path }``
       with ``path`` the workspace-relative returned folder, and do nothing
-      else: no write, no enqueue, no session (AC-7).
-   6. ``model`` given → ``validateModel(model, listModels)``
+      else: no write, no enqueue, no session, no worktree (AC-2, AC-7). The
+      "worktree not found" of step 5 is thrown after this check, not before.
+   7. ``model`` given → ``validateModel(model, listModels)``
       (``REQ_ACTOR_CREATETOOL`` AC-11). It throws before any file or message
       exists. ``model`` not given → nothing is queried.
-   7. ``writeActorFiles(folder, { name, summary })``, then
-      ``ensureActorAgent({ name, folder, summary, model })``
+   8. The worktree does not exist and ``createWorktree`` is ``true`` →
+      ``createGitWorktree(root, folder)`` (``SPEC_ACTOR_WORKTREE``); a failure
+      throws ``"worktree creation failed: <reason>"``.
+   9. ``writeActorFiles(actorsFolder, { name, summary, worktree })`` (writing
+      ``<name>@<worktree>`` as YAML ``name`` and ``context.md`` heading when
+      ``worktree`` is set), then
+      ``ensureActorAgent({ name: <canonical address>, folder, summary, model, worktree })``
       (``SPEC_ACTOR_WHOAMI``, ``REQ_ACTOR_CREATETOOL`` AC-6).
-   8. ``initialMessage`` → ``appendMessage(messagesPath, name, 'jarvis_createActor', initialMessage)``
-      and reload the Messages view (AC-4).
-   9. ``await actorScanner.rescan()`` (AC-3).
-   10. When ``jarvis.actors.openSessionOnCreate`` is ``true``: execute
-       ``jarvis.openActorSession``; a failure is logged at ``warn`` and does
-       not fail the tool (AC-9).
-   11. Return ``{ created: true, path }``; ``path`` is workspace-relative with
+   10. ``initialMessage`` →
+       ``appendMessage(messagesPath, <canonical address>, 'jarvis_createActor', initialMessage)``
+       and reload the Messages view (AC-4). The canonical address is ``name``, or
+       ``name@worktree`` with ``worktree`` (``SPEC_ACTOR_ADDRESS``).
+   11. ``await actorScanner.rescan()`` (AC-3).
+   12. When ``jarvis.actors.openSessionOnCreate`` is ``true``: execute
+       ``jarvis.openActorSession`` with the node of the new Actor; a failure is
+       logged at ``warn`` and does not fail the tool (AC-9).
+   13. Return ``{ created: true, path }``; ``path`` is workspace-relative with
        forward slashes.
+
+   A write failure after step 8 leaves the worktree in place; Jarvis removes no
+   worktree (``REQ_ACTOR_WORKTREECREATE`` AC-6).
 
    **package.json ``languageModelTools``:**
 
@@ -687,7 +773,7 @@ Actor Design Specifications
         "toolReferenceName": "jarvis_core_createActor",
         "canBeReferencedInPrompt": true,
         "icon": "$(add)",
-        "modelDescription": "jarvis_core: Creates a Jarvis Actor (actor.yaml and context.md) in a new folder under the configured actors folder (setting jarvis.actors.folder, default .jarvis/actors). Returns created: false without changes when an Actor with that name or folder already exists. Needs a name and a non-blank summary; an optional model must be one that jarvis_listModels returns.",
+        "modelDescription": "jarvis_core: Creates a Jarvis Actor (actor.yaml and context.md) in a new folder under the configured actors folder (setting jarvis.actors.folder, default .jarvis/actors). Returns created: false without changes when an Actor with that name or folder already exists in the same location. Needs a name and a non-blank summary; an optional model must be one that jarvis_listModels returns. With the optional worktree (a folder name, no @) the Actor belongs to that Git worktree of the workspace repository and works in its folder; a missing worktree is created, with git worktree add --detach, only when createWorktree is true.",
         "inputSchema": {
           "type": "object",
           "required": ["name", "summary"],
@@ -695,7 +781,9 @@ Actor Design Specifications
             "name":           { "type": "string", "description": "Actor name; used verbatim as the folder name." },
             "summary":        { "type": "string", "description": "Short description of the Actor; required, not blank. It is also the description of the Actor's agent." },
             "model":          { "type": "string", "description": "Optional language model of the Actor's agent: a model value from jarvis_listModels. Omit it for no model." },
-            "initialMessage": { "type": "string", "description": "Optional first message queued for the new Actor." }
+            "initialMessage": { "type": "string", "description": "Optional first message queued for the new Actor." },
+            "worktree":       { "type": "string", "description": "Optional name of a Git worktree of the workspace repository (the folder name; no @). The Actor belongs to it and works in its folder. Omit it for an Actor of the workspace itself." },
+            "createWorktree": { "type": "boolean", "description": "Create the worktree when it does not exist (git worktree add --detach). Default false; needs worktree." }
           }
         }
       }
@@ -704,11 +792,13 @@ Actor Design Specifications
 
    * AC-1: Error messages use the prefixes ``invalid actor name:``,
      ``invalid actor summary:``, ``model not available:``,
-     ``jarvis_createActor: model catalog not available`` and
-     ``jarvis_createActor: no workspace open``.
-   * AC-2: An existing folder, or an existing Actor with that name in any
-     folder, yields ``created: false`` and no side effect, including no
-     session opening.
+     ``jarvis_createActor: model catalog not available``,
+     ``jarvis_createActor: no workspace open``, ``invalid worktree name:``,
+     ``invalid worktree:``, ``worktree not found:`` and
+     ``worktree creation failed:``.
+   * AC-2: An existing folder, or an existing Actor with that name in the same
+     location, yields ``created: false`` and no side effect, including no
+     session opening and no new worktree.
    * AC-3: Files are written through ``writeActorFiles`` only.
    * AC-4: The tool is not gated by any feature setting.
    * AC-5: The input schema has no ``agent`` property; a caller that passes
@@ -720,15 +810,21 @@ Actor Design Specifications
      ``<workspace>/.jarvis/actors/<name>/`` path (``REQ_ACTOR_CREATETOOL``
      AC-2: the folder follows the setting).
    * AC-7: The input schema requires ``name`` and ``summary`` and has the
-     optional ``model``. A blank summary and a model that is not in the list
+     optional ``model``, ``worktree`` and ``createWorktree``. A blank summary, an
+     invalid worktree name and a model that is not in the list
      raise their error before any file is written or message is queued; a call
      without ``model`` never calls ``listModels``.
+   * AC-9: ``git worktree add`` runs only in step 8, after every check that can
+     refuse the call; ``createWorktree`` ``false`` never runs it.
+   * AC-10: ``initialMessage`` is queued for the canonical address of the new
+     Actor, so it reaches the Actor of the worktree and not a same-named Actor of
+     the root.
 
 
 .. spec:: Actor Identity via Own Agent
    :id: SPEC_ACTOR_WHOAMI
    :status: implemented
-   :links: REQ_ACTOR_WHOAMI; REQ_ACTOR_BINDING; SPEC_ACTOR_AGENT_DISCOVERY; SPEC_ACTOR_SCANNER; SPEC_ACTOR_CREATE
+   :links: REQ_ACTOR_WHOAMI; REQ_ACTOR_WORKTREE; REQ_ACTOR_BINDING; SPEC_ACTOR_WORKTREE; SPEC_ACTOR_AGENT_DISCOVERY; SPEC_ACTOR_SCANNER; SPEC_ACTOR_CREATE
 
    **Description:**
    ``engine/actors/actorAgent.ts`` owns the Actor's agent file. Its one
@@ -747,14 +843,16 @@ Actor Design Specifications
       export type EnsureAgentResult =
           | { status: 'ready'; mode: string }   // mode = the Actor name
           | { status: 'skipped';
-              reason: 'nameMismatch' | 'duplicateAgent' | 'noWorkspace' | 'writeFailed' };
+              reason: 'nameMismatch' | 'duplicateAgent' | 'noWorkspace' | 'noWorkingFolder' | 'writeFailed' };
 
       /**
-       * Precondition: actor.name resolved to exactly one Actor, or the Actor
-       * was just created. Never throws; a failure is logged and returned.
+       * Precondition: the address of the Actor resolved to exactly one Actor, or
+       * the Actor was just created. `worktree` is the ActorEntry.worktree; it
+       * selects the working folder (SPEC_ACTOR_WORKTREE). Never throws; a
+       * failure is logged and returned.
        */
       export async function ensureActorAgent(
-          actor: { name: string; folder: string; summary?: string; model?: string }
+          actor: { name: string; folder: string; worktree?: string; summary?: string; model?: string }
       ): Promise<EnsureAgentResult>;
 
    ``model`` is the value ``validateModel`` accepted, or the one the command's
@@ -773,14 +871,20 @@ Actor Design Specifications
 
    **Algorithm:**
 
-   1. Calls for the same Actor name are serialized: a second call waits for
-      the first, so two deliveries to one Actor never write the file twice
-      at the same time.
-   2. The target folder is ``.github/agents/`` of the first workspace folder,
-      the folder the actors folder is resolved against
-      (``SPEC_CFG_PATHRESOLVER``). No workspace folder → ``skipped``
-      (``noWorkspace``).
-   3. ``discoverAgentModes()`` (``SPEC_ACTOR_AGENT_DISCOVERY``); the
+   1. Calls for the same Actor are serialized by its canonical address
+      (``SPEC_ACTOR_ADDRESS``; ``name`` for a root Actor), so a second call waits
+      for the first and two deliveries to one Actor never write the file twice
+      at the same time, while Actors of the same name in different locations do
+      not wait for each other.
+   2. The working folder is the first workspace folder for a root Actor, the
+      folder the actors folder is resolved against
+      (``SPEC_CFG_PATHRESOLVER``), and ``worktreeFolder(root, worktree)`` for a
+      worktree Actor (``SPEC_ACTOR_WORKTREE``). The target folder is
+      ``.github/agents/`` of it. No workspace folder → ``skipped``
+      (``noWorkspace``). A working folder that is no directory → ``skipped``
+      (``noWorkingFolder``), and nothing is created, not even the folder.
+   3. ``discoverAgentModes()`` for a root Actor, ``discoverAgentModes(<working
+      folder>)`` for a worktree Actor (``SPEC_ACTOR_AGENT_DISCOVERY``); the
       candidates are the entries whose identity equals the Actor name.
 
       * More than one → no file is touched; one warning notification
@@ -809,7 +913,9 @@ Actor Design Specifications
    6. Return ``{ status: 'ready', mode: <Actor name> }``.
 
    **File content** (steps 4 and 5; ``<rel>`` is the workspace-relative path
-   of ``<Actor folder>/context.md`` with forward slashes):
+   of ``<Actor folder>/context.md`` with forward slashes for a root Actor, and
+   the absolute path of that file with forward slashes for a worktree Actor, whose
+   ``context.md`` is outside its working folder):
 
    .. code-block:: text
 
@@ -830,6 +936,17 @@ Actor Design Specifications
    content is never written: the persona is referenced from ``context.md``
    (``REQ_ACTOR_WHOAMI`` AC-8).
 
+   **File name and identity:** The file of a worktree Actor is named
+   ``<name>@<worktree>.agent.md`` with front matter ``name: "<name>@<worktree>"``
+   and line 1 ``You act as Actor <name>@<worktree>`` (while a root Actor keeps
+   ``<name>.agent.md`` and bare ``name``). Reason: ``REQ_ACTOR_WHOAMI`` AC-9
+   does not assume ``.github/agents/`` is git-ignored; when a repository tracks
+   ``.github/agents/<name>.agent.md``, a worktree checkout already contains it.
+   Using the unqualified name would overwrite that tracked file with a
+   machine-specific absolute ``context.md`` path and cause merge conflicts or
+   silent overwrites on merge. Qualifying the file name, front-matter ``name``,
+   line 1, chat title and ``JarvisActor.name`` with ``<name>@<worktree>`` keeps
+   tracked root agents untouched and gives every surface one uniform identity.
    **Model value:** The line holds the ``model`` value of the catalog entry
    (``SPEC_AUT_LISTMODELS``), the identifier of the language model. Reason: in
    the source of VS Code 1.148.0 (read there, not yet observed live in Jarvis)
@@ -877,10 +994,10 @@ Actor Design Specifications
      the file changes, and an unchanged file is not written.
    * AC-4: The check runs only at the three callers: not at extension
      startup and not in a rescan.
-   * AC-5: A caller reaches it only after the Actor name resolved to exactly
+   * AC-5: A caller reaches it only after the Actor address resolved to exactly
      one Actor (``resolveActorForChat``) or after creation checked that no
-     Actor of that name exists (``SPEC_ACTOR_CREATE`` step 2); an ambiguous
-     name therefore never gets an agent created or changed.
+     Actor of that name exists in that location (``SPEC_ACTOR_CREATE`` step 2);
+     an ambiguous address therefore never gets an agent created or changed.
    * AC-6: A file named ``<Actor name>.agent.md`` that is not the Actor's
      agent, or two agents with the Actor's name, leave every file unchanged,
      show one warning per file and reason and window session, and return
@@ -890,7 +1007,8 @@ Actor Design Specifications
    * AC-8: ``jarvis_whoAmI`` is neither registered as Language Model or MCP
      tool nor contributed in ``package.json``, and the kernel instructions
      asset does not mention it.
-   * AC-9: Concurrent calls for one Actor name are serialized.
+   * AC-9: Concurrent calls for one Actor address are serialized; calls for
+     different addresses are not.
    * AC-10: The kernel instructions asset has no identity section, and its
      remaining sections keep their numbers (``## 1.`` to ``## 4.``).
    * AC-11: A created agent file has a ``description`` that is the summary on
@@ -900,6 +1018,12 @@ Actor Design Specifications
      file and the call passed ``model``. A call from ``resolveActorForChat``
      passes none, queries no model list and keeps every ``model`` entry of an
      existing file (``REQ_ACTOR_WHOAMI`` AC-14).
+   * AC-13: The agent file of a worktree Actor is
+     ``.github/agents/<name>@<worktree>.agent.md`` in its worktree folder, with
+     front matter ``name: "<name>@<worktree>"``, line 1
+     ``You act as Actor <name>@<worktree>``, and line 2 holding the absolute
+     path of ``context.md``. A missing worktree folder gives
+     ``noWorkingFolder`` and creates nothing.
 
 
 
@@ -907,23 +1031,25 @@ Actor Design Specifications
 .. spec:: Agent Discovery
    :id: SPEC_ACTOR_AGENT_DISCOVERY
    :status: implemented
-   :links: REQ_ACTOR_AGENT_DISCOVERY; REQ_ACTOR_FILES_TREE; SPEC_ACTOR_WHOAMI
+   :links: REQ_ACTOR_AGENT_DISCOVERY; REQ_ACTOR_WORKTREE; REQ_ACTOR_FILES_TREE; SPEC_ACTOR_WHOAMI
 
    **Description:**
-   ``engine/sessions/agentDiscovery.ts`` finds the agents of the workspace,
-   so that an Actor's agent can be found by its name
+   ``engine/sessions/agentDiscovery.ts`` finds the agents of the workspace, or
+   of one working folder, so that an Actor's agent can be found by its name
    (``SPEC_ACTOR_WHOAMI``).
 
    .. code-block:: typescript
 
       export interface AgentModeEntry {
           name: string;      // identity
-          filePath: string;  // workspace-relative, e.g. ".github/agents/syspilot.cm.agent.md"
+          filePath: string;  // relative to the scanned folder, e.g. ".github/agents/syspilot.cm.agent.md"
       }
-      export async function discoverAgentModes(): Promise<AgentModeEntry[]>;
+      /** `workingFolder` given → scan only that folder; omitted → every workspace folder. */
+      export async function discoverAgentModes(workingFolder?: string): Promise<AgentModeEntry[]>;
 
    **Discovery:** ``readdir`` ``<folder>/.github/agents/`` of each
-   workspace folder; take every file ending in ``.agent.md``
+   scanned folder (the working folder when given, else each
+   workspace folder); take every file ending in ``.agent.md``
    (case-insensitive); skip files whose frontmatter contains
    ``user-invocable: false`` (default include, explicit opt-out). Identity
    is the trimmed frontmatter ``name`` when non-empty, else the file name
@@ -940,6 +1066,165 @@ Actor Design Specifications
    * AC-2: The identity rule is frontmatter ``name`` or file stem.
    * AC-3: No discovery result is cached across calls.
    * AC-4: The module offers no picker; ``pickAgentMode`` does not exist.
+   * AC-5: With ``workingFolder`` only that folder's ``.github/agents/`` is read;
+     the agents of the workspace do not appear in the result of a worktree.
+
+
+.. spec:: Actor Worktrees
+   :id: SPEC_ACTOR_WORKTREE
+   :status: implemented
+   :links: REQ_ACTOR_WORKTREE; REQ_ACTOR_WORKTREECREATE; SPEC_ACTOR_SCANNER; SPEC_ACTOR_CREATE
+
+   **Description:**
+   ``engine/actors/actorWorktree.ts`` holds everything that knows where a
+   worktree is and how Git is asked about it. It has no other Git use. The
+   discovery of the Actors of a worktree is a step of the scanner
+   (``SPEC_ACTOR_SCANNER`` step 2).
+
+   .. code-block:: typescript
+
+      /** <dirname(root)>/<basename(root)>.worktrees/<worktree>; `root` = first workspace folder. */
+      export function worktreeFolder(root: string, worktree: string): string;
+
+      /** Working folder of an Actor: root for a root Actor, worktreeFolder(...) otherwise. */
+      export function actorWorkingFolder(root: string, actor: { worktree?: string }): string;
+
+      /** Absolute folders of `git worktree list --porcelain` in `root`, normalised. [] when git fails. */
+      export async function listGitWorktrees(root: string): Promise<string[]>;
+
+      /** `git worktree add --detach <folder>` in `root`. Throws Error("worktree creation failed: <first line Git printed>"). */
+      export async function createGitWorktree(root: string, folder: string): Promise<void>;
+
+   **Git calls:** both functions use ``execFile('git', args, { cwd: root })``
+   without a shell; the folder is an argument, never part of a command line.
+   Reason: the worktree name is validated (``SPEC_ACTOR_CREATE``
+   ``validateWorktreeName``), but the path of the root is not under that rule,
+   and an argument vector needs no quoting. ``git worktree add`` creates the
+   parent folder ``<root name>.worktrees`` itself. ``listGitWorktrees`` takes
+   the ``worktree <path>`` lines of the porcelain output; paths are compared
+   after ``path.normalize``, with trailing separators removed and, on Windows,
+   case-insensitive. A worktree "exists" when ``worktreeFolder`` is in that
+   list (``REQ_ACTOR_WORKTREECREATE`` AC-3). A folder that exists on disk but is
+   not in the list does not exist as a worktree; ``git worktree add`` then fails
+   and its message is returned in the error (AC-3).
+
+   **Working folder and memory:** an Actor's chat, its agent file
+   (``SPEC_ACTOR_WHOAMI``) and the discovery of its agent
+   (``SPEC_ACTOR_AGENT_DISCOVERY``) use ``actorWorkingFolder``. ``context.md``
+   and ``actor.yaml`` stay in ``ActorEntry.folder``, under the actors folder of
+   the root (``REQ_ACTOR_WORKTREE`` AC-5). The folder of a worktree Actor is
+   therefore outside its working folder, and the file tools of its chat reach
+   ``context.md`` through the absolute path in its agent file.
+
+   **Missing working folder:** ``actorWorkingFolder`` is a computation only.
+   Whoever opens a chat or maintains an agent first tests that the folder is a
+   directory; if it is not, the caller shows
+   ``Jarvis: The worktree folder of Actor "<address>" does not exist: <folder>``
+   as an error notification and creates nothing (``SPEC_COM_BINDING``). The
+   scanner does not test it, so the Actor stays in the view and receives messages
+   (``REQ_ACTOR_WORKTREE`` AC-6).
+
+   **Acceptance Criteria:**
+
+   * AC-1: The folder of a worktree is ``<dirname(root)>/<basename(root)>.worktrees/<worktree>``
+     and no other location is searched.
+   * AC-2: Jarvis calls Git only through ``listGitWorktrees`` and
+     ``createGitWorktree``, only with ``worktree list --porcelain`` and
+     ``worktree add --detach``, never through a shell.
+   * AC-3: A worktree exists exactly when its folder is in the list of
+     ``listGitWorktrees``; a failed ``git`` call lists none.
+   * AC-4: No function of this module removes, moves or changes an existing
+     worktree.
+   * AC-5: The scanner and the tree never test the working folder of an Actor;
+     only opening a chat and maintaining an agent do.
+
+
+.. spec:: Actor Addresses
+   :id: SPEC_ACTOR_ADDRESS
+   :status: implemented
+   :links: REQ_ACTOR_ADDRESS; REQ_ACTOR_WORKTREE; SPEC_ACTOR_SCANNER; SPEC_ACTOR_WORKTREE
+
+   **Description:**
+   ``ActorScanner`` (``engine/actors/actorScanner.ts``) owns the address of
+   every Actor; nothing else builds or parses one. The functions below are the
+   whole of it.
+
+   .. code-block:: typescript
+
+      /** Canonical address: localName for a root Actor, `${localName}@${worktree}` otherwise; undefined when localName or worktree contains "@". */
+      export function canonicalAddress(localName: string, worktree?: string): string | undefined;
+
+      class ActorScanner {
+          /** Parses `input` (name | name@ | name@worktree; anything else is 'unknown') and resolves it
+           *  in the location it names; a bare name uses `from` (the worktree of the sender, undefined = root). */
+          resolveAddress(input: string, from?: string): ActorLookup;
+
+          /** Form of `canonical` that the Actor in location `from` can pass back as `session`:
+           *  worktree Actors ALWAYS as `name@worktree`; root Actors as `name@` when `from` is a worktree
+           *  and bare `name` when `from` is root; `canonical` unchanged when no Actor has that address. */
+          relativeAddress(canonical: string, from?: string): string;
+
+          /** The Actor of a chat: entry.name === title (bare name for root, `name@worktree` for worktree)
+           *  and actorWorkingFolder(root, actor) === workingFolder, exactly one entry, else undefined. */
+          actorOfChat(title: string, workingFolder: string): ActorEntry | undefined;
+      }
+
+   **Parsing:** ``input`` is split at ``@``. More than one ``@``, an empty name
+   or an empty ``input`` → ``unknown``. No ``@`` → location ``from``. ``name@``
+   → the root. ``name@worktree`` → that worktree. The lookup is
+   ``resolveName(name, location)`` (``SPEC_ACTOR_SCANNER``). There is no second
+   attempt in another location (``REQ_ACTOR_ADDRESS`` AC-3).
+
+   **Canonical form is a spelling of the same grammar.** A canonical address
+   resolved with ``from`` omitted gives the Actor itself, so stored
+   ``destination`` and ``sender`` values are found by the same function and the
+   scanner needs no second index. A legacy bare name in the queue is a root
+   address (``REQ_ACTOR_ADDRESS`` AC-2).
+
+   **Return form:** ``relativeAddress`` finds the entries whose ``address``
+   equals ``canonical``; none → ``canonical``. Otherwise, any worktree Actor is
+   returned as ``name@worktree`` regardless of ``from`` (matching its tree
+   label, tab title and agent name); a root Actor is returned as ``name@`` when
+   ``from`` is a worktree and as bare ``name`` when ``from`` is the root. This
+   is the form of ``jarvis_receiveMessage`` ``sender``, of the ``name`` of each
+   ``jarvis_listActors`` entry, and of the valid-addresses error list
+   (``SPEC_COM_TOOLS``). Local bare-name resolution in ``resolveAddress`` stays
+   in place so a worktree Actor can still address its own team by bare name
+   without ever falling back to the root.
+
+   **Caller:** ``ToolCallContext`` carries ``workingFolder`` besides
+   ``session``, ``title`` and ``chat`` (``SPEC_COM_TOOLS``). It is read from the
+   session state of the AHP session (its first working directory), never from
+   the tool input. The caller is ``actorOfChat(title, workingFolder)``; the
+   location ``from`` is its ``worktree``. Folders are compared as normalised
+   absolute paths, case-insensitive on Windows.
+
+   **Non-Actor senders:** callers that are not an Actor chat call
+   ``resolveAddress(input)`` with ``from`` omitted, i.e. the root, and store
+   ``actor.address`` (``SPEC_COM_INBOX``, ``SPEC_ENG_API``,
+   ``SPEC_AUT_HEARTBEAT_RESOLVER_REUSE``).
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``resolveAddress('a')`` from the root and ``resolveAddress('a@')``
+     from any location return the root Actor ``a``; ``resolveAddress('a')`` from
+     worktree ``w`` returns the Actor ``a`` of ``w`` and never the root Actor
+     ``a``.
+   * AC-2: ``resolveAddress('a@w')`` returns the Actor ``a`` of worktree ``w``
+     from any location, and ``unknown`` when ``w`` has no such Actor.
+   * AC-3: An input with more than one ``@``, or with an empty name, is
+     ``unknown``.
+   * AC-4: ``relativeAddress`` of the canonical address of an Actor, with the
+     location of any caller, yields a value that ``resolveAddress`` called from
+     that location resolves to the same Actor.
+   * AC-5: ``relativeAddress`` returns an unknown value unchanged.
+   * AC-6: ``actorOfChat`` returns the Actor only for a title and a working
+     folder that match exactly one entry; a title that matches while the folder
+     does not gives ``undefined``.
+   * AC-7: No tool takes the sender, the location or the working folder from its
+     input; they come from the session (``REQ_ACTOR_ADDRESS`` AC-8).
+   * AC-8: In a workspace without worktree Actors every returned address equals
+     the bare name returned before.
 
 
 .. spec:: Actor Session Initialization Prompt

@@ -47,26 +47,31 @@ describe('SPEC_COM_STATE Actor activity', () => {
     });
 
     it('uses the strongest state of matching sessions and refreshes only on state changes', () => {
-        let names = ['Dev', 'Other'];
+        let actors = [{ id: 'dev', name: 'Dev', workingFolder: '/workspace' }, { id: 'other', name: 'Other', workingFolder: '/workspace' }];
         let changes = 0;
-        const activity = new ActorActivity('/workspace', () => names, () => { changes++; });
+        const activity = new ActorActivity(() => actors, () => { changes++; });
         const sessions = [
             { resource: 'one', title: 'Dev', status: 8, workingDirectories: ['/workspace'] },
             { resource: 'two', title: 'Dev', status: 24, workingDirectories: ['/workspace'] },
             { resource: 'three', title: 'Dev', status: 2, workingDirectories: ['/elsewhere'] },
         ];
         activity.update(sessions);
-        expect(activity.state('Dev')).toBe('waiting');
+        expect(activity.state('dev')).toBe('waiting');
         expect(changes).toBe(1);
         activity.update([...sessions]);
         expect(changes).toBe(1);
         activity.update([...sessions, { resource: 'four', title: 'Dev', status: 2, workingDirectories: ['/workspace'] }]);
-        expect(activity.state('Dev')).toBe('error');
-        names = ['Dev', 'Dev'];
+        expect(activity.state('dev')).toBe('error');
+        actors = [...actors, { id: 'dev2', name: 'Dev', workingFolder: '/workspace' }];
         activity.refresh();
-        expect(activity.state('Dev')).toBe('idle');
+        expect(activity.state('dev')).toBe('idle');
+        // The same title in the folder of another Actor belongs to that Actor only.
+        actors = [actors[0], { id: 'dev-wt', name: 'Dev', workingFolder: '/elsewhere' }];
+        activity.refresh();
+        expect(activity.state('dev')).toBe('error');
+        expect(activity.state('dev-wt')).toBe('error');
         activity.update([]);
-        expect(changes).toBe(3);
+        expect(changes).toBe(5);
     });
 });
 
@@ -145,7 +150,7 @@ describe('REQ_COM_STATE AC-2, AC-6, AC-7, AC-8: client-to-tree state lifecycle',
         await scanner.rescan();
         let treeRefreshes = 0;
         let treeProvider: ActorTreeProvider | undefined;
-        const activity = new ActorActivity(workspace, () => scanner.actors.map(a => a.name), () => treeProvider?.refresh());
+        const activity = new ActorActivity(() => scanner.actors.map(a => ({ id: a.id, name: a.name, workingFolder: workspace })), () => treeProvider?.refresh());
         treeProvider = new ActorTreeProvider(scanner, activity);
         cleanups.push(() => treeProvider?.dispose());
         treeProvider.onDidChangeTreeData(() => { treeRefreshes++; });
@@ -165,7 +170,7 @@ describe('REQ_COM_STATE AC-2, AC-6, AC-7, AC-8: client-to-tree state lifecycle',
 
         // AC-7: While the client has no connection, no Actor shows an activity icon.
         expect(client.isConnected()).toBe(false);
-        expect(activity.state('Dev')).toBe('idle');
+        expect(activity.state(scanner.actors[0].id)).toBe('idle');
         expect(treeProvider.getTreeItem(node).iconPath).toBeUndefined();
 
         const host = await startStateHost([
@@ -180,7 +185,7 @@ describe('REQ_COM_STATE AC-2, AC-6, AC-7, AC-8: client-to-tree state lifecycle',
         const t0 = Date.now();
         const beforeRefresh = treeRefreshes;
         host.push('root/sessionSummaryChanged', { session: 'copilotcli:/s1', changes: { status: 8 } });
-        await waitUntil(() => treeRefreshes > beforeRefresh && activity.state('Dev') === 'working', 'working state');
+        await waitUntil(() => treeRefreshes > beforeRefresh && activity.state(scanner.actors[0].id) === 'working', 'working state');
         expect(Date.now() - t0).toBeLessThan(2000);
         expect((treeProvider.getTreeItem(node).iconPath as ThemeIcon).id).toBe('loading~spin');
         expect(host.received.filter(m => m === 'listSessions')).toHaveLength(1);
@@ -188,20 +193,20 @@ describe('REQ_COM_STATE AC-2, AC-6, AC-7, AC-8: client-to-tree state lifecycle',
         // AC-8: Every failed request shows as Error, whatever the cause, until the next request runs.
         for (const [status, cause] of [[2, 'rate_limit'], [2 | 32, 'quota'], [2 | 64, 'sign_in'], [2 | 32 | 64, 'model_unavailable']] as const) {
             host.push('root/sessionSummaryChanged', { session: 'copilotcli:/s1', changes: { status, errorCause: cause } });
-            await waitUntil(() => activity.state('Dev') === 'error', `error for ${cause}`);
+            await waitUntil(() => activity.state(scanner.actors[0].id) === 'error', `error for ${cause}`);
             const icon = treeProvider.getTreeItem(node).iconPath as ThemeIcon;
             expect(icon.id).toBe('error');
             expect(icon.color?.id).toBe('charts.red');
         }
         // Remains Error until the next request runs (Working -> Idle).
         host.push('root/sessionSummaryChanged', { session: 'copilotcli:/s1', changes: { status: 8 } });
-        await waitUntil(() => activity.state('Dev') === 'working', 'next request working');
+        await waitUntil(() => activity.state(scanner.actors[0].id) === 'working', 'next request working');
         expect((treeProvider.getTreeItem(node).iconPath as ThemeIcon).id).toBe('loading~spin');
 
         // AC-7: When the connection is lost, no Actor shows an activity icon.
         alive.delete(1001);
         await host.crash();
-        await waitUntil(() => !client.isConnected() && activity.state('Dev') === 'idle', 'disconnected clears state');
+        await waitUntil(() => !client.isConnected() && activity.state(scanner.actors[0].id) === 'idle', 'disconnected clears state');
         expect(treeProvider.getTreeItem(node).iconPath).toBeUndefined();
     });
 
@@ -217,7 +222,7 @@ describe('REQ_COM_STATE AC-2, AC-6, AC-7, AC-8: client-to-tree state lifecycle',
         const scanner = new ActorScanner(() => actorsDir, () => {});
         await scanner.rescan();
         let treeProvider: ActorTreeProvider | undefined;
-        const activity = new ActorActivity(workspace, () => scanner.actors.map(a => a.name), () => treeProvider?.refresh());
+        const activity = new ActorActivity(() => scanner.actors.map(a => ({ id: a.id, name: a.name, workingFolder: workspace })), () => treeProvider?.refresh());
         treeProvider = new ActorTreeProvider(scanner, activity);
         cleanups.push(() => treeProvider?.dispose());
         const node = { kind: 'actor' as const, id: scanner.actors[0].id };
@@ -238,7 +243,7 @@ describe('REQ_COM_STATE AC-2, AC-6, AC-7, AC-8: client-to-tree state lifecycle',
         client.onSessionsChanged(sessions => activity.update(sessions));
         client.start();
         await waitUntil(() => client.isConnected(), 'first connection');
-        expect(activity.state('Dev')).toBe('idle');
+        expect(activity.state(scanner.actors[0].id)).toBe('idle');
 
         // Host restarts while the client is away, and a request on 'Dev' has started (status: 8 InProgress).
         const second = await startStateHost([
@@ -249,7 +254,7 @@ describe('REQ_COM_STATE AC-2, AC-6, AC-7, AC-8: client-to-tree state lifecycle',
         alive.add(1002);
         await first.crash();
 
-        await waitUntil(() => client.isConnected() && activity.state('Dev') === 'working', 'reconnected with working state');
+        await waitUntil(() => client.isConnected() && activity.state(scanner.actors[0].id) === 'working', 'reconnected with working state');
         expect((treeProvider.getTreeItem(node).iconPath as ThemeIcon).id).toBe('loading~spin');
     });
 });

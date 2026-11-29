@@ -13,10 +13,23 @@ const WINDOWS_RESERVED = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
 export function validateActorName(name: string): void {
     const trimmed = (name ?? '').trim();
     if (!trimmed) { throw new Error('invalid actor name: name must not be empty'); }
+    if (trimmed.includes('@')) { throw new Error('invalid actor name: must not contain "@"'); }
     if (/^\.+$/.test(trimmed)) { throw new Error('invalid actor name: must not consist only of dots'); }
     if (INVALID_PATH_CHARS.test(trimmed)) { throw new Error('invalid actor name: contains forbidden character (/ \\ : * ? " < > |)'); }
     if (CONTROL_CHARS.test(trimmed)) { throw new Error('invalid actor name: contains null or control character'); }
     if (WINDOWS_RESERVED.test(trimmed)) { throw new Error(`invalid actor name: "${trimmed}" is a reserved Windows device name`); }
+}
+
+/** The rules of validateActorName for a worktree folder name, plus: no actor.yaml may sit in `<actorsFolder>/<worktree>` (that would be a root Actor). */
+export async function validateWorktreeName(worktree: string, actorsFolder: string): Promise<void> {
+    try {
+        validateActorName(worktree);
+    } catch (err) {
+        throw new Error((err instanceof Error ? err.message : String(err)).replace('invalid actor name:', 'invalid worktree name:'));
+    }
+    if (fs.existsSync(path.join(actorsFolder, worktree, 'actor.yaml'))) {
+        throw new Error(`invalid worktree name: "${worktree}" is the folder of an Actor`);
+    }
 }
 
 /** InputBox validator wrapper — returns an error string, or null when valid. */
@@ -73,33 +86,39 @@ export async function validateModel(model: string, listModels: () => Promise<Mod
 export interface WriteActorFilesArgs {
     name: string;
     summary: string;
+    worktree?: string;
 }
 
-/** Writes actor.yaml (name, summary) and context.md into a new Actor folder; callers have validated the summary. */
+/**
+ * Writes actor.yaml (name, summary) and context.md into a new Actor folder; callers have validated the summary.
+ * The folder takes the bare name; the YAML name and the context.md heading are `name@worktree` for a worktree Actor.
+ */
 export async function writeActorFiles(actorsFolder: string, args: WriteActorFilesArgs): Promise<string> {
-    const targetFolder = path.join(actorsFolder, args.name);
+    const targetFolder = path.join(actorsFolder, ...(args.worktree ? [args.worktree] : []), args.name);
+    const actorName = args.worktree ? `${args.name}@${args.worktree}` : args.name;
     await fs.promises.mkdir(targetFolder, { recursive: true });
     const yamlLines = [
-        `name: ${yamlString(args.name)}`,
+        `name: ${yamlString(actorName)}`,
         `summary: ${yamlString(args.summary)}`,
         '',
     ];
     await fs.promises.writeFile(path.join(targetFolder, 'actor.yaml'), yamlLines.join('\n'), 'utf8');
-    await fs.promises.writeFile(path.join(targetFolder, 'context.md'), `# ${args.name}\n\n${args.summary}\n`, 'utf8');
+    await fs.promises.writeFile(path.join(targetFolder, 'context.md'), `# ${actorName}\n\n${args.summary}\n`, 'utf8');
     return targetFolder;
 }
 
 /**
- * Rescans, then returns the folder that blocks creating `name`, or undefined:
- * `<actorsFolder>/<name>` when it exists on disk (with or without actor.yaml),
- * otherwise the folder of an Actor whose name is `name` (any resolveName
- * result other than 'unknown'; for 'ambiguous' the first match).
+ * Rescans, then returns the folder that blocks creating `name` in the location
+ * `worktree` (the root when omitted), or undefined: `<actorsFolder>[/<worktree>]/<name>`
+ * when it exists on disk (with or without actor.yaml), otherwise the folder of an
+ * Actor of that location whose name is `name` (any resolveName result other than
+ * 'unknown'; for 'ambiguous' the first match). A same-named Actor elsewhere does not block.
  */
-export async function existingActorFolder(actorsFolder: string, name: string, scanner: ActorScanner): Promise<string | undefined> {
+export async function existingActorFolder(actorsFolder: string, name: string, scanner: ActorScanner, worktree?: string): Promise<string | undefined> {
     await scanner.rescan();
-    const targetPath = path.join(actorsFolder, name);
+    const targetPath = path.join(actorsFolder, ...(worktree ? [worktree] : []), name);
     if (fs.existsSync(targetPath)) { return targetPath; }
-    const lookup = scanner.resolveName(name);
+    const lookup = scanner.resolveName(name, worktree);
     if (lookup.status === 'found') { return lookup.actor.folder; }
     if (lookup.status === 'ambiguous') { return lookup.matches[0].folder; }
     return undefined;

@@ -128,7 +128,9 @@ Engine Requirements
      shape ``{ name: string; summary: string; agent: string; folder: string;
      id: string }`` — the entry shape of the former ``jarvis_listActors``
      tool, which the Jarvis AHP client replaces by ``jarvis_listActors`` of
-     ``SPEC_COM_TOOLS`` (name and summary only).
+     ``SPEC_COM_TOOLS`` (name and summary only). ``JarvisActor`` also carries
+     ``address`` (the canonical address, ``REQ_ACTOR_ADDRESS`` AC-2) and, for an
+     Actor of a worktree, ``worktree`` (the worktree name).
    * AC-2: ``listActors()`` returns one ``JarvisActor`` per Actor discovered per
      ``REQ_ACTOR_TREE`` AC-2, from the current Actor scan.
    * AC-3: The method performs no filesystem scan of its own — it is a
@@ -142,6 +144,12 @@ Engine Requirements
      read ``listActors()`` again after each scan. The member is additive: ``version`` stays
      ``2`` (``REQ_ENG_CONTRACT`` AC-3) and an add-on SHALL check that the member exists
      before using it.
+   * AC-7: Actors of the same base name in different locations SHALL be
+     returned as separate entries whose ``name`` and ``address`` are both the
+     canonical name (``name`` for a root Actor, ``name@worktree`` for a worktree
+     Actor; ``REQ_ACTOR_ADDRESS``). Because ``name`` is qualified for worktree
+     Actors, add-ons that match an Actor by ``name`` tell root and worktree
+     Actors apart without ambiguity.
 
 
 .. req:: Actor Node Mark API

@@ -186,8 +186,7 @@ async function connected(host: RichHost, over: { actors?: string[]; tools?: AhpT
         isPidAlive: () => true,
         retryBaseDelayMs: 20, retryMaxDelayMs: 60, connectTimeoutMs: 1500, requestTimeoutMs: 1500,
         messagePath: {
-            workspaceFolder: WORKSPACE,
-            actorNames: () => over.actors ?? ['Developer', 'Architect'],
+            actors: () => (over.actors ?? ['Developer', 'Architect']).map(name => ({ name, workingFolder: WORKSPACE })),
             tools: over.tools ?? makeTools(calls),
             agentWaitCreateMs: over.agentWaitCreateMs ?? 300,
             agentWaitExistingMs: over.agentWaitExistingMs ?? 100,
@@ -200,7 +199,7 @@ async function connected(host: RichHost, over: { actors?: string[]; tools?: AhpT
     return { client, lines, calls };
 }
 
-const REQ = (name: string) => ({ name, startupText: `You are the Actor "${name}". Read your memory.` });
+const REQ = (name: string, workingFolder = WORKSPACE, address = name) => ({ name, address, workingFolder, startupText: `You are the Actor "${name}". Read your memory.` });
 
 describe('SPEC_COM_BINDING: working folders', () => {
     it('compares folders across the spellings of the extension host and of the Agent Host', () => {
@@ -223,8 +222,8 @@ describe('SPEC_COM_BINDING: finding the chat of an Actor (REQ_COM_CHATNAME AC-2,
         host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
         const { client } = await connected(host);
 
-        expect(await client.findActorChat('Developer')).toBe(dev.uri);
-        expect(await client.findActorChat('Missing')).toBeUndefined();
+        expect(await client.findActorChat('Developer', WORKSPACE)).toBe(dev.uri);
+        expect(await client.findActorChat('Missing', WORKSPACE)).toBeUndefined();
         expect(host.createParams).toHaveLength(0);
         const chat = await client.ensureActorChat(REQ('Developer'));
         expect(chat).toEqual({ session: dev.uri, created: false });
@@ -238,7 +237,7 @@ describe('SPEC_COM_BINDING: finding the chat of an Actor (REQ_COM_CHATNAME AC-2,
         host.addSession('Developer', WORKSPACE, '2026-10-28T11:00:00Z', 'copilotcli:/new');
         const { client, lines } = await connected(host);
         expect((await client.ensureActorChat(REQ('Developer'))).session).toBe('copilotcli:/new');
-        expect(lines.some(l => l.startsWith('warn') && l.includes('2 chats carry the name of Actor "Developer"'))).toBe(true);
+        expect(lines.some(l => l.startsWith('warn') && l.includes('2 chats carry the name of Actor "Developer"') && l.includes(`in ${WORKSPACE};`))).toBe(true);
     });
 
     it('prefers a chat that is not archived, even an older one, and restores nothing', async () => {
@@ -246,7 +245,7 @@ describe('SPEC_COM_BINDING: finding the chat of an Actor (REQ_COM_CHATNAME AC-2,
         host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z', 'copilotcli:/active');
         host.addSession('Developer', WORKSPACE, '2026-10-28T11:00:00Z', 'copilotcli:/archived').status = 97;
         const { client } = await connected(host);
-        expect(await client.findActorChat('Developer')).toBe('copilotcli:/active');
+        expect(await client.findActorChat('Developer', WORKSPACE)).toBe('copilotcli:/active');
         expect(host.ofType('session/isArchivedChanged')).toHaveLength(0);
     });
 
@@ -283,6 +282,47 @@ describe('SPEC_COM_BINDING: finding the chat of an Actor (REQ_COM_CHATNAME AC-2,
         expect(host.createParams).toHaveLength(1);
         expect(a.session).toBe(b.session);
         expect([a.created, b.created].sort()).toEqual([false, true]);
+    });
+});
+
+describe('SPEC_COM_BINDING: chats of Actors in worktrees (REQ_ACTOR_WORKTREE)', () => {
+    const WT = path.join(os.tmpdir(), 'ws.worktrees', 'wt');
+
+    it('finds a chat by name and working folder: the same title in another folder is another Actor', async () => {
+        const host = await new RichHost().start();
+        const root = host.addSession('Developer', WORKSPACE, '2026-10-28T12:00:00Z');
+        const wt = host.addSession('Developer', WT, '2026-10-28T10:00:00Z');
+        const { client } = await connected(host);
+        expect(await client.findActorChat('Developer', WORKSPACE)).toBe(root.uri);
+        expect(await client.findActorChat('Developer', WT)).toBe(wt.uri);
+        expect(await client.findActorChat('Developer', path.join(os.tmpdir(), 'none'))).toBeUndefined();
+    });
+
+    it('names the worktree folder, not the root, in the warning about duplicate chats, and still takes the newest there', async () => {
+        const host = await new RichHost().start();
+        host.addSession('Developer', WORKSPACE, '2026-10-28T13:00:00Z', 'copilotcli:/root');
+        host.addSession('Developer', WT, '2026-10-28T10:00:00Z', 'copilotcli:/wt-old');
+        host.addSession('Developer', WT, '2026-10-28T11:00:00Z', 'copilotcli:/wt-new');
+        const { client, lines } = await connected(host);
+        expect(await client.findActorChat('Developer', WT)).toBe('copilotcli:/wt-new');
+        const warn = lines.filter(l => l.startsWith('warn') && l.includes('chats carry the name'));
+        expect(warn).toHaveLength(1);
+        expect(warn[0]).toContain(`2 chats carry the name of Actor "Developer" in ${WT}; using copilotcli:/wt-new`);
+        expect(warn[0]).not.toContain(WORKSPACE);
+        await client.findActorChat('Developer', WORKSPACE);
+        expect(lines.filter(l => l.startsWith('warn') && l.includes('chats carry the name'))).toHaveLength(1);
+    });
+
+    it('creates the chat in the working folder of the Actor, titled with the bare name, one chat per address', async () => {
+        const host = await new RichHost().start();
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const { client } = await connected(host);
+        const req = REQ('Developer', WT, 'Developer@wt');
+        const [a, b] = await Promise.all([client.ensureActorChat(req), client.ensureActorChat(req)]);
+        expect(a.session).toBe(b.session);
+        expect(host.createParams).toHaveLength(1);
+        expect(folderKey(host.createParams[0].workingDirectories[0])).toBe(folderKey(WT));
+        expect(host.ofType('session/titleChanged')[0].action.title).toBe('Developer');
     });
 });
 
@@ -407,7 +447,7 @@ describe('SPEC_COM_INBOX / SPEC_COM_INJECT: the announcement (REQ_COM_NOTIFY)', 
         const host = await new RichHost().start();
         host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
         const { client, lines } = await connected(host);
-        await client.deliverAnnouncement({ name: 'Developer', startupText: 'SECRET-STARTUP-TEXT' }, 2);
+        await client.deliverAnnouncement({ ...REQ('Developer'), startupText: 'SECRET-STARTUP-TEXT' }, 2);
         expect(lines.join('\n')).not.toContain('SECRET-STARTUP-TEXT');
         expect(lines.join('\n')).not.toContain(announcementText(2));
         expect(lines.join('\n')).not.toContain(host.token);
@@ -491,7 +531,8 @@ describe('SPEC_COM_TOOLS: calls (REQ_COM_CAPABILITY AC-4, US_COM_SENDER)', () =>
         const done = host.ofType('chat/toolCallComplete')[0];
         expect(done.channel).toBe(dev.chat);
         expect(done.action).toMatchObject({ turnId: 't1', toolCallId: 'c1', result: { success: true, content: [{ type: 'text', text: 'jarvis_sendToActor:Developer' }] } });
-        expect(calls[0].ctx).toEqual({ session: dev.uri, title: 'Developer', chat: dev.chat });
+        expect(calls[0].ctx).toMatchObject({ session: dev.uri, title: 'Developer', chat: dev.chat });
+        expect(folderKey(calls[0].ctx.workingFolder)).toBe(folderKey(WORKSPACE));
         expect(calls[0].input).toEqual({ to: 'Architect', text: 'hi' });
     });
 
@@ -575,7 +616,7 @@ describe('SPEC_COM_CLIENTMODULE: without a connection', () => {
     it('refuses message path calls with a clear error and has no message path when none is configured', async () => {
         const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-ahp-msg-ud-'));
         cleanups.push(() => fs.rmSync(ud, { recursive: true, force: true }));
-        const client = new AhpClient({ userDataDir: ud, log: () => undefined, messagePath: { workspaceFolder: WORKSPACE, actorNames: () => [], tools: [] } });
+        const client = new AhpClient({ userDataDir: ud, log: () => undefined, messagePath: { actors: () => [], tools: [] } });
         cleanups.push(() => client.dispose());
         expect(client.isConnected()).toBe(false);
         await expect(client.ensureActorChat(REQ('Developer'))).rejects.toBeInstanceOf(NotConnectedError);

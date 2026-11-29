@@ -18,7 +18,8 @@ Actor Requirements
    **Description:**
    An Actor SHALL be identified on disk by an ``actor.yaml`` file inside a
    direct child folder of ``jarvis.actors.folder`` (default
-   ``.jarvis/actors/``). It is the leaf marker of the ACTORS tree
+   ``.jarvis/actors/``), or inside a direct child folder of the group folder of
+   a worktree (``REQ_ACTOR_WORKTREE``). It is the leaf marker of the ACTORS tree
    (``REQ_ACTOR_TREE``) and is not bound to a kind registry.
 
    **Acceptance Criteria:**
@@ -38,8 +39,10 @@ Actor Requirements
      entry binding ``actor.yaml`` to ``./schemas/actor.schema.json``.
    * AC-6: When an Actor is created through Jarvis (``REQ_ACTOR_CREATE``,
      ``REQ_ACTOR_CREATETOOL``), the new folder name SHALL be the verbatim
-     input ``name`` value (no slug transformation, no lower-casing),
-     matching the ``name`` written to ``actor.yaml``. This creation
+     input ``name`` value (no slug transformation, no lower-casing). For a root
+     Actor this matches the ``name`` written to ``actor.yaml``; for a worktree
+     Actor ``actor.yaml`` SHALL hold ``<name>@<worktree>``
+     (``REQ_ACTOR_WORKTREE`` AC-1). This creation
      convention does not invalidate manually placed ``actor.yaml`` files
      whose folder and YAML names differ.
    * AC-7: The internal scanner key of an Actor and the ``id`` field in its
@@ -47,13 +50,16 @@ Actor Requirements
      ``actor.yaml`` file, not its
      folder or ``context.md``. This path is derived from the file location;
      ``actor.yaml`` SHALL NOT contain an ``id`` field. Actors SHALL come
-     from direct-child discovery.
-     Actor names SHALL be unique: two Actors with the same YAML ``name`` are
-     a misconfiguration, not a supported case. Jarvis's own creation paths
+     from the discovery of ``REQ_ACTOR_WORKTREE`` AC-2.
+     Actor names SHALL be unique within their location (the root or one
+     worktree): two Actors of one location with the same YAML ``name`` are
+     a misconfiguration, not a supported case. The same name in different
+     locations is supported and is told apart by the address
+     (``REQ_ACTOR_ADDRESS``). Jarvis's own creation paths
      SHALL NOT produce one (``REQ_ACTOR_CREATE`` AC-3,
      ``REQ_ACTOR_CREATETOOL`` AC-7); a duplicate can only come from a
      manual ``actor.yaml`` edit. The ACTORS view still shows
-     both folders, but every name-based function (message destination and
+     both folders, but every address-based function (message destination and
      sender validation, heartbeat destinations, agent file maintenance,
      prompt injection, activity indicator, Kanban owner
      resolution) SHALL refuse to act on the ambiguous name rather than pick
@@ -119,28 +125,33 @@ Actor Requirements
 
 .. req:: ACTORS Tree View
    :id: REQ_ACTOR_TREE
-   :status: approved
+   :status: implemented
    :priority: mandatory
    :links: US_ACTOR_TREE; US_EXP_SIDEBAR; REQ_ACTOR_SCHEMA; REQ_EXP_REACTIVECACHE; REQ_CFG_SCANINTERVAL; REQ_CFG_FOLDERPATHS
 
    **Description:**
    A TreeView SHALL display the Actors found in direct child folders of
-   ``jarvis.actors.folder`` as the ACTORS view of the Jarvis Explorer.
+   ``jarvis.actors.folder``, and the Actors of worktrees grouped by worktree
+   (``REQ_ACTOR_WORKTREE``), as the ACTORS view of the Jarvis Explorer.
 
    **Acceptance Criteria:**
 
    * AC-1: The view SHALL appear in the ``jarvis-explorer`` sidebar
      container. Its title SHALL read ``<workspace name> Actors``, where
      ``<workspace name>`` is the name of the first workspace folder.
-   * AC-2: The view SHALL list only direct child folders of
-     ``jarvis.actors.folder`` that contain an ``actor.yaml`` file. It SHALL
-     NOT descend into child folders or show grouping nodes.
-   * AC-3: Each Actor node SHALL have label equal to the ``actor.yaml``
-     ``name`` field (fallback: folder name when the file is missing,
-     unparseable, or has no ``name``), tooltip equal to ``summary`` (or
-     empty), and ``contextValue`` ``jarvisActor``.
+   * AC-2: The view SHALL list the direct child folders of
+     ``jarvis.actors.folder`` that contain an ``actor.yaml`` file, and the Actors
+     of the worktree groups as ``REQ_ACTOR_WORKTREE`` AC-2 and AC-3 say. It
+     SHALL NOT descend into the folder of an Actor and shows no grouping node
+     other than the worktree groups.
+   * AC-3: Each Actor node SHALL have label equal to the Actor's display name:
+     for a root Actor, the ``actor.yaml`` ``name`` field (fallback: folder name
+     when the file is missing, unparseable, or has no ``name``); for a worktree
+     Actor, ``<local name>@<worktree>`` (``REQ_ACTOR_WORKTREE`` AC-3, AC-9).
+     Tooltip SHALL equal ``summary`` (or empty), and ``contextValue`` SHALL be
+     ``jarvisActor``.
    * AC-4: Actor nodes SHALL be sorted alphabetically by their label,
-     case-insensitive.
+     case-insensitive, in the order of ``REQ_ACTOR_WORKTREE`` AC-3.
    * AC-5: Changing ``jarvis.actors.folder`` SHALL trigger an immediate
      rescan of the view (reactive-cache pattern of ``REQ_EXP_REACTIVECACHE``).
    * AC-6: A change to an Actor's ``actor.yaml`` content SHALL be reflected
@@ -158,9 +169,10 @@ Actor Requirements
      (``REQ_ACTOR_FILES_TREE``); clicking the label still opens the session,
      clicking the expand arrow only expands or collapses.
    * AC-11: No kind categories, filter buttons, or archive feature SHALL be
-     introduced for this view. Moving a folder out of the root's direct
-     children (including into a nested folder) or deleting it is ordinary
-     filesystem management; it is then no longer discovered as an Actor.
+     introduced for this view. Moving a folder out of the direct children of the
+     root or of a worktree group (including into a nested folder) or deleting it
+     is ordinary filesystem management; it is then no longer discovered as an
+     Actor.
    * AC-12: If ``jarvis.actors.folder`` cannot be resolved (e.g. no
      workspace open), the view SHALL show an empty state, not an error.
    * AC-13: The view SHALL use the ``jarvis.actors.folder`` setting
@@ -191,10 +203,11 @@ Actor Requirements
    * AC-3: Before creating, the command SHALL rescan the actors folder and
      then check whether the direct child path ``<actorsFolder>/<name>/``
      exists on disk, including a folder without ``actor.yaml``, or whether
-     an Actor with that ``name`` already exists in any folder
+     an Actor with that ``name`` already exists in the root
      (``REQ_ACTOR_SCHEMA`` AC-7). If either holds, the command SHALL show
      an error notification naming the existing folder and abort without
-     modifying the filesystem.
+     modifying the filesystem. The command creates root Actors only
+     (``REQ_ACTOR_WORKTREECREATE`` AC-9).
    * AC-4: The command SHALL then show an InputBox for the summary, which
      becomes the description of the Actor. A blank value (empty or only white
      space) SHALL be rejected with inline ``validateInput`` feedback; the
@@ -246,16 +259,22 @@ Actor Requirements
    **Acceptance Criteria:**
 
    * AC-1: The Actor's agent SHALL be the agent whose front matter ``name``
-     equals the Actor name (agent identity per
+     equals the Actor's canonical name — the bare name for a root Actor and
+     ``<name>@<worktree>`` for a worktree Actor (agent identity per
      ``REQ_ACTOR_AGENT_DISCOVERY`` AC-3), whatever its file name is.
-   * AC-2: When no agent carries the Actor name, Jarvis SHALL create
-     ``.github/agents/<Actor name>.agent.md`` whose front matter holds
-     ``name: "<Actor name>"``.
+   * AC-2: When no agent carries that name, Jarvis SHALL create
+     ``.github/agents/<Actor canonical name>.agent.md`` in the working folder
+     of the Actor (``REQ_ACTOR_WORKTREE`` AC-4) whose front matter holds
+     ``name: "<Actor canonical name>"`` (so ``<name>@<worktree>.agent.md`` for
+     a worktree Actor, avoiding collision with a tracked ``<name>.agent.md``).
    * AC-3: Jarvis SHALL maintain exactly two lines directly after the front
      matter of the Actor's agent file. Line 1 SHALL read
-     ``You act as Actor <name>``. Line 2 SHALL read ``Your context memory is
-     <workspace-relative path of context.md>. Read it and the files it links
-     if you did not do that already or after a compaction.`` Jarvis SHALL NOT
+     ``You act as Actor <Actor canonical name>``. Line 2 SHALL read ``Your context memory is
+     <path of context.md>. Read it and the files it links
+     if you did not do that already or after a compaction.`` The path SHALL be
+     relative to the workspace for a root Actor and the absolute path for a
+     worktree Actor, whose ``context.md`` lies outside its working folder
+     (``REQ_ACTOR_WORKTREE`` AC-5). Jarvis SHALL NOT
      change anything else in the file.
    * AC-4: Before Jarvis creates an Actor (``REQ_ACTOR_CREATE`` AC-6,
      ``REQ_ACTOR_CREATETOOL`` AC-6), opens an Actor's session, or delivers a
@@ -265,9 +284,11 @@ Actor Requirements
      Actor's agent mode. The check runs at these points and not at
      extension startup, so activation is not slowed. All three points SHALL
      call one and the same routine; none implements its own variant.
-   * AC-5: When the Actor name is carried by more than one Actor
+   * AC-5: When the address of the Actor is carried by more than one Actor
      (``REQ_ACTOR_SCHEMA`` AC-7), Jarvis SHALL NOT create or change an agent
-     for it.
+     for it. When the working folder of the Actor does not exist
+     (``REQ_ACTOR_WORKTREE`` AC-6), Jarvis SHALL NOT create or change one
+     either.
    * AC-6: When ``<Actor name>.agent.md`` exists but its front matter
      ``name`` differs from the Actor name, Jarvis SHALL NOT change that file
      and SHALL NOT treat it as the Actor's agent. It SHALL show a warning
@@ -326,7 +347,8 @@ Actor Requirements
    * AC-1: The tool SHALL be registered whenever ``jarvis.actors.folder`` is
      resolvable at activation time and SHALL appear in the Chat tool picker
      with ``toolReferenceName`` ``jarvis_core_createActor``. Inputs: ``name``
-     and ``summary`` (required), ``model`` and ``initialMessage`` (optional).
+     and ``summary`` (required), ``model`` and ``initialMessage`` (optional),
+     ``worktree`` and ``createWorktree`` (optional, ``REQ_ACTOR_WORKTREECREATE``).
      A caller that still passes ``agent`` SHALL NOT be rejected; the value has
      no effect.
    * AC-2: On a successful create, the shared creation routine SHALL:
@@ -345,7 +367,7 @@ Actor Requirements
      the tool SHALL enqueue it with the Actor's ``name`` as destination and
      ``"jarvis_createActor"`` as sender, before returning.
    * AC-5: The tool SHALL validate ``name`` before any filesystem operation.
-     An empty value, any of ``/ \ : * ? " < > |``, a null or control
+     An empty value, any of ``/ \ : * ? " < > | @``, a null or control
      character, ``.`` or ``..``, or a Windows reserved device name (``CON``,
      ``PRN``, ``AUX``, ``NUL``, ``COM1``–``COM9``, ``LPT1``–``LPT9``,
      case-insensitive) SHALL raise an error ``"invalid actor name:
@@ -354,8 +376,10 @@ Actor Requirements
      ensure the Actor's agent (``REQ_ACTOR_WHOAMI`` AC-4). The tool takes no
      ``agent`` input to validate.
    * AC-7: The tool SHALL rescan the actors folder before this check. When
-     ``<actorsFolder>/<name>/`` already exists, or an Actor with that
-     ``name`` already exists in any folder (``REQ_ACTOR_SCHEMA`` AC-7), the
+     the Actor folder (``<actorsFolder>/<name>/``, or
+     ``<actorsFolder>/<worktree>/<name>/`` with ``worktree``) already exists, or an
+     Actor with that ``name`` already exists in that location
+     (``REQ_ACTOR_SCHEMA`` AC-7), the
      tool SHALL return ``{ created: false, reason: "actor "<name>" already
      exists; no action taken", path: "<workspace-relative folder of the
      existing Actor or path>" }`` without modifying any file, enqueuing any
@@ -391,14 +415,17 @@ Actor Requirements
    :links: US_ACTOR_ACTORS; US_ACTOR_FILES_TREE
 
    **Description:**
-   The agents of the workspace SHALL be determined at runtime by scanning
-   ``.github/agents/`` in the current workspace, so that an Actor's agent can
-   be found by name (``REQ_ACTOR_WHOAMI`` AC-1).
+   The agents of a working folder SHALL be determined at runtime by scanning
+   ``.github/agents/`` in that folder (the workspace, or the folder of a
+   worktree), so that an Actor's agent can be found by name
+   (``REQ_ACTOR_WHOAMI`` AC-1).
 
    **Acceptance Criteria:**
 
    * AC-1: Discovery SHALL scan all ``*.agent.md`` files in
-     ``<workspaceRoot>/.github/agents/``.
+     ``.github/agents/`` of the working folder it is asked for, which is the
+     workspace root unless an Actor of a worktree asks
+     (``REQ_ACTOR_WORKTREE`` AC-4).
    * AC-2: A file is included UNLESS its YAML frontmatter explicitly
      contains ``user-invocable: false``. Files without that key, without
      frontmatter, or with ``user-invocable: true`` SHALL be included.
@@ -455,6 +482,191 @@ Actor Requirements
      agent is carried by every text that Jarvis writes into the chat
      (``REQ_COM_INJECT`` AC-3). When the agent could not be ensured
      (``REQ_ACTOR_WHOAMI`` AC-5, AC-6), no agent is passed.
+.. req:: Actors in Git Worktrees
+   :id: REQ_ACTOR_WORKTREE
+   :status: implemented
+   :priority: required
+   :links: US_ACTOR_WORKTREES; REQ_ACTOR_SCHEMA; REQ_ACTOR_TREE
+
+   **Description:**
+   An Actor SHALL be able to belong to one worktree of the Git repository of the
+   workspace. In this text the **root** is the workspace folder of the window and
+   a **worktree** is named by the name of its folder. Jarvis finds the folder of
+   a worktree next to the root, at ``<root parent>/<root name>.worktrees/<worktree>``.
+   An Actor that belongs to no worktree is a root Actor.
+
+   **Acceptance Criteria:**
+
+   * AC-1: A root Actor SHALL be stored as before, at
+     ``<actorsFolder>/<name>/actor.yaml``. An Actor of a worktree SHALL be stored
+     at ``<actorsFolder>/<worktree>/<name>/actor.yaml``. The actors folder is the
+     one of the root (``jarvis.actors.folder``); a worktree has none of its own.
+   * AC-2: A direct child folder of the actors folder that contains
+     ``actor.yaml`` SHALL be a root Actor, and discovery SHALL NOT descend into
+     it. A direct child folder that contains no ``actor.yaml`` SHALL be the group
+     of the worktree with that folder name; its direct child folders that
+     contain ``actor.yaml`` SHALL be the Actors of that worktree. No deeper level
+     is visited.
+   * AC-3: The ACTORS view SHALL show the root Actors first and then one group
+     node for each worktree that has at least one Actor. The group node SHALL be
+     labelled ``@<worktree>`` (so worktree groups are distinct from root Actors)
+     and SHALL contain the Actor nodes of that worktree, each labelled
+     ``<name>@<worktree>``. Root Actors, groups and the Actors of a group are
+     each sorted alphabetically by label, case-insensitive. A group node SHALL
+     open no chat and offer no Actor action.
+   * AC-4: The chat of a root Actor SHALL work in the root, and the chat of a
+     worktree Actor SHALL work in the folder of its worktree, in the same way
+     (``REQ_COM_CHATNAME`` AC-2). The agent file of an Actor SHALL be in
+     ``.github/agents/`` of that working folder (``REQ_ACTOR_AGENT_DISCOVERY``
+     AC-1).
+   * AC-5: The ``context.md`` of a worktree Actor SHALL be in its Actor folder
+     under the actors folder of the root, so that the memory of all Actors is in
+     one place.
+   * AC-6: When the folder of the worktree of an Actor does not exist, the Actor
+     SHALL stay in the ACTORS view and SHALL still receive messages. Opening its
+     chat SHALL show an error that names the missing folder and SHALL create
+     neither a chat nor an agent file.
+   * AC-7: An Actor of a worktree SHALL be unique by its name within that
+     worktree, and a root Actor within the root (``REQ_ACTOR_SCHEMA`` AC-7). The
+     same name in two locations is supported (``REQ_ACTOR_ADDRESS``).
+   * AC-8: A worktree name SHALL NOT equal the folder name of a root Actor, and
+     a root Actor SHALL NOT be created with the folder name of a worktree group,
+     because both would be the same folder.
+   * AC-9: In a root Actor's ``actor.yaml``, a ``name`` containing ``@`` SHALL
+     stay visible in the ACTORS view and have no address. In a worktree group
+     ``<worktree>`` (whose folder name contains no ``@``), an ``actor.yaml``
+     ``name`` of ``<local>@<worktree>`` (where ``<local>`` is non-empty and
+     contains no ``@``) and a hand-written bare ``<local>`` (no ``@``) SHALL
+     both be accepted as the canonical identity ``<local>@<worktree>``; any
+     other ``name`` containing ``@`` (such as a mismatched ``@<other>`` suffix)
+     and any Actor under a group folder whose name contains ``@`` SHALL stay
+     visible in the ACTORS view and have no address
+     (``REQ_ACTOR_ADDRESS`` AC-1); no message reaches it.
+
+.. req:: Create an Actor in a Worktree
+   :id: REQ_ACTOR_WORKTREECREATE
+   :status: implemented
+   :priority: required
+   :links: US_ACTOR_WORKTREES; US_ACTOR_CREATETOOL; REQ_ACTOR_WORKTREE; REQ_ACTOR_CREATETOOL
+
+   **Description:**
+   The tool ``jarvis_createActor`` SHALL create an Actor in a worktree of the
+   repository of the workspace, and SHALL create a missing worktree only when it
+   is asked to. The creation of a worktree is a Git operation of Jarvis on the
+   repository of the User; Jarvis never changes or removes a worktree that
+   exists.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The tool SHALL accept two more optional inputs: ``worktree`` (string)
+     and ``createWorktree`` (boolean, default ``false``). Without ``worktree`` the
+     Actor is created in the root, as before. ``createWorktree`` ``true`` without
+     ``worktree`` SHALL raise an error that starts with ``"invalid worktree:"``.
+   * AC-2: The tool SHALL validate ``worktree`` before any file is written. It
+     SHALL apply the name rules of ``REQ_ACTOR_CREATETOOL`` AC-5 and SHALL also
+     reject ``@``, and a violation SHALL raise an error ``"invalid worktree name:
+     <reason>"``. The rule of ``REQ_ACTOR_WORKTREE`` AC-8 SHALL raise the same
+     error.
+   * AC-3: A worktree exists when Git lists the folder of
+     ``REQ_ACTOR_WORKTREE`` as a worktree of the repository of the root. An
+     existing worktree SHALL be used whether ``createWorktree`` is ``true`` or
+     not.
+   * AC-4: When the worktree does not exist and ``createWorktree`` is not
+     ``true``, the tool SHALL raise an error that starts with ``"worktree not
+     found:"`` and names the folder. Nothing is created.
+   * AC-5: When the worktree does not exist and ``createWorktree`` is ``true``,
+     the tool SHALL create it with ``git worktree add --detach`` for that folder,
+     run in the root. A failure of Git, such as no repository, no Git, or a folder
+     that exists but is no worktree, SHALL raise an error that starts with
+     ``"worktree creation failed:"`` and carries the reason Git gave. Nothing else
+     is created.
+   * AC-6: The tool SHALL create a worktree only after every other check has
+     passed: the validation of the inputs, the check that no Actor of that name
+     exists in that worktree (``REQ_ACTOR_WORKTREE`` AC-7) and the check of the
+     model. A call that is refused for one of these reasons SHALL leave no new
+     worktree behind.
+   * AC-7: When an Actor of that name exists in that worktree, or its folder
+     exists, the result SHALL be ``created: false`` with no side effect, as in
+     ``REQ_ACTOR_CREATETOOL`` AC-7. An Actor of the same name in the root or in
+     another worktree SHALL NOT prevent the creation.
+   * AC-8: After the worktree exists, creation SHALL write the files (with
+     ``name: "<name>@<worktree>"`` in ``actor.yaml`` and heading
+     ``# <name>@<worktree>`` in ``context.md``), ensure the
+     agent ``<name>@<worktree>.agent.md`` in the working folder of the worktree
+     (``REQ_ACTOR_WHOAMI`` AC-4),
+     queue ``initialMessage`` for the address of the new Actor
+     (``REQ_ACTOR_ADDRESS`` AC-2), rescan and open the chat as for a root Actor
+     (``REQ_ACTOR_CREATETOOL`` AC-3, AC-4 and AC-9).
+   * AC-9: The ``jarvis.newActor`` command SHALL create root Actors only. The
+     Jarvis extension API creates an Actor in a worktree through the same tool
+     (``invokeTool('jarvis_createActor', ...)``) with the same inputs.
+
+.. req:: Actor Addresses
+   :id: REQ_ACTOR_ADDRESS
+   :status: implemented
+   :priority: mandatory
+   :links: US_ACTOR_WORKTREES; US_COM_SEND; US_COM_SENDER; US_COM_FIND; REQ_ACTOR_WORKTREE; REQ_ACTOR_SCHEMA
+
+   **Description:**
+   Every Actor SHALL have one address that tells the root Actors and the Actors
+   of each worktree apart, and Jarvis SHALL use that address in every place where
+   an Actor is named: the tools, the queue, the lists of destinations, the
+   views. The **location** of an Actor is the root or one worktree.
+
+   **Acceptance Criteria:**
+
+   * AC-1: An address SHALL have one of three forms: ``name`` (bare),
+     ``name@worktree`` and ``name@`` (the root, named explicitly). Local Actor
+     names and worktree names passed to Jarvis creation contain no ``@``
+     (``REQ_ACTOR_CREATETOOL`` AC-5, ``REQ_ACTOR_WORKTREECREATE`` AC-2). An
+     Actor that fails the naming rule of ``REQ_ACTOR_WORKTREE`` AC-9 has no
+     address.
+   * AC-2: The **canonical address** SHALL be the bare name for a root Actor
+     and ``name@worktree`` for a worktree Actor. The fields ``destination`` and
+     ``sender`` of a queue entry, the entries of the auto-delivery list and the
+     entries of the message log SHALL hold canonical addresses only, and they
+     SHALL be used as the identity of an Actor without being resolved again. The
+     bare name of a root Actor is the form that these files already hold, so
+     existing entries stay valid and no migration is needed.
+   * AC-3: When an Actor sends, a bare address SHALL name the Actor of that name
+     in the location of the sending Actor; ``name@`` SHALL name the root Actor;
+     ``name@worktree`` SHALL name the Actor of that worktree. There SHALL be no
+     fallback: a bare name never reaches an Actor of another location, also when
+     it is the only Actor of that name.
+   * AC-4: An address that names no Actor SHALL fail with an error that names the
+     value and lists the valid addresses, and nothing is queued. The listed
+     addresses SHALL be in the form of AC-6 for the sending Actor, so that each
+     can be used as it stands. An address that names several Actors, because a
+     location holds two Actors of the same name, SHALL be refused as
+     ``REQ_ACTOR_SCHEMA`` AC-7 says.
+   * AC-5: A sender that is no Actor chat, such as a heartbeat job, a reminder, an
+     add-on or the creation of an Actor with ``initialMessage``, has the root as
+     its location. Its destination SHALL be resolved by AC-3 and stored in the
+     canonical form. A destination that names no Actor SHALL be handled as that
+     sender handles it today (``REQ_AUT_HEARTBEAT_INVALID_STEP_BEHAVIOR``,
+     ``SPEC_ENG_API`` AC-8).
+   * AC-6: Jarvis SHALL return an address to an Actor in a form usable
+     unchanged by that caller: any worktree Actor ALWAYS as ``name@worktree``
+     (regardless of caller), a root Actor seen by a worktree Actor as
+     ``name@``, and a root Actor seen by a root Actor as the bare ``name``.
+     This SHALL hold for the sender returned by ``jarvis_receiveMessage`` and
+     for the Actors returned by ``jarvis_listActors``. Each returned address
+     can be passed unchanged to ``jarvis_sendMessage``. A sender that is no
+     Actor is returned as stored. In a workspace without worktree Actors every
+     returned value equals the one returned before.
+   * AC-7: A reply to the sender returned by ``jarvis_receiveMessage`` SHALL reach
+     the Actor that sent the message, also when the location of the replying Actor
+     has an Actor of the same name.
+   * AC-8: The Actor of a chat SHALL be the Actor whose canonical name
+     (``name`` for a root Actor, ``name@worktree`` for a worktree Actor) equals
+     the title of the chat and whose working folder is the working folder of
+     the chat (``REQ_COM_CHATNAME`` AC-2). A tool call SHALL NOT take the
+     sender, the location or the inbox from its input (``REQ_COM_CAPABILITY``
+     AC-5).
+   * AC-9: The Messages view, the message-flow diagram, the requeue of a message
+     and the delivery of waiting messages SHALL name an Actor by its canonical
+     address and SHALL find its chat from it.
+
 .. req:: Actor Node Context Menu
    :id: REQ_ACTOR_CONTEXTACTIONS
    :status: approved

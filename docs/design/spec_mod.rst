@@ -319,7 +319,7 @@ Modular Delivery Design Specifications
 
 .. spec:: Module Asset Provisioning Helper
    :id: SPEC_MOD_SKILL_PROVISION
-   :status: approved
+   :status: implemented
    :links: REQ_MOD_SKILL_PROVISION; REQ_MOD_SKILL_OPTOUT; SPEC_ENG_API
 
    **Description:**
@@ -381,25 +381,63 @@ Modular Delivery Design Specifications
           // enabled omitted -> assets are functionally required, no user opt-out
       });
 
-   **Algorithm:**
+   **Algorithm (per target folder ``targetDir``, defaulting to workspace root):**
 
-   1. Resolve the workspace root via ``getWorkspaceRoot()``
+   1. Resolve the target folder: ``targetDir ?? getWorkspaceRoot()``
       (``REQ_CFG_PATHSINGLESOURCE``). If undefined, log a warning and return.
-   2. If ``enabled === false``, run the de-provision path
-      (``SPEC_MOD_SKILL_MANIFEST``) and return.
-   3. **Enumerate** the bundle: immediate subdirectories of ``skillsSourceDir``
+      When ``targetDir`` is a worktree folder (not the workspace root) and is
+      not an existing directory on disk, skip without creating the folder and
+      return (consistent with ``SPEC_ACTOR_WORKTREE`` AC-5).
+   2. Acquire a per-``(namespace, manifestKey)`` promise chain so concurrent
+      calls for the same module and target folder run sequentially and never
+      race on file copies or manifest updates.
+   3. If ``enabled === false``, run the de-provision path
+      (``SPEC_MOD_SKILL_MANIFEST``) for this target folder and return.
+   4. **Enumerate** the bundle: immediate subdirectories of ``skillsSourceDir``
       and immediate files of ``instructionsSourceDir``. A missing source
       directory yields an empty list — not an error.
-   4. **Validate** each entry's name starts with ``<namespace>.``. On violation,
+   5. **Validate** each entry's name starts with ``<namespace>.``. On violation,
       log a warning naming the offending entry and exclude it — it is never
       written. This makes the manifest's namespace guarantee structural rather
       than conventional.
-   5. **Write** each valid entry to its target directory, creating parent
-      directories as needed. A file is written only if it is absent or its
-      bytes differ from the bundled file. Skill folders are copied recursively;
-      each contained file is compared individually.
-   6. **Clean up** orphans and **persist** the manifest
+   6. **Write** each valid entry to ``targetDir/.github/skills/`` or
+      ``targetDir/.github/instructions/``, creating parent directories as
+      needed. A file is written only if it is absent or its bytes differ from
+      the bundled file. Skill folders are copied recursively; each contained
+      file is compared individually.
+   7. **Clean up** orphans and **persist** the target-scoped manifest
       (``SPEC_MOD_SKILL_MANIFEST``).
+
+   **Worktree provisioning triggers (``REQ_MOD_SKILL_PROVISION`` AC-7, AC-8):**
+
+   ``JarvisEngine`` keeps a registry of every module that called
+   ``provisionModuleAssets(ctx, config)`` (keyed by ``config.namespace``).
+   Core's own ``jarvis-actor`` provisioning in ``extension.ts`` registers
+   through ``engine.provisionModuleAssets`` the same way add-ons do, so Core
+   and every add-on share one mechanism without changing ``JarvisCoreApi``
+   (``version`` stays ``2``).
+
+   * **Trigger 1 (activation + initial Actor discovery):** Calling
+     ``engine.provisionModuleAssets(ctx, config)`` records ``(ctx, config)``
+     and provisions the workspace root immediately. Once the initial
+     ``actorScanner.rescan()`` completes (or immediately if it has already
+     completed when an add-on activates), the engine collects the distinct
+     existing worktree folders of ``actorScanner.actors`` via
+     ``actorWorkingFolder(root, actor)`` (deduplicated by normalised path,
+     case-insensitive on Windows) and provisions each target folder once per
+     registered module.
+   * **Trigger 2 (before Worktree Actor session creation):** Inside
+     ``resolveActorForChat`` (``extension.ts``), after verifying that a
+     worktree Actor's working folder exists on disk and before
+     ``createSession`` runs, the extension awaits
+     ``engine.provisionWorktree(workingFolder)``, which runs the per-target
+     provisioning helper for every registered module against
+     ``workingFolder``. Because every session-creation path (manual open via
+     ``jarvis.openActorSession``, ``jarvis_createActorSession``, auto-delivery,
+     and manual delivery) passes through ``resolveActorForChat``, assets are
+     guaranteed ready before the session starts even when the worktree and its
+     ``actor.yaml`` were created by hand after startup. Failures log a warning
+     and never block session creation.
 
    **Failure handling:**
    Every filesystem operation is wrapped per-asset. A failure logs a warning
@@ -430,6 +468,17 @@ Modular Delivery Design Specifications
      assets from being processed, and produces no user-facing notification.
    * AC-7: The module's ``.vscodeignore`` does not exclude ``assets/**``, so
      the assets are present in the packaged VSIX.
+   * AC-8: At activation, after initial Actor discovery, each distinct existing
+     worktree folder with at least one discovered Actor is provisioned once per
+     registered module (Core and enabled add-ons); a missing worktree folder is
+     skipped without creating it.
+   * AC-9: Before creating a Worktree Actor session (manual open,
+     ``jarvis_createActorSession``, auto-delivery, or manual delivery),
+     ``engine.provisionWorktree(workingFolder)`` completes for every registered
+     module, including for worktrees and ``actor.yaml`` files added after
+     startup.
+   * AC-10: Concurrent provisioning calls for the same ``(namespace, target)``
+     are serialized so they cannot race on writes or manifest updates.
 
 
 .. spec:: Actor Rule Set Provisioning
@@ -534,7 +583,7 @@ Modular Delivery Design Specifications
 
 .. spec:: Provisioning Manifest & Orphan Cleanup
    :id: SPEC_MOD_SKILL_MANIFEST
-   :status: approved
+   :status: implemented
    :links: REQ_MOD_SKILL_ORPHAN; REQ_MOD_SKILL_OPTOUT
 
    **Description:**
@@ -556,9 +605,14 @@ Modular Delivery Design Specifications
 
    .. code-block:: typescript
 
-      // key:   `jarvis.provisioned.${namespace}`
+      // Workspace root target (unchanged, backwards-compatible):
+      //   key:   `jarvis.provisioned.${namespace}`
+      // Worktree target (targetDir !== root after path normalisation):
+      //   key:   `jarvis.provisioned.${namespace}@${normalizedTargetKey}`
+      //          (normalizedTargetKey: normalised absolute path, POSIX slashes,
+      //           no trailing slash, lowercased on Windows)
       // scope: the CALLING module's ExtensionContext.workspaceState
-      // value: workspace-relative POSIX paths, e.g.
+      // value: target-relative POSIX paths, e.g.
       [
         ".github/skills/jarvis-kanban.board",
         ".github/instructions/jarvis-kanban.yaml.instructions.md"
@@ -566,8 +620,11 @@ Modular Delivery Design Specifications
 
    ``workspaceState`` is per-extension and per-workspace, so one module can
    never read or clear another module's manifest, and provisioning state does
-   not leak between workspaces. Skill folders are recorded as the folder path;
-   removal is recursive on that folder.
+   not leak between workspaces. Scoping the key by target folder ensures that
+   orphan cleanup or de-provisioning in one target folder never removes assets
+   or alters the manifest of another target folder (``REQ_MOD_SKILL_ORPHAN``
+   AC-5). Skill folders are recorded as the folder path; removal is recursive
+   on that folder.
 
    **Cleanup phase (``enabled`` true):**
 
@@ -604,3 +661,6 @@ Modular Delivery Design Specifications
      manifest is emptied, and no file is written.
    * AC-7: Setting ``enabled`` back to ``true`` restores the full asset set on
      the next activation, with no manual step.
+   * AC-8: Provisioning, orphan cleanup, or de-provisioning in one target
+     folder uses only that target's manifest key and never removes or alters
+     assets in the workspace root or in another worktree.

@@ -187,8 +187,8 @@ confirm** are assumptions that no run has checked yet.
 
 .. spec:: Message Tools of the Jarvis AHP Client
    :id: SPEC_COM_TOOLS
-   :status: approved
-   :links: REQ_COM_CAPABILITY; US_COM_SENDER; US_COM_FIND; SPEC_COM_CLIENTMODULE; SPEC_COM_INBOX; SPEC_COM_BINDING
+   :status: implemented
+   :links: REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; US_COM_SENDER; US_COM_FIND; US_COM_SEND; SPEC_COM_CLIENTMODULE; SPEC_COM_INBOX; SPEC_COM_BINDING; SPEC_ACTOR_ADDRESS
 
    **Description:**
    The client publishes four tools to the sessions of the Actors of its
@@ -225,22 +225,37 @@ confirm** are assumptions that no run has checked yet.
 
    **Tools:**
 
-   * ``jarvis_sendMessage`` with ``session`` (the recipient Actor) and ``text``.
+   * ``jarvis_sendMessage`` with ``session`` (the recipient Actor, an address of
+     ``SPEC_ACTOR_ADDRESS``) and ``text``.
      The sender is the Actor whose session made the call
      (``SPEC_COM_BINDING``); the model does not name it, and the old parameter
      ``senderSession`` no longer exists. A call from a chat that is no Actor chat
-     fails with that message. An unknown ``session`` fails with an error that
-     names the value and lists the valid Actor names (``US_COM_SENDER`` AC-2).
-     Otherwise the message is stored (``SPEC_COM_INBOX``) and the result says so.
+     fails with that message. The recipient is
+     ``resolveAddress(session, <worktree of the caller>)``. An unknown ``session``
+     fails with an error that names the value and lists the valid addresses in
+     the relative form of the caller (``US_COM_SENDER`` AC-2,
+     ``REQ_ACTOR_ADDRESS`` AC-4). An ambiguous one fails with the error of
+     ``ambiguousActorMessage``. Otherwise the message is stored with the
+     canonical address of the sender and of the recipient (``SPEC_COM_INBOX``)
+     and the result says so.
    * ``jarvis_receiveMessage`` without parameters. It returns the oldest
      waiting message of the calling Actor with sender and time, and the number
      of messages still waiting, and removes that message from the inbox
-     (``REQ_COM_CAPABILITY`` AC-2). An Actor can only read its own inbox.
+     (``REQ_COM_CAPABILITY`` AC-2). An Actor can only read its own inbox: the
+     entries whose ``destination`` is the canonical address of the caller. The
+     ``sender`` is returned as ``relativeAddress(sender, <worktree of the
+     caller>)``, so a reply with ``jarvis_sendMessage`` reaches the sender
+     (``REQ_ACTOR_ADDRESS`` AC-6 and AC-7).
    * ``jarvis_listActors`` without parameters. It returns the Actors with name
-     and short description (``US_COM_FIND`` AC-1). The source is the evaluation
+     and short description (``US_COM_FIND`` AC-1). The ``name`` of an entry is
+     ``relativeAddress`` of the Actor for the caller, so it can be passed
+     unchanged as ``session`` (``US_COM_FIND`` AC-2). It lists the Actors that
+     have an address and resolve uniquely, the ones of ``getValidDestinations()``
+     except the ``name@`` spellings. The source is the evaluation
      of the ``actor.yaml`` files, as the Actor scanner does today; the client
      and the Agent Host are not asked.
-   * ``jarvis_createActorSession`` with ``actor``. It finds or creates the chat
+   * ``jarvis_createActorSession`` with ``actor``, an address resolved like
+     ``session`` of ``jarvis_sendMessage``. It finds or creates the chat
      of that Actor (``SPEC_COM_BINDING``) and returns its session address.
 
    **Caller:** The client reads the calling chat from the envelope channel of
@@ -249,7 +264,9 @@ confirm** are assumptions that no run has checked yet.
    through the session state it has subscribed to (``FI-2026-10-28``). The host
    writes these fields; a model that was told to claim another sender could
    change only the input of the tool. The Actor is the one whose name equals the
-   title of that session (``SPEC_COM_BINDING``). A tool never takes a sender or
+   title of that session and whose working folder is the working folder of that
+   session (``SPEC_COM_BINDING``, ``SPEC_ACTOR_ADDRESS`` Caller); the session
+   state that the client has subscribed to delivers the working directory. A tool never takes a sender or
    an inbox name from its input, and ``jarvis_receiveMessage`` has no
    ``destination`` parameter any more. In the run of the User in the Agents window the client
    named the calling session correctly, while the model had been told to claim
@@ -282,15 +299,35 @@ confirm** are assumptions that no run has checked yet.
    Actors (every two minutes by default). A chat that the User renames to an
    Actor name later gets the tools at the next scan.
 
+   **Acceptance Criteria:**
+
+   * AC-1: The recipient of ``jarvis_sendMessage`` and the Actor of
+     ``jarvis_createActorSession`` are resolved with ``resolveAddress`` from the
+     location of the caller; a bare name never reaches an Actor of another
+     location.
+   * AC-2: The ``sender`` that ``jarvis_receiveMessage`` returns and the ``name``
+     of each entry of ``jarvis_listActors`` are in the return form of
+     ``relativeAddress`` for the caller (worktree Actors as ``name@worktree``;
+     root Actors as ``name@`` from a worktree and bare ``name`` from the root),
+     and each can be used unchanged as ``session``.
+   * AC-3: A call from a chat that ``actorOfChat`` does not match to exactly one
+     Actor fails as a call from a chat that is no Actor chat.
+   * AC-4: In a workspace without worktree Actors the results equal those of
+     before this change.
+
 .. spec:: Inbox and Announcement
    :id: SPEC_COM_INBOX
-   :status: approved
-   :links: REQ_COM_NOTIFY; REQ_COM_CAPABILITY; US_COM_DELIVERY; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE
+   :status: implemented
+   :links: REQ_COM_NOTIFY; REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_QUEUE; SPEC_ACTOR_ADDRESS; US_COM_DELIVERY; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE
 
    **Description:**
    The inbox is the file of today, ``<workspace>/.jarvis/messages/queue.json``,
    with its entries unchanged: ``destination``, ``sender``, ``text``,
-   ``timestamp`` and ``notified``. The list of Actors with automatic delivery
+   ``timestamp`` and ``notified``. ``destination`` and ``sender`` hold the
+   canonical address of an Actor (``SPEC_ACTOR_ADDRESS``); an entry written
+   before worktrees existed holds a bare name, which is the canonical address of
+   the root Actor of that name. The Actor of an entry is found by
+   ``resolveAddress(<value>)`` from the root, never by a comparison with a name. The list of Actors with automatic delivery
    of today stays the setting of ``US_COM_DELIVERY``. Both live next to the
    workspace of the window. A message for an Actor of another workspace is not
    part of this step.
@@ -298,8 +335,10 @@ confirm** are assumptions that no run has checked yet.
    **Announcement:**
 
    1. The extension watches the inbox file. When it changes, for each Actor
-      with at least one message whose ``notified`` is not set and whose setting
+      (one canonical address) with at least one message whose ``notified`` is not set and whose setting
       asks for automatic delivery, the extension asks the client to announce.
+      The announcement goes to the chat of that Actor, found from its address
+      (``SPEC_COM_BINDING``).
       The User can ask for the same delivery for one Actor by hand (the play
       action of the Messages view).
    2. When the Actor has no chat, the client creates it first
@@ -380,8 +419,8 @@ confirm** are assumptions that no run has checked yet.
 
 .. spec:: Actor Session Binding
    :id: SPEC_COM_BINDING
-   :status: verified
-   :links: REQ_COM_CHATNAME; US_COM_NAME; US_COM_SENDER; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE
+   :status: implemented
+   :links: REQ_COM_CHATNAME; REQ_ACTOR_WORKTREE; US_COM_NAME; US_COM_SENDER; SPEC_ACTOR_ADDRESS; SPEC_ACTOR_WORKTREE; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE
 
    **Description:**
    How the client knows which session is the chat of which Actor.
@@ -394,13 +433,17 @@ confirm** are assumptions that no run has checked yet.
    **Finding the chat of an Actor** (``REQ_COM_CHATNAME`` AC-2 and AC-3):
 
    1. Take the sessions of the Agent Host whose title is exactly the name of the
-      Actor and whose working folder is the workspace of the window. The working
+      Actor and whose working folder is the working folder of the Actor: the
+      workspace of the window for a root Actor, ``worktreeFolder`` for a worktree
+      Actor (``SPEC_ACTOR_WORKTREE``). The working
       folders are the ``workingDirectories`` of the session summary; they are
       compared after normalising the ``file:`` spelling, the ``%3A`` and the case of a
       drive letter on every platform (``FI-2026-10-28``); the rest of the path is
       case-insensitive only where the file system is (not on Linux). The folder keeps an Actor of
-      another workspace with the same name apart. When several remain, take the
-      one modified last and log a warning, because titles are not unique.
+      another workspace, and an Actor of another worktree, with the same name apart. When several remain, take the
+      one modified last and log a warning that includes the working folder
+      (``${matches.length} chats carry the name of Actor "${actorName}" in ${workingFolder}; using ${matches[0].session}``),
+      because titles are not unique (``REQ_COM_CHATNAME`` AC-7).
    2. When none remains, create the chat as described below.
 
    A User who renames the chat of an Actor takes it out of this lookup; the
@@ -419,8 +462,9 @@ confirm** are assumptions that no run has checked yet.
    **Creating the chat of an Actor:** The following steps run in this order
    (``REQ_COM_CHATNAME`` AC-1, ``REQ_COM_NOTIFY`` AC-5):
 
-   1. ``createSession`` with the working folder of the workspace, ``isolation``
-      ``folder`` and the tools of ``SPEC_COM_TOOLS``. The call has no field for
+   1. ``createSession`` with the working folder of the Actor (the workspace for
+      a root Actor, the folder of the worktree for a worktree Actor),
+      ``isolation`` ``folder`` and the tools of ``SPEC_COM_TOOLS``. The call has no field for
       an agent. The agent is carried by each message that is written into the
       chat (``SPEC_COM_INJECT``).
    2. The start-up instruction (``SPEC_COM_INJECT``): it tells the Actor who it
@@ -431,8 +475,19 @@ confirm** are assumptions that no run has checked yet.
    4. Only then may the announcement of ``SPEC_COM_INBOX`` be queued. The
       Agent Host takes the queued items one after the other.
 
+   **Missing working folder:** Before step 1, and before opening or delivering,
+   the client tests that the working folder of the Actor is a directory. When it
+   is not, it shows
+   ``Jarvis: The worktree folder of Actor "<address>" does not exist: <folder>``
+   as an error notification and stops: no session, no agent file and no message
+   is created (``REQ_ACTOR_WORKTREE`` AC-6).
+
    Calls for one Actor run one after the other, so that two deliveries at the
-   same time create one chat and not two.
+   same time create one chat and not two. The lock is keyed by the canonical
+   address of the Actor, so same-named Actors of different locations do not
+   wait for each other and do not share a chat. The publication of the tools
+   (``SPEC_COM_TOOLS``) covers the chats of the Actors of every location: each
+   session that ``actorOfChat`` matches to an Actor gets the tools.
 
    **Title:** The harness keeps a title that a client has set and generates one
    only when none is set. A title set right after the first item stayed through
@@ -440,23 +495,45 @@ confirm** are assumptions that no run has checked yet.
 
    **Finding the Actor of a chat** (the sender of a tool call,
    ``SPEC_COM_TOOLS``): the Actor whose name equals the title of the calling
-   session. The title is read from the session, not from the chat; a second
-   chat of a session has an empty title. A chat without a match is no Actor
-   chat. The User can rename a session at any time, so the client resolves the
+   session and whose working folder equals the working folder of that session
+   (``actorOfChat``, ``SPEC_ACTOR_ADDRESS``). The title is read from the
+   session, not from the chat; a second
+   chat of a session has an empty title. A chat without exactly one match is no
+   Actor chat. The User can rename a session at any time, so the client resolves the
    Actor again on each ``titleChanged`` and keys its state on the session
    address.
 
+   **Acceptance Criteria:**
+
+   * AC-1: The chat of an Actor is found by its canonical name (``name`` for a
+     root Actor, ``name@worktree`` for a worktree Actor) and its working folder,
+     so two Actors of the same base name in different locations have two chats
+     with distinct tab titles and one never finds the chat of the other.
+   * AC-2: A chat is created with the working folder of its Actor and
+     ``isolation`` ``folder``; the title is the canonical name of the Actor
+     (``name`` for a root Actor, ``name@worktree`` for a worktree Actor).
+   * AC-3: Opening, delivering and creating a chat for an Actor whose working
+     folder is missing creates nothing and shows the missing-working-folder
+     error.
+   * AC-4: Calls for one canonical address are serialized; calls for different
+     addresses are not.
+   * AC-5: When several sessions match an Actor in one working folder, the
+     logged warning includes ``workingFolder`` while chat selection (non-archived
+     first, then most recently modified) and routing stay unchanged.
+
 .. spec:: Opening an Actor Chat
    :id: SPEC_COM_OPEN
-   :status: approved
-   :links: REQ_COM_OPEN; SPEC_COM_BINDING; SPEC_COM_CLIENTMODULE
+   :status: implemented
+   :links: REQ_COM_OPEN; REQ_ACTOR_ADDRESS; SPEC_COM_BINDING; SPEC_COM_CLIENTMODULE
 
    **Description:**
    The commands ``jarvis.openActorSession`` (click and Open on an Actor node) and
    ``jarvis.openMessageActorChat`` (label click of an Actor group in the Messages
    view, and click on an Actor in the message-flow diagram, ``SPEC_FLOW_ACTORCLICK``)
    call the client. ``jarvis.openMessageActorChat`` takes any object with a
-   ``destination`` and only finds the chat.
+   ``destination``, which is a canonical address, resolves it with
+   ``resolveAddress`` from the root to the Actor and so to its working folder,
+   and only finds the chat.
 
    **Algorithm:**
 
@@ -490,7 +567,7 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Actor State in the Tree
    :id: SPEC_COM_STATE
    :status: implemented
-   :links: REQ_COM_STATE; SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING
+   :links: REQ_COM_STATE; REQ_ACTOR_WORKTREE; SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING
 
    **Description:**
    How the client turns the status of the sessions into the state of the Actors
@@ -513,7 +590,9 @@ confirm** are assumptions that no run has checked yet.
    flight, a compaction and a subagent change nothing.
 
    **Actor:** A session belongs to the Actor whose name equals its title and whose
-   working folder is the workspace of the window (``SPEC_COM_BINDING``). When
+   working folder is the working folder of the Actor (``SPEC_COM_BINDING``), so
+   the state of an Actor is the state of its own chats only, also when another
+   location has an Actor of the same name. When
    several sessions carry the name of an Actor, the strongest state shows (Error,
    Waiting, Working, Idle). A session of no Actor is ignored.
 

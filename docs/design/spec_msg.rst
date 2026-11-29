@@ -4,7 +4,7 @@ Message Queue Design Specifications
 .. spec:: Message Queue File Store
    :id: SPEC_MSG_QUEUESTORE
    :status: implemented
-   :links: REQ_MSG_QUEUE; REQ_CFG_FIXEDPATHS; REQ_CFG_MSGDIR; REQ_CFG_STATEMIGRATION
+   :links: REQ_MSG_QUEUE; REQ_ACTOR_ADDRESS; REQ_CFG_FIXEDPATHS; REQ_CFG_MSGDIR; REQ_CFG_STATEMIGRATION
 
    **Description:**
    Module ``src/messageQueue.ts`` provides synchronous file-backed read/write/delete
@@ -24,11 +24,17 @@ Message Queue Design Specifications
    .. code-block:: typescript
 
       interface QueuedMessage {
-        destination: string; // target chat tab label
-        sender: string;      // originating session or component
+        destination: string; // canonical Actor address (SPEC_ACTOR_ADDRESS): name, or name@worktree
+        sender: string;      // canonical Actor address, or the name of a component such as "heartbeat"
         text: string;        // message content
         timestamp: string;   // ISO 8601
       }
+
+   The store compares ``destination`` and ``sender`` as plain strings and never
+   parses them. It has one file for the root and all its worktrees, and the bare
+   names that earlier versions wrote are the canonical addresses of root Actors,
+   so no entry is migrated. The auto-delivery list (``autodelivery.json``) holds
+   canonical addresses in the same way.
 
    **Public API:**
 

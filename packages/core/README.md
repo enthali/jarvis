@@ -25,8 +25,8 @@ Jarvis Core is the actor harness for Visual Studio Code. Since 0.32.0 it support
 1. Install **Jarvis** from the VS Code Marketplace
 2. Open the Jarvis view in the activity bar (sidebar icon)
 3. Configure the data folder paths in **Settings → Extensions → Jarvis**:
-   - `jarvis.actors.folder` — workspace-relative or absolute root for the dedicated **ACTORS** tree (default `.jarvis/actors`). Only direct child folders containing `actor.yaml` appear; nested folders are not scanned. Move or delete folders using the filesystem; there is no Jarvis archive feature.
-   - `jarvis_listActors()` returns Actor names and short descriptions. Each Actor's own agent file carries its identity; its persona is referenced from `context.md`. Creating an Actor with **+** asks for a name, a required short description and an optional model, but does not ask you to pick an agent: the new Actor has its own.
+   - `jarvis.actors.folder` — workspace-relative or absolute root for the dedicated **ACTORS** tree (default `.jarvis/actors`). Only direct child folders containing `actor.yaml` appear, plus one group node per Git worktree that has Actors (see the [Core guide](../../docs/user%20guides/core.md#actors-in-git-worktrees)); other nested folders are not scanned. Move or delete folders using the filesystem; there is no Jarvis archive feature.
+   - `jarvis_listActors()` returns Actor addresses and short descriptions. Each Actor's own agent file carries its identity; its persona is referenced from `context.md`. Creating an Actor with **+** asks for a name, a required short description and an optional model, but does not ask you to pick an agent: the new Actor has its own.
 4. Jarvis will scan your folders and populate the tree views automatically
 
 ## Actor Chats and Messaging
@@ -37,12 +37,14 @@ The Jarvis client publishes and approves its own four tools:
 
 | Call | Purpose |
 |------|---------|
-| `jarvis_sendMessage(session, text)` | Queue a message for the recipient Actor; the sender comes from the calling chat. |
-| `jarvis_receiveMessage()` | Read and remove the calling Actor's oldest message; repeat until `remaining` is `0`. |
-| `jarvis_listActors()` | List Actor names and short descriptions. |
+| `jarvis_sendMessage(session, text)` | Queue a message for the recipient Actor; the sender comes from the calling chat. Actors in Git worktrees are addressed as `name`, `name@` (the workspace) or `name@worktree`. |
+| `jarvis_receiveMessage()` | Read and remove the calling Actor's oldest message; repeat until `remaining` is `0`. The sender can be used unchanged to reply. |
+| `jarvis_listActors()` | List Actor addresses and short descriptions. |
 | `jarvis_createActorSession(actor)` | Find or create an Actor chat and return its session address. |
 
 Remove `senderSession` and `destination` from send and receive calls in existing instructions and skills. These tools are not exposed through MCP. The old session-list, read-message, send-to-session and prompt-injection tools, the Inject Prompt command and `jarvis.messages.notificationTemplate` are removed. Provisioning refreshes bundled instructions when enabled; project-owned copies require manual updates.
+
+Actors can also work in separate Git worktrees of one repository, with their own chats and a shared message queue; see [Actors in Git worktrees](../../docs/user%20guides/core.md#actors-in-git-worktrees).
 
 Extension tools retain references such as `#jarvis_core_listJobs` and reach an Actor chat while it is open in a window running Jarvis. The client serves the first workspace folder only; cross-workspace routing is outside this MVP. The same workspace in two windows is not tested and probably does not work. While disconnected, announcements wait.
 

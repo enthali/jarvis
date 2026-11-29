@@ -125,7 +125,7 @@ Modular Delivery Requirements
 
 .. req:: Module Asset Provisioning Helper
    :id: REQ_MOD_SKILL_PROVISION
-   :status: approved
+   :status: implemented
    :priority: required
    :links: US_MOD_SKILL_PROVISION; US_MOD_INSTALL
 
@@ -157,11 +157,22 @@ Modular Delivery Requirements
      returns without taking any action.
    * AC-6: The function is invoked asynchronously from ``activate()`` and SHALL NOT
      block extension activation.
+   * AC-7: At module activation, in addition to the workspace root, each
+     existing worktree folder that contains at least one discovered Jarvis Actor
+     (``REQ_ACTOR_WORKTREE`` AC-2, AC-4) SHALL be provisioned after initial
+     Actor discovery completes, using the Actor scanner's worktree metadata and
+     working-folder resolution; each target folder SHALL be processed once per
+     module, and a missing worktree folder SHALL be skipped without creating it.
+   * AC-8: Before creating a chat session for a Worktree Actor (whether started
+     manually or through message delivery), Jarvis SHALL ensure every registered
+     module's configured assets are provisioned into that Actor's resolved
+     working folder, covering worktrees and ``actor.yaml`` files added after
+     startup.
 
 
 .. req:: Module Asset Orphan Cleanup
    :id: REQ_MOD_SKILL_ORPHAN
-   :status: approved
+   :status: implemented
    :priority: required
    :links: US_MOD_SKILL_PROVISION
 
@@ -184,11 +195,16 @@ Modular Delivery Requirements
      namespace prefix.
    * AC-4: The persisted set SHALL be updated to exactly the current bundle's file
      list after every invocation (write phase complete, cleanup phase complete).
+   * AC-5: Manifest persistence and orphan cleanup SHALL be scoped per target
+     folder — the workspace root keeps ``jarvis.provisioned.<namespace>`` and
+     each worktree target uses its own target-scoped key — so provisioning,
+     cleanup, or de-provisioning in one target folder SHALL NOT remove or alter
+     assets in another target folder.
 
 
 .. req:: Module-Owned Provisioning Opt-Out
    :id: REQ_MOD_SKILL_OPTOUT
-   :status: approved
+   :status: implemented
    :priority: required
    :links: US_MOD_SKILL_PROVISION
 
@@ -205,8 +221,9 @@ Modular Delivery Requirements
    * AC-1: ``provisionModuleAssets`` SHALL accept ``enabled?: boolean`` in its
      config, defaulting to ``true`` when omitted.
    * AC-2: When ``enabled`` is ``false``, the function SHALL remove every asset
-     recorded in the module's manifest (``REQ_MOD_SKILL_ORPHAN`` AC-1), clear the
-     manifest, and write nothing.
+     recorded in the module's manifest for each processed target folder (the
+     workspace root and each existing worktree target, ``REQ_MOD_SKILL_ORPHAN``
+     AC-1, AC-5), clear that target's manifest, and write nothing.
    * AC-3: When ``enabled`` returns to ``true``, provisioning SHALL resume in full
      on the next activation — no residual disabled state is persisted.
    * AC-4: A module that exposes a user setting for this SHALL derive its name

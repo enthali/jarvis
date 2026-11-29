@@ -48,9 +48,12 @@ describe('K75: the session lookup module keeps only the destination validator', 
     });
 
     it('names shared by more than one Actor are excluded, unique names kept, no scanner gives none', () => {
-        const scanner = { actors: [{ name: 'Alpha' }, { name: 'Twin' }, { name: 'Twin' }, { name: 'Beta' }] };
-        expect(getValidDestinations(scanner).sort()).toEqual(['Alpha', 'Beta']);
-        expect(combineValidDestinations(scanner).sort()).toEqual(['Alpha', 'Beta']);
+        const a = (name: string, worktree?: string) => ({ name, worktree, address: worktree ? name + '@' + worktree : name });
+        const scanner = { actors: [a('Alpha'), a('Twin'), a('Twin'), a('Beta'), a('Beta', 'wt')] };
+        const expected = ['Alpha', 'Alpha@', 'Beta', 'Beta@', 'Beta@wt'];
+        expect(getValidDestinations(scanner).sort()).toEqual(expected);
+        expect(combineValidDestinations(scanner).sort()).toEqual(expected);
+        expect(getValidDestinations({ actors: [{ name: 'NoAddress' }] })).toEqual([]);
         expect(getValidDestinations(undefined)).toEqual([]);
         expect(getValidDestinations({ actors: [] })).toEqual([]);
     });
@@ -84,6 +87,6 @@ describe('K64, SPEC_ACTOR_CREATETOOL AC-6: jarvis_createActor describes the conf
 
     it('keeps the other documented properties of the tool (name required, no agent)', () => {
         expect(tool.inputSchema.required).toEqual(['name', 'summary']);
-        expect(Object.keys(tool.inputSchema.properties).sort()).toEqual(['initialMessage', 'model', 'name', 'summary']);
+        expect(Object.keys(tool.inputSchema.properties).sort()).toEqual(['createWorktree', 'initialMessage', 'model', 'name', 'summary', 'worktree']);
     });
 });

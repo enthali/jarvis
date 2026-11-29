@@ -76,18 +76,52 @@ function listFiles(dir: string): string[] {
     }
 }
 
+/** Normalised absolute path, POSIX slashes, no trailing slash, lowercased on Windows. */
+function normalizedTargetKey(folder: string): string {
+    const normalised = path.resolve(folder).split(path.sep).join('/').replace(/\/+$/, '');
+    return process.platform === 'win32' ? normalised.toLowerCase() : normalised;
+}
+
+/** Runs calls with the same key one after the other (SPEC_MOD_SKILL_PROVISION AC-10). */
+const chains = new Map<string, Promise<void>>();
+
+function serialized(key: string, work: () => Promise<void>): Promise<void> {
+    const run = (chains.get(key) ?? Promise.resolve()).then(work, work);
+    const tail = run.catch(() => undefined);
+    chains.set(key, tail);
+    void tail.then(() => { if (chains.get(key) === tail) { chains.delete(key); } });
+    return run;
+}
+
+/** Provisions `config` into `targetDir`, or into the workspace root when omitted. */
 export async function provisionModuleAssets(
     ctx: vscode.ExtensionContext,
-    config: ModuleAssetConfig
+    config: ModuleAssetConfig,
+    targetDir?: string
 ): Promise<void> {
-    // Step 1: workspace root
-    const root = getWorkspaceRoot();
+    // Step 1: target folder
+    const workspaceRoot = getWorkspaceRoot();
+    const root = targetDir ?? workspaceRoot;
     if (!root) {
         log?.warn(`[AssetProvisioning] No workspace folder open — skipping provisioning for "${config.namespace}".`);
         return;
     }
+    const isRootTarget = !workspaceRoot || normalizedTargetKey(root) === normalizedTargetKey(workspaceRoot);
+    if (!isRootTarget && !fs.existsSync(root)) {
+        log?.info(`[AssetProvisioning] Target folder ${root} does not exist — skipping "${config.namespace}".`);
+        return;
+    }
 
-    const manifestKey = MANIFEST_KEY_PREFIX + config.namespace;
+    const manifestKey = MANIFEST_KEY_PREFIX + config.namespace + (isRootTarget ? '' : '@' + normalizedTargetKey(root));
+    return serialized(manifestKey, () => provisionTarget(ctx, config, root, manifestKey));
+}
+
+async function provisionTarget(
+    ctx: vscode.ExtensionContext,
+    config: ModuleAssetConfig,
+    root: string,
+    manifestKey: string
+): Promise<void> {
     const previousManifest: string[] = ctx.workspaceState.get(manifestKey, []);
 
     // Step 2: enabled === false → de-provision

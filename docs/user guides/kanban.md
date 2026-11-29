@@ -20,7 +20,7 @@ A board file has three top-level keys: `title`, `fields` (exactly one field name
 
 ## Tools
 
-Supply `ownerName` explicitly for every kanban tool; it is not inferred from the calling session.
+Supply `ownerName` explicitly for every kanban tool; it is not inferred from the calling session. The board is found by the Actor's name as Jarvis lists it; for an Actor in a Git worktree that is the qualified name, for example `alice@feature-x`. A name that matches no Actor, or more than one, returns `actor unknown`.
 
 | Tool | Purpose |
 |------|---------|
@@ -40,10 +40,10 @@ No tool archives cards, and nothing defines when a board is "large". The convent
 
 ## Agent instructions
 
-On activation, the package installs its bundled Copilot skill and instructions (namespace `jarvis-kanban`) into `.github/skills/` and `.github/instructions/`. They teach agents how to read and write `kanban.yaml` boards.
+On activation, the package installs its bundled Copilot skill and instructions (namespace `jarvis-kanban`) into `.github/skills/` and `.github/instructions/`. They teach agents how to read and write `kanban.yaml` boards. If Actors work in Git worktrees, the same files are provisioned into each worktree that has an Actor, before its first chat starts; see "Actors in Git worktrees" in the [Core guide](core.md).
 
 ## Configuration
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `jarvis.kanban.autoProvision` | `true` | Provision, and keep current, the bundled Copilot skill and instructions files. Set to `false` to remove them. |
+| `jarvis.kanban.autoProvision` | `true` | Provision, and keep current, the bundled Copilot skill and instructions files in the workspace and in worktrees with Actors. Set to `false` to remove them. |

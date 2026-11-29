@@ -46,6 +46,10 @@ export interface JarvisActor {
     agent: string;
     folder: string;
     id: string;
+    /** Canonical address (SPEC_ACTOR_ADDRESS); '' when the name or worktree contains '@'. */
+    address: string;
+    /** Name of the Git worktree the Actor belongs to; absent for an Actor of the workspace. */
+    worktree?: string;
 }
 
 /**

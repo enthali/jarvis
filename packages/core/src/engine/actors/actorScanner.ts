@@ -5,13 +5,24 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import * as vscode from 'vscode';
+import { getWorkspaceRoot } from '../core/configPaths';
+import { actorWorkingFolder, folderComparisonKey } from './actorWorktree';
 
-/** One Actor as discovered from `<actorsFolder>/<name>/actor.yaml`. */
+/** One Actor as discovered from `<actorsFolder>/<name>/actor.yaml` or `<actorsFolder>/<worktree>/<name>/actor.yaml`. */
 export interface ActorEntry {
     id: string;      // absolute path of actor.yaml
-    name: string;    // actor.yaml name; fallback: folder name
-    summary: string; // "" when absent
-    folder: string;  // absolute Actor folder
+    name: string;      // canonical name: bare for a root Actor, `<local>@<worktree>` for an addressable worktree Actor; the raw name when not addressable
+    localName: string; // name within its location, without `@<worktree>`
+    summary: string;   // "" when absent
+    folder: string;    // absolute Actor folder
+    worktree?: string; // worktree group folder name; absent for a root Actor (SPEC_ACTOR_WORKTREE)
+    address?: string;  // canonical address (SPEC_ACTOR_ADDRESS); absent when the entry violates REQ_ACTOR_WORKTREE AC-9
+}
+
+/** Canonical address: the name for a root Actor, `name@worktree` otherwise; undefined when either part contains "@". */
+export function canonicalAddress(name: string, worktree?: string): string | undefined {
+    if (name.includes('@') || (worktree?.includes('@') ?? false)) { return undefined; }
+    return worktree ? `${name}@${worktree}` : name;
 }
 
 export type ActorLookup =
@@ -42,6 +53,7 @@ export class ActorScanner {
     constructor(
         private readonly _resolveRoot: () => string,
         private readonly _onDidChange: () => void,
+        private readonly _resolveWorkspaceRoot: () => string | undefined = getWorkspaceRoot,
     ) {}
 
     /** Sorted like the tree (localeCompare, base sensitivity). */
@@ -58,11 +70,37 @@ export class ActorScanner {
      * matching entry, `unknown` for none, `ambiguous` (with every match) for
      * several. Never picks one of several (REQ_ACTOR_SCHEMA AC-7).
      */
-    resolveName(name: string): ActorLookup {
-        const matches = this._actors.filter(a => a.name === name);
+    resolveName(name: string, worktree?: string): ActorLookup {
+        const matches = this._actors.filter(a => a.localName === name && a.address !== undefined && a.worktree === worktree);
         if (matches.length === 0) { return { status: 'unknown' }; }
         if (matches.length > 1) { return { status: 'ambiguous', matches }; }
         return { status: 'found', actor: matches[0] };
+    }
+
+    /** SPEC_ACTOR_ADDRESS: `name` (location `from`), `name@` (root) or `name@worktree`; anything else is unknown. */
+    resolveAddress(input: string, from?: string): ActorLookup {
+        const parts = (input ?? '').split('@');
+        if (parts.length > 2 || !parts[0]) { return { status: 'unknown' }; }
+        if (parts.length === 1) { return this.resolveName(parts[0], from); }
+        return this.resolveName(parts[0], parts[1] || undefined);
+    }
+
+    /** The spelling of `canonical` that an Actor in location `from` passes back as `session`: a worktree Actor always as `name@worktree`, a root Actor as `name@` from a worktree and bare from the root; `canonical` when unknown. */
+    relativeAddress(canonical: string, from?: string): string {
+        const actor = this._actors.find(a => a.address === canonical);
+        if (!actor) { return canonical; }
+        if (actor.worktree !== undefined) { return canonical; }
+        return from === undefined ? actor.localName : `${actor.localName}@`;
+    }
+
+    /** The Actor whose name is `title` and whose working folder is `workingFolder`; undefined unless exactly one matches. */
+    actorOfChat(title: string, workingFolder: string): ActorEntry | undefined {
+        const root = this._resolveWorkspaceRoot();
+        if (!root || !workingFolder) { return undefined; }
+        const want = folderComparisonKey(workingFolder);
+        const matches = this._actors.filter(a => a.name === title
+            && folderComparisonKey(actorWorkingFolder(root, a)) === want);
+        return matches.length === 1 ? matches[0] : undefined;
     }
 
     /** A rescan already in flight is not started twice — returns the same promise. */
@@ -100,9 +138,28 @@ export class ActorScanner {
             const actorFile = path.join(actorFolder, 'actor.yaml');
             if (await exists(actorFile)) {
                 actors.push(await readActor(actorFile, actorFolder, entry.name));
+                continue;
+            }
+            // No actor.yaml: the folder is the group of the worktree of that name, scanned one level deep.
+            let children: fs.Dirent[];
+            try {
+                children = await fs.promises.readdir(actorFolder, { withFileTypes: true });
+            } catch {
+                continue;
+            }
+            for (const child of children) {
+                if (!child.isDirectory()) { continue; }
+                const childFolder = path.join(actorFolder, child.name);
+                const childFile = path.join(childFolder, 'actor.yaml');
+                if (await exists(childFile)) {
+                    actors.push(await readActor(childFile, childFolder, child.name, entry.name));
+                }
             }
         }
-        actors.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+        const byText = (x: string, y: string) => x.localeCompare(y, undefined, { sensitivity: 'base' });
+        actors.sort((a, b) => (a.worktree === undefined ? 0 : 1) - (b.worktree === undefined ? 0 : 1)
+            || byText(a.worktree ?? '', b.worktree ?? '')
+            || byText(a.name, b.name));
         return actors;
     }
 
@@ -136,20 +193,32 @@ async function exists(filePath: string): Promise<boolean> {
     }
 }
 
-async function readActor(actorFile: string, folder: string, fallbackName: string): Promise<ActorEntry> {
+async function readActor(actorFile: string, folder: string, fallbackName: string, worktree?: string): Promise<ActorEntry> {
+    const build = (rawName: string, summary: string): ActorEntry => {
+        const entry: ActorEntry = { id: actorFile, name: rawName, localName: rawName, summary, folder };
+        if (worktree === undefined) {
+            if (!rawName.includes('@')) { entry.address = rawName; }
+            return entry;
+        }
+        entry.worktree = worktree;
+        if (worktree.includes('@')) { return entry; }
+        const suffix = `@${worktree}`;
+        const local = rawName.includes('@') ? (rawName.endsWith(suffix) ? rawName.slice(0, -suffix.length) : undefined) : rawName;
+        if (local && !local.includes('@')) {
+            entry.localName = local;
+            entry.name = entry.address = `${local}${suffix}`;
+        }
+        return entry;
+    };
+    const fallback = worktree === undefined ? fallbackName : `${fallbackName}@${worktree}`;
     try {
         const document = yaml.load(await fs.promises.readFile(actorFile, 'utf8')) as Record<string, unknown> | undefined;
         const name = document?.['name'];
         const summary = document?.['summary'];
         // A legacy `agent` key, if present, is not read (REQ_ACTOR_SCHEMA AC-2).
-        return {
-            id: actorFile,
-            name: typeof name === 'string' && name ? name : fallbackName,
-            summary: typeof summary === 'string' ? summary : '',
-            folder,
-        };
+        return build(typeof         name === 'string' && name ? name : fallback, typeof summary === 'string' ? summary : '');
     } catch {
-        return { id: actorFile, name: fallbackName, summary: '', folder };
+                return build(fallback, '');
     }
 }
 
@@ -157,7 +226,8 @@ function actorsEqual(a: ActorEntry[], b: ActorEntry[]): boolean {
     if (a.length !== b.length) { return false; }
     for (let i = 0; i < a.length; i++) {
         const x = a[i], y = b[i];
-        if (x.id !== y.id || x.name !== y.name || x.summary !== y.summary || x.folder !== y.folder) {
+        if (x.id !== y.id || x.name !== y.name || x.localName !== y.localName || x.summary !== y.summary || x.folder !== y.folder
+            || x.worktree !== y.worktree || x.address !== y.address) {
             return false;
         }
     }

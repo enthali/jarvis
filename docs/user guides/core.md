@@ -4,9 +4,29 @@ Jarvis Core (`enthali.jarvis-core`) is the harness: it turns chat sessions and a
 
 ## Actors
 
-An actor is a persistent persona with its own `context.md` memory and agent file. Actors are folders with an `actor.yaml` file; the ACTORS view shows direct child folders only, nested folders are not scanned. Jarvis creates or repairs the agent file with the actor name, its description and memory path when needed. To move or remove an actor, use the file system; there is no Jarvis archive feature.
+An actor is a persistent persona with its own `context.md` memory and agent file. Actors are folders with an `actor.yaml` file. The ACTORS view shows the actors in the actors folder and, for actors that work in a Git worktree (see "Actors in Git worktrees" below), one group node per worktree; no other nested folders are scanned. Jarvis creates or repairs the agent file with the actor name, its description and memory path when needed. To move or remove an actor, use the file system; there is no Jarvis archive feature.
 
-`jarvis_listActors()` returns Actor names and short descriptions from the workspace's `actor.yaml` files.
+`jarvis_listActors()` returns Actor addresses and short descriptions from the workspace's `actor.yaml` files. Without worktree actors, an address is just the Actor's name.
+
+### Actors in Git worktrees
+
+If you work on one repository in several Git worktrees, an Actor can work inside one particular worktree, next to the actors of the workspace itself. Its chat works in that worktree's folder, so its files and its agent file are there, while its `context.md` stays in the workspace's actors folder with all the others.
+
+- **Folders.** A worktree actor is stored at `<actors folder>/<worktree>/<name>/actor.yaml`, where `<worktree>` is the name of the worktree's folder. Jarvis expects the worktree at `<repository folder>.worktrees/<worktree>`, next to the repository, which is where VS Code puts the worktrees it creates. Only the identity is qualified; the folder keeps the bare name. In the ACTORS view the workspace's own actors come first, followed by one collapsed group node per worktree that has at least one actor, labelled `@<worktree>`; its actors are labelled `<name>@<worktree>`. A group node opens no chat and offers no actor action.
+- **Create.** The `#jarvis_core_createActor` tool takes two more optional inputs: `worktree` (the worktree folder name, without `@`) and `createWorktree` (default `false`). An existing worktree is used. A worktree that does not exist is created with `git worktree add --detach` only when you set `createWorktree` to `true`; otherwise the call fails with `worktree not found:`. A wrong worktree name (`invalid worktree name:`) or a Git failure (`worktree creation failed:`, with Git's reason) creates nothing, and Jarvis creates a worktree only after every other check has passed. Jarvis never changes or removes a worktree that exists. The **+** button creates actors of the workspace only.
+- **Identity.** A worktree Actor's name is `<name>@<worktree>`, for example `alice@feature-x`. That is the name written to its `actor.yaml` and the heading of its `context.md`, its label in the ACTORS view, the title of its chat and editor tab, and its agent: the agent file is `.github/agents/alice@feature-x.agent.md` in the worktree, and the agent's name and identity line carry the same name. Actors of the workspace keep their plain names. If you write the `actor.yaml` of a worktree actor by hand, the plain name (`alice`) is accepted and treated as `alice@feature-x`, but a name with a different suffix is shown and not addressable.
+- **Skills and instructions.** The bundled Actor instructions of Jarvis Core and the skills and instructions of the installed add-ons, such as Kanban, are not only provisioned into the workspace but also into each existing worktree that has at least one Actor: at startup, once Jarvis has found the Actors, and again right before the first chat of a worktree Actor is created, whether you open it or a message starts it. A worktree or an `actor.yaml` that you create after startup therefore gets them before its chat starts, without a separate VS Code window. The opt-out settings (`jarvis.actor.autoProvision`, `jarvis.kanban.autoProvision`) apply to every folder: turning one off removes what Jarvis provisioned in the workspace and in the worktrees. Each folder is handled on its own, so changing one never removes assets in another, and files that you wrote yourself are never touched. A worktree folder that does not exist is skipped, not created. Files that Git tracks in your repository arrive in a worktree through the checkout, not through Jarvis.
+- **Same names.** The workspace and each worktree can have an Actor with the same plain name; because the names differ (`alice`, `alice@feature-x`), its chat, agent, memory and activity indicator belong to that Actor alone, and tracked agent files of different worktrees do not collide. A worktree name may not equal the folder name of an actor of the workspace.
+- **Addresses.** An Actor is addressed by its name in `jarvis_sendMessage`:
+
+  | Address | Reaches |
+  |---------|---------|
+  | `alice` | The Actor `alice` in the sender's own location (the workspace, or the sender's worktree). It never reaches an Actor of another location, even if that is the only `alice`. |
+  | `alice@` | The workspace's Actor `alice`. |
+  | `alice@feature-x` | The Actor `alice` of the worktree `feature-x`. |
+
+  An address that names no Actor fails, names the address and lists the valid ones, and queues nothing. `jarvis_receiveMessage` returns the sender, and `jarvis_listActors` the Actors, in a form that works unchanged as `session` for the caller: a worktree Actor is always `name@worktree`, an Actor of the workspace is `name@` when the caller is in a worktree and the plain name when the caller is in the workspace. A reply therefore always reaches the Actor that wrote. Heartbeat jobs, reminders, add-ons and the first message of a new Actor count as sending from the workspace.
+- **Limits.** An Actor of the workspace whose name contains `@`, a worktree Actor whose `actor.yaml` name has a different suffix, and any Actor in a worktree folder whose name contains `@` are shown but cannot receive messages. If a worktree's folder is missing, its Actors stay listed and still receive messages; opening one shows an error and creates nothing. The Kanban, PIM and Recorder add-ons find an Actor by the name Jarvis lists, so for a worktree Actor they see the qualified name; for example the `ownerName` of its Kanban board is `alice@feature-x`. A VS Code window opened directly on a worktree folder is its own workspace with its own queue; messages between that window and the main one are not specified. Actors that use no worktree work exactly as before, and existing queues stay valid without migration.
 
 ### Actor chats
 
@@ -26,9 +46,9 @@ The Agent Host client provides these tools to Actor chats and approves calls add
 
 | Tool call | Result |
 |-----------|--------|
-| `jarvis_sendMessage(session, text)` | Queue a message for the named Actor. The caller's Actor is the sender; there is no `senderSession` input. |
-| `jarvis_receiveMessage()` | Return and remove the oldest message from the calling Actor's inbox, with sender, time and `remaining`. Call until `remaining` is `0`; there is no `destination` input. |
-| `jarvis_listActors()` | List workspace Actors with names and short descriptions. |
+| `jarvis_sendMessage(session, text)` | Queue a message for the named Actor. The caller's Actor is the sender; there is no `senderSession` input. With worktrees, `session` is `name`, `name@` or `name@worktree` (see "Actors in Git worktrees" above). |
+| `jarvis_receiveMessage()` | Return and remove the oldest message from the calling Actor's inbox, with sender, time and `remaining`. Call until `remaining` is `0`; there is no `destination` input. The sender can be passed unchanged to `jarvis_sendMessage` to reply. |
+| `jarvis_listActors()` | List workspace Actors with addresses and short descriptions. |
 | `jarvis_createActorSession(actor)` | Find or create the named Actor's chat and return its session address. |
 
 The sender and inbox are bound to the calling Actor chat, not supplied by the model. The client serves the window's first workspace folder; cross-workspace routing is outside this MVP. The same workspace open in two windows is not tested and probably does not work. These four tools are not exposed through MCP.
@@ -95,7 +115,7 @@ Automatic cleanup needs no setting, but covers only the first workspace folder a
 |---------|---------|-------------|
 | `jarvis.actors.folder` | `.jarvis/actors` | Workspace-relative or absolute folder containing new actor folders. |
 | `jarvis.actors.openSessionOnCreate` | `true` | Open the new actor's chat right after creating it. Turn off to keep your current chat in focus, for example when creating several actors in a row. |
-| `jarvis.actor.autoProvision` | `true` | Provision the bundled actor instruction files into the workspace on activation. Set to `false` in workspaces that do not use Jarvis actors; Jarvis then removes the files it provisioned. |
+| `jarvis.actor.autoProvision` | `true` | Provision the bundled actor instruction files into the workspace on activation, and into the worktrees that have Actors. Set to `false` in workspaces that do not use Jarvis actors; Jarvis then removes the files it provisioned. |
 | `jarvis.agentSession.initPromptTemplate` | built-in prompt | Template for the initialization prompt sent to a new agent chat session. Leave empty to use the built-in default. |
 | `jarvis.messages.enabled` | `true` | Enable the Messages feature. |
 | `jarvis.messages.logging` | `true` | Append every queued message to `.jarvis/messages/log.json`. |

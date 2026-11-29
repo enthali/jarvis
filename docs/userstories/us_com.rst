@@ -3,7 +3,7 @@ Actor Communication User Stories
 
 .. story:: Actors Send and Receive Messages
    :id: US_COM_SEND
-   :status: approved
+   :status: implemented
    :tracked_by: MOD_MESSAGING
    :priority: mandatory
 
@@ -24,6 +24,10 @@ Actor Communication User Stories
    * AC-4: Waiting messages survive a restart of the environment.
    * AC-5: The User can see which Actors have messages waiting and how many.
    * AC-6: The User can delete a waiting message.
+   * AC-7: An Actor reaches an Actor of its own worktree by its name. It
+     reaches an Actor of another worktree, or of the workspace itself, only by
+     naming that worktree or the workspace explicitly. A name alone never
+     reaches an Actor of another worktree.
 
 
 .. story:: Messages Name Their Sender and Fail Visibly When Misaddressed
@@ -44,11 +48,13 @@ Actor Communication User Stories
      never one that the sending Actor only claims to be.
    * AC-2: Sending to an unknown receiver fails with an error that names the
      offending value and lists the valid ones. Nothing is queued.
+   * AC-3: A reply to a message reaches the Actor that sent it, also when the
+     replying Actor has a neighbour of the same name in another worktree.
 
 
 .. story:: Actors Find Other Actors
    :id: US_COM_FIND
-   :status: approved
+   :status: implemented
    :tracked_by: MOD_MESSAGING
    :priority: required
 
@@ -60,6 +66,8 @@ Actor Communication User Stories
 
    * AC-1: An Actor can obtain the Actors it can address, each with its name
      and a short description.
+   * AC-2: Each Actor obtained is named in a way that the asking Actor can use
+     to address it, also when several worktrees have an Actor of the same name.
 
 
 .. story:: Messages Cannot Pose as the User

@@ -6,10 +6,11 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { discoverAgentModes } from '../sessions/agentDiscovery';
 import { getWorkspaceRoot } from '../core/configPaths';
+import { actorWorkingFolder } from './actorWorktree';
 
 export type EnsureAgentResult =
     | { status: 'ready'; mode: string }
-    | { status: 'skipped'; reason: 'nameMismatch' | 'duplicateAgent' | 'noWorkspace' | 'writeFailed' };
+    | { status: 'skipped'; reason: 'nameMismatch' | 'duplicateAgent' | 'noWorkspace' | 'noWorkingFolder' | 'writeFailed' };
 
 const LINE1_PREFIX = 'You act as Actor ';
 const LINE2_PREFIX = 'Your context memory is ';
@@ -20,7 +21,7 @@ export function setActorAgentLogger(log: vscode.LogOutputChannel): void {
     _log = log;
 }
 
-// AC-9: serialize concurrent calls per Actor name.
+// AC-9: serialize concurrent calls per canonical Actor address.
 const _locks = new Map<string, Promise<unknown>>();
 
 // AC-6: a given warning (file + reason) is shown at most once per window session.
@@ -32,6 +33,14 @@ function yamlString(value: string): string {
 
 function toWorkspaceRelative(absPath: string, root: string): string {
     return path.relative(root, absPath).split(path.sep).join('/');
+}
+
+async function isDirectory(folder: string): Promise<boolean> {
+    try {
+        return (await fs.promises.stat(folder)).isDirectory();
+    } catch {
+        return false;
+    }
 }
 
 async function pathExists(filePath: string): Promise<boolean> {
@@ -97,6 +106,8 @@ function restoreLines(content: string, line1: string, line2: string): string {
 }
 
 /**
+ * `actor.name` is the canonical name (`name@worktree` for a worktree Actor); it
+ * names the agent file, its front matter and its first line.
  * Precondition: actor.name resolved to exactly one Actor, or the Actor was
  * just created. The summary of the Actor becomes the description of its agent
  * file, or the Actor name when it is empty. `model` is written into a new file
@@ -104,25 +115,30 @@ function restoreLines(content: string, line1: string, line2: string): string {
  * Never throws; a failure is logged and returned.
  */
 export async function ensureActorAgent(
-    actor: { name: string; folder: string; summary?: string; model?: string }
+    actor: { name: string; folder: string; worktree?: string; summary?: string; model?: string }
 ): Promise<EnsureAgentResult> {
-    const prior = _locks.get(actor.name) ?? Promise.resolve();
+    const key = actor.folder;
+    const prior = _locks.get(key) ?? Promise.resolve();
     const run = prior.catch(() => { /* a prior failure does not block this call */ }).then(() => _ensureActorAgent(actor));
-    _locks.set(actor.name, run);
+    _locks.set(key, run);
     try {
         return await run;
     } finally {
-        if (_locks.get(actor.name) === run) { _locks.delete(actor.name); }
+        if (_locks.get(key) === run) { _locks.delete(key); }
     }
 }
 
 async function _ensureActorAgent(
-    actor: { name: string; folder: string; summary?: string; model?: string }
+    actor: { name: string; folder: string; worktree?: string; summary?: string; model?: string }
 ): Promise<EnsureAgentResult> {
     const root = getWorkspaceRoot();
     if (!root) { return { status: 'skipped', reason: 'noWorkspace' }; }
 
-    const modes = await discoverAgentModes();
+    // A worktree Actor works in its worktree: the agent file lives there (SPEC_ACTOR_WORKTREE).
+    const workingFolder = actorWorkingFolder(root, actor);
+    if (actor.worktree && !(await isDirectory(workingFolder))) { return { status: 'skipped', reason: 'noWorkingFolder' }; }
+
+    const modes = await discoverAgentModes(actor.worktree ? workingFolder : undefined);
     const candidates = modes.filter(m => m.name === actor.name);
 
     if (candidates.length > 1) {
@@ -132,13 +148,15 @@ async function _ensureActorAgent(
         return { status: 'skipped', reason: 'duplicateAgent' };
     }
 
-    const contextRel = toWorkspaceRelative(path.join(actor.folder, 'context.md'), root);
+    // context.md of a worktree Actor lies outside its working folder, so its agent gets the absolute path.
+    const contextFile = path.join(actor.folder, 'context.md');
+    const contextRel = actor.worktree ? contextFile.split(path.sep).join('/') : toWorkspaceRelative(contextFile, root);
     const line1 = `${LINE1_PREFIX}${actor.name}`;
     const line2 = `${LINE2_PREFIX}${contextRel}. Read it and the files it links if you did not do that already or after a compaction.`;
 
     if (candidates.length === 1) {
         const match = candidates[0];
-        const targetPath = path.isAbsolute(match.filePath) ? match.filePath : path.join(root, match.filePath);
+        const targetPath = path.isAbsolute(match.filePath) ? match.filePath : path.join(workingFolder, match.filePath);
         try {
             const current = await fs.promises.readFile(targetPath, 'utf8');
             const restored = restoreLines(ensureDescription(current, descriptionOf(actor)), line1, line2);
@@ -153,11 +171,11 @@ async function _ensureActorAgent(
     }
 
     // No candidate from discovery: target is <Actor name>.agent.md.
-    const agentsDir = path.join(root, '.github', 'agents');
+    const agentsDir = path.join(workingFolder, '.github', 'agents');
     const targetPath = path.join(agentsDir, `${actor.name}.agent.md`);
     if (await pathExists(targetPath)) {
         warnOnce(`nameMismatch:${targetPath}`,
-            `Jarvis: ${toWorkspaceRelative(targetPath, root)} exists but is not the agent of Actor "${actor.name}"; the Actor opens without its own agent.`);
+            `Jarvis: ${toWorkspaceRelative(targetPath, workingFolder)} exists but is not the agent of Actor "${actor.name}"; the Actor opens without its own agent.`);
         return { status: 'skipped', reason: 'nameMismatch' };
     }
 

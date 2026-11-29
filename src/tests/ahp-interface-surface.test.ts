@@ -128,14 +128,10 @@ describe('REQ_ACTOR_BINDING AC-1: existing actor.yaml and context.md are never c
 
         // Message tool invocations and session close/restart events.
         const tools = createActorMessageTools({
-            actors: () => scanner.actors.map(a => ({ name: a.name, summary: a.summary })),
-            lookup: name => {
-                const r = scanner.resolveName(name);
-                return r.status === 'found' ? { status: 'found', name: r.actor.name } : { status: 'unknown' };
-            },
+            scanner,
             appendMessage: () => {},
             popMessage: () => ({ message: null, remaining: 0 }),
-            ensureChat: async name => `copilotcli:/${name}`,
+            ensureChat: async actor => `copilotcli:/${actor.name}`,
             changed: () => {},
             log: () => {},
         });

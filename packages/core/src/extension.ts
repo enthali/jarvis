@@ -21,9 +21,10 @@ import { DEFAULT_INIT_PROMPT } from './engine/sessions/actorStartupPrompt';
 import { checkForUpdates } from './engine/core/updateCheck';
 import { removeLegacyHookFiles } from './engine/core/legacyHookFiles';
 import { applyGitignore, setIgnoreManagerLogger } from './engine/core/gitignoreManager';
-import { setAssetProvisioningLogger, provisionModuleAssets } from './engine/core/assetProvisioning';
+import { setAssetProvisioningLogger } from './engine/core/assetProvisioning';
 import { announceIfNewVersion, showReleaseNotes } from './engine/core/releaseNotes';
-import { ActorScanner, ambiguousActorMessage } from './engine/actors/actorScanner';
+import { ActorScanner, ActorEntry, ambiguousActorMessage } from './engine/actors/actorScanner';
+import { actorWorkingFolder } from './engine/actors/actorWorktree';
 import { ActorActivity } from './engine/actors/actorActivity';
 import { ActorTreeProvider, ActorNode } from './engine/actors/actorTreeProvider';
 import { actorNameProblem, actorSummaryProblem, existingActorFolder, writeActorFiles } from './engine/actors/actorCreation';
@@ -31,6 +32,7 @@ import { ensureActorAgent, setActorAgentLogger } from './engine/actors/actorAgen
 import { createActorHandler } from './engine/actors/actorRuntime';
 import { registerJarvisYamlSchemaContributor } from './engine/core/yamlSchemaContributor';
 import { AhpClient, userDataDirFromGlobalStorage, desktopUserDataDir } from './engine/ahp';
+import type { ActorChatRequest } from './engine/ahp/messagePath';
 import { createActorMessageTools } from './engine/sessions/actorMessageTools';
 import { createAnnouncer } from './engine/sessions/actorAnnouncements';
 import { openActorChat } from './engine/sessions/openActorChat';
@@ -66,13 +68,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     // Gitignore auto-management (SPEC_CFG_IGNOREMANAGER)
     applyGitignore();
 
-    // Actor instructions provisioning (SPEC_MOD_ACTORRULES)
-    const actorProvisionEnabled = vscode.workspace.getConfiguration('jarvis.actor').get<boolean>('autoProvision', true);
-    void provisionModuleAssets(context, {
-        namespace: 'jarvis-actor',
-        instructionsSourceDir: context.asAbsolutePath('assets/instructions'),
-        enabled: actorProvisionEnabled,
-    });
+    // Actor instructions provisioning (SPEC_MOD_ACTORRULES) registers with the engine below, like every add-on.
 
     // Hook files of earlier versions (SPEC_CFG_HOOKCLEANUP): removed once per activation, never blocks it.
     const workspaceRoot = configPaths.getWorkspaceRoot();
@@ -117,11 +113,20 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         () => configPaths.getActorsDir() ?? '',
         () => actorTreeProvider?.refresh(),
     );
+    const workingFolderOf = (actor: { worktree?: string }): string => actorWorkingFolder(configPaths.getWorkspaceRoot() ?? '', actor);
     const engine = new JarvisEngine(actorScanner);
     context.subscriptions.push({ dispose: () => engine.dispose() });
     engine.setMessaging(resolveMessagesPath, () => messageProvider.reload());
+    engine.setLogger(log);
 
-    const activity = new ActorActivity(workspaceRoot ?? '', () => actorScanner.actors.map(actor => actor.name), () => actorTreeProvider?.refresh());
+    const actorProvisionEnabled = vscode.workspace.getConfiguration('jarvis.actor').get<boolean>('autoProvision', true);
+    void engine.provisionModuleAssets(context, {
+        namespace: 'jarvis-actor',
+        instructionsSourceDir: context.asAbsolutePath('assets/instructions'),
+        enabled: actorProvisionEnabled,
+    });
+
+    const activity = new ActorActivity(() => actorScanner.actors.map(actor => ({ id: actor.id, name: actor.name, workingFolder: workingFolderOf(actor) })), () => actorTreeProvider?.refresh());
 
     actorTreeProvider = new ActorTreeProvider(actorScanner, activity);
     const treeProvider = actorTreeProvider;
@@ -129,19 +134,32 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     engine.setIndicator((id, icon) => treeProvider.indicate(id, icon));
     // Jarvis AHP client and its message path (SPEC_COM_CLIENTMODULE, SPEC_COM_TOOLS, SPEC_COM_INBOX).
     // start() returns at once, the client never blocks activation.
-    const startupTextFor = (actor: { name: string; folder: string }): string => {
+    const startupTextFor = (actor: { name: string; folder: string; worktree?: string }): string => {
         const rawTemplate = vscode.workspace.getConfiguration('jarvis').get<string>('agentSession.initPromptTemplate') ?? '';
         return applyTemplate(rawTemplate.trim() ? rawTemplate : DEFAULT_INIT_PROMPT, { name: actor.name, contextPath: path.join(actor.folder, 'context.md') });
     };
 
     /** The Actor with its agent file in place (a description is what makes the host list it), ready for its chat. */
-    async function resolveActorForChat(actorName: string): Promise<{ name: string; startupText: string }> {
-        const lookup = actorScanner.resolveName(actorName);
-        if (lookup.status === 'ambiguous') { throw new Error(ambiguousActorMessage(actorName, lookup.matches)); }
-        if (lookup.status === 'unknown') { throw new Error(`Actor not found: ${actorName}`); }
-        const actor = lookup.actor;
-        await ensureActorAgent({ name: actor.name, folder: actor.folder, summary: actor.summary });
-        return { name: actor.name, startupText: startupTextFor(actor) };
+    async function resolveActorForChat(address: string | ActorEntry): Promise<ActorChatRequest> {
+        let actor: ActorEntry;
+        if (typeof address === 'string') {
+            const lookup = actorScanner.resolveAddress(address);
+            if (lookup.status === 'ambiguous') { throw new Error(ambiguousActorMessage(address, lookup.matches)); }
+            if (lookup.status === 'unknown') { throw new Error(`Actor not found: ${address}`); }
+            actor = lookup.actor;
+        } else {
+            actor = address;
+        }
+        const workingFolder = workingFolderOf(actor);
+        // The folder of a worktree is tested only when a chat is opened, a message delivered or the agent maintained (SPEC_ACTOR_WORKTREE).
+        if (actor.worktree && !fs.existsSync(workingFolder)) {
+            const text = `The worktree folder of Actor "${actor.address ?? actor.name}" does not exist: ${workingFolder}`;
+            void vscode.window.showErrorMessage(`Jarvis: ${text}`);
+            throw new Error(text);
+        }
+        if (actor.worktree) { await engine.provisionWorktree(workingFolder); }
+        await ensureActorAgent({ name: actor.name, folder: actor.folder, worktree: actor.worktree, summary: actor.summary });
+        return { name: actor.name, address: actor.address ?? actor.name, workingFolder, startupText: startupTextFor(actor) };
     }
 
     // VS Code Server (remote, Codespaces) keeps the Agent Host registry in the desktop user data folder
@@ -165,19 +183,12 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             clientVersion: context.extension.packageJSON.version,
             log: (severity, text) => log[severity](`[AHP] ${text}`),
             messagePath: ahpWorkspace ? {
-                workspaceFolder: ahpWorkspace,
-                actorNames: () => actorScanner.actors.map(a => a.name),
+                actors: () => actorScanner.actors.map(a => ({ name: a.name, workingFolder: workingFolderOf(a) })),
                 tools: createActorMessageTools({
-                    actors: () => actorScanner.actors.map(a => ({ name: a.name, summary: a.summary })),
-                    lookup: name => {
-                        const found = actorScanner.resolveName(name);
-                        if (found.status === 'found') { return { status: 'found', name: found.actor.name }; }
-                        if (found.status === 'ambiguous') { return { status: 'ambiguous', message: ambiguousActorMessage(name, found.matches) }; }
-                        return { status: 'unknown' };
-                    },
+                    scanner: actorScanner,
                     appendMessage: (destination, sender, text) => appendMessage(resolveMessagesPath(), destination, sender, text),
                     popMessage: destination => popMessage(resolveMessagesPath(), destination),
-                    ensureChat: async actorName => (await ahpClient!.ensureActorChat(await resolveActorForChat(actorName))).session,
+                    ensureChat: async actor => (await ahpClient!.ensureActorChat(await resolveActorForChat(actor))).session,
                     changed: () => messageProvider.reload(),
                     log: text => log.info(`[MSG] ${text}`),
                 }),
@@ -196,7 +207,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     const announcer = createAnnouncer({
         readQueue: () => readQueue(resolveMessagesPath()),
         writeQueue: messages => writeQueue(resolveMessagesPath(), messages),
-        autoDelivery: () => readAutoDelivery(resolveMessagesPath()).filter(name => actorScanner.resolveName(name).status === 'found'),
+        autoDelivery: () => readAutoDelivery(resolveMessagesPath()).filter(name => actorScanner.resolveAddress(name).status === 'found'),
         announce: async (actorName, count) => {
             const actor = await resolveActorForChat(actorName);
             await ahpClient!.deliverAnnouncement(actor, count);
@@ -345,9 +356,12 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             await openActorChat(name, create, {
                 connected: () => !!ahpClient?.isConnected(),
                 offline: () => { void vscode.window.showInformationMessage('Jarvis: Not connected to the Agent Host.'); },
-                isActor: actorName => actorScanner.resolveName(actorName).status === 'found',
-                find: actorName => ahpClient!.findActorChat(actorName),
-                ensure: async actorName => (await ahpClient!.ensureActorChat(await resolveActorForChat(actorName))).session,
+                isActor: address => actorScanner.resolveAddress(address).status === 'found',
+                find: async address => {
+                    const found = actorScanner.resolveAddress(address);
+                    return found.status === 'found' ? ahpClient!.findActorChat(found.actor.name, workingFolderOf(found.actor)) : undefined;
+                },
+                ensure: async address => (await ahpClient!.ensureActorChat(await resolveActorForChat(address))).session,
                 groups: () => vscode.window.tabGroups.all.map(group => ({
                     viewColumn: group.viewColumn,
                     uris: group.tabs.map(tab => (tab.input as { uri?: vscode.Uri } | undefined)?.uri?.toString()),
@@ -377,7 +391,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             const entity = actorScanner.getActor(element.id);
             if (!entity) { return; }
 
-            await openChat(entity.name, true);
+            await openChat(entity.address ?? entity.name, true);
         }
     );
 
@@ -648,8 +662,9 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
                 appendMessage: (actorName, sender, text) => appendMessage(resolveMessagesPath(), actorName, sender, text),
                 reloadMessages: () => messageProvider.reload(),
                 actorScanner,
-                openActorSession: async (actorName: string) => {
-                    const actor = actorScanner.actors.find(a => a.name === actorName);
+                openActorSession: async (address: string) => {
+                    const found = actorScanner.resolveAddress(address);
+                    const actor = found.status === 'found' ? found.actor : undefined;
                     if (actor) { await vscode.commands.executeCommand('jarvis.openActorSession', { kind: 'actor', id: actor.id }); }
                 },
                 openSessionOnCreate: () => vscode.workspace.getConfiguration('jarvis').get<boolean>('actors.openSessionOnCreate', true),
@@ -713,9 +728,9 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
 
             const openOnCreate = vscode.workspace.getConfiguration('jarvis').get<boolean>('actors.openSessionOnCreate', true);
             if (openOnCreate) {
-                const actor = actorScanner.actors.find(a => a.name === name);
-                if (actor) {
-                    await vscode.commands.executeCommand('jarvis.openActorSession', { kind: 'actor', id: actor.id });
+                const actor = actorScanner.resolveName(name);
+                if (actor.status === 'found') {
+                    await vscode.commands.executeCommand('jarvis.openActorSession', { kind: 'actor', id: actor.actor.id });
                 }
             }
         }

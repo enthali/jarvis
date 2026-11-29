@@ -48,3 +48,35 @@ provisioning off. The workspace is a single folder with a writable ``.github/``.
       pre-created skills are present with unchanged content, and after the second
       reload both module files are back; the Output Channel shows no activation
       error.
+
+.. ac:: Bundled Core and add-on assets reach discovered and newly added worktrees without disturbing other folders
+   :id: AC_WORKTREE_ASSET_PROVISION_JOURNEY
+   :status: approved
+   :validates: US_MOD_SKILL_PROVISION; US_ACTOR_WORKTREES
+
+   **Given** a Git repository ``repo`` with ``packages/core`` and
+   ``packages/kanban`` active, one existing worktree ``../repo.worktrees/wt-a``
+   whose checkout contains no Jarvis-provisioned files under ``.github/``, one
+   discovered Actor ``.jarvis/actors/wt-a/Lead/actor.yaml``, and a user-authored
+   file ``.github/instructions/user.local.instructions.md`` in both ``repo`` and
+   ``../repo.worktrees/wt-a``
+
+   1. **When** I start the host so Core and Kanban activate and initial Actor
+      discovery completes
+      **Then** both ``repo`` and ``../repo.worktrees/wt-a`` hold the three Core
+      actor rule files under ``.github/instructions/`` and the Kanban skill and
+      instructions under ``.github/skills/`` and ``.github/instructions/``, and
+      the user-authored file in both folders is unchanged.
+   2. **When** after startup I create ``../repo.worktrees/wt-b`` with
+      ``git worktree add --detach ../repo.worktrees/wt-b``, write
+      ``.jarvis/actors/wt-b/Scout/actor.yaml`` by hand, rescan, and open
+      ``Scout@wt-b`` (and likewise trigger a first session via message delivery
+      for a second hand-added worktree Actor)
+      **Then** before each session starts, Core instructions and Kanban skill
+      and instructions exist under that worktree's ``.github/``, with no
+      separate VS Code window or ``.code-workspace`` entry.
+   3. **When** I set ``jarvis.kanban.autoProvision`` to ``false`` and reload the
+      window
+      **Then** Kanban's provisioned files are removed from ``repo`` and the
+      provisioned worktrees, while the user-authored files and Core's actor
+      instructions remain untouched.

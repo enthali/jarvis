@@ -7,8 +7,9 @@
 // the tool handlers that reach the inbox) arrives as arguments.
 
 import { randomUUID } from 'crypto';
+import { fileURLToPath } from 'url';
 import {
-    fileUri, listAllSessions, modifiedTime, sessionHasFolder, unwrapSnapshot,
+    fileUri, folderKey, listAllSessions, modifiedTime, sessionHasFolder, unwrapSnapshot,
     type AhpLog, type HostLink, type SessionSummary,
 } from './protocol';
 
@@ -17,6 +18,8 @@ export interface ToolCallContext {
     session: string;
     /** Title of that session; the Actor is the one whose name equals it (SPEC_COM_BINDING). */
     title: string;
+    /** First working directory of that session as a file path, from the session state, never from the tool input; '' when the state has none. */
+    workingFolder: string;
     chat: string;
 }
 
@@ -31,10 +34,8 @@ export interface AhpToolSpec {
 }
 
 export interface MessagePathOptions {
-    /** Working folder of the window; an Actor chat is a session of the host that has this folder (SPEC_COM_BINDING). */
-    workspaceFolder: string;
-    /** Names of the Actors of the workspace; the evaluation of the actor.yaml files. */
-    actorNames: () => string[];
+    /** The Actors of the workspace, with the working folder of each; the evaluation of the actor.yaml files (SPEC_COM_BINDING). */
+    actors: () => { name: string; workingFolder: string }[];
     tools: AhpToolSpec[];
     provider?: string;
     /** How long to wait for the host to list the agent of an Actor in a session it has just created. */
@@ -47,7 +48,12 @@ export interface MessagePathOptions {
 
 /** What Jarvis writes into an Actor chat: the start-up instruction (built by Jarvis) and the announcement. */
 export interface ActorChatRequest {
+    /** Name of the Actor; the title of its chat. */
     name: string;
+    /** Canonical address; keys the lock that serializes calls for one Actor. */
+    address: string;
+    /** Working folder of the Actor: the workspace for a root Actor, its worktree otherwise (SPEC_ACTOR_WORKTREE). */
+    workingFolder: string;
     startupText: string;
 }
 
@@ -68,7 +74,7 @@ export function announcementText(count: number): string {
         + 'Receive them with the jarvis_receiveMessage tool and call it again until it reports that no message remains.';
 }
 
-interface Tracked { title: string; chats: Set<string>; defaultChat?: string }
+interface Tracked { title: string; workingFolder: string; chats: Set<string>; defaultChat?: string }
 interface ToolCall { toolCallId: string; chat: string; turnId?: string; toolName?: string; input?: unknown; executed: boolean }
 interface Envelope { channel?: string; action?: Record<string, any>; origin?: { clientId?: string; clientSeq?: number }; rejectionReason?: string }
 
@@ -114,8 +120,8 @@ export class MessagePath {
 
     // ---- finding chats (SPEC_COM_BINDING) ----
 
-    /** The sessions of the Agent Host that have the workspace folder of this window. */
-    async listActorChatSessions(): Promise<ActorChatSummary[]> {
+    /** The sessions of the Agent Host that have the working folder; all sessions when no folder is given. */
+    async listActorChatSessions(workingFolder?: string): Promise<ActorChatSummary[]> {
         const link = this.need();
         const { sessions } = await listAllSessions(link);
         if (!this.sessionKeysLogged && sessions[0]) {
@@ -123,18 +129,18 @@ export class MessagePath {
             this.log('debug', `session summary fields: ${Object.keys(sessions[0]).join(', ')}`);
         }
         return sessions
-            .filter(s => s.resource && sessionHasFolder(s, this.options.workspaceFolder))
+            .filter(s => s.resource && (workingFolder === undefined || sessionHasFolder(s, workingFolder)))
             .map((s: SessionSummary) => ({ session: s.resource as string, title: s.title ?? '', modifiedAt: modifiedTime(s), folders: s.workingDirectories ?? [], archived: ((s.status ?? 0) & ARCHIVED) !== 0 }));
     }
 
-    /** The chat that carries the name of the Actor; the one modified last when several do (titles are not unique). An archived chat is used only when no other carries the name, and is restored first. */
-    async findActorChat(actorName: string): Promise<string | undefined> {
-        const matches = (await this.listActorChatSessions())
+    /** The chat that carries the name of the Actor and its working folder; the one modified last when several do (titles are not unique). An archived chat is used only when no other carries the name, and is restored first. */
+    async findActorChat(actorName: string, workingFolder: string): Promise<string | undefined> {
+        const matches = (await this.listActorChatSessions(workingFolder))
             .filter(s => s.title === actorName)
             .sort((a, b) => Number(a.archived) - Number(b.archived) || b.modifiedAt - a.modifiedAt);
-        this.log('info', `chat of Actor "${actorName}" in ${this.options.workspaceFolder}: ${matches.length} match(es)${matches.map(m => `\n  ${m.session} | modified ${m.modifiedAt} | ${m.archived ? 'archived | ' : ''}folders ${m.folders.join(', ') || '-'}`).join('')}`);
+        this.log('info', `chat of Actor "${actorName}" in ${workingFolder}: ${matches.length} match(es)${matches.map(m => `\n  ${m.session} | modified ${m.modifiedAt} | ${m.archived ? 'archived | ' : ''}folders ${m.folders.join(', ') || '-'}`).join('')}`);
         if (matches.length > 1) {
-            this.log('warn', `${matches.length} chats carry the name of Actor "${actorName}" in this workspace; using ${matches[0].session}`);
+            this.log('warn', `${matches.length} chats carry the name of Actor "${actorName}" in ${workingFolder}; using ${matches[0].session}`);
         }
         if (matches[0]?.archived) {
             // The same action as Restore in the Agents window; an archived chat is read-only in the editor.
@@ -146,17 +152,17 @@ export class MessagePath {
 
     /** Finds the chat of an Actor, or creates it (REQ_COM_CHATNAME AC-3). Calls for one Actor run one after the other. */
     ensureActorChat(req: ActorChatRequest): Promise<ActorChat> {
-        const prior: Promise<unknown> = this.creating.get(req.name) ?? Promise.resolve();
+        const prior: Promise<unknown> = this.creating.get(req.address) ?? Promise.resolve();
         const run = prior.catch(() => undefined).then(() => this.findOrCreate(req));
-        this.creating.set(req.name, run);
-        const clear = (): void => { if (this.creating.get(req.name) === run) { this.creating.delete(req.name); } };
+        this.creating.set(req.address, run);
+        const clear = (): void => { if (this.creating.get(req.address) === run) { this.creating.delete(req.address); } };
         run.then(clear, clear);
         return run;
     }
 
     private async findOrCreate(req: ActorChatRequest): Promise<ActorChat> {
         this.need();
-        const existing = await this.findActorChat(req.name);
+        const existing = await this.findActorChat(req.name, req.workingFolder);
         if (existing) {
             await this.ensurePublished(existing);
             return { session: existing, created: false };
@@ -171,11 +177,13 @@ export class MessagePath {
         await link.request('createSession', {
             channel: session,
             provider: this.options.provider ?? 'copilotcli',
-            workingDirectories: [fileUri(this.options.workspaceFolder)],
+            workingDirectories: [fileUri(req.workingFolder)],
             config: { isolation: 'folder' },
             activeClient: this.activeClient(),
         });
         await this.track(session);
+        const created = this.tracked.get(session);
+        if (created && !created.workingFolder) { created.workingFolder = req.workingFolder; }
         this.published.add(session);
         this.log('info', `created the chat of Actor "${req.name}": ${session}`);
 
@@ -241,9 +249,11 @@ export class MessagePath {
 
     /** Publishes the tools to every existing chat of an Actor of this workspace. */
     async publishToExistingSessions(): Promise<void> {
-        const names = new Set(this.options.actorNames());
-        if (names.size === 0) { return; }
-        const chats = (await this.listActorChatSessions()).filter(c => names.has(c.title));
+        const actors = this.options.actors();
+        if (actors.length === 0) { return; }
+        const keys = new Set(actors.map(a => `${a.name}\n${folderKey(a.workingFolder)}`));
+        const chats = (await this.listActorChatSessions())
+            .filter(c => c.folders.some(f => keys.has(`${c.title}\n${folderKey(f)}`)));
         let ok = 0;
         for (const c of chats) {
             try { await this.ensurePublished(c.session); ok++; }
@@ -289,11 +299,21 @@ export class MessagePath {
         const chats = new Set<string>();
         for (const c of (state.chats ?? []) as { resource?: string }[]) { if (c.resource) { chats.add(c.resource); } }
         if (state.defaultChat) { chats.add(state.defaultChat as string); }
-        this.tracked.set(session, { title: String(state.title ?? ''), chats, defaultChat: state.defaultChat ?? [...chats][0] });
+        this.tracked.set(session, { title: String(state.title ?? ''), workingFolder: await this.folderOf(session, state), chats, defaultChat: state.defaultChat ?? [...chats][0] });
         for (const chat of chats) {
             this.chatToSession.set(chat, session);
             await this.subscribe(chat);
         }
+    }
+
+    /** First working directory of a session: from its state when the state carries it, else from the list of sessions. */
+    private async folderOf(session: string, state: Record<string, any>): Promise<string> {
+        const fromState = (state.workingDirectories ?? state.summary?.workingDirectories) as string[] | undefined;
+        let uri = fromState?.[0];
+        if (!uri) {
+            try { uri = (await listAllSessions(this.need())).sessions.find(s => s.resource === session)?.workingDirectories?.[0]; } catch { /* no folder known */ }
+        }
+        return uri ? uriToPath(uri) : '';
     }
 
     private async defaultChat(session: string): Promise<string> {
@@ -397,7 +417,8 @@ export class MessagePath {
             try {
                 const session = await this.sessionOfChat(call.chat);
                 if (!session) { throw new Error('The calling chat is not a chat that Jarvis knows.'); }
-                result = await spec.handler({ session, title: this.tracked.get(session)?.title ?? '', chat: call.chat }, parseInput(call.input));
+                const tracked = this.tracked.get(session);
+                result = await spec.handler({ session, title: tracked?.title ?? '', workingFolder: tracked?.workingFolder ?? '', chat: call.chat }, parseInput(call.input));
             } catch (err) {
                 result = { text: err instanceof Error ? err.message : String(err), isError: true };
             }
@@ -432,6 +453,11 @@ export class MessagePath {
         if (!this.link) { throw new NotConnectedError(); }
         return this.link;
     }
+}
+
+function uriToPath(uri: string): string {
+    if (!uri.startsWith('file:')) { return uri; }
+    try { return fileURLToPath(uri); } catch { return uri; }
 }
 
 function parseInput(input: unknown): Record<string, unknown> {

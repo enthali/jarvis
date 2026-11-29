@@ -23,6 +23,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
+
+      # ── Release notes: validate before anything is built or published ───────
+      # The body is the matching entry of docs/releasenotes.md in the tagged commit;
+      # a missing, empty, ambiguous or wrong-channel entry fails the job here.
+      - name: Extract and validate release notes
+        run: node scripts/release-notes-publication.mjs extract --tag "$GITHUB_REF_NAME" --notes docs/releasenotes.md --out "$RUNNER_TEMP/release-body.md"
       - run: npm ci
 
       # ── Build core (source of truth) ────────────────────────────────────────
@@ -52,10 +58,19 @@ jobs:
       - name: Package enthali.jarvis-kanban
         run: cd packages/kanban && npx vsce package --no-dependencies $CHANNEL_FLAG
 
-      # ── GitHub Release — all VSIXs ───────────────────────────────────────────
-      - name: Create GitHub Release
+      # ── GitHub Release — draft first, all VSIXs ──────────────────────────────
+      # Nothing is public yet: the release stays a draft until the next two steps
+      # have verified it. generate_release_notes stays off so the approved text is
+      # the only text; body_path would only warn and fall back if the file were
+      # unreadable, which the extract step above rules out.
+      - name: Create draft GitHub Release
+        id: create_release
         uses: softprops/action-gh-release@v3
         with:
+          name: ${{ github.ref_name }}
+          body_path: ${{ runner.temp }}/release-body.md
+          draft: true
+          generate_release_notes: false
           files: |
             packages/core/*.vsix
             packages/core-gh/*.vsix
@@ -64,15 +79,21 @@ jobs:
             packages/mcp/*.vsix
             packages/flow/*.vsix
             packages/kanban/*.vsix
-          generate_release_notes: true
           prerelease: ${{ endsWith(github.ref_name, '-pre') }}
-          # softprops/action-gh-release is idempotent: if a release for this
-          # tag already exists (e.g. manually created by the Release Engineer
-          # before the tag push), it updates that release in place rather than
-          # failing. No extra input is needed for this — `update_existing` is
-          # not a valid input for this action (removed; was silently ignored
-          # by the action but flagged as invalid by schema validation).
+          # softprops/action-gh-release is idempotent: an existing release for this
+          # tag is updated in place, and a re-run after publication finds it again.
 
+      # The draft is read by its id: /releases/tags/{tag} returns 404 for drafts.
+      # A mismatch fails the job, leaves the draft unpublished and skips the
+      # Marketplace steps below.
+      - name: Verify draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-notes-publication.mjs verify --tag "$GITHUB_REF_NAME" --body-file "$RUNNER_TEMP/release-body.md" --repo "$GITHUB_REPOSITORY" --release-id "${{ steps.create_release.outputs.id }}"
+      - name: Publish verified GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/${{ steps.create_release.outputs.id }}" -F draft=false
       # ── Marketplace publish — jarvis-core + add-ons (NOT legacy jarvis) ──────
       # Authenticates with OIDC Trusted Publishing (policy on the enthali publisher
       # bound to this repository and workflow); no stored PAT. Each step mints its own token.

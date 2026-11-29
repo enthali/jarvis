@@ -150,7 +150,7 @@ Actor User Stories
      rejects empty names, path characters, and Windows reserved names.
    * AC-2: The name is validated against all locations scanned under
      ``jarvis.actors.folder``; if a folder with that name already exists,
-     or an Actor with that name exists in any folder, an error is shown and
+     or an Actor with that name exists in the same location, an error is shown and
      nothing is created.
    * AC-3: A valid name is followed by a short description of the Actor, which
      I must enter (a blank one is rejected), and then by a choice of model:
@@ -227,7 +227,7 @@ Actor User Stories
    * AC-4: Invalid names are rejected with the same rules as
      US_ACTOR_CREATE AC-1.
    * AC-5: If the Actor already exists (a folder with that name, or an
-     Actor with that name in any folder), nothing is created, overwritten,
+     Actor with that name in the same location), nothing is created, overwritten,
      queued, or opened; the result says ``created: false``.
    * AC-6: An optional ``initialMessage`` is queued for the new Actor.
    * AC-7: The ACTORS tree shows the new Actor without a manual rescan.
@@ -240,6 +240,38 @@ Actor User Stories
      for a model it lists the available ones. When the list of models cannot be
      obtained, the answer says that instead. Without a model, the Actor sets
      none of its own (US_ACTOR_CREATE AC-7).
+   * AC-10: The call can name a worktree, and can ask for that worktree to be
+     created. The new Actor then belongs to that worktree
+     (``US_ACTOR_WORKTREES`` AC-1 and AC-2).
+
+
+.. story:: Actors in Git Worktrees
+   :id: US_ACTOR_WORKTREES
+   :status: implemented
+   :tracked_by: MOD_ACTOR
+   :priority: required
+   :links: US_ACTOR_ACTORS
+
+   **As a** Jarvis User,
+   **I want** Actors that work inside one particular Git worktree of my
+   repository, next to the Actors of the workspace itself,
+   **so that** each line of work has its own Actors and its own files, without
+   the Actors of one line disturbing another.
+
+   **Acceptance Criteria:**
+
+   * AC-1: An Actor can be created for a worktree of the repository of the
+     workspace. Its chat works in the folder of that worktree, not in the
+     folder of the workspace.
+   * AC-2: A worktree that does not exist yet can be created together with the
+     first Actor, but only when that is asked for explicitly. A wrong worktree
+     name, or a Git step that fails, creates nothing.
+   * AC-3: The workspace and each of its worktrees can have an Actor of the
+     same name. The ACTORS tree shows which Actor belongs to which worktree.
+   * AC-4: The chat, the agent, the memory and the activity of an Actor belong
+     to that Actor alone, also when another worktree has an Actor of the same
+     name.
+   * AC-5: A workspace and its Actors that use no worktree work as before.
 
 
 .. story:: Activity Indicator on Actor Nodes

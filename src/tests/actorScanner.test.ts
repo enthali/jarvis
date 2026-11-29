@@ -31,7 +31,7 @@ describe('REQ_ACTOR_SCHEMA / REQ_ACTOR_TREE: ActorScanner', () => {
         roots.push(root);
         writeActor(root, 'Folder Name', 'name: YAML Name\nsummary: Direct\nagent: alpha\n');
         writeActor(root, 'Second Folder', 'name: YAML Name\nsummary: Duplicate name\nagent: beta\n');
-        writeActor(root, 'archive/Nested Actor', 'name: Nested Actor\nsummary: Hidden\nagent: beta\n');
+        writeActor(root, 'archive/deeper/Nested Actor', 'name: Nested Actor\nsummary: Hidden\nagent: beta\n');
         const onDidChange = vi.fn();
         const scanner = new ActorScanner(() => root, onDidChange);
 
@@ -65,6 +65,34 @@ describe('REQ_ACTOR_SCHEMA / REQ_ACTOR_TREE: ActorScanner', () => {
         const unresolved = new ActorScanner(() => '', () => {});
         await unresolved.rescan();
         expect(unresolved.actors).toEqual([]);
+    });
+});
+
+describe('REQ_ACTOR_WORKTREE AC-1/AC-9: the canonical name of a worktree Actor', () => {
+    it('qualifies a bare or already qualified name and leaves a mismatched one unaddressable', async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-actors-'));
+        roots.push(root);
+        writeActor(root, 'Lab/Bare', 'name: Bare\nsummary: s\n');
+        writeActor(root, 'Lab/Qualified', 'name: Qualified@Lab\nsummary: s\n');
+        writeActor(root, 'Lab/NoYaml', 'summary: s\n');
+        writeActor(root, 'Lab/Other', 'name: Other@Elsewhere\nsummary: s\n');
+        writeActor(root, 'Lab/Empty', 'name: "@Lab"\nsummary: s\n');
+        writeActor(root, 'Root', 'name: Root\nsummary: s\n');
+        const scanner = new ActorScanner(() => root, () => {});
+        await scanner.rescan();
+        const by = (folder: string) => scanner.actors.find(a => a.folder.endsWith(path.join('Lab', folder)));
+
+        expect(by('Bare')).toMatchObject({ name: 'Bare@Lab', localName: 'Bare', address: 'Bare@Lab' });
+        expect(by('Qualified')).toMatchObject({ name: 'Qualified@Lab', localName: 'Qualified', address: 'Qualified@Lab' });
+        expect(by('NoYaml')).toMatchObject({ name: 'NoYaml@Lab', localName: 'NoYaml', address: 'NoYaml@Lab' });
+        for (const bad of ['Other', 'Empty']) {
+            expect(by(bad)?.address).toBeUndefined();
+        }
+        expect(by('Other')).toMatchObject({ name: 'Other@Elsewhere', localName: 'Other@Elsewhere' });
+        expect(scanner.actors.find(a => a.name === 'Root')).toMatchObject({ localName: 'Root', address: 'Root' });
+        expect(scanner.resolveAddress('Bare@Lab').status).toBe('found');
+        expect(scanner.resolveAddress('Bare', 'Lab').status).toBe('found');
+        expect(scanner.resolveAddress('Other', 'Lab').status).toBe('unknown');
     });
 });
 

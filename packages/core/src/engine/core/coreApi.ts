@@ -8,6 +8,8 @@ import type { HeartbeatScheduler } from '../../apps/session/heartbeat';
 import type { ActorScanner } from '../actors/actorScanner';
 import { ambiguousActorMessage } from '../actors/actorScanner';
 import { appendMessage } from '../sessions/messageQueue';
+import { actorWorkingFolder, folderComparisonKey } from '../actors/actorWorktree';
+import { getWorkspaceRoot } from './configPaths';
 
 /**
  * Real implementation of the JarvisCoreApi contract.
@@ -24,7 +26,23 @@ export class JarvisEngine implements JarvisCoreApi {
     private _marker: ((actorId: string, icon: vscode.ThemeIcon) => vscode.Disposable) | undefined;
     private _indicator: ((actorId: string, icon: vscode.ThemeIcon) => vscode.Disposable) | undefined;
 
-    constructor(private readonly _actorScanner: ActorScanner) {}
+    private readonly _provisioned = new Map<string, { ctx: vscode.ExtensionContext; config: ModuleAssetConfig }>();
+    private _initialScanDone = false;
+    private _log: { warn(message: string): void } | undefined;
+
+    constructor(private readonly _actorScanner: ActorScanner) {
+        // Trigger 1 (SPEC_MOD_SKILL_PROVISION): the first completed scan provisions each discovered worktree once per registered module.
+        const scanned = this._actorScanner.onDidScan?.(() => {
+            if (this._initialScanDone) { return; }
+            this._initialScanDone = true;
+            void this._provisionWorktrees([...this._provisioned.values()], this._discoveredWorktreeFolders());
+        });
+        if (scanned) { this._subscriptions.push(scanned); }
+    }
+
+    setLogger(log: { warn(message: string): void }): void {
+        this._log = log;
+    }
 
     /** Wire the heartbeat scheduler (called from activation after scheduler creation). */
     setScheduler(scheduler: HeartbeatScheduler): void {
@@ -64,6 +82,7 @@ export class JarvisEngine implements JarvisCoreApi {
     listActors(): JarvisActor[] {
         return this._actorScanner.actors.map(a => ({
             name: a.name, summary: a.summary, agent: a.name, folder: a.folder, id: a.id,
+            address: a.address ?? '', ...(a.worktree !== undefined ? { worktree: a.worktree } : {}),
         }));
     }
 
@@ -149,13 +168,15 @@ export class JarvisEngine implements JarvisCoreApi {
         // Sender-name validation is skipped (module-internal senders need not
         // be Actors). Destination ambiguity is still refused with a
         // user-visible notification, per REQ_ACTOR_SCHEMA AC-7.
-        const lookup = this._actorScanner.resolveName(destination);
+        // The destination resolves from the workspace root; a found Actor is queued under its canonical address.
+        const lookup = this._actorScanner.resolveAddress(destination);
         if (lookup.status === 'ambiguous') {
             const msg = ambiguousActorMessage(destination, lookup.matches);
             void vscode.window.showErrorMessage(`Jarvis: ${msg}`);
             throw new Error(msg);
         }
-        appendMessage(this._resolveMessagesPath(), destination, sender, text);
+        const queued = lookup.status === 'found' && lookup.actor.address ? lookup.actor.address : destination;
+        appendMessage(this._resolveMessagesPath(), queued, sender, text);
         this._onMessageQueued?.();
     }
 
@@ -163,7 +184,42 @@ export class JarvisEngine implements JarvisCoreApi {
 
     async provisionModuleAssets(ctx: vscode.ExtensionContext, config: ModuleAssetConfig): Promise<void> {
         const { provisionModuleAssets: provision } = await import('./assetProvisioning');
-        return provision(ctx, config);
+        this._provisioned.set(config.namespace, { ctx, config });
+        await provision(ctx, config);
+        if (this._initialScanDone) {
+            await this._provisionWorktrees([{ ctx, config }], this._discoveredWorktreeFolders());
+        }
+    }
+
+    /** Provisions every registered module into `workingFolder` before a Worktree Actor session starts; failures are logged, never thrown. */
+    async provisionWorktree(workingFolder: string): Promise<void> {
+        await this._provisionWorktrees([...this._provisioned.values()], [workingFolder]);
+    }
+
+    /** Distinct working folders of the discovered Worktree Actors, deduplicated by comparison key. */
+    private _discoveredWorktreeFolders(): string[] {
+        const root = getWorkspaceRoot();
+        if (!root) { return []; }
+        const folders = new Map<string, string>();
+        for (const actor of this._actorScanner.actors) {
+            if (!actor.worktree) { continue; }
+            const folder = actorWorkingFolder(root, actor);
+            folders.set(folderComparisonKey(folder), folder);
+        }
+        return [...folders.values()];
+    }
+
+    private async _provisionWorktrees(modules: { ctx: vscode.ExtensionContext; config: ModuleAssetConfig }[], folders: string[]): Promise<void> {
+        const { provisionModuleAssets: provision } = await import('./assetProvisioning');
+        for (const folder of folders) {
+            for (const { ctx, config } of modules) {
+                try {
+                    await provision(ctx, config, folder);
+                } catch (err) {
+                    this._log?.warn(`[AssetProvisioning] Provisioning "${config.namespace}" into ${folder} failed: ${err instanceof Error ? err.message : err}`);
+                }
+            }
+        }
     }
 
     dispose(): void {

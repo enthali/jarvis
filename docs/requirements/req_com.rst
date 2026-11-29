@@ -77,7 +77,7 @@ Actor Communication Requirements
 
 .. req:: Actor Chats Can Send and Receive Messages
    :id: REQ_COM_CAPABILITY
-   :status: approved
+   :status: implemented
    :priority: mandatory
    :links: US_COM_SEND; US_COM_SENDER; US_COM_FIND; US_COM_AUTHORITY
 
@@ -106,6 +106,10 @@ Actor Communication Requirements
    * AC-5: The sender of a message is the Actor whose chat sent it. A tool call
      never takes the sender, or the inbox it reads, from its own input
      (``US_COM_SENDER`` AC-1, ``SPEC_COM_TOOLS`` Caller).
+   * AC-6: The tools name Actors by address (``REQ_ACTOR_ADDRESS``): a recipient
+     is resolved in the location of the calling Actor, and the sender returned
+     by receiving and the Actors returned by listing are in the form relative to
+     the calling Actor (``REQ_ACTOR_ADDRESS`` AC-3 to AC-7).
 
 .. req:: Delivery Announcement
    :id: REQ_COM_NOTIFY
@@ -183,16 +187,21 @@ Actor Communication Requirements
    :links: US_COM_NAME; REQ_COM_INJECT
 
    **Description:**
-   The chat of an Actor SHALL carry the name of the Actor, and Jarvis SHALL find
-   the chat of an Actor by that name.
+   The chat of an Actor SHALL carry the canonical name of the Actor (the bare
+   name for a root Actor, ``name@worktree`` for a worktree Actor), and Jarvis
+   SHALL find the chat of an Actor by that name and its working folder.
 
    **Acceptance Criteria:**
 
    * AC-1: When Jarvis creates a chat for an Actor, the chat uses the agent of
      the Actor, receives the start-up instruction first (who the Actor is and
      where its memory is) and is given the name of the Actor after that.
-   * AC-2: Jarvis finds the chat of an Actor by its name among the sessions of
-     the workspace. It keeps no record of its own (User, 2026-10-28).
+   * AC-2: Jarvis finds the chat of an Actor by its canonical name
+     (``name`` for a root Actor, ``name@worktree`` for a worktree Actor) among
+     the sessions whose working folder is the working folder of the Actor: the
+     workspace for a root Actor, the folder of its worktree for a worktree Actor
+     (``REQ_ACTOR_WORKTREE`` AC-4). It keeps no record of its own
+     (User, 2026-10-28).
    * AC-3: When an Actor is opened or a message is delivered to it, Jarvis uses
      the chat that carries the name of the Actor. When there is none, it creates
      one (``US_COM_NAME`` AC-2).
@@ -207,6 +216,9 @@ Actor Communication Requirements
      Jarvis restores the one modified last before it opens it or delivers to it,
      because an archived chat is read-only in the editor (User, 2026-10-28). A
      chat that is not archived goes first.
+   * AC-7: When more than one chat matches an Actor in one working folder,
+     Jarvis SHALL log a warning that includes that working folder, while
+     preserving the selection order of AC-6 and routing.
 
 .. req:: Actor State From the Agent Host
    :id: REQ_COM_STATE
@@ -231,8 +243,9 @@ Actor Communication Requirements
      while it reports the last request of the chat as failed, until the next
      request runs. **Idle** otherwise.
    * AC-4: A session belongs to an Actor when its title equals the name of the
-     Actor and its working folder is the workspace of the window
-     (``REQ_COM_CHATNAME`` AC-2). A session that matches no Actor, or several, is
+     Actor and its working folder is the working folder of the Actor
+     (``REQ_COM_CHATNAME`` AC-2), so that Actors of the same name in different
+     worktrees each have their own state. A session that matches no Actor, or several, is
      ignored.
    * AC-5: The node of an Actor shows Error as a red circle with a cross, Waiting
      as a blue question mark and Working as an animated spinner. An Idle Actor
@@ -253,7 +266,7 @@ Actor Communication Requirements
 
 .. req:: Opening an Actor Chat
    :id: REQ_COM_OPEN
-   :status: approved
+   :status: implemented
    :priority: required
    :links: US_COM_NAME; US_ACTOR_TREE; REQ_COM_CHATNAME; REQ_COM_NOTIFY; REQ_ACTOR_CREATE; REQ_FLOW_ACTORCLICK
 
@@ -272,7 +285,8 @@ Actor Communication Requirements
    * AC-2: When the Actor has no chat, Jarvis creates it (``REQ_COM_CHATNAME``
      AC-1) and shows it.
    * AC-3: Clicking the label of an Actor group in the Messages view shows the
-     chat of that Actor when it exists and does nothing when it does not.
+     chat of the Actor with that address (``REQ_ACTOR_ADDRESS`` AC-9) when it
+     exists and does nothing when it does not.
    * AC-4: A manual or an automatic delivery opens no chat and does not change
      which editor has the focus (``REQ_COM_NOTIFY``).
    * AC-5: While the client has no connection to the Agent Host, opening shows a
