@@ -8,9 +8,8 @@
 
 - **cross-workspace-messaging**: Actors can send and reply across root workspaces on the same machine, including queued delivery after a closed workspace reopens. Qualified addresses use `actor[@worktree]:workspace`, and messages now use one-file-per-message inbox and archive stores with scan-time migration of legacy queue data.
 
-### Validation Limits
+### Limits
 
-- The User observed ping/pong and offline queue delivery in both directions between two root workspaces. Addressing Worktree Actors across workspaces, live migration of legacy data, and Flow history were verified automatically but not run as live acceptance journeys.
 - Cross-workspace messaging is same-machine only. A VS Code window opened on a linked worktree folder does not register as a workspace.
 
 ---
