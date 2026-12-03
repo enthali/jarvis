@@ -1,6 +1,6 @@
 # Change Contract: cross-workspace-messaging
 
-**Status:** active<br>
+**Status:** closed<br>
 **Current responsibility:** Project Manager<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-02<br>
@@ -64,7 +64,7 @@ Actors in separate projects can coordinate without sharing a repository or runni
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization to start the change; set by the User only | approved (2026-12-02 11:32 CET) |
-| Version control | yes | Project Manager | Local branch `feature/cross-workspace-messaging`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/cross-workspace-messaging`; squash-integrated into `development` at `b59f860a`; the branch is retained | merged |
 | Product specification | yes | Architect | Changed specification artifacts are linked and checked | complete (strict Sphinx build exit 0; format/persona tests 19 passed) |
 | Infrastructure impact | yes | Admin | Affected infrastructure artifacts are updated, or none is affected | complete (none affected) |
 | Documentation impact | yes | Technical Writer | Affected user-facing documents are updated | complete |
@@ -72,7 +72,7 @@ Actors in separate projects can coordinate without sharing a repository or runni
 | Test design | yes | Tester | Requirement-level tests and validation procedures trace to the changed specification | complete (see Test Design) |
 | Quality review and test execution | yes | Quality | Current judgment is `proceed` and `Open Findings` is `None` | proceed |
 | User validation | yes | User | Observable outcome is accepted or changes are requested | accepted (2026-12-03 16:23 CET; live partial test and technical evidence) |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | closed |
 
 ## Product Specification
 
@@ -241,16 +241,16 @@ After Quality's `proceed`, the Project Manager presents the observable outcome. 
 ## Closure
 
 **Owner:** Project Manager<br>
-**Status:** pending | closed
+**Status:** closed
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** Actors send and reply across root workspaces on the same machine, with queuing for closed workspaces, file-per-message inbox/archive and scan-time migration. The User accepted on live ping/pong, offline-queue delivery in both directions and Quality technical evidence; Worktree Actor addressing and migration/Flow history were not run live. The pre-integration Needs check passed at `f2289e73`; squash commit `b59f860a` is on `development`. The feature branch is retained; statistics are in `.syspilot/stats/cross-workspace-messaging-stat.md`.
