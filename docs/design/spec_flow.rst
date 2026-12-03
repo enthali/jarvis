@@ -4,22 +4,16 @@ Message Flow Visualization Design Specifications
 .. spec:: Flow Data Service
    :id: SPEC_FLOW_DATASERVICE
    :status: implemented
-   :links: REQ_FLOW_DATASOURCE; REQ_FLOW_LOADMORE; SPEC_MSG_LOGSETTING; REQ_CFG_STATEMIGRATION
+   :links: REQ_FLOW_DATASOURCE; REQ_FLOW_LOADMORE; SPEC_MSG_LOGSETTING; REQ_MSG_AUDITLOG; REQ_MSG_MIGRATION
 
    **Description:**
-   ``packages/flow/src/dataService.ts`` reads the message audit log at
-   ``.jarvis/messages/log.json`` (same file
-   and format as ``SPEC_MSG_LOGSETTING``) and aggregates it into the node/edge
-   shape the renderer consumes. Read-only — never writes to the log.
-
-   **(GH #59)** ``flow`` is a separate extension and may run at a different
-   version from ``core``, so its read unions the superseded
-   ``.jarvis/message-log.json`` with the current path
-   (``SPEC_CFG_STATEMIGRATION``): ``unionReadLog`` merges both files,
-   drops duplicates by the tuple (destination, sender, text, timestamp) and
-   orders the result by ascending timestamp. Being read-only, it never removes the
-   superseded file (``REQ_CFG_STATEMIGRATION`` AC-7) — removal requires having
-   persisted the union, which only the writer does.
+   ``packages/flow/src/dataService.ts`` reads the message archive directory
+   ``<workspaceRoot>/.jarvis/messages/archive/`` (one JSON file per delivered or
+   migrated message, ``SPEC_MSG_AUDITLOG``) and aggregates it into the node/edge
+   shape the renderer consumes. Read-only — never writes to or removes files in
+   ``archive/``. Scans ignore hidden dotfiles (``.tmp``) and skip malformed JSON
+   files gracefully; valid entries are ordered ascending by filename/timestamp.
+   No permanent dual-read of legacy JSON arrays (``REQ_MSG_MIGRATION`` AC-5).
 
    ``loadFlowData`` takes an explicit ``cap`` parameter
    (``REQ_FLOW_LOADMORE`` AC-1), and ``FlowData`` carries the raw, capped, entry
@@ -635,30 +629,23 @@ Message Flow Visualization Design Specifications
 .. spec:: Message Requeue (Redelivery)
    :id: SPEC_FLOW_REQUEUE
    :status: implemented
-   :links: REQ_FLOW_REQUEUE; SPEC_FLOW_LOGVIEWER; SPEC_MSG_QUEUESTORE; REQ_CFG_STATEMIGRATION
+   :links: REQ_FLOW_REQUEUE; SPEC_FLOW_LOGVIEWER; SPEC_MSG_QUEUESTORE; REQ_MSG_MIGRATION
 
    **Description:**
-   A local, minimal queue-append function in ``packages/flow`` (NOT an
+   A local, minimal inbox-publish function in ``packages/flow`` (NOT an
    import of core's ``appendMessage()`` — cross-package compile-time
-   imports between separately-bundled extensions are not possible; this
-   mirrors the existing precedent of ``dataService.ts`` maintaining its own
-   audit-log reader rather than importing core's) writes a copy
-   of the requeued entry into the message queue, preserving the original
-   ``sender`` and ``timestamp`` verbatim (per user decision during L1
-   review — a requeue is an exact redelivery of the original entry, not a
-   new event with a new send time). It deliberately does **not** touch
-   the audit log — no audit-log side effect, unlike a normal send.
-
-   **(GH #59)** This is a *writer* in a separately versioned package, so it is
-   the case ``REQ_CFG_STATEMIGRATION`` is written for: it unions the superseded
-   queue path into what it writes, and removes the superseded file afterwards.
-   Its local path resolution mirrors ``configPaths`` and derives nothing
-   (``REQ_CFG_PATHSINGLESOURCE`` AC-4).
+   imports between separately-bundled extensions are not possible) writes a new
+   message file ``<timestampSafe>-<uuid>.json`` atomically via ``.tmp`` +
+   ``rename`` into ``<workspaceRoot>/.jarvis/messages/inbox/``, preserving the
+   original ``destination``, ``sender``, ``text``, and ``timestamp`` verbatim
+   (per user decision during L1 review — a requeue is an exact redelivery of the
+   original entry, not a new event with a new send time). It deliberately does
+   **not** touch ``archive/``.
 
    **Implementation:** the file access lives in
-   ``packages/flow/src/requeueService.ts`` (``requeueWithMigration``, kept
-   apart from ``extension.ts`` so it can be tested without VS Code); the
-   path resolution and the handler stay in ``extension.ts``.
+   ``packages/flow/src/requeueService.ts`` (atomic inbox publish, kept apart
+   from ``extension.ts`` so it can be tested without VS Code); path resolution
+   and the handler stay in ``extension.ts``.
 
    .. code-block:: typescript
 

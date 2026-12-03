@@ -1142,7 +1142,7 @@ Actor Design Specifications
 .. spec:: Actor Addresses
    :id: SPEC_ACTOR_ADDRESS
    :status: implemented
-   :links: REQ_ACTOR_ADDRESS; REQ_ACTOR_WORKTREE; SPEC_ACTOR_SCANNER; SPEC_ACTOR_WORKTREE
+   :links: REQ_ACTOR_ADDRESS; REQ_ACTOR_WORKTREE; REQ_MSG_WSREGISTRY; SPEC_ACTOR_SCANNER; SPEC_ACTOR_WORKTREE; SPEC_MSG_WSREGISTRY
 
    **Description:**
    ``ActorScanner`` (``engine/actors/actorScanner.ts``) owns the address of
@@ -1225,6 +1225,12 @@ Actor Design Specifications
      input; they come from the session (``REQ_ACTOR_ADDRESS`` AC-8).
    * AC-8: In a workspace without worktree Actors every returned address equals
      the bare name returned before.
+   * AC-9: Cross-workspace addresses use ``<actorPart>:<workspace>`` (exactly
+     one ``:``, non-empty parts; ``<actorPart>`` = ``name`` | ``name@`` |
+     ``name@worktree``). ``parseCrossWorkspaceAddress(input)`` splits on ``:``
+     and rejects more than one ``:`` or empty parts. ``relativeAddress`` returns
+     any sender containing ``:`` unchanged so a reply via ``jarvis_sendMessage``
+     routes back to the originating workspace.
 
 
 .. spec:: Actor Session Initialization Prompt

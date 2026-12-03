@@ -26,7 +26,7 @@ If you work on one repository in several Git worktrees, an Actor can work inside
   | `alice@feature-x` | The Actor `alice` of the worktree `feature-x`. |
 
   An address that names no Actor fails, names the address and lists the valid ones, and queues nothing. `jarvis_receiveMessage` returns the sender, and `jarvis_listActors` the Actors, in a form that works unchanged as `session` for the caller: a worktree Actor is always `name@worktree`, an Actor of the workspace is `name@` when the caller is in a worktree and the plain name when the caller is in the workspace. A reply therefore always reaches the Actor that wrote. Heartbeat jobs, reminders, add-ons and the first message of a new Actor count as sending from the workspace.
-- **Limits.** An Actor of the workspace whose name contains `@`, a worktree Actor whose `actor.yaml` name has a different suffix, and any Actor in a worktree folder whose name contains `@` are shown but cannot receive messages. If a worktree's folder is missing, its Actors stay listed and still receive messages; opening one shows an error and creates nothing. The Kanban, PIM and Recorder add-ons find an Actor by the name Jarvis lists, so for a worktree Actor they see the qualified name; for example the `ownerName` of its Kanban board is `alice@feature-x`. A VS Code window opened directly on a worktree folder is its own workspace with its own queue; messages between that window and the main one are not specified. Actors that use no worktree work exactly as before, and existing queues stay valid without migration.
+- **Limits.** An Actor of the workspace whose name contains `@`, a worktree Actor whose `actor.yaml` name has a different suffix, and any Actor in a worktree folder whose name contains `@` are shown but cannot receive messages. If a worktree's folder is missing, its Actors stay listed and still receive messages; opening one shows an error and creates nothing. The Kanban, PIM and Recorder add-ons find an Actor by the name Jarvis lists, so for a worktree Actor they see the qualified name; for example the `ownerName` of its Kanban board is `alice@feature-x`. A VS Code window opened directly on a worktree folder is its own workspace with its own queue and does not register for messages to other workspaces; messages between that window and the main one are not specified. Actors that use no worktree work exactly as before, and existing queues stay valid without migration.
 
 ### Actor chats
 
@@ -38,20 +38,41 @@ In the editor window, the ACTORS view takes activity from the Agent Host: a red 
 
 ## Messaging
 
-Actors pass messages through a persistent inbox. An announcement tells the receiving Actor how many messages wait; their content is returned only by `jarvis_receiveMessage()`, not inserted as a prompt. Enable **Direct Delivery** for automatic announcements, or use the play action in Messages to announce waiting messages manually. A missing Actor chat is created for delivery. Without an Agent Host connection, announcements wait; opening a chat shows an information message instead of falling back to the old chat UI. With logging enabled, every queued message is also appended to `.jarvis/messages/log.json`.
+Actors pass messages through a persistent inbox in your workspace: `.jarvis/messages/inbox/` holds one small file per waiting message. An announcement tells the receiving Actor how many messages wait; their content is returned only by `jarvis_receiveMessage()`, not inserted as a prompt. Enable **Direct Delivery** for automatic announcements, or use the play action in Messages to announce waiting messages manually. A missing Actor chat is created for delivery. Without an Agent Host connection, announcements wait; opening a chat shows an information message instead of falling back to the old chat UI. When the receiving Actor reads a message with `jarvis_receiveMessage()`, Jarvis moves its file from `inbox/` to `.jarvis/messages/archive/`, which is the history that Message Flow shows; with `jarvis.messages.logging` off, the file is deleted instead and no history is kept. Because every message is its own file, several windows and Actors can send and receive at the same time without overwriting each other, and two receivers never get the same message. The root workspace and all its worktrees share one inbox and one archive.
 
-The Messages view in the Jarvis sidebar lists queued messages grouped by target Actor, or shows `nothing to deliver`. Clicking a message opens the message queue file at that message, or at its start if the position cannot be found; clicking only navigates and changes nothing. The view appears while `jarvis.messages.enabled` is on. The Messages, Reminders and Heartbeat views each have a **Collapse All** button in their title bar.
+Earlier versions kept the queue and the log as single files (`queue.json`, `log.json`, and the older `messages.json` and `message-log.json`). Jarvis migrates them automatically when it scans the message store: pending messages stay pending, the history moves into the archive, and no manual step is needed. A migration that was interrupted resumes without duplicating messages, and a legacy file that cannot be read is renamed to `<file>.corrupt`. The legacy files are not used afterwards, so scripts that read them directly must read the two folders instead.
+
+The Messages view in the Jarvis sidebar lists queued messages grouped by target Actor, or shows `nothing to deliver`. Clicking a message opens that message's own file from `inbox/`; clicking only navigates and changes nothing. The trash button on a message removes that waiting message; the archive is not touched. The view appears while `jarvis.messages.enabled` is on. The Messages, Reminders and Heartbeat views each have a **Collapse All** button in their title bar.
 
 The Agent Host client provides these tools to Actor chats and approves calls addressed to its own tools:
 
 | Tool call | Result |
 |-----------|--------|
-| `jarvis_sendMessage(session, text)` | Queue a message for the named Actor. The caller's Actor is the sender; there is no `senderSession` input. With worktrees, `session` is `name`, `name@` or `name@worktree` (see "Actors in Git worktrees" above). |
+| `jarvis_sendMessage(session, text)` | Queue a message for the named Actor. The caller's Actor is the sender; there is no `senderSession` input. With worktrees, `session` is `name`, `name@` or `name@worktree` (see "Actors in Git worktrees" above); for an Actor of another workspace on this machine it is `name:workspace` (see "Messages to other workspaces" below). |
 | `jarvis_receiveMessage()` | Return and remove the oldest message from the calling Actor's inbox, with sender, time and `remaining`. Call until `remaining` is `0`; there is no `destination` input. The sender can be passed unchanged to `jarvis_sendMessage` to reply. |
-| `jarvis_listActors()` | List workspace Actors with addresses and short descriptions. |
-| `jarvis_createActorSession(actor)` | Find or create the named Actor's chat and return its session address. |
+| `jarvis_listActors(workspace?)` | List workspace Actors with addresses and short descriptions. When other workspaces are known, the answer also lists them. With `workspace`, list the Actors of that other workspace instead. |
+| `jarvis_createActorSession(actor)` | Find or create the named Actor's chat and return its session address. Only for Actors of this workspace; an address with `:workspace` is refused. |
 
-The sender and inbox are bound to the calling Actor chat, not supplied by the model. The client serves the window's first workspace folder; cross-workspace routing is outside this MVP. The same workspace open in two windows is not tested and probably does not work. These four tools are not exposed through MCP.
+The sender and inbox are bound to the calling Actor chat, not supplied by the model. The client serves the window's first workspace folder. The same workspace open in two windows is not tested and probably does not work. These four tools are not exposed through MCP.
+
+### Messages to other workspaces
+
+An Actor can send a message to an Actor in another workspace on the same machine, and the receiver can reply, also when the other workspace is closed.
+
+- **Known workspaces.** Every workspace opened with Jarvis registers itself in a small file of its own under `~/.jarvis/workspaces/` and refreshes it about every minute while it is open. Only the workspace that you opened registers; a window on a linked Git worktree does not, and the worktrees of a workspace share its message store. A workspace is known once it has been opened with this version of Jarvis, stays known while its folder exists, and counts as online while it was seen within about two and a half minutes. An entry whose folder has been deleted is ignored and removed.
+- **Addresses.** Add a colon and the workspace to an address, where the workspace is the folder name of the other workspace:
+
+  | Address | Reaches |
+  |---------|---------|
+  | `alice:projectB` | The Actor `alice` of the workspace itself in `projectB`. |
+  | `alice@:projectB` | The same Actor, with the workspace named explicitly. |
+  | `alice@feature-x:projectB` | The Actor `alice` of the worktree `feature-x` in `projectB`. |
+
+  If two known workspaces have the same folder name, that name is ambiguous: the call fails and lists their ids and folders, and you address the workspace by its id, for example `alice:projectB-1a2b3c4d`. An unknown workspace fails with the list of known ones. `jarvis_listActors` without arguments lists the known workspaces with name, id and whether they are online; `jarvis_listActors(workspace)` lists the Actors of one of them, with addresses you can pass unchanged to `jarvis_sendMessage`.
+- **Checked before queuing.** Jarvis reads the other workspace's actors folder, without changing anything there, and refuses an Actor that does not exist, listing the valid ones. This also works while that workspace is closed, so a typo is caught at once.
+- **Queued, not delivered.** The message is written into the other workspace's `inbox/`. The answer says "queued", never "delivered". If the other workspace appears offline, the answer says so: the message is not delivered to the Actor until that workspace is open. When it opens, the waiting messages are announced under its usual delivery setting.
+- **Replying.** `jarvis_receiveMessage` returns a sender from another workspace with the workspace added, for example `alice:projectA` or `alice@feature-x:projectA`, and you pass it unchanged to `jarvis_sendMessage` to reply. If two known workspaces share a folder name, the id is used instead of the name.
+- **Limits.** Both workspaces must be on the same machine and share its filesystem; sending to another machine, or between a local window and a Codespace, is not supported. A VS Code window opened directly on a linked worktree folder is not registered, so a send to another workspace from it is refused with an error that says so. The sender must be in a workspace that has registered, because the receiver replies to that address.
 
 ## Reminders
 
@@ -76,7 +97,7 @@ In the Windows Sandbox on 2026-11-03, the User observed that Actor chats, messag
 
 - Jarvis needs an available, authenticated Agent Host; there is no fallback to the old chat UI. Development and checks covered VS Code 1.143.1 and 1.144.0.
 - In GitHub Codespaces, Jarvis finds and connects to the VS Code Server Agent Host. The User exercised an installed discovery prototype there, and discovery, Actor messaging and opening Actor chats worked (2026-11-19); the finalized code was compared with that prototype but not separately deployed end-to-end. Replies, Dev Tunnels and the Agents window connected to a Codespace were outside that validation. On Windows, the Agent Host connection and a message exchange between two Actors were checked in the Windows Sandbox (VS Code 1.144.0, 2026-11-19). On macOS, the User verified on 2026-11-24 that Jarvis worked without issues. WSL and SSH were not verified.
-- The client serves its window's first workspace folder. Cross-workspace routing is outside this MVP. The same workspace in two windows is not tested and probably does not work.
+- The client serves its window's first workspace folder. Messaging to Actors in other root workspaces on the same machine is described under "Messages to other workspaces" above; cross-machine and Codespaces routing are not supported. The same workspace in two windows is not tested and probably does not work.
 - Enable **Created In > jarvis-core** to see Jarvis-created chats in the Agents window.
 - Flow, including the message view and log, cannot be opened from the Agents window yet.
 - Jarvis features offered through the status bar or a tree do not work there: ACTORS activity/mail markers, the PIM mail notification in the tree, and Recorder, which has no UI that can be triggered there. A solution is on the roadmap; there is no plan yet. These editor-window features are not removed from Jarvis.
@@ -118,7 +139,7 @@ Automatic cleanup needs no setting, but covers only the first workspace folder a
 | `jarvis.actor.autoProvision` | `true` | Provision the bundled actor instruction files into the workspace on activation, and into the worktrees that have Actors. Set to `false` in workspaces that do not use Jarvis actors; Jarvis then removes the files it provisioned. |
 | `jarvis.agentSession.initPromptTemplate` | built-in prompt | Template for the initialization prompt sent to a new agent chat session. Leave empty to use the built-in default. |
 | `jarvis.messages.enabled` | `true` | Enable the Messages feature. |
-| `jarvis.messages.logging` | `true` | Append every queued message to `.jarvis/messages/log.json`. |
+| `jarvis.messages.logging` | `true` | Keep every received message in `.jarvis/messages/archive/`, the history that Message Flow shows. When off, a message is deleted when it is received. |
 | `jarvis.heartbeat.enabled` | `true` | Enable the heartbeat scheduler. |
 | `jarvis.heartbeatInterval` | `60` | Heartbeat scheduler tick interval in seconds. |
 | `jarvis.scanInterval` | `2` | Background rescan interval in minutes (0 = disabled). |

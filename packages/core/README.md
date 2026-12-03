@@ -5,7 +5,7 @@ Jarvis Core is the actor harness for Visual Studio Code. Since 0.32.0 it support
 ## Features
 
 - **Actors** — Persistent personas with their own `context.md` and agent file; creating one asks for a name, a required description and an optional model, and Jarvis creates or repairs the agent file with the Actor name, description and memory path when needed
-- **Messaging** — Actor inboxes with automatic or manual announcements through VS Code's Agent Host; message content is read by a tool, never inserted into a prompt
+- **Messaging** — Actor inboxes (one file per message) with automatic or manual announcements through VS Code's Agent Host, also to Actors in other workspaces on the same machine; message content is read by a tool, never inserted into a prompt
 - **Reminders** — Set one-off, time-scheduled reminders; a due reminder is queued as a message to the Actor and announced under the normal delivery setting, with no VS Code notification of its own
 - **Heartbeat** — Periodic background jobs with a live status view in the activity bar
 - **Engine API** — Extension point for add-ons (PIM, Recorder, MCP) to register tools and to self-provision their bundled Copilot Skills/Instructions into `.github/` via `provisionModuleAssets`
@@ -37,16 +37,16 @@ The Jarvis client publishes and approves its own four tools:
 
 | Call | Purpose |
 |------|---------|
-| `jarvis_sendMessage(session, text)` | Queue a message for the recipient Actor; the sender comes from the calling chat. Actors in Git worktrees are addressed as `name`, `name@` (the workspace) or `name@worktree`. |
+| `jarvis_sendMessage(session, text)` | Queue a message for the recipient Actor; the sender comes from the calling chat. Actors in Git worktrees are addressed as `name`, `name@` (the workspace) or `name@worktree`; Actors of another workspace on this machine as `name:workspace`. |
 | `jarvis_receiveMessage()` | Read and remove the calling Actor's oldest message; repeat until `remaining` is `0`. The sender can be used unchanged to reply. |
-| `jarvis_listActors()` | List Actor addresses and short descriptions. |
+| `jarvis_listActors(workspace?)` | List Actor addresses and short descriptions; with `workspace`, those of another workspace. |
 | `jarvis_createActorSession(actor)` | Find or create an Actor chat and return its session address. |
 
 Remove `senderSession` and `destination` from send and receive calls in existing instructions and skills. These tools are not exposed through MCP. The old session-list, read-message, send-to-session and prompt-injection tools, the Inject Prompt command and `jarvis.messages.notificationTemplate` are removed. Provisioning refreshes bundled instructions when enabled; project-owned copies require manual updates.
 
-Actors can also work in separate Git worktrees of one repository, with their own chats and a shared message queue; see [Actors in Git worktrees](../../docs/user%20guides/core.md#actors-in-git-worktrees).
+Messages to Actors in other workspaces on the same machine, and the one-file-per-message store with its automatic migration, are described in the [Core guide](../../docs/user%20guides/core.md#messages-to-other-workspaces). Actors can also work in separate Git worktrees of one repository, with their own chats and a shared message queue; see [Actors in Git worktrees](../../docs/user%20guides/core.md#actors-in-git-worktrees).
 
-Extension tools retain references such as `#jarvis_core_listJobs` and reach an Actor chat while it is open in a window running Jarvis. The client serves the first workspace folder only; cross-workspace routing is outside this MVP. The same workspace in two windows is not tested and probably does not work. While disconnected, announcements wait.
+Extension tools retain references such as `#jarvis_core_listJobs` and reach an Actor chat while it is open in a window running Jarvis. The client serves the first workspace folder only; messaging to Actors in other root workspaces on the same machine uses the file store above, while cross-machine and Codespaces routing are not supported. The same workspace in two windows is not tested and probably does not work. While disconnected, announcements wait.
 
 In GitHub Codespaces, the User exercised an installed discovery prototype, and Agent Host discovery, Actor messaging and opening Actor chats worked (2026-11-19); the finalized code was compared with it but not separately deployed end-to-end. Replies, Dev Tunnels and the Agents window connected to a Codespace were outside that validation. On Windows, the connection and a message exchange were checked in the Windows Sandbox (VS Code 1.144.0, 2026-11-19). On macOS, the User verified on 2026-11-24 that Jarvis worked without issues. WSL and SSH were not verified.
 

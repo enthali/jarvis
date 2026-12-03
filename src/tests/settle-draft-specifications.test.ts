@@ -124,12 +124,12 @@ describe('heartbeat: scanner wiring and start-time validation', () => {
             { subscriptions: [] } as any, { reload: vi.fn() } as any, () => queuePath, channel(), scanner);
         return sched;
     };
-    const queued = (): string => (fs.existsSync(queuePath) ? fs.readFileSync(queuePath, 'utf8') : '');
+    const queued = (): string => (fs.existsSync(path.join(queuePath, 'inbox')) ? fs.readdirSync(path.join(queuePath, 'inbox')).map(n => fs.readFileSync(path.join(queuePath, 'inbox', n), 'utf8')).join('\n') : '');
 
     beforeEach(() => {
         tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-hb-'));
         fs.mkdirSync(path.join(tmp, '.jarvis'));
-        queuePath = path.join(tmp, 'queue.json');
+        queuePath = path.join(tmp, 'messages');
         (vscode.workspace as any).workspaceFolders = [{ uri: { fsPath: tmp } }];
         commands = new Map();
         configHandler = undefined;

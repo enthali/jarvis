@@ -12,7 +12,7 @@ import { activateHeartbeat, HeartbeatScheduler, HeartbeatJob, HeartbeatStep, lis
 import { JobNode } from './apps/session/heartbeatTreeProvider';
 import { JarvisEngine } from './engine/core/coreApi';
 import type { JarvisCoreApi } from './engine/core/types';
-import { deleteMessage, appendMessage, popMessage, readAutoDelivery, addAutoDelivery, removeAutoDelivery, readQueue, writeQueue } from './engine/sessions/messageQueue';
+import { deleteMessage, appendMessage, popMessage, readAutoDelivery, addAutoDelivery, removeAutoDelivery, readQueue, markNotified, migrateLegacyMessageStore, setMessageStoreLogger } from './engine/sessions/messageQueue';
 import { removeReminder, setRemindersLogger } from './apps/session/reminders';
 import { processDueReminders } from './apps/session/reminderDelivery';
 import { createCancelReminderHandler, createListRemindersHandler, createSetReminderHandler, findReminderLine } from './apps/session/reminderRuntime';
@@ -36,6 +36,7 @@ import type { ActorChatRequest } from './engine/ahp/messagePath';
 import { createActorMessageTools } from './engine/sessions/actorMessageTools';
 import { createAnnouncer } from './engine/sessions/actorAnnouncements';
 import { openActorChat } from './engine/sessions/openActorChat';
+import * as workspaceRegistry from './engine/core/workspaceRegistry';
 
 import { CronExpressionParser } from 'cron-parser';
 
@@ -49,10 +50,11 @@ function applyTemplate(template: string, vars: Record<string, string>): string {
 export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     const cfg = vscode.workspace.getConfiguration('jarvis');
 
-    // Message queue path resolution via fixed .jarvis/ directory (SPEC_CFG_PATHRESOLVER)
+    // Message store directory via fixed .jarvis/ directory (SPEC_CFG_PATHRESOLVER); empty without a workspace
     function resolveMessagesPath(): string {
-        return configPaths.getMessagesPath() ?? '';
+        return configPaths.getMessagesDir() ?? '';
     }
+    const messagesLogging = (): boolean => vscode.workspace.getConfiguration('jarvis').get<boolean>('messages.logging', true);
 
     const messageProvider = new MessageTreeProvider(resolveMessagesPath);
 
@@ -176,6 +178,31 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
 
     const userDataDir = userDataDirFromGlobalStorage(context.globalStorageUri.fsPath);
     const ahpWorkspace = configPaths.getWorkspaceRoot();
+
+    // Local workspace registry (SPEC_MSG_WSREGISTRY): a root workspace registers and keeps a heartbeat; a linked Git worktree does not.
+    setMessageStoreLogger(text => log.warn(`[MSG] ${text}`));
+    const registryFacts = (): workspaceRegistry.WorkspaceFacts => ({
+        rootPath: ahpWorkspace!,
+        actorsFolder: configPaths.getActorsDir() ?? path.join(ahpWorkspace!, '.jarvis', 'actors'),
+        messagesDir: resolveMessagesPath(),
+    });
+    if (ahpWorkspace && !workspaceRegistry.isGitWorktree(ahpWorkspace)) {
+        const stopHeartbeat = workspaceRegistry.startWorkspaceHeartbeat(registryFacts, undefined, err => log.warn(`[MSG] workspace registry: ${err instanceof Error ? err.message : err}`));
+        context.subscriptions.push({ dispose: stopHeartbeat });
+    }
+    const crossWorkspace = {
+        self: () => ahpWorkspace ? workspaceRegistry.listWorkspaces().find(e => e.id === workspaceRegistry.workspaceId(ahpWorkspace)) : undefined,
+        list: () => workspaceRegistry.listWorkspaces(),
+        resolve: (token: string) => workspaceRegistry.resolveWorkspace(token),
+        scanActors: async (actorsFolder: string) => {
+            const scanner = new ActorScanner(() => actorsFolder, () => undefined, () => undefined);
+            await scanner.rescan();
+            scanner.dispose();
+            return scanner;
+        },
+        appendMessage: (messagesDir: string, destination: string, sender: string, text: string) => { appendMessage(messagesDir, destination, sender, text); },
+    };
+
     if (userDataDir) {
         ahpClient = new AhpClient({
             userDataDir,
@@ -187,10 +214,11 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
                 tools: createActorMessageTools({
                     scanner: actorScanner,
                     appendMessage: (destination, sender, text) => appendMessage(resolveMessagesPath(), destination, sender, text),
-                    popMessage: destination => popMessage(resolveMessagesPath(), destination),
+                    popMessage: destination => popMessage(resolveMessagesPath(), destination, messagesLogging()),
                     ensureChat: async actor => (await ahpClient!.ensureActorChat(await resolveActorForChat(actor))).session,
                     changed: () => messageProvider.reload(),
                     log: text => log.info(`[MSG] ${text}`),
+                    workspaces: crossWorkspace,
                 }),
             } : undefined,
         });
@@ -206,7 +234,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
 
     const announcer = createAnnouncer({
         readQueue: () => readQueue(resolveMessagesPath()),
-        writeQueue: messages => writeQueue(resolveMessagesPath(), messages),
+        markNotified: ids => markNotified(resolveMessagesPath(), ids),
         autoDelivery: () => readAutoDelivery(resolveMessagesPath()).filter(name => actorScanner.resolveAddress(name).status === 'found'),
         announce: async (actorName, count) => {
             const actor = await resolveActorForChat(actorName);
@@ -228,12 +256,29 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         }
     }
 
-    // Inbox watcher (SPEC_COM_INBOX): an Actor with automatic delivery is told when a message arrives.
-    const inboxFile = resolveMessagesPath();
-    if (inboxFile) {
-        const inboxWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(path.dirname(inboxFile), path.basename(inboxFile)));
-        const onInboxChange = (): void => { if (ahpClient?.isConnected()) { void announcer.runAuto(); } };
-        context.subscriptions.push(inboxWatcher, inboxWatcher.onDidChange(onInboxChange), inboxWatcher.onDidCreate(onInboxChange));
+    // Inbox watcher (SPEC_COM_INBOX): the Messages view follows the inbox, and an Actor with automatic delivery is told when a message arrives.
+    const inboxDirectory = configPaths.getInboxDir();
+    if (inboxDirectory) {
+        migrateLegacyMessageStore(resolveMessagesPath());
+        const inboxWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(inboxDirectory, '*.json'));
+        const onInboxArrival = (): void => {
+            messageProvider.reload();
+            if (ahpClient?.isConnected()) { void announcer.runAuto(); }
+        };
+        context.subscriptions.push(
+            inboxWatcher,
+            inboxWatcher.onDidChange(onInboxArrival),
+            inboxWatcher.onDidCreate(onInboxArrival),
+            inboxWatcher.onDidDelete(() => messageProvider.reload()),
+        );
+        // Messages queued while this workspace was closed are announced once, when the client first connects.
+        let startupChecked = false;
+        const stopStartupCheck = ahpClient?.onSessionsChanged(() => {
+            if (startupChecked || !ahpClient?.isConnected()) { return; }
+            startupChecked = true;
+            void announcer.runAuto();
+        });
+        if (stopStartupCheck) { context.subscriptions.push({ dispose: stopStartupCheck }); }
     }
 
     const actorsView = vscode.window.createTreeView('jarvisActors', {
@@ -399,8 +444,8 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     const deleteMessageCommand = vscode.commands.registerCommand(
         'jarvis.deleteMessage',
         (node: MessageLeafNode) => {
-            log.debug(`[MSG] deleteMessage: index=${node.index}`);
-            deleteMessage(resolveMessagesPath(), node.index);
+            log.debug(`[MSG] deleteMessage: id=${node.id}`);
+            deleteMessage(resolveMessagesPath(), node.id);
             messageProvider.reload();
         }
     );
@@ -444,26 +489,13 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
                 vscode.window.showWarningMessage('Jarvis: No workspace open (cannot resolve messages path).');
                 return;
             }
-            const uri = vscode.Uri.file(messagesPath);
-            let lineIndex = 0;
+            // One file per message: the node's id is the file in inbox/.
+            const filePath = path.join(messagesPath, 'inbox', node.id);
             try {
-                const doc = await vscode.workspace.openTextDocument(uri);
-                let count = -1;
-                for (let i = 0; i < doc.lineCount; i++) {
-                    if (doc.lineAt(i).text.trimStart().startsWith('"text":')) {
-                        count++;
-                        if (count === node.index) {
-                            lineIndex = i;
-                            break;
-                        }
-                    }
-                }
-                const range = new vscode.Range(lineIndex, 0, lineIndex, 0);
-                const editor = await vscode.window.showTextDocument(doc);
-                editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
-                editor.selection = new vscode.Selection(range.start, range.start);
+                const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(filePath));
+                await vscode.window.showTextDocument(doc);
             } catch {
-                vscode.window.showWarningMessage(`Jarvis: Cannot open messages file: ${messagesPath}`);
+                vscode.window.showWarningMessage(`Jarvis: Cannot open message file: ${filePath}`);
             }
         }
     );

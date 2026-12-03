@@ -26,7 +26,7 @@ export interface MessageLeafNode {
     destination: string;
     sender: string;
     text: string;
-    index: number; // position in the flat queue array
+    id: string; // filename in inbox/ (SPEC_MSG_QUEUESTORE)
 }
 
 interface EmptyNode {
@@ -65,7 +65,7 @@ export class MessageTreeProvider implements vscode.TreeDataProvider<MessageNode>
                     destination: m.destination,
                     sender: m.sender || 'unknown',
                     text: m.text,
-                    index: i,
+                    id: m.id,
                 });
             }
             const result: MessageNode[] = [];
@@ -101,7 +101,7 @@ export class MessageTreeProvider implements vscode.TreeDataProvider<MessageNode>
                     destination: m.destination,
                     sender: m.sender || 'unknown',
                     text: m.text,
-                    index: i,
+                    id: m.id,
                 });
             }
             return element.sessions.map(sessionName => ({

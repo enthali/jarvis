@@ -605,7 +605,7 @@ Actor Requirements
    :id: REQ_ACTOR_ADDRESS
    :status: implemented
    :priority: mandatory
-   :links: US_ACTOR_WORKTREES; US_COM_SEND; US_COM_SENDER; US_COM_FIND; REQ_ACTOR_WORKTREE; REQ_ACTOR_SCHEMA
+   :links: US_ACTOR_WORKTREES; US_COM_SEND; US_COM_SENDER; US_COM_FIND; REQ_ACTOR_WORKTREE; REQ_ACTOR_SCHEMA; REQ_MSG_WSREGISTRY
 
    **Description:**
    Every Actor SHALL have one address that tells the root Actors and the Actors
@@ -666,6 +666,18 @@ Actor Requirements
    * AC-9: The Messages view, the message-flow diagram, the requeue of a message
      and the delivery of waiting messages SHALL name an Actor by its canonical
      address and SHALL find its chat from it.
+   * AC-10: Cross-workspace addresses SHALL use the form
+     ``<actor>[@<worktree>]:<workspace>`` (or ``<actor>@:<workspace>`` for the
+     root of ``<workspace>``), where ``<workspace>`` is a registered workspace
+     ``name`` or ``id`` (``REQ_MSG_WSREGISTRY``). Local addresses (no ``:``)
+     keep the rules of AC-1..AC-7 unchanged. Before queuing a cross-workspace
+     message, Jarvis SHALL validate the destination Actor against the target
+     workspace's ``actorsFolder`` (including when that workspace is offline) and
+     SHALL record the sender as ``<callerCanonicalAddress>:<sourceWorkspace>``
+     (using the source workspace's ``id`` when its basename collides with
+     another registered workspace) so the receiver can reply unchanged via
+     ``jarvis_sendMessage``. Cross-workspace ``sender`` values containing ``:``
+     SHALL be returned unchanged by ``jarvis_receiveMessage``.
 
 .. req:: Actor Node Context Menu
    :id: REQ_ACTOR_CONTEXTACTIONS

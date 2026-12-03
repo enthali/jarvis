@@ -167,15 +167,15 @@ Explorer Design Specifications
 
 .. spec:: Open Message File Command
    :id: SPEC_EXP_MESSAGE_OPENFILE
-   :status: approved
-   :links: REQ_EXP_MESSAGE_OPENFILE; SPEC_EXP_EXTENSION; SPEC_CFG_PATHRESOLVER
+   :status: implemented
+   :links: REQ_EXP_MESSAGE_OPENFILE; SPEC_EXP_EXTENSION; SPEC_CFG_PATHRESOLVER; SPEC_MSG_QUEUESTORE
 
    **Description:**
    Register ``jarvis.openMessageFile`` in ``extension.ts``. Set as
    ``TreeItem.command`` on every ``MessageLeafNode`` in ``MessageTreeProvider``.
-   Opens the messages JSON file and reveals the position of the message at the
-   node's queue index. The path comes from ``resolveMessagesPath()``, the same
-   accessor the queue store writes through (``SPEC_CFG_PATHRESOLVER``).
+   Opens the individual message file ``<messagesDir>/inbox/<node.id>`` directly
+   in the standard editor. The messages directory comes from
+   ``resolveMessagesPath()`` (``SPEC_CFG_PATHRESOLVER``).
 
    **Handler:**
 
@@ -184,28 +184,17 @@ Explorer Design Specifications
       vscode.commands.registerCommand(
         'jarvis.openMessageFile',
         async (node: MessageLeafNode) => {
-          const messagesPath = resolveMessagesPath();
-          const uri = vscode.Uri.file(messagesPath);
-          let lineIndex = 0;
+          const messagesDir = resolveMessagesPath();
+          if (!messagesDir) {
+            vscode.window.showWarningMessage('Jarvis: No workspace open (cannot resolve messages path).');
+            return;
+          }
+          const filePath = path.join(messagesDir, 'inbox', node.id);
           try {
-            const doc = await vscode.workspace.openTextDocument(uri);
-            // Find the Nth "text": occurrence (0-based index = node.index)
-            let count = -1;
-            for (let i = 0; i < doc.lineCount; i++) {
-              if (doc.lineAt(i).text.trimStart().startsWith('"text":')) {
-                count++;
-                if (count === node.index) {
-                  lineIndex = i;
-                  break;
-                }
-              }
-            }
-            const range = new vscode.Range(lineIndex, 0, lineIndex, 0);
-            const editor = await vscode.window.showTextDocument(doc);
-            editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
-            editor.selection = new vscode.Selection(range.start, range.start);
+            const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(filePath));
+            await vscode.window.showTextDocument(doc);
           } catch {
-            vscode.window.showWarningMessage(`Jarvis: Cannot open messages file: ${messagesPath}`);
+            vscode.window.showWarningMessage(`Jarvis: Cannot open message file: ${filePath}`);
           }
         }
       );

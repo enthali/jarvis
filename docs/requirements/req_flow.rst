@@ -33,26 +33,21 @@ Message Flow Visualization Requirements
    :id: REQ_FLOW_DATASOURCE
    :status: implemented
    :priority: optional
-   :links: US_FLOW_CHORDVIEW; REQ_MSG_LOGSETTING; REQ_CFG_FIXEDPATHS
+   :links: US_FLOW_CHORDVIEW; REQ_MSG_LOGSETTING; REQ_MSG_AUDITLOG; REQ_CFG_FIXEDPATHS
 
    **Description:**
-   The diagram SHALL source its data from the existing message audit log
-   at ``<workspaceRoot>/.jarvis/messages/log.json``
-   (``{destination, sender, text, timestamp}``
-   per entry, per ``REQ_MSG_LOGSETTING``/``SPEC_MSG_LOGSETTING``) — no new
-   logging, no new file format, no new persisted data.
-
-   ``flow`` is a read-only consumer of that file. It therefore reads the
-   superseded path as well while migration support is in force, and never
-   removes it (``REQ_CFG_STATEMIGRATION`` AC-7) — a separately installed
-   extension may be at a different version from the writer.
+   The diagram SHALL source its data from the message archive directory
+   ``<workspaceRoot>/.jarvis/messages/archive/`` (one JSON file per message,
+   ``{destination, sender, text, timestamp}`` per ``REQ_MSG_AUDITLOG``) — no new
+   logging, no separate format, and no permanent dual-read of legacy JSON arrays
+   (``REQ_MSG_MIGRATION`` AC-5).
 
    **Acceptance Criteria:**
 
-   * AC-1: If ``jarvis.messages.logging`` has never been enabled (no
-     audit log file exists at either path), the diagram SHALL show an empty
-     state explaining that message logging must be enabled to populate the
-     diagram, rather than an error.
+   * AC-1: If ``archive/`` does not exist or contains no valid message files,
+     the diagram SHALL show an empty state explaining that message logging must
+     be enabled (and messages delivered) to populate the diagram, rather than an
+     error.
    * AC-2: To bound diagram size and rendering cost, the data set SHALL be
      capped to the most recent 30 entries by default (raised on request,
      ``REQ_FLOW_LOADMORE``) — no time-based boundary.
@@ -357,11 +352,12 @@ Message Flow Visualization Requirements
 
    **Acceptance Criteria:**
 
-   * AC-1: Clicking "Requeue" on an entry SHALL append a new entry to
-     the message queue (``REQ_MSG_QUEUE``) with the same ``destination`` (recipient),
-     ``text`` (content), and the **same** ``timestamp`` as the original
-     entry (preserving the original send time, not stamping a new one) —
-     the redelivered entry is otherwise an exact copy of the logged entry.
+   * AC-1: Clicking "Requeue" on an entry SHALL publish a new message file into
+     ``<workspaceRoot>/.jarvis/messages/inbox/`` (``REQ_MSG_QUEUE`` AC-3) with
+     the same ``destination`` (recipient), ``text`` (content), and the **same**
+     ``timestamp`` as the original entry (preserving the original send time, not
+     stamping a new one), leaving ``archive/`` untouched — the redelivered entry
+     is otherwise an exact copy of the logged entry.
    * AC-2: The ``sender`` field of the requeued entry SHALL be the
      original entry's ``sender`` verbatim (the redelivered message still
      appears to come from whoever originally sent it, not from "Jarvis" or

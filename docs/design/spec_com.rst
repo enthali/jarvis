@@ -188,7 +188,7 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Message Tools of the Jarvis AHP Client
    :id: SPEC_COM_TOOLS
    :status: implemented
-   :links: REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; US_COM_SENDER; US_COM_FIND; US_COM_SEND; SPEC_COM_CLIENTMODULE; SPEC_COM_INBOX; SPEC_COM_BINDING; SPEC_ACTOR_ADDRESS
+   :links: REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_WSREGISTRY; US_COM_SENDER; US_COM_FIND; US_COM_SEND; SPEC_COM_CLIENTMODULE; SPEC_COM_INBOX; SPEC_COM_BINDING; SPEC_ACTOR_ADDRESS; SPEC_MSG_WSREGISTRY
 
    **Description:**
    The client publishes four tools to the sessions of the Actors of its
@@ -225,38 +225,51 @@ confirm** are assumptions that no run has checked yet.
 
    **Tools:**
 
-   * ``jarvis_sendMessage`` with ``session`` (the recipient Actor, an address of
-     ``SPEC_ACTOR_ADDRESS``) and ``text``.
+   * ``jarvis_sendMessage`` with ``session`` (the recipient Actor, a local or
+     cross-workspace address of ``SPEC_ACTOR_ADDRESS``) and ``text``.
      The sender is the Actor whose session made the call
      (``SPEC_COM_BINDING``); the model does not name it, and the old parameter
      ``senderSession`` no longer exists. A call from a chat that is no Actor chat
-     fails with that message. The recipient is
-     ``resolveAddress(session, <worktree of the caller>)``. An unknown ``session``
-     fails with an error that names the value and lists the valid addresses in
-     the relative form of the caller (``US_COM_SENDER`` AC-2,
-     ``REQ_ACTOR_ADDRESS`` AC-4). An ambiguous one fails with the error of
-     ``ambiguousActorMessage``. Otherwise the message is stored with the
-     canonical address of the sender and of the recipient (``SPEC_COM_INBOX``)
-     and the result says so.
+     fails with that message. For a local ``session`` (no ``:``), the recipient
+     is ``resolveAddress(session, <worktree of the caller>)``; an unknown or
+     ambiguous value fails as before, and a found recipient is written
+     atomically into the local ``inbox/`` (``SPEC_MSG_QUEUESTORE``). For a
+     cross-workspace ``session`` (``<actorPart>:<workspace>``): resolve
+     ``<workspace>`` via ``SPEC_MSG_WSREGISTRY`` (unknown or ambiguous workspace
+     fails with known/disambiguated workspace ids); validate ``<actorPart>``
+     against a read-only scan of the target workspace's ``actorsFolder`` (using
+     ``from = undefined`` so bare ``actor`` and ``actor@`` both target the
+     remote root, and ``actor@worktree`` targets that remote worktree); write
+     atomically into the target workspace's ``inbox/`` with ``destination`` =
+     target canonical address and ``sender`` =
+     ``<caller.address>:<sourceWorkspaceToken>`` (basename if unique across
+     registered workspaces, else ``id``). If the target workspace is offline,
+     the success message states explicitly that the message is queued and the
+     workspace appears offline (never reporting delivery to the Actor).
    * ``jarvis_receiveMessage`` without parameters. It returns the oldest
      waiting message of the calling Actor with sender and time, and the number
-     of messages still waiting, and removes that message from the inbox
-     (``REQ_COM_CAPABILITY`` AC-2). An Actor can only read its own inbox: the
-     entries whose ``destination`` is the canonical address of the caller. The
-     ``sender`` is returned as ``relativeAddress(sender, <worktree of the
-     caller>)``, so a reply with ``jarvis_sendMessage`` reaches the sender
-     (``REQ_ACTOR_ADDRESS`` AC-6 and AC-7).
-   * ``jarvis_listActors`` without parameters. It returns the Actors with name
-     and short description (``US_COM_FIND`` AC-1). The ``name`` of an entry is
-     ``relativeAddress`` of the Actor for the caller, so it can be passed
-     unchanged as ``session`` (``US_COM_FIND`` AC-2). It lists the Actors that
-     have an address and resolve uniquely, the ones of ``getValidDestinations()``
-     except the ``name@`` spellings. The source is the evaluation
-     of the ``actor.yaml`` files, as the Actor scanner does today; the client
-     and the Agent Host are not asked.
-   * ``jarvis_createActorSession`` with ``actor``, an address resolved like
-     ``session`` of ``jarvis_sendMessage``. It finds or creates the chat
-     of that Actor (``SPEC_COM_BINDING``) and returns its session address.
+     of messages still waiting, atomically claiming it from ``inbox/`` to
+     ``archive/`` (or unlinking when logging is off; ``SPEC_MSG_QUEUESTORE``).
+     An Actor can only read its own inbox: the entries whose ``destination`` is
+     the canonical address of the caller. The ``sender`` is returned as
+     ``relativeAddress(sender, <worktree of the caller>)`` (preserving
+     cross-workspace ``sender:workspace`` values unchanged), so a reply with
+     ``jarvis_sendMessage`` reaches the true sender (``REQ_ACTOR_ADDRESS`` AC-6,
+     AC-7, AC-10).
+   * ``jarvis_listActors`` with optional ``workspace`` (string). When
+     ``workspace`` is omitted, it returns the local workspace's Actors
+     (``{ actors }``, each ``name`` in ``relativeAddress`` form) and, when other
+     registered workspaces exist, a ``workspaces`` array
+     (``{ name, id, online }``). When ``workspace`` is given, it resolves that
+     workspace via ``SPEC_MSG_WSREGISTRY``, performs a read-only scan of its
+     ``actorsFolder``, and returns ``{ workspace, online, actors }`` with each
+     Actor's ``name`` formatted as ``<canonical>:<workspaceToken>`` so it can be
+     passed unchanged as ``session`` to ``jarvis_sendMessage``.
+   * ``jarvis_createActorSession`` with ``actor``, a local address resolved like
+     ``session`` of ``jarvis_sendMessage``. Passing a cross-workspace address
+     (containing ``:``) fails with an error explaining that sessions can only be
+     created in the local workspace. Otherwise it finds or creates the chat of
+     that Actor (``SPEC_COM_BINDING``) and returns its session address.
 
    **Caller:** The client reads the calling chat from the envelope channel of
    the actions ``chat/toolCallStart`` and ``chat/toolCallReady``, or from
@@ -318,27 +331,28 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Inbox and Announcement
    :id: SPEC_COM_INBOX
    :status: implemented
-   :links: REQ_COM_NOTIFY; REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_QUEUE; SPEC_ACTOR_ADDRESS; US_COM_DELIVERY; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE
+   :links: REQ_COM_NOTIFY; REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_QUEUE; SPEC_ACTOR_ADDRESS; US_COM_DELIVERY; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE; SPEC_MSG_QUEUESTORE
 
    **Description:**
-   The inbox is the file of today, ``<workspace>/.jarvis/messages/queue.json``,
-   with its entries unchanged: ``destination``, ``sender``, ``text``,
-   ``timestamp`` and ``notified``. ``destination`` and ``sender`` hold the
-   canonical address of an Actor (``SPEC_ACTOR_ADDRESS``); an entry written
-   before worktrees existed holds a bare name, which is the canonical address of
-   the root Actor of that name. The Actor of an entry is found by
-   ``resolveAddress(<value>)`` from the root, never by a comparison with a name. The list of Actors with automatic delivery
-   of today stays the setting of ``US_COM_DELIVERY``. Both live next to the
-   workspace of the window. A message for an Actor of another workspace is not
-   part of this step.
+   The inbox is the directory ``<workspace>/.jarvis/messages/inbox/`` holding
+   one JSON file per pending message (``SPEC_MSG_QUEUESTORE``):
+   ``destination``, ``sender``, ``text``, ``timestamp`` and ``notified``.
+   ``destination`` holds the canonical address of an Actor in this workspace
+   (``SPEC_ACTOR_ADDRESS``); ``sender`` holds either a local canonical address,
+   a qualified cross-workspace address (``<actor>[@<worktree>]:<workspace>``),
+   or a component name. The list of Actors with automatic delivery stays
+   ``<workspace>/.jarvis/messages/autodelivery.json``.
 
    **Announcement:**
 
-   1. The extension watches the inbox file. When it changes, for each Actor
-      (one canonical address) with at least one message whose ``notified`` is not set and whose setting
-      asks for automatic delivery, the extension asks the client to announce.
-      The announcement goes to the chat of that Actor, found from its address
-      (``SPEC_COM_BINDING``).
+   1. The extension watches ``<workspace>/.jarvis/messages/inbox/*.json`` (for
+      create/change/delete events, reloading the Messages view and triggering
+      ``runAuto`` on arrival) and runs an initial check once connected so
+      messages queued while the workspace was closed are announced on startup.
+      For each Actor (one canonical address) with at least one message whose
+      ``notified`` is not set and whose setting asks for automatic delivery,
+      the extension asks the client to announce. The announcement goes to the
+      chat of that Actor, found from its address (``SPEC_COM_BINDING``).
       The User can ask for the same delivery for one Actor by hand (the play
       action of the Messages view).
    2. When the Actor has no chat, the client creates it first
@@ -350,8 +364,10 @@ confirm** are assumptions that no run has checked yet.
       ``jarvis_receiveMessage`` until none is left. It contains nothing that a
       sender wrote (``REQ_COM_NOTIFY`` AC-1 and AC-2). The setting of the old
       notification template does not apply to it.
-   4. After the client has handed the announcement to the Agent Host, the
-      messages are marked ``notified``. A message that is already marked is not
+   4. After the client has handed the announcement to the Agent Host, only the
+      announced message files are marked ``notified: true`` individually via
+      ``markNotified(messagesDir, ids)`` (``SPEC_MSG_QUEUESTORE``), ignoring any
+      file already claimed by receipt. A message that is already marked is not
       announced again.
    5. An Actor without automatic delivery gets no announcement and no chat
       unless the User asks for the delivery (``REQ_COM_NOTIFY`` AC-3). The

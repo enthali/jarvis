@@ -25,6 +25,19 @@ export function canonicalAddress(name: string, worktree?: string): string | unde
     return worktree ? `${name}@${worktree}` : name;
 }
 
+export type CrossWorkspaceAddress =
+    | { kind: 'local' }
+    | { kind: 'cross'; actorPart: string; workspace: string }
+    | { kind: 'invalid' };
+
+/** SPEC_ACTOR_ADDRESS AC-9: `<actorPart>:<workspace>` with exactly one ":" and two non-empty parts; no ":" is a local address. */
+export function parseCrossWorkspaceAddress(input: string): CrossWorkspaceAddress {
+    const parts = (input ?? '').split(':');
+    if (parts.length === 1) { return { kind: 'local' }; }
+    if (parts.length !== 2 || !parts[0] || !parts[1]) { return { kind: 'invalid' }; }
+    return { kind: 'cross', actorPart: parts[0], workspace: parts[1] };
+}
+
 export type ActorLookup =
     | { status: 'found'; actor: ActorEntry }
     | { status: 'unknown' }
@@ -87,6 +100,7 @@ export class ActorScanner {
 
     /** The spelling of `canonical` that an Actor in location `from` passes back as `session`: a worktree Actor always as `name@worktree`, a root Actor as `name@` from a worktree and bare from the root; `canonical` when unknown. */
     relativeAddress(canonical: string, from?: string): string {
+        if (canonical.includes(':')) { return canonical; } // a sender of another workspace is already the address to reply to
         const actor = this._actors.find(a => a.address === canonical);
         if (!actor) { return canonical; }
         if (actor.worktree !== undefined) { return canonical; }

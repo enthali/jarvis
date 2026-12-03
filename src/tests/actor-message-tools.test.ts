@@ -59,7 +59,7 @@ describe('SPEC_COM_TOOLS: the four tools', () => {
         const props = (n: string) => Object.keys((tools.find(t => t.name === n)!.inputSchema as { properties: object }).properties);
         expect(props(TOOL_SEND)).toEqual(['session', 'text']);
         expect(props(TOOL_RECEIVE)).toEqual([]);
-        expect(props(TOOL_FIND)).toEqual([]);
+        expect(props(TOOL_FIND)).toEqual(['workspace']);
         expect(props(TOOL_CREATE_SESSION)).toEqual(['actor']);
     });
 });
@@ -207,14 +207,14 @@ describe('SPEC_ACTOR_ADDRESS in the tools: bare name, name@ and name@worktree', 
 
 describe('SPEC_COM_INBOX: the announcer', () => {
     function inbox(...msgs: Partial<InboxMessage>[]) {
-        const queue: InboxMessage[] = msgs.map((m, i) => ({ destination: 'Dev', sender: 'Arch', text: `m${i}`, timestamp: `t${i}`, ...m }));
+        const queue: InboxMessage[] = msgs.map((m, i) => ({ destination: 'Dev', sender: 'Arch', text: `m${i}`, timestamp: `t${i}`, id: `f${i}.json`, ...m }));
         const announced: { name: string; count: number }[] = [];
         const logs: string[] = [];
         let fail = false;
         let delay = 0;
         const announcer = createAnnouncer({
             readQueue: () => queue.map(m => ({ ...m })),
-            writeQueue: next => { queue.splice(0, queue.length, ...next); },
+            markNotified: ids => { for (const m of queue) { if (ids.includes(m.id)) { m.notified = true; } } },
             autoDelivery: () => ['Dev'],
             announce: async (name, count) => { if (delay) { await new Promise(r => setTimeout(r, delay)); } if (fail) { throw new Error('host down'); } announced.push({ name, count }); },
             changed: () => undefined,

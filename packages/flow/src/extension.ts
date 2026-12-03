@@ -5,47 +5,34 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import { loadFlowData, loadMessageLogEntries, DEFAULT_CAP } from './dataService';
-import { requeueWithMigration, QueuedMessageCopy } from './requeueService';
+import { requeueToInbox, QueuedMessageCopy } from './requeueService';
 
 const FLOW_VIEWTYPE = 'jarvisMessageFlow';
 const LOGVIEWER_VIEWTYPE = 'jarvisMessageLog';
 const DOCS_COLUMN = vscode.ViewColumn.Two; // aka "Content" column (SPEC_MSG_EDITORPLACEMENT)
 const POLL_MS = 5000; // SPEC_FLOW_WEBVIEW AC-2
 
-/** <workspaceRoot>/.jarvis/messages/log.json — current path (SPEC_CFG_PATHRESOLVER GH #59). */
-function resolveMessageLogPath(): string | undefined {
+/** <workspaceRoot>/.jarvis/messages/archive — the audit trail the diagram and the log viewer read (SPEC_FLOW_DATASERVICE). */
+function resolveArchiveDir(): string | undefined {
     const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    return root ? path.join(root, '.jarvis', 'messages', 'log.json') : undefined;
+    return root ? path.join(root, '.jarvis', 'messages', 'archive') : undefined;
 }
 
-/** Legacy log path for union read (SPEC_CFG_STATEMIGRATION). */
-function resolveLegacyMessageLogPath(): string | undefined {
+/** <workspaceRoot>/.jarvis/messages/inbox — where a requeued message goes (SPEC_FLOW_REQUEUE). */
+function resolveInboxDir(): string | undefined {
     const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    return root ? path.join(root, '.jarvis', 'message-log.json') : undefined;
-}
-
-/** <workspaceRoot>/.jarvis/messages/queue.json — current path (SPEC_CFG_PATHRESOLVER GH #59). */
-function resolveMessagesPath(): string | undefined {
-    const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    return root ? path.join(root, '.jarvis', 'messages', 'queue.json') : undefined;
-}
-
-/** Legacy queue path for union read (SPEC_CFG_STATEMIGRATION). */
-function resolveLegacyMessagesPath(): string | undefined {
-    const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    return root ? path.join(root, '.jarvis', 'messages.json') : undefined;
+    return root ? path.join(root, '.jarvis', 'messages', 'inbox') : undefined;
 }
 
 /**
- * Appends `entry` to messages/queue.json — deliberately does NOT write to
- * messages/log.json, even if jarvis.messages.logging is enabled
- * (REQ_FLOW_REQUEUE: a requeue is a redelivery of an already-logged entry,
- * not a new event to log again). Full union-write-remove cycle (SPEC_CFG_STATEMIGRATION).
+ * Publishes a copy of `entry` into messages/inbox/ — deliberately does NOT touch
+ * messages/archive/ (REQ_FLOW_REQUEUE: a requeue is a redelivery of an already-archived entry,
+ * not a new event).
  */
 async function requeueMessage(entry: QueuedMessageCopy): Promise<void> {
-    const messagesPath = resolveMessagesPath();
-    if (!messagesPath) { throw new Error('No workspace open'); }
-    await requeueWithMigration(messagesPath, resolveLegacyMessagesPath(), entry);
+    const inboxDir = resolveInboxDir();
+    if (!inboxDir) { throw new Error('No workspace open'); }
+    await requeueToInbox(inboxDir, entry);
 }
 
 async function handleRequeue(
@@ -115,8 +102,8 @@ function makeOpenMessageFlow(
 
     function postData(): void {
         if (!panel) { return; }
-        const logPath = resolveMessageLogPath();
-        const payload = logPath ? loadFlowData(logPath, currentCap, resolveLegacyMessageLogPath()) : { nodes: [], edges: [], entries: [] };
+        const archiveDir = resolveArchiveDir();
+        const payload = archiveDir ? loadFlowData(archiveDir, currentCap) : { nodes: [], edges: [], entries: [] };
         panel.webview.postMessage({ type: 'data', payload });
     }
 
@@ -200,8 +187,8 @@ function makeOpenMessageLog(
 
     function postData(): void {
         if (!panel) { return; }
-        const logPath = resolveMessageLogPath();
-        const entries = logPath ? loadMessageLogEntries(logPath, resolveLegacyMessageLogPath()) : [];
+        const archiveDir = resolveArchiveDir();
+        const entries = archiveDir ? loadMessageLogEntries(archiveDir) : [];
         panel.webview.postMessage({ type: 'logData', payload: entries });
     }
 
