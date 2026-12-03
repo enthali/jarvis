@@ -109,22 +109,21 @@ Explorer Requirements
    :links: US_MSG_TREE; REQ_CFG_FIXEDPATHS
 
    **Description:**
-   Clicking a Message leaf node in the Messages tree view SHALL open the messages
-   JSON file in the VS Code editor and reveal the position of that message.
+   Clicking a Message leaf node in the Messages tree view SHALL open that
+   message's JSON file under ``<workspaceRoot>/.jarvis/messages/inbox/`` in the
+   VS Code editor.
 
    **Acceptance Criteria:**
 
    * AC-1: The command is triggered by clicking the message node (``TreeItem.command``)
-   * AC-2: The file opened is the fixed message queue file
-     ``.jarvis/messages/queue.json``, obtained from the central path resolver
-     (``REQ_CFG_FIXEDPATHS``, ``REQ_CFG_PATHSINGLESOURCE``)
-   * AC-3: The revealed position is determined by the message's index in the queue
-     (the Nth message entry in the JSON array)
-   * AC-4: If the index is out of range or the position cannot be determined, the
-     file opens at line 0 (fail-open)
-   * AC-5: The file is opened read-write (standard editor, no custom editor)
-   * AC-6: If no workspace is open or the file cannot be opened, the command
-     shows a warning notification and returns without opening a file
+   * AC-2: The file opened is ``<messagesDir>/inbox/<id>``, where
+     ``<messagesDir>`` is obtained from the central path resolver
+     (``REQ_CFG_FIXEDPATHS``, ``REQ_CFG_PATHSINGLESOURCE``) and ``<id>`` is the
+     message file identifier (``REQ_MSG_QUEUE`` AC-2)
+   * AC-3: The file is opened read-write (standard editor, no custom editor)
+   * AC-4: If no workspace is open or the file cannot be opened (e.g. already
+     received and moved to ``archive/``), the command shows a warning
+     notification and returns without opening a file
 
 
 .. req:: Open Reminders File at Reminder Position

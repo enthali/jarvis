@@ -52,7 +52,19 @@ export function ensureMessagesDir(): string | undefined {
     return dir;
 }
 
-/** Returns <workspaceRoot>/.jarvis/messages/queue.json, or undefined. */
+/** Returns <workspaceRoot>/.jarvis/messages/inbox, or undefined. */
+export function getInboxDir(): string | undefined {
+    const dir = getMessagesDir();
+    return dir ? path.join(dir, 'inbox') : undefined;
+}
+
+/** Returns <workspaceRoot>/.jarvis/messages/archive, or undefined. */
+export function getArchiveDir(): string | undefined {
+    const dir = getMessagesDir();
+    return dir ? path.join(dir, 'archive') : undefined;
+}
+
+/** Returns <workspaceRoot>/.jarvis/messages/queue.json (legacy, migration only), or undefined. */
 export function getMessagesPath(): string | undefined {
     const dir = getMessagesDir();
     return dir ? path.join(dir, 'queue.json') : undefined;

@@ -28,6 +28,11 @@ Actor Communication User Stories
      reaches an Actor of another worktree, or of the workspace itself, only by
      naming that worktree or the workspace explicitly. A name alone never
      reaches an Actor of another worktree.
+   * AC-8: An Actor can send a message to an Actor in another known workspace on
+     the same machine, including when that workspace is closed; the message
+     waits until that workspace opens, and queuing is never reported as
+     delivery. Concurrent sends do not overwrite each other, and concurrent
+     receives never claim the same message.
 
 
 .. story:: Messages Name Their Sender and Fail Visibly When Misaddressed
@@ -49,7 +54,8 @@ Actor Communication User Stories
    * AC-2: Sending to an unknown receiver fails with an error that names the
      offending value and lists the valid ones. Nothing is queued.
    * AC-3: A reply to a message reaches the Actor that sent it, also when the
-     replying Actor has a neighbour of the same name in another worktree.
+     replying Actor has a neighbour of the same name in another worktree or
+     when the sender lives in another workspace on the same machine.
 
 
 .. story:: Actors Find Other Actors
@@ -67,7 +73,8 @@ Actor Communication User Stories
    * AC-1: An Actor can obtain the Actors it can address, each with its name
      and a short description.
    * AC-2: Each Actor obtained is named in a way that the asking Actor can use
-     to address it, also when several worktrees have an Actor of the same name.
+     to address it, also when several worktrees have an Actor of the same name
+     or when inspecting another known workspace on the same machine.
 
 
 .. story:: Messages Cannot Pose as the User

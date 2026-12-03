@@ -6,6 +6,7 @@
 // whose setting asks for it, and by hand for one Actor (the play action). Deliveries run one after the other.
 
 export interface InboxMessage {
+    id: string;
     destination: string;
     sender: string;
     text: string;
@@ -15,7 +16,8 @@ export interface InboxMessage {
 
 export interface AnnouncerDeps {
     readQueue(): InboxMessage[];
-    writeQueue(messages: InboxMessage[]): void;
+    /** Marks the announced messages one file at a time (SPEC_MSG_QUEUESTORE markNotified). */
+    markNotified(ids: string[]): void;
     /** Names of the Actors with automatic delivery (US_COM_DELIVERY). */
     autoDelivery(): string[];
     /** Announces to the chat of the Actor, creating the chat first when there is none. Resolves when the announcement was handed to the Agent Host. */
@@ -31,8 +33,6 @@ export interface Announcer {
     deliver(actorName: string): Promise<number>;
 }
 
-const messageKey = (m: InboxMessage): string => `${m.destination}\x00${m.sender}\x00${m.timestamp}\x00${m.text}`;
-
 export function createAnnouncer(deps: AnnouncerDeps): Announcer {
     let tail: Promise<unknown> = Promise.resolve();
     const serialized = <T>(work: () => Promise<T>): Promise<T> => {
@@ -46,10 +46,7 @@ export function createAnnouncer(deps: AnnouncerDeps): Announcer {
         if (pending.length === 0) { return 0; }
         await deps.announce(name, pending.length);
         // Marked only after the announcement was handed over, and only the messages it counted; a message that is marked is not announced again.
-        const announced = new Set(pending.map(messageKey));
-        const queue = deps.readQueue();
-        for (const m of queue) { if (m.destination === name && !m.notified && announced.has(messageKey(m))) { m.notified = true; } }
-        deps.writeQueue(queue);
+        deps.markNotified(pending.map(m => m.id));
         deps.changed();
         return pending.length;
     }

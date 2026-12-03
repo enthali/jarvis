@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type * as vscode from 'vscode';
 import { LanguageModelTextPart } from './__mocks__/vscode';
+import { readQueue } from '../../packages/core/src/engine/sessions/messageQueue';
 import { processDueReminders } from '../../packages/core/src/apps/session/reminderDelivery';
 import {
     createCancelReminderHandler,
@@ -36,7 +37,7 @@ vi.mock('../../packages/core/src/engine/core/configPaths', () => ({
 beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-reminder-runtime-'));
     remindersPath = path.join(root, 'reminders.yaml');
-    messagesPath = path.join(root, 'queue.json');
+    messagesPath = path.join(root, 'messages');
     reload = vi.fn();
     info = vi.fn();
 });
@@ -132,7 +133,7 @@ describe('T-2/T-3/T-6/T-7: persistence and due processing', () => {
 
         expect(due).toEqual([overdue]);
         expect(readReminders(remindersPath)).toEqual([future]);
-        expect(JSON.parse(fs.readFileSync(messagesPath, 'utf8'))).toEqual([
+        expect(readQueue(messagesPath)).toEqual([
             expect.objectContaining({ destination: 'TestTarget', sender: 'Reminder', text: 'Overdue' }),
         ]);
         expect(deps.reloadReminders).toHaveBeenCalledOnce();
@@ -157,7 +158,7 @@ describe('T-2/T-3/T-6/T-7: persistence and due processing', () => {
 
         expect(processDueReminders(deps)).toEqual([overdue]);
         expect(readReminders(remindersPath)).toEqual([]);
-        expect(JSON.parse(fs.readFileSync(messagesPath, 'utf8'))).toEqual([
+        expect(readQueue(messagesPath)).toEqual([
             expect.objectContaining({ destination: 'TestTarget', text: 'Retry after write failure' }),
         ]);
     });

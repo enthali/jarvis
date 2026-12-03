@@ -159,7 +159,7 @@ Configuration Design Specifications
 
 .. spec:: settings-cleanup: Central Path Resolver Module (configPaths.ts)
    :id: SPEC_CFG_PATHRESOLVER
-   :status: approved
+   :status: implemented
    :links: REQ_CFG_FIXEDPATHS; REQ_CFG_FOLDERPATHS; REQ_CFG_MSGDIR; REQ_CFG_PATHSINGLESOURCE; REQ_CFG_IGNOREPATTERNS
 
    **(retire-legacy-actor-kinds amendment):** ``getActorsDir()`` resolves the
@@ -240,7 +240,19 @@ Configuration Design Specifications
         return dir;
       }
 
-      /** Returns <workspaceRoot>/.jarvis/messages/queue.json, or undefined. */
+      /** Returns <workspaceRoot>/.jarvis/messages/inbox, or undefined. */
+      export function getInboxDir(): string | undefined {
+        const dir = getMessagesDir();
+        return dir ? path.join(dir, 'inbox') : undefined;
+      }
+
+      /** Returns <workspaceRoot>/.jarvis/messages/archive, or undefined. */
+      export function getArchiveDir(): string | undefined {
+        const dir = getMessagesDir();
+        return dir ? path.join(dir, 'archive') : undefined;
+      }
+
+      /** Returns <workspaceRoot>/.jarvis/messages/queue.json (legacy, migration only), or undefined. */
       export function getMessagesPath(): string | undefined {
         const dir = getMessagesDir();
         return dir ? path.join(dir, 'queue.json') : undefined;

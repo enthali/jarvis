@@ -1,8 +1,11 @@
-// Implementation: SPEC_FLOW_REQUEUE, SPEC_CFG_STATEMIGRATION
-// Requirements: REQ_FLOW_REQUEUE, REQ_CFG_STATEMIGRATION
+// Implementation: SPEC_FLOW_REQUEUE
+// Requirements: REQ_FLOW_REQUEUE
+//
+// Local on purpose: core and flow are bundled separately, so flow cannot import core's appendMessage.
 
 import * as fs from 'fs';
 import * as path from 'path';
+import * as crypto from 'crypto';
 
 export interface QueuedMessageCopy {
     destination: string;
@@ -12,45 +15,16 @@ export interface QueuedMessageCopy {
 }
 
 /**
- * Appends `entry` to currentPath queue with full union-write-remove migration.
- * Extracted for testability (SPEC_CFG_STATEMIGRATION).
+ * Publishes a copy of `entry` as one new file `<timestampSafe>-<uuid>.json` in `inboxDir`, atomically
+ * (hidden tmp file, then rename). destination, sender, text and timestamp are kept verbatim;
+ * archive/ is never touched. Returns the new file name.
  */
-export async function requeueWithMigration(
-    currentPath: string,
-    legacyPath: string | undefined,
-    entry: QueuedMessageCopy
-): Promise<void> {
-    // Union read
-    let current: QueuedMessageCopy[] = [];
-    try { current = JSON.parse(await fs.promises.readFile(currentPath, 'utf-8')); } catch { current = []; }
-    let legacy: QueuedMessageCopy[] = [];
-    let legacyPresent = false;
-    if (legacyPath) {
-        try {
-            legacy = JSON.parse(await fs.promises.readFile(legacyPath, 'utf-8'));
-            legacyPresent = true;
-        } catch {
-            try { await fs.promises.access(legacyPath); legacyPresent = true; } catch { /* not present */ }
-        }
-    }
-
-    // Merge (deduplicate by identity tuple)
-    const identity = (m: QueuedMessageCopy) => `${m.destination}\x00${m.sender}\x00${m.text}\x00${m.timestamp}`;
-    const seen = new Set(current.map(identity));
-    const merged = [...current];
-    for (const m of legacy) {
-        const id = identity(m);
-        if (!seen.has(id)) { seen.add(id); merged.push(m); }
-    }
-    merged.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
-
-    // Append new entry
-    merged.push(entry);
-
-    // Write current, remove legacy
-    await fs.promises.mkdir(path.dirname(currentPath), { recursive: true });
-    await fs.promises.writeFile(currentPath, JSON.stringify(merged, null, 2));
-    if (legacyPresent && legacyPath) {
-        try { await fs.promises.unlink(legacyPath); } catch { /* best-effort */ }
-    }
+export async function requeueToInbox(inboxDir: string, entry: QueuedMessageCopy): Promise<string> {
+    const filename = `${entry.timestamp.replace(/[^0-9A-Za-z.\-_]/g, '-')}-${crypto.randomUUID()}.json`;
+    await fs.promises.mkdir(inboxDir, { recursive: true });
+    const tmp = path.join(inboxDir, `.${filename}.tmp`);
+    const body: QueuedMessageCopy = { destination: entry.destination, sender: entry.sender, text: entry.text, timestamp: entry.timestamp };
+    await fs.promises.writeFile(tmp, JSON.stringify(body, null, 2));
+    await fs.promises.rename(tmp, path.join(inboxDir, filename));
+    return filename;
 }

@@ -5,25 +5,45 @@ Message Queue Requirements
    :id: REQ_MSG_QUEUE
    :status: implemented
    :priority: optional
-   :links: US_COM_SEND; REQ_AUT_JOBEXEC; REQ_CFG_FIXEDPATHS
+   :links: US_COM_SEND; REQ_AUT_JOBEXEC; REQ_CFG_FIXEDPATHS; REQ_CFG_MSGDIR
 
    **Description:**
-   The extension SHALL maintain a persistent JSON file as a message queue for
-   chat messages to be delivered to named VS Code Chat sessions.
+   The extension SHALL maintain a lock-free file-per-message store under
+   ``<workspaceRoot>/.jarvis/messages/`` with ``inbox/`` for pending messages
+   and ``archive/`` for delivered messages (``REQ_MSG_AUDITLOG``). One store
+   serves local messages (root and all worktrees) and incoming cross-workspace
+   messages.
 
    **Acceptance Criteria:**
 
-   * AC-1: Each message entry SHALL contain ``destination`` (target chat tab label),
-     ``sender`` (originating session or component), ``text`` (message content),
-     and ``timestamp`` (ISO 8601 string)
-   * AC-2: The queue file SHALL be a JSON array of message entries
-   * AC-3: Writing a new message SHALL append to the array without losing existing
-     entries
-   * AC-4: The queue file location SHALL be determined by ``REQ_CFG_FIXEDPATHS``
-     (``<workspaceRoot>/.jarvis/messages/queue.json``).
-   * AC-5: ``destination`` and ``sender`` SHALL hold the canonical address of an
-     Actor (``REQ_ACTOR_ADDRESS`` AC-2). One queue file serves the root and all
-     its worktrees, and entries written before worktrees existed stay valid.
+   * AC-1: Each message file SHALL be a JSON object containing ``destination``
+     (canonical Actor address within the target workspace), ``sender``
+     (canonical Actor address, qualified cross-workspace address, or component
+     name), ``text`` (message content), ``timestamp`` (ISO 8601 UTC string), and
+     optional ``notified`` (boolean, inbox only).
+   * AC-2: Pending messages SHALL be stored as individual ``.json`` files under
+     ``<workspaceRoot>/.jarvis/messages/inbox/``, named so lexicographical order
+     matches chronological send order (oldest first) and concurrent writes never
+     share a filename.
+   * AC-3: Publishing a new message SHALL write to a hidden temporary file in
+     ``inbox/`` and atomically rename it to its final ``.json`` filename, so
+     concurrent senders across windows never overwrite each other and scans
+     never read partial files.
+   * AC-4: Receiving the oldest waiting message for a destination SHALL claim it
+     atomically by moving its file from ``inbox/`` to ``archive/`` (or unlinking
+     it when ``jarvis.messages.logging`` is ``false``). Concurrent receivers
+     SHALL NOT claim the same message; if a claim loses a race (``ENOENT``), the
+     receiver advances to the next matching message.
+   * AC-5: ``destination`` and ``sender`` SHALL hold canonical addresses
+     (``REQ_ACTOR_ADDRESS`` AC-2, AC-10). One store serves the root and all its
+     worktrees, and entries written before worktrees existed stay valid.
+   * AC-6: Marking announced messages as ``notified: true`` SHALL update each
+     file individually via temporary file and atomic rename only while it still
+     resides in ``inbox/``, ignoring files already claimed by receipt.
+   * AC-7: After an interruption at any point, every message SHALL reside either
+     in ``inbox/`` (pending) or in ``archive/`` (received), never lost and never
+     partially written. Temporary dotfiles and unparseable files SHALL NOT block
+     scanning of valid messages.
 
 .. req:: Message Tree Display
    :id: REQ_MSG_EXPLORER
@@ -65,7 +85,9 @@ Message Queue Requirements
    **Acceptance Criteria:**
 
    * AC-1: Each message node SHALL have a trash-icon inline button
-   * AC-2: Clicking the button SHALL remove the message entry from the queue file
+   * AC-2: Clicking the button SHALL remove that specific message file from
+     ``<workspaceRoot>/.jarvis/messages/inbox/`` by its message file identifier
+     (not a mutable array index) without touching ``archive/``
    * AC-3: The Messages tree view SHALL refresh after deletion
 
 .. req:: Embedded MCP Server
@@ -223,16 +245,16 @@ Message Queue Requirements
 
    **Description:**
    The extension SHALL provide a boolean configuration setting to enable or
-   disable message audit logging.
+   disable message archiving on receipt.
 
    **Acceptance Criteria:**
 
-   * AC-1: A setting ``jarvis.messages.logging`` (boolean, default ``false``)
-     SHALL be added to the ``Messages`` settings group in ``package.json``
-   * AC-2: When the setting is ``false`` (default), no audit log file is created
-     or written to
-   * AC-3: When the setting is ``true``, every call to ``appendMessage()`` SHALL
-     also append the message entry to the audit log file
+   * AC-1: A setting ``jarvis.messages.logging`` (boolean, default ``true``)
+     SHALL be in the ``Messages`` settings group in ``package.json``
+   * AC-2: When the setting is ``false``, receiving a message SHALL unlink its
+     file from ``inbox/`` without creating or writing any file in ``archive/``
+   * AC-3: When the setting is ``true``, receiving a message SHALL atomically
+     move its file from ``inbox/`` into ``archive/``
 
 
 .. req:: Message Audit Log File
@@ -242,21 +264,90 @@ Message Queue Requirements
    :links: US_MSG_LOGGING; REQ_MSG_QUEUE; REQ_MSG_LOGSETTING
 
    **Description:**
-   The extension SHALL maintain an append-only JSON audit log file for all
-   messages when logging is enabled.
+   The extension SHALL maintain a persistent archive directory holding one JSON
+   file per delivered (or migrated) message when logging is enabled.
 
    **Acceptance Criteria:**
 
-   * AC-1: The audit log file SHALL be
-     ``<workspaceRoot>/.jarvis/messages/log.json``, obtained from the central
-     path resolver and not derived from the queue path
-     (``REQ_CFG_PATHSINGLESOURCE``)
-   * AC-2: The audit log file format SHALL be a JSON array of ``QueuedMessage``
-     entries — identical to the queue file
-   * AC-3: Only ``appendMessage()`` writes to the audit log; ``popMessage()``,
-     ``deleteMessage()``, and ``deleteByDestination()`` SHALL NOT modify it
-   * AC-4: If the audit log file does not exist when the first message is
-     written, it SHALL be created automatically
+   * AC-1: The archive directory SHALL be
+     ``<workspaceRoot>/.jarvis/messages/archive/``, obtained from the central
+     path resolver (``REQ_CFG_PATHSINGLESOURCE``)
+   * AC-2: Each file in ``archive/`` SHALL be a JSON object with the same
+     ``QueuedMessage`` shape as ``inbox/``
+   * AC-3: Receiving a message (when ``jarvis.messages.logging`` is ``true``)
+     and scan-time legacy migration (``REQ_MSG_MIGRATION``) SHALL be the only
+     writers to ``archive/``; deleting a pending message from ``inbox/`` SHALL
+     NOT modify ``archive/``
+   * AC-4: If ``archive/`` does not exist when the first message is archived, it
+     SHALL be created automatically
+
+
+.. req:: Scan-Time Legacy Message Store Migration
+   :id: REQ_MSG_MIGRATION
+   :status: implemented
+   :priority: required
+   :links: US_COM_SEND; REQ_MSG_QUEUE; REQ_MSG_AUDITLOG; REQ_CFG_STATEMIGRATION
+
+   **Description:**
+   One migration function invoked during the message store scan SHALL migrate
+   legacy JSON-array queue and audit-log files into the file-per-message
+   ``inbox/`` and ``archive/`` directories, retiring each legacy file only after
+   its entries are safely migrated. There SHALL be no separate manual migration
+   command and no permanent dual-read mode.
+
+   **Acceptance Criteria:**
+
+   * AC-1: When ``.jarvis/messages/log.json`` or ``.jarvis/message-log.json``
+     exists, its valid entries SHALL be written as individual files in
+     ``<workspaceRoot>/.jarvis/messages/archive/``.
+   * AC-2: When ``.jarvis/messages/queue.json`` or ``.jarvis/messages.json``
+     exists, its valid pending entries SHALL be written as individual files in
+     ``<workspaceRoot>/.jarvis/messages/inbox/``.
+   * AC-3: Each legacy file SHALL be retired from active use (removed, or
+     renamed to ``<file>.corrupt`` if unparseable) only after all of its entries
+     have been written to the target directory.
+   * AC-4: Migrated filenames SHALL be derived deterministically from entry
+     identity, so re-running migration after an interruption SHALL NOT duplicate
+     any message.
+   * AC-5: After migration, Core and Flow SHALL read and write only ``inbox/``
+     and ``archive/`` (no permanent dual-read mode).
+
+
+.. req:: Local Workspace Registry
+   :id: REQ_MSG_WSREGISTRY
+   :status: implemented
+   :priority: required
+   :links: US_COM_SEND; US_COM_SENDER; US_COM_FIND; REQ_ACTOR_ADDRESS; REQ_MSG_QUEUE
+
+   **Description:**
+   Each active Jarvis root workspace SHALL register itself in a per-user local
+   registry on the same machine so Actors in other workspaces can discover its
+   Actor folder and deliver messages into its ``inbox/``, including while it is
+   closed.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The registry SHALL live at ``~/.jarvis/workspaces/`` with one JSON
+     file per registered root workspace, written atomically via temporary file
+     and rename.
+   * AC-2: Only root workspaces SHALL register. A window opened on a Git linked
+     worktree SHALL NOT register separately; worktrees continue to use their
+     parent workspace's message store.
+   * AC-3: Each registry entry SHALL record a stable ``id`` (basename slug plus
+     short hash of the normalised root path), logical ``name`` (folder
+     basename), ``rootPath``, resolved ``actorsFolder``, ``messagesDir``, and
+     ``lastSeen`` (ISO 8601 UTC heartbeat refreshed periodically while active).
+   * AC-4: When reading the registry, entries whose ``rootPath`` no longer
+     exists on disk SHALL be ignored and pruned best-effort.
+   * AC-5: A workspace whose ``lastSeen`` is older than the liveness threshold
+     SHALL be treated as offline. Queuing a message into a known offline
+     workspace's ``inbox/`` SHALL succeed after validating the destination Actor,
+     and the send result SHALL state clearly that the workspace appears offline
+     and that the message is queued rather than delivered.
+   * AC-6: When two or more registered workspaces share the same folder basename
+     ``name``, addressing by that bare workspace name SHALL fail as ambiguous
+     and list their disambiguated ``id`` values and root paths; addressing by
+     ``id`` SHALL resolve unambiguously.
 
 
 .. req:: Editor-Group Placement Model

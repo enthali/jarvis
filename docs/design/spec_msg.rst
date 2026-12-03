@@ -4,121 +4,107 @@ Message Queue Design Specifications
 .. spec:: Message Queue File Store
    :id: SPEC_MSG_QUEUESTORE
    :status: implemented
-   :links: REQ_MSG_QUEUE; REQ_ACTOR_ADDRESS; REQ_CFG_FIXEDPATHS; REQ_CFG_MSGDIR; REQ_CFG_STATEMIGRATION
+   :links: REQ_MSG_QUEUE; REQ_ACTOR_ADDRESS; REQ_CFG_FIXEDPATHS; REQ_CFG_MSGDIR; REQ_MSG_MIGRATION
 
    **Description:**
-   Module ``src/messageQueue.ts`` provides synchronous file-backed read/write/delete
-   operations on the JSON message queue at ``.jarvis/messages/queue.json``.
-   The file path is resolved by
-   ``configPaths.getMessagesPath()`` (see ``SPEC_CFG_PATHRESOLVER``). If that
-   function returns ``undefined`` (no workspace open), reads return an empty list
-   and writes are silently skipped. The ``.jarvis/messages/`` parent directory is
-   created on first write via ``configPaths.ensureMessagesDir()``.
+   Module ``packages/core/src/engine/sessions/messageQueue.ts`` provides
+   lock-free file-per-message storage under ``<workspaceRoot>/.jarvis/messages/``
+   with ``inbox/`` for pending messages and ``archive/`` for received messages.
+   The directory is resolved by ``configPaths.getMessagesDir()``
+   (``SPEC_CFG_PATHRESOLVER``); when undefined (no workspace open), reads return
+   an empty list and writes are silently skipped. Subdirectories are created
+   lazily on first write.
 
-   **(GH #59)** ``readQueue`` unions the superseded ``.jarvis/messages.json``
-   into its result, and the write paths remove that file once the union has been
-   persisted (``SPEC_CFG_STATEMIGRATION``).
+   **Filenames and atomic publication:**
 
-   **Data type:**
+   * Normal message file: ``<timestampSafe>-<uuid>.json`` where
+     ``<timestampSafe>`` is the UTC ISO 8601 timestamp with ``:`` replaced by
+     ``-`` (valid on Windows, macOS, Linux; lexicographical sort = oldest first).
+   * Atomic write: write JSON to ``<dir>/.<filename>.tmp`` (leading dot), then
+     ``fs.renameSync(tmp, final)``. Scans consider only files where
+     ``entry.isFile() && !entry.name.startsWith('.') && entry.name.endsWith('.json')``.
+   * Unparseable JSON files in ``inbox/`` or ``archive/`` are skipped with a
+     warning log and never abort a scan.
+
+   **Data types:**
 
    .. code-block:: typescript
 
-      interface QueuedMessage {
-        destination: string; // canonical Actor address (SPEC_ACTOR_ADDRESS): name, or name@worktree
-        sender: string;      // canonical Actor address, or the name of a component such as "heartbeat"
+      export interface QueuedMessage {
+        destination: string; // canonical Actor address within target workspace (name or name@worktree)
+        sender: string;      // canonical Actor address, qualified cross-workspace address, or component name
         text: string;        // message content
-        timestamp: string;   // ISO 8601
+        timestamp: string;   // ISO 8601 UTC
+        notified?: boolean;  // true after auto-delivery announcement handed to Agent Host (inbox only)
+      }
+
+      export interface StoredMessage extends QueuedMessage {
+        id: string;          // filename in inbox/ or archive/ (not persisted inside JSON)
       }
 
    The store compares ``destination`` and ``sender`` as plain strings and never
-   parses them. It has one file for the root and all its worktrees, and the bare
-   names that earlier versions wrote are the canonical addresses of root Actors,
-   so no entry is migrated. The auto-delivery list (``autodelivery.json``) holds
-   canonical addresses in the same way.
+   parses them. The auto-delivery list (``autodelivery.json``) stays a JSON
+   array of canonical addresses.
 
-   **Public API:**
+   **Public API (``messagesDir`` = ``.jarvis/messages`` directory):**
 
-   .. code-block:: typescript
+   * ``readQueue(messagesDir): StoredMessage[]`` — invokes
+     ``migrateLegacyMessageStore(messagesDir)`` (``SPEC_MSG_MIGRATION``), reads
+     all valid ``.json`` files in ``inbox/``, and returns them sorted by
+     filename ascending (oldest first).
+   * ``appendMessage(messagesDir, destination, sender, text, timestamp?): string``
+     — atomically publishes one file into ``<messagesDir>/inbox/`` via ``.tmp``
+     + ``renameSync`` and returns its filename ``id``. When ``timestamp`` is
+     omitted, timestamps increase strictly monotonically within a process
+     (``Math.max(Date.now(), lastTimestampMs + 1)``) so burst sends preserve
+     FIFO filename order. Does NOT write to ``archive/``.
+   * **Exclusive claim marker:** Because ``renameSync`` is not an exclusive
+     cross-process claim on Windows, both ``popMessage`` and ``markNotified``
+     first acquire ``inbox/.<id>.claim`` using exclusive creation
+     (``fs.openSync(marker, 'wx')``), and remove the marker in ``finally``.
+     A marker older than 30 s (``STALE_CLAIM_MS``) is treated as abandoned by a
+     crashed process, unlinked, and retried once. Hidden ``.claim`` dotfiles
+     are ignored by directory scans.
+   * ``popMessage(messagesDir, destination, archive = true): { message: QueuedMessage | null; remaining: number }``
+     — invokes ``migrateLegacyMessageStore(messagesDir)``, lists ``inbox/``
+     sorted ascending, and iterates matching entries. For the oldest match:
 
-      function readQueue(filePath: string): QueuedMessage[] {
-        // (GH #59) Union with the superseded flat path — SPEC_CFG_STATEMIGRATION.
-        // Identity: destination + sender + text + timestamp; ordered by timestamp.
-        const current = readFileOrEmpty(filePath);
-        const legacy = readFileOrEmpty(configPaths.getLegacyMessagesPath());
-        return unionByIdentity(current, legacy);
-      }
+     * Acquires ``inbox/.<id>.claim`` with ``wx``; if already claimed, advances
+       to the next matching file.
+     * Reads the message; if ``archive`` is ``true`` (``jarvis.messages.logging``),
+       ensures ``archive/`` exists and calls ``fs.renameSync(inboxPath, archivePath)``;
+       if ``archive`` is ``false``, calls ``fs.unlinkSync(inboxPath)``; removes
+       the claim marker in ``finally``.
+     * If reading, renaming, or unlinking hits ``ENOENT`` (or the claim failed),
+       advances to the next matching file and retries.
+     * After claiming one file, counts remaining matching files in ``inbox/``
+       and returns ``{ message, remaining }``.
+   * ``markNotified(messagesDir, ids: string[]): void`` — for each ``id``
+     (validated basename ``*.json``), acquires ``inbox/.<id>.claim``, reads
+     ``inbox/<id>``, sets ``notified: true`` and replaces ``inbox/<id>`` via
+     ``.<id>.tmp`` + ``renameSync``, then removes the claim marker. Ignores
+     failed claims and ``ENOENT`` / ``EPERM`` / ``EACCES`` / ``EBUSY`` silently
+     so it never resurrects a received message or fails on a concurrent Windows
+     receive. Only the owning workspace's serialized ``Announcer`` calls this.
+   * ``deleteMessage(messagesDir, id: string): void`` — validates basename
+     ``*.json`` and unlinks ``inbox/<id>`` (ignoring ``ENOENT``). Never touches
+     ``archive/``.
+   * ``deleteByDestination(messagesDir, destination: string): void`` — unlinks
+     every matching file in ``inbox/`` (ignoring ``ENOENT``). Never touches
+     ``archive/``.
 
-      function readFileOrEmpty(filePath: string | undefined): QueuedMessage[] {
-        if (!filePath || !fs.existsSync(filePath)) return [];
-        try {
-          const raw = fs.readFileSync(filePath, 'utf8');
-          return JSON.parse(raw) as QueuedMessage[];
-        } catch {
-          return [];
-        }
-      }
+   **Acceptance Criteria:**
 
-      function appendMessage(
-        filePath: string,
-        destination: string,
-        sender: string,
-        text: string
-      ): void {
-        const queue = readQueue(filePath);
-        queue.push({ destination, sender, text, timestamp: new Date().toISOString() });
-        writeQueue(filePath, queue);
-      }
-
-      /** Single write path: persists the union, then retires the superseded file. */
-      function writeQueue(filePath: string, queue: QueuedMessage[]): void {
-        configPaths.ensureMessagesDir();
-        fs.writeFileSync(filePath, JSON.stringify(queue, null, 2));
-        const legacy = configPaths.getLegacyMessagesPath();
-        if (legacy && fs.existsSync(legacy)) {
-          try { fs.unlinkSync(legacy); } catch { /* best-effort, REQ_CFG_STATEMIGRATION AC-5 */ }
-        }
-      }
-
-      function deleteMessage(
-        filePath: string,
-        index: number
-      ): void {
-        const queue = readQueue(filePath);
-        queue.splice(index, 1);
-        writeQueue(filePath, queue);
-      }
-
-      function deleteByDestination(
-        filePath: string,
-        destination: string
-      ): void {
-        const queue = readQueue(filePath).filter(m => m.destination !== destination);
-        writeQueue(filePath, queue);
-      }
-
-      function popMessage(
-        filePath: string,
-        destination: string
-      ): { message: QueuedMessage | null; remaining: number } {
-        const queue = readQueue(filePath);
-        const idx = queue.findIndex(m => m.destination === destination);
-        if (idx === -1) { return { message: null, remaining: 0 }; }
-        const [message] = queue.splice(idx, 1);
-        const remaining = queue.filter(m => m.destination === destination).length;
-        writeQueue(filePath, queue);
-        return { message, remaining };
-      }
-
-   **Index stability under the union (GH #59).**
-   ``deleteMessage`` addresses an entry by its position in the list returned by
-   ``readQueue``. Once ``readQueue`` returns a union, that position is only
-   meaningful if every caller sees the same ordering — hence the deterministic
-   ``timestamp`` ordering fixed by ``SPEC_CFG_STATEMIGRATION`` rather than
-   file-concatenation order. A view that listed entries in one order while
-   ``deleteMessage`` indexed another would delete the wrong message, and would
-   do so only in workspaces still holding a superseded file. This is the one
-   place where the union is not transparent to callers, so it is stated here
-   rather than left to be discovered.
+   * AC-1: Concurrent calls to ``appendMessage`` into the same ``inbox/`` produce
+     distinct files and lose no messages.
+   * AC-2: Concurrent calls to ``popMessage`` for the same destination claim
+     each message at most once; an ``ENOENT`` race advances to the next message.
+   * AC-3: ``markNotified`` never resurrects a message already moved to
+     ``archive/`` and leaves other messages in ``inbox/`` untouched.
+   * AC-4: ``deleteMessage`` removes only the targeted file by ``id`` and never
+     touches ``archive/``.
+   * AC-5: Hidden ``.tmp`` files and corrupt ``.json`` files never crash
+     ``readQueue`` or ``popMessage``.
 
 
 .. spec:: Message Tree Data Provider
@@ -148,7 +134,7 @@ Message Queue Design Specifications
         destination: string;
         sender: string;
         text: string;
-        index: number;     // position in the flat queue array
+        id: string;        // filename in inbox/ (SPEC_MSG_QUEUESTORE)
       }
 
       interface EmptyNode {
@@ -523,19 +509,16 @@ Message Queue Design Specifications
    :links: REQ_MSG_LOGSETTING
 
    **Description:**
-   Add ``jarvis.messages.logging`` to the ``Messages`` configuration group in
-   ``package.json``.
-
-   **package.json ``contributes.configuration``:**
-
-   Add the following property to the ``Messages`` settings group:
+   ``jarvis.messages.logging`` in the ``Messages`` configuration group of
+   ``packages/core/package.json`` controls whether received messages are moved
+   to ``archive/`` or unlinked.
 
    .. code-block:: json
 
       "jarvis.messages.logging": {
         "type": "boolean",
-        "default": false,
-        "description": "When enabled, every queued message is also appended to a persistent audit log at .jarvis/messages/log.json (never cleaned up by read/delete operations)."
+        "default": true,
+        "description": "When enabled, received messages are archived in .jarvis/messages/archive/ (used by Message Flow and Log Viewer)."
       }
 
 
@@ -545,65 +528,120 @@ Message Queue Design Specifications
    :links: REQ_MSG_AUDITLOG; REQ_MSG_LOGSETTING; SPEC_MSG_QUEUESTORE; SPEC_MSG_LOGSETTING; REQ_CFG_PATHSINGLESOURCE
 
    **Description:**
-   Extend ``appendMessage()`` in ``src/messageQueue.ts`` to optionally append
-   to the audit log at ``.jarvis/messages/log.json`` when
-   ``jarvis.messages.logging`` is ``true``.
+   When ``jarvis.messages.logging`` is ``true`` (default), ``popMessage``
+   atomically renames each received message file from
+   ``<workspaceRoot>/.jarvis/messages/inbox/`` into
+   ``<workspaceRoot>/.jarvis/messages/archive/`` (``SPEC_MSG_QUEUESTORE``).
+   When ``jarvis.messages.logging`` is ``false``, ``popMessage`` unlinks the
+   inbox file without creating or writing to ``archive/``. Deleting a pending
+   message from ``inbox/`` never touches ``archive/``.
 
-   **Log file path (GH #59):**
 
-   Obtained from ``configPaths.getMessageLogPath()``. The previous internal
-   helper derived it as
-   ``path.join(path.dirname(messagesPath), 'message-log.json')``. That
-   derivation is the one that fails *visibly* after ``REQ_CFG_MSGDIR``: it
-   would land in the right directory under the superseded filename
-   ``.jarvis/messages/message-log.json``, producing a second log that neither
-   ``flow`` nor the log viewer reads.
+.. spec:: Scan-Time Legacy Message Store Migration
+   :id: SPEC_MSG_MIGRATION
+   :status: implemented
+   :links: REQ_MSG_MIGRATION; SPEC_MSG_QUEUESTORE; SPEC_MSG_AUDITLOG; SPEC_CFG_PATHRESOLVER
 
-   **Updated ``appendMessage()``:**
+   **Description:**
+   ``migrateLegacyMessageStore(messagesDir: string, jarvisDir?: string): void``
+   in ``packages/core/src/engine/sessions/messageQueue.ts`` is the single
+   migration entry point, invoked automatically at the start of message store
+   scans (``readQueue``, ``popMessage``, and once at activation). Fast path: if
+   none of the four legacy files exists, it returns immediately with zero
+   writes.
+
+   **Legacy sources and targets:**
+
+   1. ``<messagesDir>/log.json`` and ``<jarvisDir>/message-log.json`` →
+      ``<messagesDir>/archive/``
+   2. ``<messagesDir>/queue.json`` and ``<jarvisDir>/messages.json`` →
+      ``<messagesDir>/inbox/``
+
+   **Per-file algorithm:**
+
+   1. Read and parse JSON array. If parsing fails or the value is not an array,
+      log a warning and rename the file to ``<file>.corrupt`` so it is retired
+      without losing raw bytes.
+   2. For each valid object entry with string ``destination``, ``sender``,
+      ``text``, and ``timestamp``:
+
+      * Compute ``hash = sha256(`${destination}\x00${sender}\x00${text}\x00${timestamp}`).slice(0, 16)``.
+      * Compute ``filename = `${timestampSafe}-mig-${hash}.json```.
+      * If ``<targetDir>/<filename>`` or ``<messagesDir>/archive/<filename>``
+        already exists, skip (idempotent resume, and a queue entry already
+        received by another window is never re-queued).
+      * Otherwise write via ``.<filename>.tmp`` + ``fs.renameSync`` into
+        ``<targetDir>/<filename>``.
+   3. Only after every entry of the file is present in ``<targetDir>``, unlink
+      the legacy file (best-effort).
+
+   **Acceptance Criteria:**
+
+   * AC-1: Migrating ``log.json`` / ``message-log.json`` populates ``archive/``
+     and removes the legacy file; migrating ``queue.json`` / ``messages.json``
+     populates ``inbox/`` and removes the legacy file.
+   * AC-2: Re-running migration after a simulated mid-migration interruption
+     produces zero duplicate files in ``inbox/`` or ``archive/``.
+   * AC-3: A malformed legacy file is renamed to ``<file>.corrupt`` without
+     crashing the scan.
+   * AC-4: When no legacy file exists, no directories are created and no files
+     are written.
+
+
+.. spec:: Local Workspace Registry
+   :id: SPEC_MSG_WSREGISTRY
+   :status: implemented
+   :links: REQ_MSG_WSREGISTRY; REQ_ACTOR_ADDRESS; SPEC_ACTOR_ADDRESS; SPEC_COM_TOOLS
+
+   **Description:**
+   Module ``packages/core/src/engine/core/workspaceRegistry.ts`` manages the
+   per-user local registry under ``~/.jarvis/workspaces/`` (overridable via
+   optional ``registryDir`` parameter or ``JARVIS_WORKSPACE_REGISTRY_DIR`` for
+   tests).
 
    .. code-block:: typescript
 
-      export function appendMessage(
-          filePath: string,
-          destination: string,
-          sender: string,
-          text: string
-      ): void {
-          const entry: QueuedMessage = {
-              destination, sender, text,
-              timestamp: new Date().toISOString()
-          };
-          const queue = readQueue(filePath);
-          queue.push(entry);
-          configPaths.ensureMessagesDir();
-          fs.writeFileSync(filePath, JSON.stringify(queue, null, 2));
-
-          const loggingEnabled = vscode.workspace
-              .getConfiguration('jarvis')
-              .get<boolean>('messages.logging', false);
-          if (loggingEnabled) {
-              const logPath = configPaths.getMessageLogPath();
-              if (!logPath) { return; }
-              const log = readQueue(logPath);
-              log.push(entry);
-              fs.writeFileSync(logPath, JSON.stringify(log, null, 2));
-          }
+      export interface WorkspaceRegistryEntry {
+          id: string;           // `${slug}-${sha256(normalizedRoot).slice(0, 8)}`
+          name: string;         // path.basename(rootPath)
+          rootPath: string;     // normalised absolute path
+          actorsFolder: string; // resolved absolute path of jarvis.actors.folder
+          messagesDir: string;  // resolved absolute path of <rootPath>/.jarvis/messages
+          lastSeen: string;     // ISO 8601 UTC
       }
 
-   **Design notes:**
+      export type WorkspaceLookup =
+          | { status: 'found'; entry: WorkspaceRegistryEntry; online: boolean }
+          | { status: 'unknown'; known: WorkspaceRegistryEntry[] }
+          | { status: 'ambiguous'; matches: WorkspaceRegistryEntry[] };
 
-   * The queue write and the log write both target ``.jarvis/messages/``, so the
-     single ``ensureMessagesDir()`` above covers both; the log write needs no
-     directory creation of its own. This remains a consequence of the two files
-     being in the same directory — it is not a licence to derive one path from
-     the other (``REQ_CFG_PATHSINGLESOURCE`` AC-2).
-   * ``vscode.workspace.getConfiguration()`` is called live inside
-     ``appendMessage()`` — no parameter change to the function signature; the
-     setting is read on every call so hot-changes take effect immediately
-   * ``readQueue(logPath)`` reuses the existing helper; returns ``[]`` safely if
-     the file does not yet exist, creating it on first write
-   * No changes to ``popMessage()``, ``deleteMessage()``, or
-     ``deleteByDestination()`` — audit trail integrity is maintained by omission
+   **Root-only detection:** ``isGitWorktree(rootPath)`` checks whether
+   ``<rootPath>/.git`` is a regular file (not a directory) whose text starts
+   with ``gitdir:`` pointing into ``/worktrees/`` (or ``\worktrees\``). Linked
+   worktrees do not register; normal Git roots and non-Git folders register.
+
+   **Lifecycle:** On Core activation (when ``!isGitWorktree(root)``), write
+   ``<registryDir>/<id>.json`` atomically via ``.<id>.json.tmp`` + ``rename``,
+   start a 60-second heartbeat timer that refreshes ``lastSeen`` (disposed on
+   deactivation), and update the entry if ``jarvis.actors.folder`` changes.
+
+   **Lookup & liveness:** ``listWorkspaces()`` reads all non-dot ``*.json``
+   files in ``registryDir``, skips malformed entries, and prunes best-effort
+   any entry whose ``rootPath`` no longer exists on disk. An entry is
+   ``online`` iff ``now - Date.parse(entry.lastSeen) <= 150_000`` (2.5 min).
+   ``resolveWorkspace(token)`` matches exact ``entry.id`` first, then exact
+   ``entry.name``; multiple ``name`` matches return ``ambiguous`` with all
+   matches (so the caller can disambiguate with ``entry.id``).
+
+   **Acceptance Criteria:**
+
+   * AC-1: Root workspaces register ``<id>.json`` atomically and refresh
+     ``lastSeen`` on the heartbeat timer; Git linked worktrees do not register.
+   * AC-2: Entries whose ``rootPath`` no longer exists are ignored and pruned
+     on read.
+   * AC-3: ``resolveWorkspace`` distinguishes ``online`` vs ``offline`` by the
+     150 s threshold and returns ``ambiguous`` with ``id`` and ``rootPath``
+     when two registered workspaces share a basename.
 
 
 .. spec:: Editor-Group Placement Helper

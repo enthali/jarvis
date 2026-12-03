@@ -7,8 +7,21 @@
 // client read from the session state; no tool takes either from its input. Addresses are those of SPEC_ACTOR_ADDRESS.
 
 import type { AhpToolSpec, ToolCallContext, ToolResult } from '../ahp';
-import { ambiguousActorMessage, type ActorEntry, type ActorScanner } from '../actors/actorScanner';
+import { ambiguousActorMessage, parseCrossWorkspaceAddress, type ActorEntry, type ActorScanner } from '../actors/actorScanner';
 import { getValidDestinations } from './sessionLookup';
+import { isOnline, workspaceToken, type WorkspaceLookup, type WorkspaceRegistryEntry } from '../core/workspaceRegistry';
+
+/** The workspace registry and the read-only access to other workspaces (SPEC_MSG_WSREGISTRY). */
+export interface CrossWorkspaceDeps {
+    /** The entry of this workspace; undefined when it does not register (a linked Git worktree). */
+    self(): WorkspaceRegistryEntry | undefined;
+    list(): WorkspaceRegistryEntry[];
+    resolve(token: string): WorkspaceLookup;
+    /** Scans the Actors folder of another workspace without writing to it. */
+    scanActors(actorsFolder: string): Promise<Pick<ActorScanner, 'actors' | 'resolveAddress'>>;
+    /** Publishes into the inbox of another workspace. */
+    appendMessage(messagesDir: string, destination: string, sender: string, text: string): void;
+}
 
 export interface ActorMessageToolDeps {
     scanner: Pick<ActorScanner, 'actors' | 'resolveAddress' | 'relativeAddress' | 'actorOfChat'>;
@@ -20,6 +33,8 @@ export interface ActorMessageToolDeps {
     /** The inbox changed: the Messages view reads it again. */
     changed(): void;
     log(text: string): void;
+    /** Absent when there is no registry: addresses of other workspaces then fail. */
+    workspaces?: CrossWorkspaceDeps;
 }
 
 export const TOOL_CREATE_SESSION = 'jarvis_createActorSession';
@@ -37,12 +52,13 @@ function textInput(input: Record<string, unknown>, key: string): string | undefi
 
 export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec[] {
     /** Actors with an address that resolves uniquely, without the `name@` spellings, as [canonical address, entry]. */
-    const addressable = (): [string, ActorEntry][] => {
-        const byAddress = new Map(deps.scanner.actors.filter(a => a.address).map(a => [a.address!, a] as const));
-        return getValidDestinations(deps.scanner)
+    const addressesOf = (scanner: Pick<ActorScanner, 'actors'>): [string, ActorEntry][] => {
+        const byAddress = new Map(scanner.actors.filter(a => a.address).map(a => [a.address!, a] as const));
+        return getValidDestinations(scanner)
             .filter(address => !address.endsWith('@'))
             .map(address => [address, byAddress.get(address)!] as [string, ActorEntry]);
     };
+    const addressable = (): [string, ActorEntry][] => addressesOf(deps.scanner);
     const sortedAddresses = (from?: string): string => {
         const names = addressable().map(([address]) => deps.scanner.relativeAddress(address, from))
             .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
@@ -59,6 +75,44 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
     const unknownActor = (value: string, from?: string): ToolResult =>
         fail(`Actor "${value}" does not exist.\nValid Actors: ${sortedAddresses(from)}`);
 
+    const describe = (e: WorkspaceRegistryEntry): string => `${e.name} (id ${e.id}, ${e.rootPath})`;
+    /** Resolves a workspace token; a failure names the known workspaces or the colliding ones. */
+    const findWorkspace = (token: string): { entry: WorkspaceRegistryEntry; online: boolean; token: string } | ToolResult => {
+        const lookup = deps.workspaces!.resolve(token);
+        if (lookup.status === 'ambiguous') {
+            return fail(`Workspace "${token}" is ambiguous: ${lookup.matches.map(describe).join('; ')}. Use the id.`);
+        }
+        if (lookup.status === 'unknown') {
+            const known = lookup.known.map(e => `${e.name} (id ${e.id})`).join(', ') || '(none)';
+            return fail(`Workspace "${token}" is not registered.\nKnown workspaces: ${known}`);
+        }
+        return { entry: lookup.entry, online: lookup.online, token: workspaceToken(lookup.entry, deps.workspaces!.list()) };
+    };
+    const isFound = (v: { entry: WorkspaceRegistryEntry } | ToolResult): v is { entry: WorkspaceRegistryEntry; online: boolean; token: string } => 'entry' in v;
+
+    async function sendCrossWorkspace(caller: { address: string }, actorPart: string, workspace: string, text: string): Promise<ToolResult> {
+        if (!deps.workspaces) { return fail('Messages to other workspaces are not available here.'); }
+        const target = findWorkspace(workspace);
+        if (!isFound(target)) { return target; }
+        const self = deps.workspaces.self();
+        if (!self) { return fail('This workspace is not registered (a linked Git worktree does not register), so a reply could not reach it.'); }
+        const remote = await deps.workspaces.scanActors(target.entry.actorsFolder);
+        // `from` is undefined on purpose: both `name` and `name@` address the root Actor of the other workspace.
+        const dest = remote.resolveAddress(actorPart, undefined);
+        if (dest.status === 'ambiguous') { return fail(ambiguousActorMessage(dest.matches[0].name, dest.matches)); }
+        if (dest.status === 'unknown' || !dest.actor.address) {
+            const valid = addressesOf(remote).map(([address]) => `${address}:${target.token}`).join(', ') || '(none)';
+            return fail(`Actor "${actorPart}" does not exist in workspace "${target.token}".\nValid Actors: ${valid}`);
+        }
+        const sender = `${caller.address}:${workspaceToken(self, deps.workspaces.list())}`;
+        deps.workspaces.appendMessage(target.entry.messagesDir, dest.actor.address, sender, text);
+        deps.log(`sendMessage: "${sender}" to "${dest.actor.address}:${target.token}"`);
+        const address = `${dest.actor.address}:${target.token}`;
+        return ok(target.online
+            ? `Message queued for "${address}" from "${sender}".`
+            : `Message queued for "${address}" from "${sender}", but workspace "${target.token}" appears offline: it is not delivered to the Actor until that workspace is open.`);
+    }
+
     return [
         {
             name: TOOL_SEND,
@@ -68,7 +122,7 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
                 type: 'object',
                 required: ['session', 'text'],
                 properties: {
-                    session: { type: 'string', description: 'The address of the receiving Actor: a name (an Actor of your own location), name@ (the Actor of the workspace itself) or name@worktree.' },
+                    session: { type: 'string', description: 'The address of the receiving Actor: a name (an Actor of your own location), name@ (the Actor of the workspace itself), name@worktree, or name[@worktree]:workspace for an Actor of another workspace.' },
                     text: { type: 'string', description: 'The message text.' },
                 },
             },
@@ -78,6 +132,9 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
                 const to = textInput(input, 'session');
                 const text = textInput(input, 'text');
                 if (!to || !text) { return fail('"session" and "text" are required.'); }
+                const parsed = parseCrossWorkspaceAddress(to);
+                if (parsed.kind === 'invalid') { return fail(`"${to}" is not a valid address: a workspace address is <actor>[@<worktree>]:<workspace> with exactly one ":".`); }
+                if (parsed.kind === 'cross') { return sendCrossWorkspace(caller, parsed.actorPart, parsed.workspace, text); }
                 const dest = deps.scanner.resolveAddress(to, caller.worktree);
                 if (dest.status === 'ambiguous') { return fail(ambiguousActorMessage(dest.matches[0].name, dest.matches)); }
                 if (dest.status === 'unknown' || !dest.actor.address) { return unknownActor(to, caller.worktree); }
@@ -106,15 +163,32 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
         {
             name: TOOL_FIND,
             title: 'Find Actors',
-            description: 'jarvis_core: Returns the Actors of this workspace with name and short description. The name is the address to pass as session.',
-            inputSchema: { type: 'object', properties: {} },
-            handler: async ctx => {
+            description: 'jarvis_core: Returns the Actors of this workspace with name and short description. The name is the address to pass as session. With workspace, returns the Actors of that other workspace instead.',
+            inputSchema: {
+                type: 'object',
+                properties: { workspace: { type: 'string', description: 'Optional name or id of another workspace, as listed in the workspaces of a call without it.' } },
+            },
+            handler: async (ctx, input) => {
+                const workspace = textInput(input, 'workspace');
+                if (workspace) {
+                    if (!deps.workspaces) { return fail('Other workspaces are not available here.'); }
+                    const target = findWorkspace(workspace);
+                    if (!isFound(target)) { return target; }
+                    const remote = await deps.workspaces.scanActors(target.entry.actorsFolder);
+                    const actors = addressesOf(remote)
+                        .map(([address, actor]) => ({ name: `${address}:${target.token}`, summary: actor.summary }))
+                        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+                    return ok(JSON.stringify({ workspace: target.token, online: target.online, actors }));
+                }
                 const caller = callerActor(ctx);
                 const from = isResult(caller) ? undefined : caller.worktree;
                 const actors = addressable()
                     .map(([address, actor]) => ({ name: deps.scanner.relativeAddress(address, from), summary: actor.summary }))
                     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
-                return ok(JSON.stringify({ actors }));
+                const selfId = deps.workspaces?.self()?.id;
+                const others = (deps.workspaces?.list() ?? []).filter(e => e.id !== selfId)
+                    .map(e => ({ name: e.name, id: e.id, online: isOnline(e) }));
+                return ok(JSON.stringify(others.length > 0 ? { actors, workspaces: others } : { actors }));
             },
         },
         {
@@ -129,6 +203,7 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
             handler: async (ctx, input) => {
                 const value = textInput(input, 'actor');
                 if (!value) { return fail('"actor" is required.'); }
+                if (value.includes(':')) { return fail('An Actor chat can only be created in this workspace: the address of another workspace is not accepted here.'); }
                 const caller = callerActor(ctx);
                 const from = isResult(caller) ? undefined : caller.worktree;
                 const found = deps.scanner.resolveAddress(value, from);
