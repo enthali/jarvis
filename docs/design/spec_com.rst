@@ -340,8 +340,10 @@ confirm** are assumptions that no run has checked yet.
    ``destination`` holds the canonical address of an Actor in this workspace
    (``SPEC_ACTOR_ADDRESS``); ``sender`` holds either a local canonical address,
    a qualified cross-workspace address (``<actor>[@<worktree>]:<workspace>``),
-   or a component name. The list of Actors with automatic delivery stays
-   ``<workspace>/.jarvis/messages/autodelivery.json``.
+   or a component name. Automatic delivery is opt-out: every discovered
+   addressable Actor is active unless listed in
+   ``<workspace>/.jarvis/messages/delivery-paused.json``
+   (``SPEC_MSG_AUTODELIVER_STORE``).
 
    **Announcement:**
 
@@ -349,28 +351,36 @@ confirm** are assumptions that no run has checked yet.
       create/change/delete events, reloading the Messages view and triggering
       ``runAuto`` on arrival) and runs an initial check once connected so
       messages queued while the workspace was closed are announced on startup.
-      For each Actor (one canonical address) with at least one message whose
-      ``notified`` is not set and whose setting asks for automatic delivery,
-      the extension asks the client to announce. The announcement goes to the
-      chat of that Actor, found from its address (``SPEC_COM_BINDING``).
-      The User can ask for the same delivery for one Actor by hand (the play
+      For each discovered addressable Actor whose canonical address is NOT in
+      ``delivery-paused.json`` and that has at least one message whose
+      ``notified`` is not set, the extension asks the client to announce. The
+      automatic sweep MUST re-check whether the next Actor is currently eligible
+      (not paused in ``delivery-paused.json``) immediately before announcing it,
+      so pausing Actor B while Actor A's announcement is in flight prevents B
+      from being announced or marked ``notified``. The announcement goes to the
+      chat of that Actor, found from its address (``SPEC_COM_BINDING``). The
+      User can ask for the same delivery for any Actor by hand (the manual send
       action of the Messages view).
    2. When the Actor has no chat, the client creates it first
       (``SPEC_COM_BINDING`` Creating the chat). The announcement is queued only
       after the start-up instruction and the name were handed over
       (``REQ_COM_NOTIFY`` AC-5).
-   3. The announcement goes to the chat of that Actor (``SPEC_COM_INJECT``). It
-      names the number of waiting messages and tells the Actor to read them with
-      ``jarvis_receiveMessage`` until none is left. It contains nothing that a
-      sender wrote (``REQ_COM_NOTIFY`` AC-1 and AC-2). The setting of the old
-      notification template does not apply to it.
-   4. After the client has handed the announcement to the Agent Host, only the
-      announced message files are marked ``notified: true`` individually via
-      ``markNotified(messagesDir, ids)`` (``SPEC_MSG_QUEUESTORE``), ignoring any
-      file already claimed by receipt. A message that is already marked is not
-      announced again.
-   5. An Actor without automatic delivery gets no announcement and no chat
-      unless the User asks for the delivery (``REQ_COM_NOTIFY`` AC-3). The
+   3. The announcement goes to the chat of that Actor (``SPEC_COM_INJECT``)
+      with the exact fixed text
+      ``[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).``
+      (no count, no "inbox", nothing that a sender wrote; ``REQ_COM_NOTIFY``
+      AC-1, AC-2). Before sending, ``deliverAnnouncement`` checks the target
+      chat's ``state.queuedMessages`` for an already queued Jarvis notification
+      and skips sending a duplicate (``REQ_COM_NOTIFY`` AC-6).
+   4. After the client has handled the announcement (sent or deduplicated),
+      only the pending message files counted in this pass are marked
+      ``notified: true`` individually via ``markNotified(messagesDir, ids)``
+      (``SPEC_MSG_QUEUESTORE``), ignoring any file already claimed by receipt.
+      A message that is already marked is not announced again.
+   5. An Actor listed in ``delivery-paused.json`` gets no automatic
+      announcement, no chat creation, and no ``notified: true`` flag unless the
+      User asks for manual delivery (``REQ_COM_NOTIFY`` AC-3). The messages
+      wait until the Actor receives them or auto-delivery is resumed.
       messages wait until the Actor receives them.
 
    **No connection:** While the client has no connection to the Agent Host, for
@@ -398,9 +408,10 @@ confirm** are assumptions that no run has checked yet.
    defines:
 
    * Creating the chat of an Actor: the start-up instruction, built as today
-     (``SPEC_ACTOR_INITPROMPT``).
-   * Announcing messages (``SPEC_COM_INBOX``): a constant text with the number
-     of waiting messages.
+     (``SPEC_ACTOR_INITPROMPT``), always dispatched with ``kind: 'queued'``.
+   * Announcing messages (``SPEC_COM_INBOX``): the fixed count-free text
+     ``[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).``
+     (prefix constant ``[Jarvis Message Service]``).
 
    The name of the chat is set by the client directly with
    ``session/titleChanged``, not by text. Typing ``/rename`` into the chat also
@@ -425,13 +436,40 @@ confirm** are assumptions that no run has checked yet.
    files with a non-empty description (``REQ_COM_CHATNAME`` AC-5,
    ``SPEC_ACTOR_WHOAMI`` step 5).
 
-   **Delivery:** The function hands the text to the Agent Host with
-   ``pendingMessageSet``. An idle chat starts a turn at once, a busy chat takes
-   the text when it is idle (``FI-2026-10-27-ahp-message-path-spike``). The
-   function never uses ``turnStarted`` on an existing chat, because that
-   replaces the running turn and removes it from the history
-   (``REQ_COM_NOTIFY`` AC-4). A new chat has no running turn, so its
-   start-up instruction may use either.
+   **Delivery & deduplication:** ``queue()`` hands the text to the Agent Host
+   with ``chat/pendingMessageSet`` and a client-generated UUID ``id``. It never
+   uses ``turnStarted`` on an existing chat, because that replaces the running
+   turn and removes it from the history (``REQ_COM_NOTIFY`` AC-4).
+
+   * **Delivery mode (``jarvis.messages.deliveryMode``):** configured in
+     ``packages/core/package.json`` under the ``Messages`` settings group as a
+     string enum ``"queued" | "steering"`` with default ``"queued"`` and read
+     live via an injected ``deliveryMode?: () => 'queued' | 'steering'``
+     callback on ``MessagePathOptions``. ``deliverAnnouncement`` passes
+     ``kind: deliveryMode()`` to ``chat/pendingMessageSet``. Verified at runtime
+     against VS Code Agent Host protocol 1.2.0 / ``copilotcli``
+     (``FI-2026-12-04-ahp-steering-pending-message.md``): ``kind: 'steering'``
+     starts a turn immediately on an idle chat (no idle fallback required) and
+     steers a busy chat without destroying the running turn, appearing in
+     ``state.queuedMessages`` as ``{ id, kind: "steering" }``. A provider that
+     does not implement ``sendSteeringMessage`` rejects ``kind: 'steering'``
+     with ``"The session provider does not support steering messages."``
+     (logged/propagated without silent fallback).
+   * **Queued notification deduplication (``REQ_COM_NOTIFY`` AC-6):**
+     ``MessagePath`` retains the ``id`` of each announcement it dispatches
+     **per chat channel** (e.g. ``Map<string, Set<string>>``) so pruning
+     completed IDs against one chat's snapshot never evicts still-pending IDs
+     belonging to another chat. Before ``deliverAnnouncement`` dispatches a new
+     ``chat/pendingMessageSet``, it reads ``state.queuedMessages`` of the target
+     chat (``await this.snapshot(chatChannel)``), prunes only that chat's
+     retained IDs that are no longer present, and checks whether any entry in
+     ``state.queuedMessages`` matches a retained notification ``id`` for that
+     chat OR (after a Jarvis restart, when retained IDs are empty) has
+     ``message.text`` starting with ``[Jarvis Message Service]``. If matched,
+     ``deliverAnnouncement`` skips sending a duplicate and logs at ``info``
+     level. Because ``state.queuedMessages`` contains both ``kind: 'queued'``
+     and ``kind: 'steering'`` entries, this single check deduplicates both
+     modes.
 
 .. spec:: Actor Session Binding
    :id: SPEC_COM_BINDING

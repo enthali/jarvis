@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
 import {
-    getAutoDeliveryPath, getLegacyAutoDeliveryPath, ensureMessagesDir
+    getAutoDeliveryPath, getDeliveryPausedPath, getLegacyAutoDeliveryPath
 } from '../core/configPaths';
 
 export interface QueuedMessage {
@@ -191,46 +191,57 @@ export function migrateLegacyMessageStore(messagesDir: string, jarvisDir: string
     }
 }
 
-// --- Auto-delivery list (unchanged JSON array of canonical addresses) ---
+// --- Opt-out auto-delivery state ---
 
 function readJsonArray<T>(filePath: string | undefined): T[] {
     if (!filePath || !fs.existsSync(filePath)) { return []; }
     try {
-        return JSON.parse(fs.readFileSync(filePath, 'utf8')) as T[];
-    } catch {
+        const value: unknown = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        if (!Array.isArray(value)) { throw new Error('not a JSON array'); }
+        return value as T[];
+    } catch (err) {
+        warn(`message delivery state: ${filePath} is malformed (${err instanceof Error ? err.message : err})`);
         return [];
     }
 }
 
-function unionReadAutoDelivery(): { entries: string[]; legacyPresent: boolean } {
-    const legacyPath = getLegacyAutoDeliveryPath();
-    const current = readJsonArray<string>(getAutoDeliveryPath());
-    const legacyPresent = !!legacyPath && fs.existsSync(legacyPath);
-    if (!legacyPresent) { return { entries: current, legacyPresent: false }; }
-    return { entries: [...new Set([...current, ...readJsonArray<string>(legacyPath)])], legacyPresent: true };
+function retireLegacyAutoDelivery(): void {
+    for (const legacyPath of [getAutoDeliveryPath(), getLegacyAutoDeliveryPath()]) {
+        if (!legacyPath) { continue; }
+        try { fs.unlinkSync(legacyPath); }
+        catch (err) { if (!isEnoent(err)) { warn(`message delivery state: cannot retire ${legacyPath}: ${err instanceof Error ? err.message : err}`); } }
+    }
 }
 
-function writeAutoDelivery(entries: string[], legacyPresent: boolean): void {
-    ensureMessagesDir();
-    fs.writeFileSync(getAutoDeliveryPath()!, JSON.stringify(entries, null, 2));
-    const legacyPath = getLegacyAutoDeliveryPath();
-    if (legacyPresent && legacyPath) { try { fs.unlinkSync(legacyPath); } catch { /* best-effort */ } }
+function writeDeliveryPaused(filePath: string, entries: string[]): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    publish(path.dirname(filePath), path.basename(filePath), JSON.stringify(entries, null, 2));
 }
 
-export function readAutoDelivery(_messagesDir?: string): string[] {
-    return unionReadAutoDelivery().entries;
+export function readDeliveryPaused(filePath?: string): string[] {
+    const authoritative = getDeliveryPausedPath();
+    const resolved = filePath ?? authoritative;
+    if (!filePath || (authoritative && path.resolve(filePath) === path.resolve(authoritative))) {
+        retireLegacyAutoDelivery();
+    }
+    const entries = readJsonArray<unknown>(resolved);
+    if (entries.some(entry => typeof entry !== 'string')) {
+        warn(`message delivery state: ${resolved ?? '(no path)'} contains non-string entries`);
+        return [];
+    }
+    return [...new Set(entries as string[])];
 }
 
-export function addAutoDelivery(_messagesDir: string, sessionName: string): void {
-    const { entries, legacyPresent } = unionReadAutoDelivery();
-    if (entries.includes(sessionName)) { return; }
-    entries.push(sessionName);
-    writeAutoDelivery(entries, legacyPresent);
+export function pauseDelivery(filePath: string | undefined, destination: string): void {
+    if (!filePath) { return; }
+    const entries = readDeliveryPaused(filePath);
+    if (entries.includes(destination)) { return; }
+    writeDeliveryPaused(filePath, [...entries, destination]);
 }
 
-export function removeAutoDelivery(_messagesDir: string, sessionName: string): void {
-    const { entries, legacyPresent } = unionReadAutoDelivery();
-    writeAutoDelivery(entries.filter(s => s !== sessionName), legacyPresent);
+export function resumeDelivery(filePath: string | undefined, destination: string): void {
+    if (!filePath) { return; }
+    writeDeliveryPaused(filePath, readDeliveryPaused(filePath).filter(entry => entry !== destination));
 }
 
 // --- Public API (messagesDir = <workspaceRoot>/.jarvis/messages; an empty value means no workspace) ---

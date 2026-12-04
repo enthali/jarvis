@@ -104,8 +104,8 @@
     "commands": [
       { "command": "jarvis.runHeartbeatJob", "title": "Jarvis: Run Heartbeat Job" },
       { "command": "jarvis.sendMessages", "title": "Jarvis: Send Messages to Chat Session", "icon": "$(debug-start)" },
-      { "command": "jarvis.enableAutoDelivery", "title": "Enable Direct Delivery", "icon": "$(zap)" },
-      { "command": "jarvis.disableAutoDelivery", "title": "Disable Direct Delivery", "icon": "$(zap)" },
+      { "command": "jarvis.pauseDelivery", "title": "Pause Auto-Delivery", "icon": "$(debug-pause)" },
+      { "command": "jarvis.resumeDelivery", "title": "Resume Auto-Delivery", "icon": "$(play)" },
       { "command": "jarvis.deleteMessage", "title": "Jarvis: Delete Queued Message", "icon": "$(trash)" },
       { "command": "jarvis.openActorSession", "title": "Open" },
       { "command": "jarvis.newActor", "title": "Jarvis: New Actor", "icon": "$(add)" },
@@ -146,8 +146,8 @@
         { "command": "jarvis.openMessageFile", "when": "false" },
         { "command": "jarvis.openActorFile", "when": "false" },
         { "command": "jarvis.openReminderFile", "when": "false" },
-        { "command": "jarvis.enableAutoDelivery", "when": "false" },
-        { "command": "jarvis.disableAutoDelivery", "when": "false" },
+        { "command": "jarvis.pauseDelivery", "when": "false" },
+        { "command": "jarvis.resumeDelivery", "when": "false" },
         { "command": "jarvis.cancelReminder", "when": "false" },
         { "command": "jarvis.copyPath", "when": "false" },
         { "command": "jarvis.copyFullPath", "when": "false" },
@@ -160,9 +160,9 @@
         { "command": "jarvis.refreshHeartbeat", "when": "view == jarvisHeartbeat", "group": "navigation@1" }
       ],
       "view/item/context": [
-        { "command": "jarvis.sendMessages", "when": "viewItem == messageSession || viewItem == jarvisSessionManual || viewItem == jarvisSessionAutoDeliver", "group": "inline" },
-        { "command": "jarvis.enableAutoDelivery", "when": "viewItem == jarvisSessionManual", "group": "inline" },
-        { "command": "jarvis.disableAutoDelivery", "when": "viewItem == jarvisSessionAutoDeliver", "group": "inline" },
+        { "command": "jarvis.sendMessages", "when": "viewItem == jarvisSessionAutoDeliver || viewItem == jarvisSessionPaused", "group": "inline@1" },
+        { "command": "jarvis.pauseDelivery", "when": "viewItem == jarvisSessionAutoDeliver", "group": "inline@2" },
+        { "command": "jarvis.resumeDelivery", "when": "viewItem == jarvisSessionPaused", "group": "inline@2" },
         { "command": "jarvis.deleteMessage", "when": "viewItem == messageItem", "group": "inline" },
         { "command": "jarvis.runJob", "when": "viewItem == heartbeatJob", "group": "inline" },
         { "command": "jarvis.runJob", "when": "viewItem == heartbeatJobPaused", "group": "inline" },
@@ -206,7 +206,8 @@
         "title": "Messages",
         "properties": {
           "jarvis.messages.enabled": { "type": "boolean", "default": true, "description": "Enable the Messages feature." },
-          "jarvis.messages.logging": { "type": "boolean", "default": true, "description": "When enabled, received messages are archived in .jarvis/messages/archive/ (used by Message Flow and Log Viewer)." }
+          "jarvis.messages.logging": { "type": "boolean", "default": true, "description": "When enabled, received messages are archived in .jarvis/messages/archive/ (used by Message Flow and Log Viewer)." },
+          "jarvis.messages.deliveryMode": { "type": "string", "enum": ["queued", "steering"], "default": "queued", "description": "How automatic message notifications enter Actor chats. Queued waits behind the current turn; steering delivers into an active turn." }
         }
       },
       {

@@ -83,7 +83,13 @@ export function getMessageLogPath(): string | undefined {
     return dir ? path.join(dir, 'log.json') : undefined;
 }
 
-/** Returns <workspaceRoot>/.jarvis/messages/autodelivery.json, or undefined. */
+/** Returns <workspaceRoot>/.jarvis/messages/delivery-paused.json, or undefined. */
+export function getDeliveryPausedPath(): string | undefined {
+    const dir = getMessagesDir();
+    return dir ? path.join(dir, 'delivery-paused.json') : undefined;
+}
+
+/** Returns the legacy <workspaceRoot>/.jarvis/messages/autodelivery.json for retirement, or undefined. */
 export function getAutoDeliveryPath(): string | undefined {
     const dir = getMessagesDir();
     return dir ? path.join(dir, 'autodelivery.json') : undefined;

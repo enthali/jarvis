@@ -271,7 +271,13 @@ Configuration Design Specifications
         return dir ? path.join(dir, 'log.json') : undefined;
       }
 
-      /** Returns <workspaceRoot>/.jarvis/messages/autodelivery.json, or undefined. */
+      /** Returns <workspaceRoot>/.jarvis/messages/delivery-paused.json, or undefined. */
+      export function getDeliveryPausedPath(): string | undefined {
+        const dir = getMessagesDir();
+        return dir ? path.join(dir, 'delivery-paused.json') : undefined;
+      }
+
+      /** Returns <workspaceRoot>/.jarvis/messages/autodelivery.json (legacy opt-in, migration only), or undefined. */
       export function getAutoDeliveryPath(): string | undefined {
         const dir = getMessagesDir();
         return dir ? path.join(dir, 'autodelivery.json') : undefined;

@@ -1,4 +1,10 @@
 // Minimal vscode mock for vitest tests
+import * as os from 'os';
+import * as path from 'path';
+import { pathToFileURL } from 'url';
+
+const mockWorkspaceRoot = path.join(os.tmpdir(), 'jarvis-vitest-workspace');
+
 export class TreeItem {
     label?: string;
     collapsibleState?: number;
@@ -84,7 +90,7 @@ export class FileSystemError extends Error {
 
 export const workspace = {
     workspaceFolders: [
-        { uri: { fsPath: 'C:\\workspace\\jarvis', scheme: 'file', toString: (_skip?: boolean) => 'file:///C%3A/workspace/jarvis' } },
+        { uri: { fsPath: mockWorkspaceRoot, scheme: 'file', toString: (_skip?: boolean) => pathToFileURL(mockWorkspaceRoot).toString() } },
         { uri: { fsPath: '/ws', scheme: 'file', toString: (_skip?: boolean) => 'file:///ws' } },
     ],
     getConfiguration: () => ({

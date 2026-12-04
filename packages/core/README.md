@@ -5,7 +5,7 @@ Jarvis Core is the actor harness for Visual Studio Code. Since 0.32.0 it support
 ## Features
 
 - **Actors** — Persistent personas with their own `context.md` and agent file; creating one asks for a name, a required description and an optional model, and Jarvis creates or repairs the agent file with the Actor name, description and memory path when needed
-- **Messaging** — Actor inboxes (one file per message) with automatic or manual announcements through VS Code's Agent Host, also to Actors in other workspaces on the same machine; message content is read by a tool, never inserted into a prompt
+- **Messaging** — Actor inboxes (one file per message) with automatic announcements active by default (pause or resume per Actor in the Messages view; `queued` or `steering` delivery mode) or manual announcements through VS Code's Agent Host, also to Actors in other workspaces on the same machine; message content is read by a tool, never inserted into a prompt
 - **Reminders** — Set one-off, time-scheduled reminders; a due reminder is queued as a message to the Actor and announced under the normal delivery setting, with no VS Code notification of its own
 - **Heartbeat** — Periodic background jobs with a live status view in the activity bar
 - **Engine API** — Extension point for add-ons (PIM, Recorder, MCP) to register tools and to self-provision their bundled Copilot Skills/Instructions into `.github/` via `provisionModuleAssets`
@@ -32,6 +32,8 @@ Jarvis Core is the actor harness for Visual Studio Code. Since 0.32.0 it support
 ## Actor Chats and Messaging
 
 Actor chats require an available, authenticated VS Code Agent Host; there is no fallback to the old chat UI. Click an Actor in ACTORS or choose **Open** to find its chat or create it. Messages and Message Flow open an existing Actor chat only; delivery never opens a tab. Jarvis reuses an existing editor tab or opens a pinned tab in the first editor group. In the Agents window, tick **Created In > jarvis-core** to show Jarvis-created chats. **Mark done** archives a chat; Jarvis restores it on opening or delivery. Only **Delete** removes it.
+
+The Messages view lists every discovered Actor (even with zero waiting messages) with auto-delivery active by default. Use the inline **Pause Auto-Delivery** / **Resume Auto-Delivery** action to toggle an Actor (paused exceptions are saved in `.jarvis/messages/delivery-paused.json`), or the play action to announce manually. Announcements use fixed count-free text without duplicating an already queued notification, and `jarvis.messages.deliveryMode` selects `queued` (default) or `steering` delivery.
 
 The Jarvis client publishes and approves its own four tools:
 

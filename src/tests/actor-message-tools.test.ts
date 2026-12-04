@@ -216,6 +216,7 @@ describe('SPEC_COM_INBOX: the announcer', () => {
             readQueue: () => queue.map(m => ({ ...m })),
             markNotified: ids => { for (const m of queue) { if (ids.includes(m.id)) { m.notified = true; } } },
             autoDelivery: () => ['Dev'],
+            isAutoDeliveryEnabled: () => true,
             announce: async (name, count) => { if (delay) { await new Promise(r => setTimeout(r, delay)); } if (fail) { throw new Error('host down'); } announced.push({ name, count }); },
             changed: () => undefined,
             log: (_s, t) => logs.push(t),
@@ -260,6 +261,38 @@ describe('SPEC_COM_INBOX: the announcer', () => {
         expect(t.queue.map(m => m.notified)).toEqual([true, undefined]);
         await t.announcer.runAuto();
         expect(t.announced.map(a => a.count)).toEqual([1, 1]);
+    });
+
+    it('re-checks pause eligibility before the next Actor of an automatic sweep', async () => {
+        const queue: InboxMessage[] = [
+            { id: 'a.json', destination: 'A', sender: 'Sender', text: 'a', timestamp: 't1' },
+        ];
+        const announced: string[] = [];
+        const marked: string[] = [];
+        let releaseA!: () => void;
+        let pauseB = false;
+        const announcer = createAnnouncer({
+            readQueue: () => queue.map(message => ({ ...message })),
+            markNotified: ids => marked.push(...ids),
+            autoDelivery: () => ['A', 'B'],
+            isAutoDeliveryEnabled: name => name !== 'B' || !pauseB,
+            announce: async name => {
+                announced.push(name);
+                if (name === 'A') { await new Promise<void>(resolve => { releaseA = resolve; }); }
+            },
+            changed: () => undefined,
+            log: () => undefined,
+        });
+
+        const run = announcer.runAuto();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        pauseB = true;
+        queue.push({ id: 'b.json', destination: 'B', sender: 'Sender', text: 'b', timestamp: 't2' });
+        releaseA();
+        await run;
+
+        expect(announced).toEqual(['A']);
+        expect(marked).toEqual(['a.json']);
     });
 
     it('runs deliveries one after the other', async () => {

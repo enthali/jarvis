@@ -113,29 +113,41 @@ Actor Communication Requirements
 
 .. req:: Delivery Announcement
    :id: REQ_COM_NOTIFY
-   :status: approved
+   :status: implemented
    :priority: required
    :links: US_COM_DELIVERY; US_COM_AUTHORITY; REQ_COM_CAPABILITY
 
    **Description:**
-   When a message is stored for an Actor whose setting asks to be told, or when
-   the User asks for the delivery of the waiting messages, Jarvis SHALL tell the
-   chat of that Actor that messages are waiting, with a fixed text.
+   When a message is stored for an Actor whose automatic delivery is active
+   (not paused), or when the User asks for manual delivery of waiting messages,
+   Jarvis SHALL tell the chat of that Actor that new messages are waiting, using
+   a single fixed text and without queuing duplicate notifications.
 
    **Acceptance Criteria:**
 
-   * AC-1: The announcement names the number of waiting messages and asks the
-     Actor to receive them with the ability of ``REQ_COM_CAPABILITY``.
+   * AC-1: The announcement SHALL use the exact fixed text
+     ``[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).``
+     (no message count, no "inbox" wording, no extra instructions).
    * AC-2: The text is defined by Jarvis. It contains no message content and
      nothing that the sending Actor wrote.
-   * AC-3: When the setting of the Actor asks for no announcement, nothing is
-     sent to its chat (``US_COM_DELIVERY`` AC-1).
-   * AC-4: An announcement never interrupts or replaces what the Actor is
-     doing. When the chat is busy, the announcement waits until the chat is
-     idle.
+   * AC-3: When automatic delivery is paused for the Actor
+     (``REQ_MSG_AUTODELIVER_CONFIG``), nothing is sent to its chat
+     automatically and ``notified`` SHALL NOT be set (``US_COM_DELIVERY`` AC-2).
+   * AC-4: An announcement SHALL NEVER replace or destroy a running turn
+     (``turnStarted`` is never used on an existing chat). Delivery mode SHALL be
+     configurable via ``jarvis.messages.deliveryMode`` (``"queued"`` default, or
+     ``"steering"``): in ``queued`` mode a busy chat takes the announcement once
+     idle; in ``steering`` mode the announcement is sent with kind ``steering``
+     (starting a turn immediately on an idle chat and steering a busy chat).
    * AC-5: When the Actor has no chat, Jarvis creates it first (``REQ_COM_CHATNAME``
      AC-1) and announces the messages only after the chat has received its
      start-up instruction and its name.
+   * AC-6: Before queuing a new announcement, Jarvis SHALL inspect the target
+     chat's ``state.queuedMessages`` (covering both ``queued`` and ``steering``
+     pending items). If a Jarvis notification is already waiting there (matched
+     by a client-assigned notification ``id`` recorded by this session, or after
+     a restart by the fixed ``[Jarvis Message Service]`` text prefix), Jarvis
+     SHALL NOT queue a duplicate notification.
 
 .. req:: Only Jarvis Writes Into an Actor Chat
    :id: REQ_COM_INJECT

@@ -378,14 +378,14 @@ Configuration Requirements
       * - ``.jarvis/message-log.json``, ``.jarvis/messages/log.json``
         - ``.jarvis/messages/archive/``
         - delivered/archived message audit history (one JSON file per message)
-      * - ``.jarvis/autodelivery.json``
-        - ``.jarvis/messages/autodelivery.json``
-        - auto-delivery session list
+      * - ``.jarvis/autodelivery.json``, ``.jarvis/messages/autodelivery.json``
+        - ``.jarvis/messages/delivery-paused.json``
+        - paused auto-delivery exceptions (opt-out list)
 
    **Acceptance Criteria:**
 
    * AC-1: The message state entries above (``inbox/``, ``archive/``, and
-     ``autodelivery.json``) SHALL reside in ``.jarvis/messages/`` and
+     ``delivery-paused.json``) SHALL reside in ``.jarvis/messages/`` and
      nowhere else.
    * AC-2: ``.jarvis/messages/`` SHALL contain only message state. A runtime
      file that is not message state SHALL NOT be placed there, and no message

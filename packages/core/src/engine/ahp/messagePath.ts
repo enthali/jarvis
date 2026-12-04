@@ -44,6 +44,8 @@ export interface MessagePathOptions {
     agentWaitExistingMs?: number;
     /** How long to wait for the host to echo an action before the client logs that it did not. */
     ackTimeoutMs?: number;
+    /** Read live so a changed workspace setting applies to the next announcement. */
+    deliveryMode?: () => 'queued' | 'steering';
 }
 
 /** What Jarvis writes into an Actor chat: the start-up instruction (built by Jarvis) and the announcement. */
@@ -69,9 +71,8 @@ export class NotConnectedError extends Error {
 }
 
 /** The announcement text is defined here and nowhere else; it carries no sender text (REQ_COM_NOTIFY AC-2). */
-export function announcementText(count: number): string {
-    return `[Jarvis Message Service] You have ${count} new message(s) waiting. `
-        + 'Receive them with the jarvis_receiveMessage tool and call it again until it reports that no message remains.';
+export function announcementText(): string {
+    return '[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).';
 }
 
 interface Tracked { title: string; workingFolder: string; chats: Set<string>; defaultChat?: string }
@@ -92,6 +93,7 @@ export class MessagePath {
     private readonly creating = new Map<string, Promise<ActorChat>>();
     private readonly subscribes = new Map<string, Promise<unknown>>();
     private readonly publishing = new Map<string, Promise<void>>();
+    private readonly announcedIds = new Map<string, Set<string>>();
     private readonly toolsByName: Map<string, AhpToolSpec>;
     private sessionKeysLogged = false;
 
@@ -113,6 +115,7 @@ export class MessagePath {
         this.published.clear();
         this.calls.clear();
         this.finished.clear();
+        this.announcedIds.clear();
         this.subscribes.clear();
         this.publishing.clear();
         for (const [seq, resolve] of [...this.echoes]) { this.echoes.delete(seq); resolve('connection lost'); }
@@ -188,7 +191,7 @@ export class MessagePath {
         this.log('info', `created the chat of Actor "${req.name}": ${session}`);
 
         const agent = await this.findAgent(session, req.name, this.options.agentWaitCreateMs ?? 8000);
-        await this.queue(session, req.startupText, agent, req.name);
+        await this.queue(session, req.startupText, agent, req.name, 'queued');
         await this.send(session, { type: 'session/titleChanged', title: req.name });
         const t = this.tracked.get(session);
         if (t) { t.title = req.name; }
@@ -200,8 +203,16 @@ export class MessagePath {
     /** Tells the chat of an Actor, creating the chat first when there is none, that messages are waiting. */
     async deliverAnnouncement(req: ActorChatRequest, count: number): Promise<ActorChat> {
         const chat = await this.ensureActorChat(req);
+        const chatChannel = await this.defaultChat(chat.session);
+        if (await this.hasQueuedAnnouncement(chatChannel)) {
+            this.log('info', `announcement already queued for Actor "${req.name}" (${chat.session})`);
+            return chat;
+        }
         const agent = await this.findAgent(chat.session, req.name, this.options.agentWaitExistingMs ?? 3000);
-        await this.queue(chat.session, announcementText(count), agent, req.name);
+        const id = await this.queue(chat.session, announcementText(), agent, req.name, this.options.deliveryMode?.() ?? 'queued');
+        const retained = this.announcedIds.get(chatChannel) ?? new Set<string>();
+        retained.add(id);
+        this.announcedIds.set(chatChannel, retained);
         this.log('info', `announced ${count} waiting message(s) to Actor "${req.name}" (${chat.session})`);
         return chat;
     }
@@ -212,17 +223,43 @@ export class MessagePath {
      * would replace the running turn of an existing chat (REQ_COM_NOTIFY AC-4). Every message carries the
      * agent, because the host does not keep it for later messages (FI-2026-10-28).
      */
-    private async queue(session: string, text: string, agent: string | undefined, actorName: string): Promise<void> {
+    private async queue(
+        session: string,
+        text: string,
+        agent: string | undefined,
+        actorName: string,
+        kind: 'queued' | 'steering',
+    ): Promise<string> {
         const chat = await this.defaultChat(session);
         if (!agent) {
             this.log('warn', `the Agent Host lists no agent for Actor "${actorName}"; the text goes to ${session} without an agent. The agent file needs a description in its front matter.`);
         }
+        const id = randomUUID();
         await this.send(chat, {
             type: 'chat/pendingMessageSet',
-            kind: 'queued',
-            id: randomUUID(),
+            kind,
+            id,
             message: { text, origin: { kind: 'user' }, ...(agent ? { agent: { uri: agent } } : {}) },
         });
+        return id;
+    }
+
+    private async hasQueuedAnnouncement(chat: string): Promise<boolean> {
+        const state = await this.snapshot(chat);
+        const queued = Array.isArray(state.queuedMessages) ? state.queuedMessages as Record<string, unknown>[] : [];
+        const queuedIds = new Set(queued.flatMap(message => typeof message.id === 'string' ? [message.id] : []));
+        const retained = this.announcedIds.get(chat) ?? new Set<string>();
+        for (const id of retained) {
+            if (!queuedIds.has(id)) { retained.delete(id); }
+        }
+        if (retained.size === 0) { this.announcedIds.delete(chat); }
+        else { this.announcedIds.set(chat, retained); }
+        const byId = [...queuedIds].some(id => retained.has(id));
+        const byPrefix = retained.size === 0 && queued.some(message => {
+            const body = message.message as Record<string, unknown> | undefined;
+            return typeof body?.text === 'string' && body.text.startsWith('[Jarvis Message Service]');
+        });
+        return byId || byPrefix;
     }
 
     /** The address of the agent file of the Actor, as the host lists it in the customizations of the session. */

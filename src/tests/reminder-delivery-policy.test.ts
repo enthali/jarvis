@@ -6,7 +6,7 @@ import * as path from 'path';
 let root: string;
 let messagesDir: string;
 let queuePath: string;
-let autoDeliveryPath: string;
+let deliveryPausedPath: string;
 
 vi.mock('vscode', () => ({
     workspace: {
@@ -18,17 +18,17 @@ beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-reminder-delivery-'));
     messagesDir = path.join(root, '.jarvis', 'messages');
     queuePath = path.join(messagesDir, 'queue.json');
-    autoDeliveryPath = path.join(messagesDir, 'autodelivery.json');
+    deliveryPausedPath = path.join(messagesDir, 'delivery-paused.json');
     fs.mkdirSync(messagesDir, { recursive: true });
 
     vi.doMock('../../packages/core/src/engine/core/configPaths', () => ({
         getMessagesPath: () => queuePath,
         getMessageLogPath: () => path.join(messagesDir, 'log.json'),
-        getAutoDeliveryPath: () => autoDeliveryPath,
+        getDeliveryPausedPath: () => deliveryPausedPath,
+        getAutoDeliveryPath: () => path.join(messagesDir, 'autodelivery.json'),
         getLegacyMessagesPath: () => path.join(root, '.jarvis', 'messages.json'),
         getLegacyMessageLogPath: () => path.join(root, '.jarvis', 'message-log.json'),
         getLegacyAutoDeliveryPath: () => path.join(root, '.jarvis', 'autodelivery.json'),
-        ensureMessagesDir: () => messagesDir,
     }));
 });
 
@@ -53,10 +53,10 @@ describe('REQ_MSG_REMINDERS_DELIVER AC-3: delivery preference ownership', () => 
     });
 
     it('queues an Actor reminder without enrolling an OFF target', async () => {
-        fs.writeFileSync(autoDeliveryPath, '[]', 'utf8');
+        fs.writeFileSync(deliveryPausedPath, JSON.stringify(['Closed Actor']), 'utf8');
         const { processDueReminders } = await import('../../packages/core/src/apps/session/reminderDelivery');
         const { writeReminders } = await import('../../packages/core/src/apps/session/reminders');
-        const { readAutoDelivery, readQueue } = await import('../../packages/core/src/engine/sessions/messageQueue');
+        const { readDeliveryPaused, readQueue } = await import('../../packages/core/src/engine/sessions/messageQueue');
         const due = reminder('Closed Actor');
         writeReminders(path.join(root, 'reminders.yaml'), [due]);
 
@@ -65,14 +65,14 @@ describe('REQ_MSG_REMINDERS_DELIVER AC-3: delivery preference ownership', () => 
         expect(readQueue(queuePath)).toEqual([
             expect.objectContaining({ destination: 'Closed Actor', sender: 'Reminder', text: 'Wake up' }),
         ]);
-        expect(readAutoDelivery()).toEqual([]);
+        expect(readDeliveryPaused()).toEqual(['Closed Actor']);
     });
 
     it('queues an Actor reminder while preserving an ON target', async () => {
-        fs.writeFileSync(autoDeliveryPath, JSON.stringify(['Auto Actor']), 'utf8');
+        fs.writeFileSync(deliveryPausedPath, '[]', 'utf8');
         const { processDueReminders } = await import('../../packages/core/src/apps/session/reminderDelivery');
         const { writeReminders } = await import('../../packages/core/src/apps/session/reminders');
-        const { readAutoDelivery, readQueue } = await import('../../packages/core/src/engine/sessions/messageQueue');
+        const { readDeliveryPaused, readQueue } = await import('../../packages/core/src/engine/sessions/messageQueue');
         const due = reminder('Auto Actor');
         writeReminders(path.join(root, 'reminders.yaml'), [due]);
 
@@ -81,7 +81,7 @@ describe('REQ_MSG_REMINDERS_DELIVER AC-3: delivery preference ownership', () => 
         expect(readQueue(queuePath)).toEqual([
             expect.objectContaining({ destination: 'Auto Actor', sender: 'Reminder', text: 'Wake up' }),
         ]);
-        expect(readAutoDelivery()).toEqual(['Auto Actor']);
+        expect(readDeliveryPaused()).toEqual([]);
     });
 });
 

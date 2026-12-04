@@ -12,7 +12,7 @@ import { activateHeartbeat, HeartbeatScheduler, HeartbeatJob, HeartbeatStep, lis
 import { JobNode } from './apps/session/heartbeatTreeProvider';
 import { JarvisEngine } from './engine/core/coreApi';
 import type { JarvisCoreApi } from './engine/core/types';
-import { deleteMessage, appendMessage, popMessage, readAutoDelivery, addAutoDelivery, removeAutoDelivery, readQueue, markNotified, migrateLegacyMessageStore, setMessageStoreLogger } from './engine/sessions/messageQueue';
+import { deleteMessage, appendMessage, popMessage, readDeliveryPaused, pauseDelivery, resumeDelivery, readQueue, markNotified, migrateLegacyMessageStore, setMessageStoreLogger } from './engine/sessions/messageQueue';
 import { removeReminder, setRemindersLogger } from './apps/session/reminders';
 import { processDueReminders } from './apps/session/reminderDelivery';
 import { createCancelReminderHandler, createListRemindersHandler, createSetReminderHandler, findReminderLine } from './apps/session/reminderRuntime';
@@ -56,7 +56,11 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     }
     const messagesLogging = (): boolean => vscode.workspace.getConfiguration('jarvis').get<boolean>('messages.logging', true);
 
-    const messageProvider = new MessageTreeProvider(resolveMessagesPath);
+    let actorScanner: ActorScanner;
+    const messageProvider = new MessageTreeProvider(
+        resolveMessagesPath,
+        () => actorScanner.actors.flatMap(actor => actor.address ? [actor.address] : []),
+    );
 
     // Implementation: SPEC_DEV_LOGCHANNEL
     const log = vscode.window.createOutputChannel('Jarvis', { log: true });
@@ -111,7 +115,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     // The Actor engine: JarvisEngine (public API) + ActorScanner (sole source
     // of Actor entries, SPEC_ACTOR_SCANNER) + ActorTreeProvider (SPEC_ACTOR_TREE).
     let actorTreeProvider: ActorTreeProvider | undefined;
-    const actorScanner = new ActorScanner(
+    actorScanner = new ActorScanner(
         () => configPaths.getActorsDir() ?? '',
         () => actorTreeProvider?.refresh(),
     );
@@ -211,6 +215,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             log: (severity, text) => log[severity](`[AHP] ${text}`),
             messagePath: ahpWorkspace ? {
                 actors: () => actorScanner.actors.map(a => ({ name: a.name, workingFolder: workingFolderOf(a) })),
+                deliveryMode: () => vscode.workspace.getConfiguration('jarvis').get<'queued' | 'steering'>('messages.deliveryMode', 'queued'),
                 tools: createActorMessageTools({
                     scanner: actorScanner,
                     appendMessage: (destination, sender, text) => appendMessage(resolveMessagesPath(), destination, sender, text),
@@ -225,17 +230,25 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         context.subscriptions.push(
             { dispose: () => ahpClient?.dispose() },
             { dispose: ahpClient.onSessionsChanged(sessions => activity.update(sessions)) },
-            actorScanner.onDidScan(() => { activity.refresh(); void ahpClient?.publishTools(); }),
+            actorScanner.onDidScan(() => { void ahpClient?.publishTools(); }),
         );
         ahpClient.start();
     } else {
         log.warn(`[AHP] client not started: cannot derive the user data folder from ${context.globalStorageUri.fsPath}`);
     }
+    context.subscriptions.push(actorScanner.onDidScan(() => {
+        activity.refresh();
+        messageProvider.reload();
+    }));
 
     const announcer = createAnnouncer({
         readQueue: () => readQueue(resolveMessagesPath()),
         markNotified: ids => markNotified(resolveMessagesPath(), ids),
-        autoDelivery: () => readAutoDelivery(resolveMessagesPath()).filter(name => actorScanner.resolveAddress(name).status === 'found'),
+        autoDelivery: () => {
+            const paused = new Set(readDeliveryPaused(configPaths.getDeliveryPausedPath()));
+            return actorScanner.actors.flatMap(actor => actor.address && !paused.has(actor.address) ? [actor.address] : []);
+        },
+        isAutoDeliveryEnabled: actorName => !readDeliveryPaused(configPaths.getDeliveryPausedPath()).includes(actorName),
         announce: async (actorName, count) => {
             const actor = await resolveActorForChat(actorName);
             await ahpClient!.deliverAnnouncement(actor, count);
@@ -769,9 +782,17 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     );
     context.subscriptions.push(newActorCommand);
 
-    // enableAutoDelivery / disableAutoDelivery commands
-    const enableAutoDeliveryCommand = vscode.commands.registerCommand('jarvis.enableAutoDelivery', (node: SessionGroupNode) => { addAutoDelivery(resolveMessagesPath(), node.destination); messageProvider.reload(); });
-    const disableAutoDeliveryCommand = vscode.commands.registerCommand('jarvis.disableAutoDelivery', (node: SessionGroupNode) => { removeAutoDelivery(resolveMessagesPath(), node.destination); messageProvider.reload(); });
+    const pauseDeliveryCommand = vscode.commands.registerCommand('jarvis.pauseDelivery', (node?: SessionGroupNode) => {
+        if (!node) { return; }
+        pauseDelivery(configPaths.getDeliveryPausedPath(), node.destination);
+        messageProvider.reload();
+    });
+    const resumeDeliveryCommand = vscode.commands.registerCommand('jarvis.resumeDelivery', (node?: SessionGroupNode) => {
+        if (!node) { return; }
+        resumeDelivery(configPaths.getDeliveryPausedPath(), node.destination);
+        messageProvider.reload();
+        if (ahpClient?.isConnected()) { void announcer.runAuto(); }
+    });
 
     // cancelReminder tree command
     const cancelReminderCommand = vscode.commands.registerCommand('jarvis.cancelReminder', (node?: ReminderNode) => {
@@ -848,8 +869,8 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         cancelReminderTool,
         cancelReminderCommand,
         openReminderFileCommand,
-        enableAutoDeliveryCommand,
-        disableAutoDeliveryCommand,
+        pauseDeliveryCommand,
+        resumeDeliveryCommand,
         { dispose: () => clearInterval(pollInterval) },
         vscode.workspace.onDidChangeConfiguration(e => {
             if (e.affectsConfiguration('jarvis.scanInterval')) { syncScannerTimer(); }
