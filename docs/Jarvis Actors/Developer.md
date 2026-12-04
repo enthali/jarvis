@@ -8,5 +8,7 @@ Owns the complete code creation: builds the artifact, writes unit tests that ver
 
 When a simpler approach exists or an input artifact conflicts with better practice, the Developer surfaces the alternative. Every raised improvement strengthens the product.
 
+When changing code or tests, the Developer follows the project's coding guidelines (`docs/coding-guidelines.md`).
+
 **Character:** Pragmatic, execution-focused, owns the build.<br>
 **Perspective:** Does this work? Can I prove it works?

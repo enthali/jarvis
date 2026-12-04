@@ -1,8 +1,8 @@
 # Change Process
 
-Use this process for every modification to versioned source code or documentation of the Jarvis repository. Each such modification needs a durable, checkable agreement about intent, owned artifacts, evidence, and closure. The Project Manager owns this process and runs it.
+Use this process for every modification to versioned source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation of the Jarvis repository, including mixed changes that combine those artifacts with process documents. Process-document-only work (`docs/Jarvis Contracts/`, `docs/Jarvis Actors/`, `.github/instructions/`, `.github/skills/`, `.syspilot/project.toml`, with no product source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation) runs under [Process Maintenance](process-maintenance.md). Each modification needs a durable, checkable agreement about intent, owned artifacts, evidence, and closure. The Project Manager owns this process and runs it.
 
-The canonical Change Contract template lives here. A concrete change starts as a tailored copy at `docs/changes/<change>.md`.
+This process applies the [Contract Documents](contract-documents.md) method. The canonical Change Contract template lives here. A concrete change starts as a tailored copy at `docs/changes/<change>.md`.
 
 ## Process Owner
 
@@ -10,7 +10,7 @@ Project Manager
 
 ## Process Definition
 
-- **Applicability:** Every modification to versioned source code or documentation.
+- **Applicability:** Every modification to versioned source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation, including mixed changes that also touch process documents; process-document-only work runs under [Process Maintenance](process-maintenance.md).
 - **Canonical template:** The `Canonical Change Contract Template` section in this document.
 - **Concrete instances:** `docs/changes/<change>.md`.
 - **Initial responsibility:** Project Manager, who creates the Change Contract, completes its intent and required fields, and prepares it for the User-owned `Contract release` gate.
@@ -39,7 +39,7 @@ Quality's review methods read the Needs graph. The untyped `:links:` between sto
 
 The User's validation is recorded only in the Contract's `User Validation` section, never as a Need status; Needs end at `verified`. The `Validation` rows name every changed `US_*` and `AC_*` ID the User judged, because the Needs check compares them before integration (`REQ_REL_NEEDSCHECK`).
 
-The Jarvis ontology lives in `docs/Jarvis Ontology/ontology.toml`, with its reference in `docs/Jarvis Ontology/ontology.md`. The syspilot skill scripts (impact, MECE, trace) default to `.syspilot/ontology.toml`, which Jarvis does not have; pass `--ontology "docs/Jarvis Ontology/ontology.toml"` and, with `--no-build`, a built `docs/_build/html/needs_id/`.
+The Jarvis ontology lives in `docs/Jarvis Ontology/ontology.toml`, with its reference in `docs/Jarvis Ontology/ontology.md`. The syspilot skill scripts (impact, MECE, trace) find it through `needs_from_toml` in `docs/conf.py`, so they need no `--ontology` argument; they read the built `docs/_build/html/needs_id/`, and `get_need_links.py` accepts `--no-build` once it exists.
 
 ## Change Contract Initialization
 
@@ -50,7 +50,7 @@ The Project Manager initializes a change as one consistent version-controlled st
 3. Copy the canonical template from `# Change Contract: {NAME}` through the end of this file to `docs/changes/<change>.md`.
 4. Select the agreed Operation Mode and keep its definition with the specifics agreed with the User, remove the template note and the two non-applicable mode rules, replace the remaining placeholders, tailor the artifact set, and complete the header and `Intent And Outcome` section.
 5. Record evidence that the intent and outcome text is settled, and set its status to `approved`.
-6. Ask the User to set the User-owned `Contract release` gate to `approved`; only the User sets this gate.
+6. Ask the User to set the User-owned `Contract release` gate to `approved`, and in that same step open the Contract document in the User's editor, because the User reviews it before deciding; only the User sets this gate, and artifact work remains blocked until it reads `approved`.
 7. Commit the branch and initialized Change Contract.
 8. Transfer current responsibility to the Architect as the first artifact owner.
 
@@ -59,6 +59,7 @@ The Project Manager initializes a change as one consistent version-controlled st
 # Change Contract: {NAME}
 
 **Status:** proposed | approved | active | blocked | review | accepted | closed<br>
+**Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
 **Current blocker:** none | {decision or action currently needed}<br>
 **Created:** {DATE}<br>
@@ -72,14 +73,15 @@ The Project Manager initializes a change as one consistent version-controlled st
 
 ## Handover log
 
-Append one line as the last act before handing over, in the same commit that changes Current responsibility. The note says what you did and states facts that change the next owner's situation; evidence stays in your own section.
+Owned by: Project Manager
+
+The handing-over actor appends one line as the last act before handing over, in the same commit that changes `Current responsibility`, taking `Date` as `YYYY-MM-DD` and `Time` as `HH:MM` in 24-hour local time from the system clock at that moment. The note states what the owner did and the facts that change the next owner's situation; evidence stays in the owner's section and remaining work in the open rows. The log explains transitions; the header stays authoritative.
 
 | Date | Time | From | To | Note |
 |---|---|---|---|---|
 
 ## Intent And Outcome
 
-**Owner:** Project Manager<br>
 **Status:** draft | approved<br>
 **Approval evidence:** pending | {evidence that the intent and outcome text is settled}
 
@@ -101,7 +103,9 @@ Append one line as the last act before handing over, in the same commit that cha
 
 ## Artifacts, Ownership And Process Gates
 
-**Applicability:** Each artifact owner decides and updates its own row.
+**Applicability:** Each artifact owner decides and updates its own row.<br>
+**Scope change:** When the approved intent widens after a row reached a terminal status, `Intent and outcome` returns to `draft` until it is approved again, and each owner whose terminal row the wider intent may affect reassesses it: the owner sets the row back to `pending` or records in the row why its evidence still holds.<br>
+**Ownership:** The `Owner` column of this table is the only statement of artifact and gate ownership in the Contract; section headings name no artifact owner.
 
 | Artifact or gate | Included | Owner | Completion evidence | Status |
 |---|---|---|---|---|
@@ -109,7 +113,7 @@ Append one line as the last act before handing over, in the same commit that cha
 | Contract release | yes | User | User authorization to start the change; set by the User only | pending / approved |
 | Version control | yes / not applicable: {reason} | Project Manager | Local branch `feature/<change>`; squash-integrated into `development` at closure; the branch is retained | active / merged / not applicable |
 | Product specification | yes / not applicable: {reason; delete the corresponding section} | Architect | Changed specification artifacts are linked and checked | pending / complete / not applicable |
-| Infrastructure impact | yes / not applicable: {reason; delete the corresponding section} | Admin | Affected infrastructure artifacts are updated, or none is affected | pending / complete / not applicable |
+| Infrastructure impact | yes / not applicable: {reason; delete the corresponding section} | Admin | Affected infrastructure artifacts are updated, or none is affected; workflow, CI and packaging impacts are confirmed against the infrastructure, not inferred from a Needs-only impact query | pending / complete / not applicable |
 | Documentation impact | yes / not applicable: {reason; delete the corresponding section} | Technical Writer | Affected user-facing documents are updated | pending / complete / not applicable |
 | Implementation and unit verification | yes / not applicable: {reason; delete the corresponding section} | Developer | Changed code and passing unit tests are recorded | pending / complete / not applicable |
 | Test design | yes / not applicable: {reason; delete the corresponding section} | Tester | Requirement-level tests and validation procedures trace to the changed specification | pending / complete / not applicable |
@@ -119,12 +123,19 @@ Append one line as the last act before handing over, in the same commit that cha
 
 ## Product Specification
 
-**Owner:** Architect<br>
 **Status:** pending | in progress | complete | not applicable
+
+### Affected Artifacts
+
+Built with the project's impact skill. Record the query and give every reported ID one row with its disposition; add by hand the artifacts the query cannot report, such as new ones. The query output is a candidate list, not a complete scope.
+
+Impact query: {start IDs; direction; depth}
 
 | Artifact | Change | Rationale |
 |---|---|---|
-| {specification ID or path} | {add / modify / remove} | {why} |
+| {specification ID or path} | {no change / modified / added / removed} | {why} |
+
+### Decisions And Evidence
 
 | Decision or check | Evidence |
 |---|---|
@@ -132,7 +143,6 @@ Append one line as the last act before handing over, in the same commit that cha
 
 ## Infrastructure Impact
 
-**Owner:** Admin<br>
 **Status:** pending | complete | not applicable
 
 | Infrastructure artifact | Impact | Required action and evidence |
@@ -141,7 +151,6 @@ Append one line as the last act before handing over, in the same commit that cha
 
 ## Implementation And Unit Verification
 
-**Owner:** Developer<br>
 **Status:** pending | in progress | complete | not applicable
 
 | Decision | Chosen approach | Relevant alternatives | Rationale and evidence |
@@ -154,7 +163,6 @@ Append one line as the last act before handing over, in the same commit that cha
 
 ## Test Design
 
-**Owner:** Tester<br>
 **Status:** pending | in progress | complete | not applicable
 
 | Test | Kind | Traces to | Location |
@@ -163,7 +171,6 @@ Append one line as the last act before handing over, in the same commit that cha
 
 ## Documentation Impact
 
-**Owner:** Technical Writer<br>
 **Status:** pending | complete | not applicable
 
 | Document | Required update | Evidence |
@@ -172,7 +179,6 @@ Append one line as the last act before handing over, in the same commit that cha
 
 ## Quality Review
 
-**Owner:** Quality<br>
 **Status:** pending | in progress | proceed | blocked
 
 **Current judgment:** {holistic assessment of the currently valid artifacts and evidence}
@@ -203,11 +209,12 @@ Keep this table synchronized with currently open findings, including every faili
 
 ## User Validation
 
-**Owner:** User<br>
 **Recorded by:** Project Manager<br>
 **Status:** pending | accepted | changes requested | not applicable
 
-After Quality's `proceed`, the Project Manager presents the observable outcome. The User executes the validation procedures and communicates the decision directly to the Project Manager, who records it here. If the User requests changes, the Project Manager transfers responsibility to the artifact owner who can produce the required outcome.
+After Quality's `proceed`, the Project Manager presents the observable outcome, and in that same step opens the Contract in the User's editor. The User executes the validation procedures and communicates the decision directly to the Project Manager, who records it here. If the User requests changes, the Project Manager transfers responsibility to the artifact owner who can produce the required outcome.
+
+Set this artifact to `not applicable` only when the User explicitly delegates validation of the finished outcome and that delegation is recorded in its artifact row. Operation mode does not delegate validation. In unattended mode, keep it `pending` until the User returns; Current responsibility stays with the User from Quality's handoff until the decision is recorded.
 
 | Validation | Observation | Date |
 |---|---|---|
@@ -217,7 +224,6 @@ After Quality's `proceed`, the Project Manager presents the observable outcome. 
 
 ## Closure
 
-**Owner:** Project Manager<br>
 **Status:** pending | closed
 
 - [ ] Every included artifact or gate has terminal status and completion evidence.

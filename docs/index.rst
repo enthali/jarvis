@@ -61,6 +61,8 @@ requirements engineering and traceability.
    :caption: Guides
 
    namingconventions
+   coding-guidelines
+   model-considerations
    releasenotes
 
 
