@@ -1,6 +1,6 @@
 # Change Contract: reject-unexpected-message-tool-arguments
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager@<br>
 **Assigned crew:** Crew1<br>
@@ -66,7 +66,7 @@ Out of scope: why a model invents arguments, the notification text, and any chan
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization to start the change; set by the User only | approved (2026-12-05 11:09 CET) |
-| Version control | yes | Project Manager | Local branch `feature/reject-unexpected-message-tool-arguments` in `Crew1`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/reject-unexpected-message-tool-arguments` in `Crew1`; squash-integrated into `development` at closure; the branch is retained | merged |
 | Product specification | yes | Architect | 2 Needs updated across `req_com.rst`, `spec_com.rst` (`REQ_COM_CAPABILITY` AC-11, `SPEC_COM_TOOLS` strict input validation + AC-9/AC-10); strict Sphinx `-W --keep-going -E` (0 warnings) and 2 spec test suites (19/19) pass | done |
 | Infrastructure impact | not applicable: no workflow, CI, packaging or build change; Admin confirms when the Architect hands on | Admin | none | not applicable |
 | Documentation impact | yes | Technical Writer | Updated `docs/user guides/core.md` and `packages/core/README.md`; `docs/build.ps1 -Clean` passed (0 warnings) | done |
@@ -74,7 +74,7 @@ Out of scope: why a model invents arguments, the notification text, and any chan
 | Test design | yes | Tester | Real-store and handler coverage plus `AC_MSG_SEND_JOURNEY` trace `REQ_COM_CAPABILITY` and `SPEC_COM_TOOLS`; 4 messaging files / 116 tests and 2 spec files / 19 tests pass, strict Sphinx passes, and the receive-guard mutation is caught | complete |
 | Quality review and test execution | yes | Quality | 143 tests, strict Sphinx, Contract Needs and all six VSIX passed at `941d4675`; Open Findings is `None` | proceed |
 | User validation | yes | User | User explicitly accepted on automated evidence; final live journey not run | accepted |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | closed |
 
 ## Product Specification
 
@@ -200,16 +200,16 @@ After `Quality@Crew1` records `proceed`, `Quality@Crew1` presents the observable
 
 ## Closure
 
-**Status:** pending
+**Status:** closed
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development` before `RELEASE development`, `RELEASE Crew1` and `UNREGISTER feature/reject-unexpected-message-tool-arguments` are sent.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development` before `RELEASE development`, `RELEASE Crew1` and `UNREGISTER feature/reject-unexpected-message-tool-arguments` are sent.
 
-**Final outcome:** pending
+**Final outcome:** `jarvis_receiveMessage` called with any argument returns an error that names the argument and says the tool takes none and is called with `{}`; the call is refused before it takes a message out of the inbox, so nothing is lost and the next call with `{}` receives it. The input schema allows no further properties, and the three other message tools reject unexpected own keys in the same way, with the sender still never taken from the input. A live probe in the Extension Development Host showed that the Agent Host passes only the model's own arguments to the handler and no host-owned keys, so the rejection cannot disable the message tools. The cause behind the change is recorded: `Tester@Crew2` invented a `message` argument in 6 of its 14 `jarvis_receiveMessage` calls and read its own invented call back as a received HANDOFF; the other twelve Actor sessions made 0 such calls in 118. The User accepted on automated evidence; the final live journey was not run, so `AC_MSG_SEND_JOURNEY` step 7 is not claimed as verified. Statistics caveat: the record in `.syspilot/stats/` also counts parallel work of other sessions in the same window; the five `Crew1` roles used about 323 AIU together. Squash `b8be401c` on `development`, rebuilt after the merge (compile exit 0, 148 tests in the five affected files pass); branch retained; unreleased.
