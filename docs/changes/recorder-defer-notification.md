@@ -1,6 +1,6 @@
 # Change Contract: recorder-defer-notification
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager@<br>
 **Assigned crew:** Crew2<br>
@@ -107,15 +107,15 @@ Out of scope: how the transcript is produced, the speech model, the Windows capt
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization to start the change; set by the User only | approved (2026-12-05 09:41 CET) |
-| Version control | yes | Project Manager | Local branch `feature/recorder-defer-notification` in `Crew2`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/recorder-defer-notification` in `Crew2`; squash-integrated into `development` at closure; the branch is retained | merged |
 | Product specification | yes | Architect | Reassessed for second scope widening (17 Needs across `us_rec.rst`, `req_rec.rst`, `spec_rec.rst`, `req_actor.rst`, `spec_actor.rst`, adding `jarvisActorFile:transcript` and `jarvisActors` `view/item/context` reopen entry point); strict Sphinx (`-W --keep-going -E -q`) exit 0 and 3 spec vitest suites 28/28 pass | complete |
 | Infrastructure impact | not applicable: the manifest of the Recorder gains a setting and commands but no workflow, CI or packaging step changes; Admin confirms when the Architect hands on | Admin | none | not applicable |
 | Documentation impact | yes | Technical Writer | Updated `docs/user guides/recorder.md` and `packages/recorder/README.md` at `e45d22bd`, reassessed for multi-tab/reopen/overview at `fcdaccaa` and Actor file-tree reopen at `37e4ab66`; `docs/build.ps1 -Clean` passed | done |
 | Implementation and unit verification | yes | Developer | Actor file-tree transcript reopen implemented and verified at `709ef1ec`; 90 files / 1,208 tests pass, all packages compile, and all six VSIX build | done |
 | Test design | yes | Tester | Reassessed Actor file-tree reopen coverage for the second widening | done (see Test Design) |
 | Quality review and test execution | yes | Quality | `proceed` at `0ee536ce`: Actor file-tree reopen and preserved core file menus independently verified; no open findings | done |
-| User validation | not applicable: User explicitly delegated validation of the added Actor file-tree action to Quality technical verification | User | The earlier live observations and decisions are preserved below; the delegated verification passed at `0ee536ce` | not applicable |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| User validation | yes for the Recorder workflow (validated live by the User in two rounds); not applicable for the added Actor file-tree action: User explicitly delegated its validation to Quality technical verification | User | The earlier live observations and decisions are preserved below; the delegated verification of the Actor file-tree action passed at `0ee536ce` | accepted (workflow); not applicable (Actor file-tree action) |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | closed |
 
 ## Product Specification
 
@@ -312,16 +312,16 @@ After `Quality@Crew2` records `proceed`, `Quality@Crew2` presents the observable
 
 ## Closure
 
-**Status:** pending
+**Status:** closed
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development` before `RELEASE development`, `RELEASE Crew2` and `UNREGISTER feature/recorder-defer-notification` are sent.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development` before `RELEASE development`, `RELEASE Crew2` and `UNREGISTER feature/recorder-defer-notification` are sent.
 
-**Final outcome:** pending
+**Final outcome:** The Recorder can defer the notification of the Actor: a setting switches between sending when a recording ends (the default, unchanged) and deferring, in which case each finished recording stays pending for its original Actor, survives a reload of VS Code in a persisted pending list, and is notified on request one at a time or all together, without losing or duplicating a notification. Each recording has its own Recorder tab, none is replaced; a finished recording reopens on demand from its transcript, in the VS Code Explorer and in the Jarvis Actor file tree, with `Notify Actor` offered only while it is pending; the status bar brings the running recording forward so `Stop` is reachable and a labeled overview lists the pending recordings. A pending recording whose transcript file or Actor is gone is reported and not dropped silently. What was validated by whom: the User ran the Recorder workflow live in two rounds in the Windows Extension Development Host and accepted the separate tabs, the notification from an open tab and from the overview, the surviving pending list after a restart and the reopen from the VS Code Explorer; the reopen action in the Jarvis Actor file tree was added after that and was validated by Quality's technical verification at `0ee536ce` on the User's explicit delegation, not live by the User. The User did not report the exact post-restart pending count or a bulk send result, and automatic tab restoration after a restart was explicitly not required. Statistics caveat: the record in `.syspilot/stats/` also counts parallel work of other sessions in the same window; the six `Crew2` roles used about 1271 AIU together. Squash `4bfd96b1` on `development`, rebuilt after the merge (compile exit 0, 258 tests in the nine affected files pass); branch retained; unreleased.
