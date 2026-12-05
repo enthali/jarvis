@@ -1,6 +1,6 @@
 # Change Contract: multi-crew-worktree-pilot
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager@<br>
 **Current blocker:** none<br>
@@ -82,7 +82,7 @@ Inputs: `C:\workspace\actor-context\syspilot\Lab\Research\multi-crew-worktree-ar
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization to start the change; set by the User only | approved (2026-12-05 06:21 CET) |
-| Version control | yes | Project Manager | Local branch `feature/multi-crew-worktree-pilot`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/multi-crew-worktree-pilot`; squash-integrated into `development` at closure; the branch is retained | merged |
 | Product specification | not applicable: process, tooling, and workspace infrastructure only; no product behavior or Needs changes | Architect | none | not applicable |
 | Infrastructure impact | yes | Admin | `contract_stats.py` + unit tests, `semaphore.instructions.md` (single-grant dispatch & closure commit before `RELEASE`), `.gitignore` + root `.git/info/exclude`, `process-change.md` rename & closure ordering, role cards (`Release` consulted and approved at `d22a7085`), B2 worktrees (`Crew1`, `Crew2`) & `actor-context` migration (`ac88245`), and `.syspilot/resources.md` complete | complete |
 | Change and release process alignment | yes | Project Manager | `docs/Jarvis Contracts/change.md` and `release.md` updated for Multi-Crew, Option A User Validation, `development` semaphore, Retro, and `release.md` release-notes exclusion; strict Sphinx build passes with 0 warnings | complete |
@@ -91,7 +91,7 @@ Inputs: `C:\workspace\actor-context\syspilot\Lab\Research\multi-crew-worktree-ar
 | Test design | not applicable: no product behavior changes | Tester | none | not applicable |
 | Quality review and test execution | yes | Quality | Statistics tests passed at `8b3a990a`; strict Sphinx and Handover log verified at `bbcd8d2e`; Open Findings is `None` | proceed |
 | User validation | yes | User | User selected `Accept pilot readiness` directly in Quality's validation prompt | accepted |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | closed |
 
 ## Infrastructure Impact
 
@@ -159,16 +159,16 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending
+**Status:** closed
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`.
 
-**Final outcome:** pending
+**Final outcome:** Jarvis runs on Multi-Crew worktrees: `Crew1` and `Crew2` exist with isolated toolchains and migrated actor memories, `Lab` is unchanged, the Unified Resource Semaphore (`Admin@`, `semaphore.instructions.md`, git-ignored `.syspilot/resources.md`) is live, `contract_stats.py` counts crew sessions, Process Maintenance is now Process Change, and `change.md`/`release.md` specify crew dispatch, Option A User Validation through `Quality@CrewN`, the `development` grant with closure commit before release, and release-notes exclusion of process and internal changes. User accepted pilot readiness on 2026-12-05; no live parallel run was part of the decision. Squash `abf29813` on `development` under the first live `development` grant; branch retained; unreleased.
