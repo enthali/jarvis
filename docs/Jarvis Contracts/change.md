@@ -1,6 +1,6 @@
 # Change Process
 
-Use this process for every modification to versioned source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation of the Jarvis repository, including mixed changes that combine those artifacts with process documents. Process-document-only work (`docs/Jarvis Contracts/`, `docs/Jarvis Actors/`, `.github/instructions/`, `.github/skills/`, `.syspilot/project.toml`, with no product source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation) runs under [Process Maintenance](process-maintenance.md). Each modification needs a durable, checkable agreement about intent, owned artifacts, evidence, and closure. The Project Manager owns this process and runs it.
+Use this process for every modification to versioned source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation of the Jarvis repository, including mixed changes that combine those artifacts with process documents. Process-document-only work (`docs/Jarvis Contracts/`, `docs/Jarvis Actors/`, `.github/instructions/`, `.github/skills/`, `.syspilot/project.toml`, with no product source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation) runs under [Process Change](process-change.md). Each modification needs a durable, checkable agreement about intent, owned artifacts, evidence, and closure. The Project Manager owns this process and runs it.
 
 This process applies the [Contract Documents](contract-documents.md) method. The canonical Change Contract template lives here. A concrete change starts as a tailored copy at `docs/changes/<change>.md`.
 
@@ -10,19 +10,19 @@ Project Manager
 
 ## Process Definition
 
-- **Applicability:** Every modification to versioned source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation, including mixed changes that also touch process documents; process-document-only work runs under [Process Maintenance](process-maintenance.md).
+- **Applicability:** Every modification to versioned source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation, including mixed changes that also touch process documents; process-document-only work runs under [Process Change](process-change.md).
 - **Canonical template:** The `Canonical Change Contract Template` section in this document.
 - **Concrete instances:** `docs/changes/<change>.md`.
 - **Initial responsibility:** Project Manager, who creates the Change Contract, completes its intent and required fields, and prepares it for the User-owned `Contract release` gate.
-- **First handoff:** Architect, who determines the required specification work before further artifact owners proceed.
-- **Closure responsibility:** Project Manager.
+- **First handoff:** `Architect@CrewN`, who determines the required specification work before further artifact owners proceed.
+- **Closure responsibility:** `Project Manager@`.
 - **Closure conditions:** The checklist in the template's `Closure` section.
 
-Only one contract is active at a time.
+Multiple Changes and Process Changes may run concurrently in separate execution crews (`Crew1`, `Crew2`, …) alongside a Release on `development`. Exclusive shared resources (crews, `development`, `feature/*` branches, and `hw-*` test environments) are coordinated through `Admin@` under `.github/instructions/semaphore.instructions.md`.
 
-Artifact work starts once the User sets the `Contract release` gate to `approved`. Responsibility is held by exactly one actor at a time. Before handing on, the responsible actor commits its artifacts and the current Contract state together, names the next owner in the Contract, and then notifies that owner. From then on it changes only its own memory.
+Artifact work starts once the User sets the `Contract release` gate to `approved`. Responsibility is held by exactly one actor at a time. Inside a crew, teammates address each other by bare `<Role>` and root actors as `Project Manager@`, `Admin@`, and `Release@`. Before handing on, the responsible actor commits its artifacts and the current Contract state together, names the next owner in the Contract, and then notifies that owner. From then on it changes only its own memory.
 
-A change runs until its tests pass: Quality executes the tests, every failing test becomes a row in `Open Findings`, responsibility goes to the owner of the affected artifact, and Quality executes the affected tests again once the owner hands back. When Quality can proceed, it communicates its judgment directly to the Project Manager, and responsibility transfers to the User for validation. The User communicates the validation decision directly to the Project Manager, who then closes the change.
+A change runs until its tests pass: `Quality@CrewN` executes the tests (acquiring and releasing any required `hw-*` resource through `Admin@`), every failing test becomes a row in `Open Findings`, responsibility goes to the owner of the affected artifact, and `Quality@CrewN` executes the affected tests again once the owner hands back. When `Quality@CrewN` reaches `proceed` (`Open Findings` is `None`), it releases any held `hw-*` resource, presents the verified outcome directly to the User (`ask_user`) while opening the Contract in the User's editor, records the User's validation decision in `User Validation`, and hands responsibility to `Project Manager@` for integration and closure (or to the affected crew artifact owner if the User requests changes).
 
 ## Ontology Binding
 
@@ -43,16 +43,16 @@ The Jarvis ontology lives in `docs/Jarvis Ontology/ontology.toml`, with its refe
 
 ## Change Contract Initialization
 
-The Project Manager initializes a change as one consistent version-controlled state:
+`Project Manager@` initializes a change as one consistent version-controlled state inside the assigned crew worktree without switching `@` off `development`:
 
-1. Choose a lowercase, hyphenated change name.
-2. Create the local feature branch `feature/<change>` from `development`. Feature branches stay local; `development` and `main` are the shared branches.
-3. Copy the canonical template from `# Change Contract: {NAME}` through the end of this file to `docs/changes/<change>.md`.
+1. Choose a lowercase, hyphenated change name and request a free execution crew from `Admin@` (`REQUEST crew FOR <change>`) and wait for `GRANTED <CrewN>`. This one grant authorizes the dispatch writes inside `CrewN` and every later write on `feature/<change>` by the actor holding `Current responsibility`; it ends with `RELEASE <CrewN>` at closure.
+2. Once `GRANTED <CrewN>` has arrived, register `feature/<change>` to `CrewN` (`REGISTER feature/<change> <CrewN>`) and create the local feature branch directly inside `CrewN` (`git -C <CrewN> checkout -B feature/<change> development`, leaving `@` untouched on `development`). Feature branches stay local; `development` and `main` are the shared branches.
+3. Copy the canonical template from `# Change Contract: {NAME}` through the end of this file to `docs/changes/<change>.md` inside `CrewN` and set `**Assigned crew:** <CrewN>`.
 4. Select the agreed Operation Mode and keep its definition with the specifics agreed with the User, remove the template note and the two non-applicable mode rules, replace the remaining placeholders, tailor the artifact set, and complete the header and `Intent And Outcome` section.
 5. Record evidence that the intent and outcome text is settled, and set its status to `approved`.
 6. Ask the User to set the User-owned `Contract release` gate to `approved`, and in that same step open the Contract document in the User's editor, because the User reviews it before deciding; only the User sets this gate, and artifact work remains blocked until it reads `approved`.
-7. Commit the branch and initialized Change Contract.
-8. Transfer current responsibility to the Architect as the first artifact owner.
+7. Commit the initialized Change Contract on `feature/<change>` in `CrewN`.
+8. Transfer current responsibility to `Architect@CrewN` as the first artifact owner.
 
 ## Canonical Change Contract Template
 
@@ -61,6 +61,7 @@ The Project Manager initializes a change as one consistent version-controlled st
 **Status:** proposed | approved | active | blocked | review | accepted | closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
+**Assigned crew:** Crew1 | Crew2 | {CrewN}<br>
 **Current blocker:** none | {decision or action currently needed}<br>
 **Created:** {DATE}<br>
 **Related GitHub Issue(s):** {#n, …} — delete this line if not applicable<br>
@@ -191,13 +192,13 @@ Impact query: {start IDs; direction; depth}
 
 ### Test Execution
 
-Quality executes the tests the change affects, and reviews the Developer's unit tests for whether they exercise the specified behaviour of their unit. When the change touches packages, manifests, READMEs or build files, Quality builds all six VSIX from a clean tree (`npm ci`, `npm run compile`, `node packages/core/build.js --minify`, then `vsce package --no-dependencies` per package: core, pim, recorder, mcp, flow, kanban; `--allow-missing-repository` only if a manifest lacks `repository`), checks the contents, and records it as its own row.
+Quality executes the tests the change affects (acquiring any required `hw-*` lock such as `hw-outlook-com`, `hw-win-sandbox`, or `hw-edh` via `Admin@` and releasing it immediately after the run, always before `User Validation` or integration), and reviews the Developer's unit tests for whether they exercise the specified behaviour of their unit. When the change touches packages, manifests, READMEs or build files, Quality builds all six VSIX from a clean tree (`npm ci`, `npm run compile`, `node packages/core/build.js --minify`, then `vsce package --no-dependencies` per package: core, pim, recorder, mcp, flow, kanban; `--allow-missing-repository` only if a manifest lacks `repository`), checks the contents, and records it as its own row.
 
 | Test or run | Command and commit | Result |
 |---|---|---|
 | {test ID or suite} | {command @ sha} | pass / fail: {failing test} |
 
-Quality communicates its `proceed` judgment and supporting evidence directly to the Project Manager.
+When `Quality@CrewN` reaches `proceed` (`Open Findings` is `None`), it releases any held `hw-*` resource and proceeds directly to `User Validation` on `feature/<change>`.
 
 ## Open Findings
 
@@ -209,12 +210,12 @@ Keep this table synchronized with currently open findings, including every faili
 
 ## User Validation
 
-**Recorded by:** Project Manager<br>
+**Recorded by:** Quality<br>
 **Status:** pending | accepted | changes requested | not applicable
 
-After Quality's `proceed`, the Project Manager presents the observable outcome, and in that same step opens the Contract in the User's editor. The User executes the validation procedures and communicates the decision directly to the Project Manager, who records it here. If the User requests changes, the Project Manager transfers responsibility to the artifact owner who can produce the required outcome.
+After `Quality@CrewN` records `proceed`, `Quality@CrewN` presents the observable outcome directly to the User (`ask_user`), and in that same step opens the Contract in the User's editor. The User executes the validation procedures and communicates the decision directly to `Quality@CrewN`, who records it here. If the User accepts, `Quality@CrewN` transfers responsibility to `Project Manager@` for integration and closure. If the User requests changes, `Quality@CrewN` transfers responsibility to the crew artifact owner who can produce the required outcome.
 
-Set this artifact to `not applicable` only when the User explicitly delegates validation of the finished outcome and that delegation is recorded in its artifact row. Operation mode does not delegate validation. In unattended mode, keep it `pending` until the User returns; Current responsibility stays with the User from Quality's handoff until the decision is recorded.
+Set this artifact to `not applicable` only when the User explicitly delegates validation of the finished outcome and that delegation is recorded in its artifact row. Operation mode does not delegate validation. In unattended mode, keep it `pending` until the User returns; Current responsibility stays with the User from Quality's `proceed` until the decision is recorded.
 
 | Validation | Observation | Date |
 |---|---|---|
@@ -226,6 +227,12 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 **Status:** pending | closed
 
+`Project Manager@` acquires `development` (`REQUEST development FOR <change>` from `Admin@`) and integrates `feature/<change>`:
+- **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/<change>` into `development`.
+- **Re-Integration Path:** When `development` advanced with overlapping changes, keep holding `development` while directing `CrewN` to merge `development` into `feature/<change>`, re-run affected tests, and perform a `Quality@CrewN` delta-check, then squash-merge `feature/<change>` into `development`.
+
+After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding the grant. Only after the closure commit exists does `Project Manager@` send `RELEASE development`, `RELEASE <CrewN>`, and `UNREGISTER feature/<change>` to `Admin@`, so a queued actor never writes to `development` before the closure is committed. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
+
 - [ ] Every included artifact or gate has terminal status and completion evidence.
 - [ ] Intent and outcome are `approved`.
 - [ ] Quality has recorded `proceed`.
@@ -234,6 +241,6 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 - [ ] The feature branch is squash-integrated into `development`.
 - [ ] Current blocker is `none`.
 - [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`.
+- [ ] Header Status is `closed`, committed on `development` before `RELEASE development`, `RELEASE <CrewN>` and `UNREGISTER feature/<change>` are sent.
 
 **Final outcome:** {accepted result and integration commit}
