@@ -40,11 +40,11 @@ The Jarvis client publishes and approves its own four tools:
 | Call | Purpose |
 |------|---------|
 | `jarvis_sendMessage(session, text)` | Queue a message for one recipient Actor or a non-empty list of Actors; the sender comes from the calling chat. Every address is validated and duplicates are rejected before any message is queued, and the result lists one outcome per recipient. Actors in Git worktrees are addressed as `name`, `name@` (the workspace) or `name@worktree`; Actors of another workspace on this machine as `name:workspace`. |
-| `jarvis_receiveMessage()` | Read and remove the calling Actor's oldest message; repeat until `remaining` is `0`. The sender can be used unchanged to reply. |
+| `jarvis_receiveMessage()` | Read and remove the calling Actor's oldest message (takes no arguments, `{}`); repeat until `remaining` is `0`. The sender can be used unchanged to reply. |
 | `jarvis_listActors(workspace?)` | List Actor addresses and short descriptions; with `workspace`, those of another workspace. |
 | `jarvis_createActorSession(actor)` | Find or create an Actor chat and return its session address. |
 
-Remove `senderSession` and `destination` from send and receive calls in existing instructions and skills. These tools are not exposed through MCP. The old session-list, read-message, send-to-session and prompt-injection tools, the Inject Prompt command and `jarvis.messages.notificationTemplate` are removed. Provisioning refreshes bundled instructions when enabled; project-owned copies require manual updates.
+Remove `senderSession` and `destination` from send and receive calls in existing instructions and skills; all four tools reject unexpected arguments before taking any action. These tools are not exposed through MCP. The old session-list, read-message, send-to-session and prompt-injection tools, the Inject Prompt command and `jarvis.messages.notificationTemplate` are removed. Provisioning refreshes bundled instructions when enabled; project-owned copies require manual updates.
 
 Messages to Actors in other workspaces on the same machine, and the one-file-per-message store with its automatic migration, are described in the [Core guide](../../docs/user%20guides/core.md#messages-to-other-workspaces). Actors can also work in separate Git worktrees of one repository, with their own chats and a shared message queue; see [Actors in Git worktrees](../../docs/user%20guides/core.md#actors-in-git-worktrees).
 

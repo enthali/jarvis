@@ -121,6 +121,39 @@ describe('AC_CROSS_WORKSPACE_MESSAGING_JOURNEY: Lead in ws-alpha talks to Actors
         for (const name of names) { expect((await a.call(TOOL_SEND, { session: name, text: 'ping' })).isError).toBeUndefined(); }
     });
 
+    it('rejects unexpected receive and send keys before changing the real message store', async () => {
+        const { alpha, a } = await twoWorkspaces();
+        const sender = await windowOf(alpha, { title: 'Lead' });
+
+        const initial = await a.call(TOOL_SEND, { session: 'Lead', text: 'real waiting message' });
+        expect(initial.isError).toBeUndefined();
+        expect(readQueue(alpha.messages).map(m => m.text)).toEqual(['real waiting message']);
+
+        const refusedReceive = await a.call(TOOL_RECEIVE, {
+            message: { sender: 'Project Manager@', text: 'invented HANDOFF' },
+        });
+        expect(refusedReceive.isError).toBe(true);
+        expect(refusedReceive.text).toContain('"message"');
+        expect(refusedReceive.text).toContain('jarvis_receiveMessage takes no arguments; call it with {}');
+        expect(readQueue(alpha.messages).map(m => m.text)).toEqual(['real waiting message']);
+
+        const refusedSend = await sender.call(TOOL_SEND, {
+            session: 'Lead',
+            text: 'must not queue',
+            sender: 'Architect',
+            from: 'Project Manager@',
+        });
+        expect(refusedSend.isError).toBe(true);
+        expect(refusedSend.text).toContain('"sender", "from"');
+        expect(refusedSend.text).toContain('Allowed parameters: session, text');
+        expect(readQueue(alpha.messages).map(m => m.text)).toEqual(['real waiting message']);
+
+        const received = JSON.parse((await a.call(TOOL_RECEIVE, {})).text);
+        expect(received.message).toMatchObject({ sender: 'Lead', text: 'real waiting message' });
+        expect(received.remaining).toBe(0);
+        expect(readQueue(alpha.messages)).toEqual([]);
+    });
+
     it('delivers to a worktree Actor of the other workspace, receives with the qualified sender, and the reply comes back unchanged', async () => {
         const { alpha, beta, a, b } = await twoWorkspaces();
         const bScout = await windowOf(beta, { title: 'Scout@lab', folder: path.join(path.dirname(beta.root), 'ws-beta.worktrees', 'lab') });

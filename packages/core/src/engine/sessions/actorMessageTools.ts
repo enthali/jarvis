@@ -54,6 +54,16 @@ function textInput(input: Record<string, unknown>, key: string): string | undefi
     return typeof v === 'string' && v.trim() !== '' ? v : undefined;
 }
 
+function rejectUnexpectedArguments(tool: string, input: Record<string, unknown>, allowed: string[]): ToolResult | undefined {
+    const unexpected = Object.keys(input).filter(key => !allowed.includes(key));
+    if (unexpected.length === 0) { return undefined; }
+    const keys = unexpected.map(key => JSON.stringify(key)).join(', ');
+    if (allowed.length === 0) {
+        return fail(`Unexpected argument${unexpected.length === 1 ? '' : 's'} ${keys}. ${tool} takes no arguments; call it with {}.`);
+    }
+    return fail(`Unexpected argument${unexpected.length === 1 ? '' : 's'} ${keys}. Allowed parameters: ${allowed.join(', ')}.`);
+}
+
 type ValidatedLocalRecipient = {
     kind: 'local';
     input: string;
@@ -243,6 +253,7 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
             inputSchema: {
                 type: 'object',
                 required: ['session', 'text'],
+                additionalProperties: false,
                 properties: {
                     session: {
                         anyOf: [
@@ -255,6 +266,8 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
                 },
             },
             handler: async (ctx, input) => {
+                const unexpected = rejectUnexpectedArguments(TOOL_SEND, input, ['session', 'text']);
+                if (unexpected) { return unexpected; }
                 const caller = callerActor(ctx);
                 if (isResult(caller)) { return caller; }
                 const text = textInput(input, 'text');
@@ -300,9 +313,11 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
         {
             name: TOOL_RECEIVE,
             title: 'Receive Message from Inbox',
-            description: 'jarvis_core: Returns and removes the oldest message waiting for the Actor of this chat, with sender and time, and the number of messages still waiting. Call it until remaining is 0.',
-            inputSchema: { type: 'object', properties: {} },
-            handler: async ctx => {
+            description: 'jarvis_core: Takes no arguments; call it with {}. Returns and removes the oldest message waiting for the Actor of this chat, with sender and time, and the number of messages still waiting. Call it until remaining is 0.',
+            inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+            handler: async (ctx, input) => {
+                const unexpected = rejectUnexpectedArguments(TOOL_RECEIVE, input, []);
+                if (unexpected) { return unexpected; }
                 const caller = callerActor(ctx);
                 if (isResult(caller)) { return caller; }
                 const got = deps.popMessage(caller.address);
@@ -319,9 +334,12 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
             description: 'jarvis_core: Returns the Actors of this workspace with name and short description. The name is the address to pass as session. With workspace, returns the Actors of that other workspace instead.',
             inputSchema: {
                 type: 'object',
+                additionalProperties: false,
                 properties: { workspace: { type: 'string', description: 'Optional name or id of another workspace, as listed in the workspaces of a call without it.' } },
             },
             handler: async (ctx, input) => {
+                const unexpected = rejectUnexpectedArguments(TOOL_FIND, input, ['workspace']);
+                if (unexpected) { return unexpected; }
                 const workspace = textInput(input, 'workspace');
                 if (workspace) {
                     if (!deps.workspaces) { return fail('Other workspaces are not available here.'); }
@@ -351,9 +369,12 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
             inputSchema: {
                 type: 'object',
                 required: ['actor'],
+                additionalProperties: false,
                 properties: { actor: { type: 'string', description: 'The address of the Actor, as for session of jarvis_sendMessage.' } },
             },
             handler: async (ctx, input) => {
+                const unexpected = rejectUnexpectedArguments(TOOL_CREATE_SESSION, input, ['actor']);
+                if (unexpected) { return unexpected; }
                 const value = textInput(input, 'actor');
                 if (!value) { return fail('"actor" is required.'); }
                 if (value.includes(':')) { return fail('An Actor chat can only be created in this workspace: the address of another workspace is not accepted here.'); }

@@ -298,7 +298,9 @@ confirm** are assumptions that no run has checked yet.
      recipient produces the exact single line as before); the tool returns
      ``isError: true`` if and only if at least one recipient's inbox write
      failed.
-   * ``jarvis_receiveMessage`` without parameters. It returns the oldest
+   * ``jarvis_receiveMessage`` without parameters (``properties: {}``,
+     ``additionalProperties: false``; its description explicitly states that it
+     takes no arguments and is called with ``{}``). It returns the oldest
      waiting message of the calling Actor with sender and time, and the number
      of messages still waiting, atomically claiming it from ``inbox/`` to
      ``archive/`` (or unlinking when logging is off; ``SPEC_MSG_QUEUESTORE``).
@@ -322,6 +324,21 @@ confirm** are assumptions that no run has checked yet.
      (containing ``:``) fails with an error explaining that sessions can only be
      created in the local workspace. Otherwise it finds or creates the chat of
      that Actor (``SPEC_COM_BINDING``) and returns its session address.
+
+   **Strict input validation (all four tools):** Every message tool declares
+   ``additionalProperties: false`` in its ``inputSchema``, and its handler
+   rejects any own enumerable key outside its declared properties
+   (``jarvis_receiveMessage``: none; ``jarvis_sendMessage``: ``session``,
+   ``text``; ``jarvis_listActors``: ``workspace``;
+   ``jarvis_createActorSession``: ``actor``) before performing any side effect
+   (``popMessage``, ``appendMessage``, ``archiveMessage``, ``ensureChat``,
+   ``scanActors``, or ``changed``). The error returns ``isError: true``, names
+   the unexpected key(s), and states the accepted parameter(s) — or for
+   ``jarvis_receiveMessage``, that it takes no arguments and must be called with
+   ``{}``. Rejecting unexpected keys on ``jarvis_sendMessage`` (including
+   ``sender``, ``senderSession``, or ``from``) strengthens ``US_COM_SENDER``
+   AC-1 by refusing spoofed or hallucinated inputs outright rather than
+   silently ignoring them.
 
    **Caller:** The client reads the calling chat from the envelope channel of
    the actions ``chat/toolCallStart`` and ``chat/toolCallReady``, or from
@@ -399,6 +416,21 @@ confirm** are assumptions that no run has checked yet.
    * AC-8: The description of ``jarvis_sendMessage`` names a single recipient as
      the normal case for a HANDOFF or CONSULT and the array for identical notes
      and pings needed by several Actors.
+   * AC-9: Every message tool's ``inputSchema`` sets
+     ``additionalProperties: false``, and every handler rejects any own
+     enumerable key outside its declared properties (``jarvis_receiveMessage``:
+     none; ``jarvis_sendMessage``: ``session``, ``text``;
+     ``jarvis_listActors``: ``workspace``; ``jarvis_createActorSession``:
+     ``actor``) with ``isError: true`` naming the unexpected key(s) and allowed
+     parameter(s) (or ``{}`` for ``jarvis_receiveMessage``), before performing
+     any inbox read/write, archive write, or chat creation.
+   * AC-10: Calling ``jarvis_receiveMessage`` with any argument leaves all
+     waiting messages in the inbox (without calling ``popMessage`` or
+     ``changed``) so a subsequent call with ``{}`` receives the oldest waiting
+     message; calling ``jarvis_sendMessage`` with spoofed sender keys
+     (``sender``, ``senderSession``, ``from``) or other unexpected keys fails
+     with ``isError: true`` without queuing any message (``US_COM_SENDER``
+     AC-1).
 
 .. spec:: Inbox and Announcement
    :id: SPEC_COM_INBOX

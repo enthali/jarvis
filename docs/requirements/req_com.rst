@@ -141,6 +141,12 @@ Actor Communication Requirements
    * AC-10: The send tool's description SHALL name a single recipient as the
      normal case (such as HANDOFF or CONSULT) and the recipient list for
      identical notes and pings needed by several Actors.
+   * AC-11: Every message tool SHALL declare no additional input properties and
+     SHALL reject calls carrying any unexpected argument key before performing
+     any state change (never popping a message from an inbox, queuing a
+     message, or creating a chat). The error SHALL name the unexpected key(s)
+     and the accepted parameter(s) (or ``{}`` for receiving, which takes no
+     arguments).
 
 .. req:: Delivery Announcement
    :id: REQ_COM_NOTIFY

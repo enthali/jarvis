@@ -49,11 +49,11 @@ The Agent Host client provides these tools to Actor chats and approves calls add
 | Tool call | Result |
 |-----------|--------|
 | `jarvis_sendMessage(session, text)` | Queue a message for one Actor or a non-empty list of Actors. The caller's Actor is the sender; there is no `senderSession` input. Use one address for a handoff or consultation, or a list for the same note to several Actors. Every address is validated (and duplicates, including aliases of the same Actor, are rejected) before any message is queued, and the result reports one line per recipient. With worktrees, each address is `name`, `name@` or `name@worktree` (see "Actors in Git worktrees" above); for an Actor of another workspace on this machine it is `name:workspace` (see "Messages to other workspaces" below). |
-| `jarvis_receiveMessage()` | Return and remove the oldest message from the calling Actor's inbox, with sender, time and `remaining`. Call until `remaining` is `0`; there is no `destination` input. The sender can be passed unchanged to `jarvis_sendMessage` to reply. |
+| `jarvis_receiveMessage()` | Return and remove the oldest message from the calling Actor's inbox, with sender, time and `remaining`. Takes no arguments (`{}`); call until `remaining` is `0`. The sender can be passed unchanged to `jarvis_sendMessage` to reply. |
 | `jarvis_listActors(workspace?)` | List workspace Actors with addresses and short descriptions. When other workspaces are known, the answer also lists them. With `workspace`, list the Actors of that other workspace instead. |
 | `jarvis_createActorSession(actor)` | Find or create the named Actor's chat and return its session address. Only for Actors of this workspace; an address with `:workspace` is refused. |
 
-The sender and inbox are bound to the calling Actor chat, not supplied by the model. The client serves the window's first workspace folder. The same workspace open in two windows is not tested and probably does not work. These four tools are not exposed through MCP.
+The sender and inbox are bound to the calling Actor chat, not supplied by the model. All four tools reject any unexpected argument before taking any action (including `sender`, `senderSession`, `from`, `destination`, or any argument to `jarvis_receiveMessage()`), naming the unexpected key and accepted parameters (or `{}`). The client serves the window's first workspace folder. The same workspace open in two windows is not tested and probably does not work. These four tools are not exposed through MCP.
 
 ### Messages to other workspaces
 

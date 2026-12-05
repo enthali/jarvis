@@ -61,6 +61,9 @@ describe('SPEC_COM_TOOLS: the four tools', () => {
         expect(props(TOOL_RECEIVE)).toEqual([]);
         expect(props(TOOL_FIND)).toEqual(['workspace']);
         expect(props(TOOL_CREATE_SESSION)).toEqual(['actor']);
+        for (const tool of tools) {
+            expect((tool.inputSchema as { additionalProperties?: boolean }).additionalProperties).toBe(false);
+        }
     });
 
     it('keeps the send properties and accepts one recipient or a non-empty recipient array (SPEC_COM_TOOLS AC-5)', () => {
@@ -89,10 +92,14 @@ describe('jarvis_sendMessage', () => {
         expect(r.text).toContain('Architect');
     });
 
-    it('ignores a sender that the model puts into the input', async () => {
+    it('rejects sender fields that the model puts into the input before writing', async () => {
         const h = harness();
-        await toolOf(h, TOOL_SEND).handler(ctx('Developer'), { session: 'Architect', text: 'hello', sender: 'Architect', senderSession: 'Architect', from: 'Architect' });
-        expect(h.inbox[0].sender).toBe('Developer');
+        const result = await toolOf(h, TOOL_SEND).handler(ctx('Developer'), { session: 'Architect', text: 'hello', sender: 'Architect', senderSession: 'Architect', from: 'Architect' });
+        expect(result.isError).toBe(true);
+        expect(result.text).toContain('"sender", "senderSession", "from"');
+        expect(result.text).toContain('Allowed parameters: session, text');
+        expect(h.inbox).toEqual([]);
+        expect(h.changed).toBe(0);
     });
 
     it('fails for an unknown receiver with the value and the valid names (US_COM_SENDER AC-2)', async () => {
@@ -218,12 +225,16 @@ describe('jarvis_receiveMessage (REQ_COM_CAPABILITY AC-2, AC-3)', () => {
         expect(JSON.parse((await toolOf(h, TOOL_RECEIVE).handler(ctx('Architect'), {})).text)).toEqual({ message: null, remaining: 0 });
     });
 
-    it('reads only the inbox of the calling Actor, whatever the input says', async () => {
+    it('rejects unexpected input without reading or changing the caller inbox', async () => {
         const h = harness();
         await toolOf(h, TOOL_SEND).handler(ctx('Developer'), { session: 'Architect', text: 'for the Architect' });
         const r = await toolOf(h, TOOL_RECEIVE).handler(ctx('Developer'), { destination: 'Architect', session: 'Architect', actor: 'Architect' });
-        expect(JSON.parse(r.text)).toEqual({ message: null, remaining: 0 });
+        expect(r.isError).toBe(true);
+        expect(r.text).toContain('"destination", "session", "actor"');
+        expect(r.text).toContain('jarvis_receiveMessage takes no arguments; call it with {}');
         expect(h.inbox).toHaveLength(1);
+        expect(h.changed).toBe(1);
+        expect(JSON.parse((await toolOf(h, TOOL_RECEIVE).handler(ctx('Architect'), {})).text).message.text).toBe('for the Architect');
     });
 
     it('fails for a chat that is no Actor chat', async () => {
@@ -249,6 +260,32 @@ describe('jarvis_listActors and jarvis_createActorSession', () => {
         expect((await toolOf(h, TOOL_CREATE_SESSION).handler(ctx('Developer'), { actor: 'Nobody' })).text).toContain('Valid Actors');
         expect((await toolOf(h, TOOL_CREATE_SESSION).handler(ctx('Developer'), { actor: 'Twin' })).text).toContain('ambiguous');
         expect((await toolOf(h, TOOL_CREATE_SESSION).handler(ctx('Developer'), {})).isError).toBe(true);
+        expect(h.chats).toEqual([]);
+    });
+
+    it('rejects unexpected list and create keys before scanning or creating a chat', async () => {
+        const h = harness();
+        let scans = 0;
+        h.deps.workspaces = {
+            self: () => ({ id: 'me-id', name: 'me', rootPath: ROOT, actorsFolder: `${ROOT}/actors`, messagesDir: `${ROOT}/messages`, lastSeen: new Date().toISOString() }),
+            list: () => [],
+            resolve: () => ({ status: 'unknown', known: [] }),
+            scanActors: async () => { scans++; return h.deps.scanner; },
+            appendMessage: () => undefined,
+            archiveMessage: () => undefined,
+            messagesLogging: () => false,
+        };
+
+        const list = await toolOf(h, TOOL_FIND).handler(ctx('Developer'), { filter: 'Architect' });
+        const create = await toolOf(h, TOOL_CREATE_SESSION).handler(ctx('Developer'), { actor: 'Architect', initialMessage: 'hello' });
+
+        expect(list).toMatchObject({ isError: true });
+        expect(list.text).toContain('"filter"');
+        expect(list.text).toContain('Allowed parameters: workspace');
+        expect(create).toMatchObject({ isError: true });
+        expect(create.text).toContain('"initialMessage"');
+        expect(create.text).toContain('Allowed parameters: actor');
+        expect(scans).toBe(0);
         expect(h.chats).toEqual([]);
     });
 });

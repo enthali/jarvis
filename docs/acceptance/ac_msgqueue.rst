@@ -66,6 +66,13 @@ NOT RUN, not PASS.
       **Then** both calls report an error that names ``Missing Actor`` or the duplicate
       recipient respectively, and every waiting count remains unchanged.
 
+   7. **When** the tester queues one real message for ``TestTarget``, has the
+      ``TestTarget`` chat call ``jarvis_receiveMessage`` once with an invented
+      ``message`` argument and then call it with ``{}``
+      **Then** the first call reports that ``jarvis_receiveMessage`` takes no arguments
+      and names ``message`` without changing the waiting count; the second call returns
+      the real waiting message, never the invented argument.
+
 .. ac:: An Actor chat is created named and introduced, found again also when archived, and the message tools work in the Agents window
    :id: AC_MSG_CHAT_JOURNEY
    :status: approved
