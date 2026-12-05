@@ -1,4 +1,4 @@
-ion funk# Change Contract: syspilot-baseline-alignment
+# Change Contract: syspilot-baseline-alignment
 
 **Status:** closed<br>
 **Current responsibility:** Project Manager<br>
