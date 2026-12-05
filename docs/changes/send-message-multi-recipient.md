@@ -1,6 +1,6 @@
     # Change Contract: send-message-multi-recipient
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager@<br>
 **Assigned crew:** Crew1<br>
@@ -69,7 +69,7 @@ Out of scope: a fixed prefix or message kind that marks broadcast notes, so that
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization to start the change; set by the User only | approved (2026-12-05 09:27 CET) |
-| Version control | yes | Project Manager | Local branch `feature/send-message-multi-recipient` in `Crew1`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/send-message-multi-recipient` in `Crew1`; squash-integrated into `development` at closure; the branch is retained | merged |
 | Product specification | yes | Architect | 4 Needs updated across `us_com.rst`, `req_com.rst`, `spec_com.rst` (`US_COM_SEND`, `US_COM_SENDER`, `REQ_COM_CAPABILITY`, `SPEC_COM_TOOLS`); strict Sphinx `-W --keep-going -E` (0 warnings) and 2 spec test suites (19/19) pass | done |
 | Infrastructure impact | not applicable: no workflow, CI, packaging or build change; Admin confirms when the Architect hands on | Admin | none | not applicable |
 | Documentation impact | yes | Technical Writer | Updated `docs/user guides/core.md`, `packages/core/README.md`, and `docs/user guides/getting-started.md`; `docs/build.ps1 -Clean` passed (0 warnings) | done |
@@ -77,7 +77,7 @@ Out of scope: a fixed prefix or message kind that marks broadcast notes, so that
 | Test design | yes | Tester | Real-store/system coverage and `AC_MSG_SEND_JOURNEY` trace `US_COM_SEND`, `US_COM_SENDER`, `REQ_COM_CAPABILITY` and `SPEC_COM_TOOLS`; 3 files / 72 tests pass, strict Sphinx passes, and the duplicate guard mutation is caught | complete |
 | Quality review and test execution | yes | Quality | Diagnostic regression, strict Sphinx, and all six VSIX verified at `5e76e388`; Open Findings is `None` | proceed |
 | User validation | yes | User | User explicitly approved after reporting a live three-recipient send and a reply from each Actor | accepted |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | closed |
 
 ## Product Specification
 
@@ -215,16 +215,16 @@ That journey was not run as a whole (only the live variant of step 5), so its Ne
 
 ## Closure
 
-**Status:** pending
+**Status:** closed
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development` before `RELEASE development`, `RELEASE Crew1` and `UNREGISTER feature/send-message-multi-recipient` are sent.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development` before `RELEASE development`, `RELEASE Crew1` and `UNREGISTER feature/send-message-multi-recipient` are sent.
 
-**Final outcome:** pending
+**Final outcome:** `jarvis_sendMessage` accepts one address or a list of addresses with one text. All addresses are validated before anything is published; an invalid, unknown, ambiguous or duplicate address (including an alias of another entry) aborts the whole call with an error that names it, so a retry cannot duplicate messages. A successful call reports one outcome per recipient, and a single address behaves as before. Self-sending stays permitted (User decision 2026-12-05 10:17 CET; the original Scope bullet said otherwise and was corrected at closure as a wording fix to the decision Quality had already reviewed, not a scope widening). The User accepted on a live send to three sessions in the Extension Development Host; the invalid-input, duplicate and self-send cases were verified by automated tests and were not run live, so the journey `ac_msgqueue.rst` as a whole is not claimed as `verified` and keeps the status `approved`. Statistics caveat: the record in `.syspilot/stats/` also counts the parallel `recorder-defer-notification` work of the `Crew2` roles, Admin and the Project Manager session in the same window; only the five `Crew1` roles belong to this Change, about 520 AIU together. Squash `ea3c9e04` on `development`, rebuilt after the merge (compile exit 0, 146 tests in the five affected files pass); branch retained; unreleased.
