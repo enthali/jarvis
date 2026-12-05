@@ -2,40 +2,43 @@
 
 Use this process for every publication of the Jarvis extensions. A release takes a state of `development` that already exists, every change in it already tested, and makes it public. Publication is irreversible: pushing a `v*` tag runs `.github/workflows/release.yml`, which creates the GitHub Release and publishes every extension to the VS Code Marketplace, on the release channel or, for a tag ending in `-pre`, on the pre-release channel. Everything this contract checks must therefore be true before the tag is pushed.
 
-The Release actor owns this process and runs it. This process applies the [Contract Documents](contract-documents.md) method. The canonical Release Contract template lives here. A concrete release starts as a tailored copy at `docs/releases/v{version}.md`.
+The Admin owns this process and runs it inside an execution crew (`Admin@CrewN`), while the Project Manager initiates the Contract and closes it on `development`. This process applies the [Contract Documents](contract-documents.md) method. The canonical Release Contract template lives here. A concrete release starts as a tailored copy at `docs/releases/v{version}.md`.
 
 ## Process Definition
 
 - **Applicability:** Every publication of a Jarvis version.
+- **Process owner:** Admin.
 - **Canonical template:** The `Canonical Release Contract Template` section in this document.
 - **Concrete instances:** `docs/releases/v{version}.md`, excluded from the documentation build in `docs/conf.py`.
-- **Initial responsibility:** Project Manager, who creates the Release Contract, completes objective and scope, and prepares it for the User-owned `Release start` gate.
-- **First handoff:** `Release@`.
-- **Closure responsibility:** `Release@`.
+- **Initial responsibility:** Project Manager, who requests a crew, creates `release/v{version}` from `development`, completes objective and scope, and prepares the Contract for the User-owned `Release start` gate.
+- **First handoff:** `Admin@CrewN`.
+- **Closure responsibility:** `Project Manager@`.
 - **Closure conditions:** The checklist in the template's `Closure` section.
 
-A Release runs on `development` at root (`@`) while Changes and Process Changes may run concurrently in separate execution crews (`Crew1`, `Crew2`, …). Exclusive access to `development` and any `hw-*` test environment is coordinated through `Admin@` under `.github/instructions/semaphore.instructions.md`. `main` needs no separate semaphore because only `Release@` mutates it.
+A Release runs on its own `release/v{version}` branch inside an assigned execution crew (`Crew1`, `Crew2`, …) while Changes and Process Changes may run concurrently in other crews on their `feature/*` branches and `@` stays on `development`. At most one Release Contract may be active at a time (`Admin@` permits only one registered `release/*` branch from initialization through closure), preventing overlapping Releases from racing or publishing out of order across channels while leaving the remaining crew(s) free for concurrent Changes and Process Changes. Exclusive access to crews, `development`, `main`, and any `hw-*` test environment is coordinated through `Admin@` under `.github/instructions/semaphore.instructions.md`: `Project Manager@` acquires the crew first, holds `development` only briefly to snap `Change Inventory` and cut `release/v{version}` (releasing `development` before awaiting `Release start`), and acquires `development` again at closure to back-merge the exact published `<main commit>`, while `Admin@CrewN` acquires `main` (`REQUEST main FOR release-v{version}`) during `Publication`.
 
-Release work starts once the User sets the `Release start` gate to `approved`. The preflight is the final check before publication: when it passes and Quality has recorded `proceed`, Release publishes. When the preflight fails, Release records the failure as an open finding and transfers responsibility to the Project Manager, who starts a problem analysis; the release continues once it is resolved.
+Release work starts once the User sets the `Release start` gate to `approved`. Inside the crew, `Admin`, `Technical Writer`, and `Quality` work on `release/v{version}` and address each other by bare `<Role>`. After all five preflight checks pass on commit `P`, `Admin` hands responsibility to `Quality` for independent `Release Verification` and `Public content approval`. When `Release Verification` is `proceed` (`Open Findings` is `None`) and `Public content approval` is `approved`, `Admin@CrewN` publishes from `CrewN`. When the preflight fails, `Admin@CrewN` records the failure as an open finding and transfers responsibility to `Project Manager@`, who starts a problem analysis; the release continues once it is resolved.
 
 ## Release Contract Initialization
 
-`Project Manager@` initializes a release as one consistent version-controlled state on `development`:
+`Project Manager@` initializes a release as one consistent version-controlled state inside the assigned crew worktree without switching `@` off `development` and without holding `development` while waiting for a crew or for User approval:
 
-1. Request `development` from `Admin@` (`REQUEST development FOR release-v{version}`).
-2. Copy the canonical template from `# Release Contract: {VERSION}` through the end of this file to `docs/releases/v{version}.md`, using the intended version.
-3. Select the agreed Operation Mode and keep its definition with the specifics agreed with the User, remove the template note and the non-applicable mode rule, and complete the header, `Objective And Scope`, and the list of included changes.
-4. Ask the User to set the User-owned `Release start` gate to `approved`, and in that same step open the Release Contract in the User's editor, because the User reviews it before deciding; only the User sets this gate.
-5. Commit the initialized Release Contract on `development`.
-6. Transfer current responsibility to `Release@` and send `RELEASE development` to `Admin@`.
+1. Verify that no other Release Contract is currently active (at most one `release/*` branch may be registered from initialization through closure; if one is active, wait until it closes). Then request a free execution crew from `Admin@` (`REQUEST crew FOR release-v{version}`) and wait for `GRANTED <CrewN>` **before** requesting `development` — never acquire `development` while waiting for a crew, so occupied crews can acquire `development` to close and free one. The crew grant authorizes the dispatch writes inside `<CrewN>`, the `REGISTER release/v{version} <CrewN>` binding, and every subsequent write on `release/v{version}` inside `<CrewN>` by the actor holding `Current responsibility`, until `RELEASE <CrewN>` at closure.
+2. Only after `GRANTED <CrewN>` has arrived, request `development` (`REQUEST development FOR release-v{version}`) and wait for `GRANTED development`. Once `GRANTED development` arrives, register `release/v{version}` to `<CrewN>` (`REGISTER release/v{version} <CrewN>`; `Admin@` rejects a second concurrent `release/*` registration) and create the local release branch directly inside `<CrewN>` (`git -C <CrewN> checkout -B release/v{version} development`, leaving `@` untouched on `development`).
+3. Copy the canonical template from `# Release Contract: {VERSION}` through the end of this file to `docs/releases/v{version}.md` inside `<CrewN>`, using the intended version, and set `**Assigned crew:** <CrewN>`.
+4. Select the agreed Operation Mode and keep its definition with the specifics agreed with the User, remove the template note and the non-applicable mode rule, and complete the header, `Objective And Scope`, and the list of included changes closed on `development` at the branching commit (`Release start` stays `pending`).
+5. Commit the proposed Release Contract on `release/v{version}` in `<CrewN>`, and immediately send `RELEASE development` to `Admin@` so `development` is never held across User review.
+6. Ask the User to set the User-owned `Release start` gate to `approved`, and in that same step open the Release Contract in the User's editor, because the User reviews it before deciding; only the User sets this gate, and release work remains blocked until it reads `approved`.
+7. Once `Release start` reads `approved`, commit the approved `Release start` state on `release/v{version}` in `<CrewN>` and transfer current responsibility to `Admin@<CrewN>`.
 
 ## Canonical Release Contract Template
 
 # Release Contract: {VERSION}
 
 **Status:** proposed | approved | active | blocked | published | closed<br>
-**Process owner:** Release<br>
+**Process owner:** Admin<br>
 **Current responsibility:** Project Manager<br>
+**Assigned crew:** Crew1 | Crew2 | {CrewN}<br>
 **Current blocker:** none | {decision or action currently needed}<br>
 **Created:** {DATE}<br>
 **Channel:** release | pre-release — decided with the User before Release start; the tag spelling in Publication follows it<br>
@@ -49,9 +52,9 @@ Release work starts once the User sets the `Release start` gate to `approved`. T
 
 ## Handover log
 
-Owned by: Release
+Format owned by: Project Manager
 
-The handing-over actor appends one line as the last act before handing over, in the same commit that changes `Current responsibility`, taking `Date` as `YYYY-MM-DD` and `Time` as `HH:MM` in 24-hour local time from the system clock at that moment. The note states what the owner did and the facts that change the next owner's situation; evidence stays in the owner's section. The log explains transitions; the header stays authoritative.
+The handing-over actor appends one line as the last act before handing over, in the same commit that changes `Current responsibility`, taking `Date` as `YYYY-MM-DD` and `Time` as `HH:MM` in 24-hour local time from the system clock at that moment. The note states what the owner did and the facts that change the next owner's situation; evidence stays in the owner's section and remaining work in the open rows. The log explains transitions; the header stays authoritative.
 
 | Date | Time | From | To | Note |
 |---|---|---|---|---|
@@ -66,7 +69,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 
 ### Included Changes
 
-{The closed Change Contracts this release ships, in integration order.}
+{The closed Change and Process Change Contracts integrated into `development` since the previous release, in integration order.}
 
 ### Known Limitations
 
@@ -82,22 +85,22 @@ The handing-over actor appends one line as the last act before handing over, in 
 |---|---|---|---|
 | Objective and scope | Project Manager | Objective, included changes, and known limitations are explicit | draft / approved |
 | Release start | User | User authorization to start the release; set by the User only | pending / approved |
-| Change inventory | Release | Every included Change Contract is closed | pending / complete |
-| Version | Release | Version decided; every version marker updated | pending / complete |
-| Preflight | Release | Build, lint, requirement-level tests, and strict documentation build pass | pending / passed / failed |
-| Release notes | Release | `docs/releasenotes.md` covers every user-facing included change (`Release notes: yes` in `Change Inventory`) | pending / complete |
-| Public content approval | User | User approval of the exact public GitHub Release title (the tag) and body (the matching `docs/releasenotes.md` entry), before the tag is pushed; the Contract is opened in the User's editor when approval is requested; set by the User only | pending / approved |
+| Change inventory | Admin | Every included Change and Process Change Contract is closed | pending / complete |
+| Version | Admin | Version decided; every version marker updated on `release/v{version}` | pending / complete |
+| Preflight | Admin | Build, lint, requirement-level tests, and strict documentation build pass on commit `P` on `release/v{version}` | pending / passed / failed |
+| Release notes | Admin | `docs/releasenotes.md` covers every user-facing included change (`Release notes: yes` in `Change Inventory`) | pending / complete |
 | User-facing documentation | Technical Writer | User-facing documentation describes what this release ships; where a guide or package README states a version, it is the current one | pending / complete / not applicable |
 | Infrastructure impact | Admin | `release.yml` builds and publishes every package this release ships, including new ones | pending / complete / not applicable |
-| Release verification | Quality | Current judgment is `proceed` and Open Findings is `None` | pending |
-| Publication | Release | Tag pushed (`v{version}` for a release, `v{version}-pre` for a pre-release), `release.yml` and `docs.yml` succeeded, GitHub Release and Marketplace versions match and sit on the Contract's channel | pending / published |
-| Closure | Release | Closure checklist complete | pending |
+| Release verification | Quality | Current judgment is `proceed` and Open Findings is `None` | pending / proceed / blocked |
+| Public content approval | User | User approval of the exact public GitHub Release title (the tag) and entire extracted `docs/releasenotes.md` body from `P`, requested by `Quality@CrewN` via `ask_user` with the Contract open in the User's editor before the tag is pushed; set by the User only | pending / approved / changes requested |
+| Publication | Admin | Tag pushed (`v{version}` for a release, `v{version}-pre` for a pre-release), `release.yml` and `docs.yml` succeeded, GitHub Release and Marketplace versions match and sit on the Contract's channel | pending / published |
+| Closure | Project Manager | `main` back-merged into `development`, statistics recorded, closed Contract committed and pushed on `development`, and resources released | pending / closed |
 
 ## Change Inventory
 
 **Status:** pending | complete
 
-A change is release-ready when its Change Contract is closed. Including a change whose contract is still open requires a User decision recorded here. Process Change contracts and purely internal Changes (no user-facing product impact) are tracked here and archived into `docs/changes/v{version}/` inside `P`, but marked `no: internal or process change` and excluded from `docs/releasenotes.md`.
+`Change Inventory` is scoped to the Change and Process Change Contracts closed on `development` at the branching commit when `release/v{version}` was cut; Changes integrated onto `development` after that cut ship in the next release. Including a change whose contract is still open requires a User decision recorded here. Process Change contracts and purely internal Changes (no user-facing product impact) are tracked here and archived into `docs/changes/v{version}/` inside `P`, but marked `no: internal or process change` and excluded from `docs/releasenotes.md`.
 
 | Change | Integrated commit | Contract closed | Archived to | Release notes |
 |---|---|---|---|---|
@@ -109,7 +112,7 @@ A change is release-ready when its Change Contract is closed. Including a change
 
 Semantic versioning, pre-1.0 (`0.y.z`); MAJOR stays 0. MINOR when the release contains at least one feature or breaking change; PATCH when it contains only fixes or infrastructure.
 
-Update every version marker to the same version: root `package.json`, every `packages/*/package.json`, and the root and workspace entries in `package-lock.json`. Verify the lock file against the package files.
+Update every version marker to the same version on `release/v{version}`: root `package.json`, every `packages/*/package.json`, and the root and workspace entries in `package-lock.json`. Verify the lock file against the package files.
 
 The version is plain `MAJOR.MINOR.PATCH` on both channels; the channel is not part of it. Versions increase strictly across releases and pre-releases, so a version ships on exactly one channel, and promoting a pre-release means a later version.
 
@@ -119,9 +122,9 @@ The version is plain `MAJOR.MINOR.PATCH` on both channels; the channel is not pa
 
 **Status:** pending | passed | failed
 
-`Release@` acquires `development` from `Admin@` (`REQUEST development FOR release-v{version}`) before mutating `development` and holds it continuously from preparation and commit `P` through `Preflight`, `Public content approval`, `Publication`, `Back-merge`, and `Closure`. Any `hw-*` resource needed during `Preflight` is acquired and released strictly around `Preflight`, always before `Public content approval`.
+All release preparation and preflight checks run inside the assigned crew worktree (`CrewN`) on `release/v{version}` under the Contract's crew grant. Any `hw-*` resource needed during `Preflight` is acquired through `Admin@` (`REQUEST <hw-*> FOR release-v{version}`) and released immediately after the run, always before `Public content approval`.
 
-Before the checks, and once the user-facing documentation row is `complete` or `not applicable`, commit the complete planned release on `development`: the Change Contracts archived with `git mv` to `docs/changes/v{version}/`, the version markers, the `docs/releasenotes.md` entries and the final user-facing documentation. The checks run on that commit, `P`. The payload is everything except `docs/releases/v{version}.md`; when it changes after a passing preflight (notes, documentation, markers, a fix), the new commit is a new `P` and the preflight runs again.
+Before the checks, and once the user-facing documentation row is `complete` or `not applicable`, commit the complete planned release on `release/v{version}`: the Change and Process Change Contracts archived with `git mv` to `docs/changes/v{version}/`, the version markers, the `docs/releasenotes.md` entries, and the final user-facing documentation. The checks run on that commit, `P`. The payload is everything except `docs/releases/v{version}.md`; when it changes after a passing preflight (notes, documentation, markers, a fix), the new commit on `release/v{version}` is a new `P` and the preflight runs again.
 
 Run in order and stop at the first failure:
 
@@ -131,7 +134,7 @@ Run in order and stop at the first failure:
 4. Strict documentation build: `python -m sphinx -b html docs docs/_build/html -W --keep-going -E`
 5. Release notes extraction for the Contract's channel: `node scripts/release-notes-publication.mjs extract --tag v{version} --notes docs/releasenotes.md --out {file}` (add `-pre` to the tag for a pre-release).
 
-Release runs checks 1, 2, 4 and 5. For check 3, Release may hand responsibility to Quality, who runs the tests, records the result in the table below and hands back.
+`Admin` runs checks 1, 2, 4 and 5. For check 3, `Admin` may optionally hand responsibility to `Quality`, who runs the tests (releasing any `hw-*` lock immediately afterward), records the test result in the table below, and hands back to `Admin` — separate from the mandatory `Release Verification` handoff to `Quality` after all five preflight checks have passed on `P`.
 
 | Check | Command and commit | Result |
 |---|---|---|
@@ -139,13 +142,13 @@ Release runs checks 1, 2, 4 and 5. For check 3, Release may hand responsibility 
 
 **Preflighted commit P:** {sha}
 
-A failure becomes a row in Open Findings and responsibility goes to the Project Manager.
+A failure becomes a row in Open Findings and responsibility goes to `Project Manager@`. Once all five checks pass on `P`, `Admin` sets `Preflight` to `passed` and hands responsibility to `Quality` for `Release Verification`.
 
 ## Release Notes
 
 **Status:** pending | complete
 
-Release is the only writer of `docs/releasenotes.md`. Add one entry per user-facing included change (every `Change Inventory` row marked `Release notes: yes`), in integration order, stating what changed and why it matters to a user; omit rows marked `no: internal or process change`. The heading of a pre-release carries `(Pre-Release)`, for example `## v0.35.1 (Pre-Release) - {title}`, so that readers of the page can tell which entries have not reached every user.
+`Admin` is the only writer of `docs/releasenotes.md`. Add one entry per user-facing included change (every `Change Inventory` row marked `Release notes: yes`), in integration order, stating what changed and why it matters to a user; omit rows marked `no: internal or process change`. The heading of a pre-release carries `(Pre-Release)`, for example `## v0.35.1 (Pre-Release) - {title}`, so that readers of the page can tell which entries have not reached every user.
 
 ## User-Facing Documentation
 
@@ -171,11 +174,20 @@ User-facing documentation describes what this release ships. The root `README.md
 
 **Current judgment:** {holistic assessment}
 
-Quality verifies independently that every included change is closed and every user-facing change (`Release notes: yes` in `Change Inventory`) is represented in `docs/releasenotes.md`, that release-facing documentation describes the release honestly, and that the preflight evidence is complete and current. Quality may re-run any check. Quality communicates its judgment directly to Release.
+After all five preflight checks pass on `P`, `Quality` (`Quality@CrewN`) verifies independently on `release/v{version}` that every included change is closed and every user-facing change (`Release notes: yes` in `Change Inventory`) is represented in `docs/releasenotes.md`, that release-facing documentation describes the release honestly, and that the preflight evidence is complete and current on `P`. `Quality` may re-run any check, releasing every `hw-*` lock before `Public content approval`. Any fix required by a finding (for example in `User-facing documentation` or `docs/releasenotes.md`) transfers responsibility to the affected crew artifact owner on `release/v{version}`, creates a new `P`, and requires `Preflight` and `Release Verification` on the new `P`.
+
+## Public Content Approval
+
+**Recorded by:** Quality<br>
+**Status:** pending | approved | changes requested
+
+Once `Release Verification` is `proceed`, `Open Findings` is `None`, and all `hw-*` locks are released, `Quality@CrewN` presents the entire exact public content from `P` directly to the User (`ask_user`) before the tag is pushed — never a summary or a later working-tree edit — and in that same step opens the Release Contract in the User's editor: the title is the exact tag (`v{version}` or `v{version}-pre`), and the body is the exact output from `P` of `node scripts/release-notes-publication.mjs extract --tag v{version} --notes docs/releasenotes.md --out {file}` (add `-pre` to the tag for a pre-release). The command fails for a missing, empty, ambiguous or wrong-channel entry. The User communicates the decision directly to `Quality@CrewN`, who records the decision (`approved` or `changes requested`; pending or no response stays `pending`, and neither `pending` nor `changes requested` authorizes `Publication`) together with the reference to `P`, the exact tag, and the extracted body SHA-256 digest here and in the artifact table (the digest is supporting evidence of what was approved, not a substitute for User approval). Any payload change after `P` creates a new `P` and requires a new `Preflight`; any change to the tag title, extracted body, or channel requires fresh User `Public content approval`. When `approved`, `Quality@CrewN` commits on `release/v{version}` and hands responsibility to `Admin` (`Admin@CrewN`) for `Publication`; if the User requests changes, `Quality@CrewN` sets `changes requested` and transfers responsibility to the crew artifact owner who can produce the required outcome.
+
+**Decision and evidence:** {User decision, timestamp, commit `P` sha, exact tag, and extracted body SHA-256 digest — or requested changes}
 
 ## Open Findings
 
-Keep this table synchronized with currently open findings. For each finding, transfer current responsibility to the owner of the affected artifact; a preflight failure goes to the Project Manager. Remove a row when its required outcome is confirmed. At publication this table contains `None`.
+Keep this table synchronized with currently open findings. For each finding, transfer current responsibility to the owner of the affected artifact; a preflight failure goes to `Project Manager@`. Remove a row when its required outcome is confirmed. At publication this table contains `None`.
 
 | Artifact | Current finding | Required outcome |
 |---|---|---|
@@ -185,16 +197,14 @@ Keep this table synchronized with currently open findings. For each finding, tra
 
 **Status:** pending | published
 
-Publish only when Release Verification is `proceed`, Open Findings is `None` and Public content approval is `approved`. Show the User the exact public content before the tag is pushed, with the Release Contract open in the User's editor: the title is the tag, the body is the output of `node scripts/release-notes-publication.mjs extract --tag v{version} --notes docs/releasenotes.md --out {file}` (add `-pre` to the tag for a pre-release). The command fails for a missing, empty, ambiguous or wrong-channel entry. Any change to the entry after the approval needs a new approval.
+Publish only when Release Verification is `proceed`, Open Findings is `None` and Public content approval is `approved` (`Publication` checks that these gates hold; it never issues a second approval request). `Admin@CrewN` acquires exclusive access to `main` from `Admin@` (`REQUEST main FOR release-v{version}` → `GRANTED main`) and runs publication inside `CrewN` while `@` stays on `development`:
 
-1. Confirm that `development` carries `P` and that its tree differs from `P` only in `docs/releases/v{version}.md`.
-2. Bring local `main` up to `origin/main`, squash-merge `development` into `main`, and commit. The squash can retain content that exists only on `main` or resolve a conflict differently, so compare the resulting commit with `P`: `git diff P <main commit>` may show only `docs/releases/v{version}.md`.
+1. Confirm that `release/v{version}` carries `P` and that its tree differs from `P` only in `docs/releases/v{version}.md`.
+2. Inside `CrewN` while holding `GRANTED main`, check out `main`, bring local `main` up to `origin/main` (`git merge --ff-only origin/main`), verify that `{version}` is strictly greater than the current version on `main` and every existing `v*` tag across both channels (blocking with an open finding if `main` or tags advanced past `{version}`), squash-merge `release/v{version}` into `main`, and commit. The squash can retain content that exists only on `main` or resolve a conflict differently, so compare the resulting commit with `P`: `git diff P <main commit>` may show only `docs/releases/v{version}.md`.
 3. Tag `v{version}` for the release channel or `v{version}-pre` for the pre-release channel, as the Contract's `Channel` says, and push `main` and the tag, only after the comparison in step 2 shows no other difference. The tag is irreversible, so check its spelling against the Contract before pushing.
 4. Watch `release.yml` on the tag and `docs.yml` on `main` to completion. `release.yml` creates the GitHub Release as a draft, verifies its title, body and pre-release flag against the approved content, and only then publishes it and the Marketplace versions; a verification failure leaves an unpublished draft and no Marketplace publication, and is a finding. Verify the GitHub Release lists every extension and is marked Pre-release if and only if the tag ends in `-pre`, the Marketplace shows the new version (as a pre-release for a `-pre` tag), and the Pages deployment succeeded. A failed `deploy` job of `docs.yml` is re-run on its own; a failed `build` job is a finding.
 5. Close every GitHub issue in `Related GitHub Issue(s)` with `Shipped in v{version}.`
-6. Record the publication evidence in the Contract on `development`, merge `main` back into `development` and push `development`. `main` stays at the tagged release commit; post-release evidence and the closed Contract live on `development` only.
-7. Keep `Current responsibility` with `Release@` and send `CONSULT` with the closure outcome to `Project Manager@`, who runs the `syspilot.contract-statistics` skill (writing git-ignored `.syspilot/stats/v{version}-stat.md` with no `development` mutation) and replies via `CONSULTRESPOND`.
-8. Set the Closure checklist and the header Status `closed`, commit on `development`, push `development`, and send `RELEASE development` to `Admin@`.
+6. Switch `CrewN` back to `release/v{version}` (`git -C <CrewN> checkout release/v{version}` so `CrewN` never remains on `main`), send `RELEASE main` to `Admin@`, record the publication evidence table below (release commit on `main`, tag, workflow run IDs, GitHub Release link/body SHA-256, Marketplace state) in `docs/releases/v{version}.md`, commit on `release/v{version}`, and hand responsibility to `Project Manager@` (`main` stays untouched at the tagged release commit; post-publication evidence travels to `development` via the committed `release/v{version}` Contract).
 
 | Evidence | Value |
 |---|---|
@@ -209,14 +219,14 @@ Publish only when Release Verification is `proceed`, Open Findings is `None` and
 
 **Status:** pending | closed
 
+`Project Manager@` acquires `development` from `Admin@` (`REQUEST development FOR release-v{version}` → `GRANTED development`), verifies that `main` sits at this Contract's recorded `Release commit on main` (`<main commit>`), merges that exact `<main commit>` into `development` on `@` (`git merge <main commit>`, resolving Release-owned files — version markers, `docs/releasenotes.md`, and archived `docs/changes/v{version}/*` — to `<main commit>` while preserving any post-cut changes integrated onto `development` after `release/v{version}` branched), imports the post-publication `docs/releases/v{version}.md` from `release/v{version}` (`git checkout release/v{version} -- docs/releases/v{version}.md`) so `main` stays at the tagged commit while `development` receives this Contract's exact published payload and publication evidence, runs `syspilot.contract-statistics`, completes the checklist below, sets header Status `closed` and Closure Status `closed`, and commits and pushes `development` while still holding `GRANTED development`. Only after the closed Contract commit is pushed on `development` does `Project Manager@` send `RELEASE development`, `RELEASE <CrewN>`, and `UNREGISTER release/v{version}` to `Admin@` (freeing the single active-Release slot and triggering the two-stage crew Retro when more than one crew is active).
+
 - [ ] Every artifact or gate has terminal status and evidence.
 - [ ] Preflight passed on the released commit.
 - [ ] Quality has recorded `proceed`.
 - [ ] Open Findings contains `None`.
 - [ ] Publication evidence is recorded.
-- [ ] `development` contains the back-merge of `main`, and the closed Contract is pushed on `development`.
-- [ ] The Project Manager has the closure outcome.
+- [ ] `development` contains the back-merge of this Contract's recorded `<main commit>`, and the closed Contract is pushed on `development`.
 - [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after the closure outcome and the record exists in `.syspilot/stats/`.
-- [ ] `development` is released with `Admin@` (`RELEASE development`).
-- [ ] Header Status is `closed`.
+- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after publication and the record exists in `.syspilot/stats/`.
+- [ ] Header Status is `closed`, committed and pushed on `development` before `RELEASE development`, `RELEASE <CrewN>`, and `UNREGISTER release/v{version}` are sent.

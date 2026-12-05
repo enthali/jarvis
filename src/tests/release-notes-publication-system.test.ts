@@ -379,12 +379,15 @@ describe('REQ_REL_RELEASEACTION AC-8, SPEC_REL_RELEASEACTION AC-6: the Release C
         const row = template.split('\n').find(l => l.startsWith('| Public content approval'))!;
         expect(row).toBeDefined();
         expect(row).toMatch(/\| User \|/);
+        expect(row).toContain('entire extracted `docs/releasenotes.md` body from `P`');
+        expect(row).toContain('requested by `Quality@CrewN` via `ask_user`');
         expect(row).toContain('before the tag is pushed');
         expect(row).toContain('set by the User only');
         expect(template).toMatch(/Publish only when Release Verification is `proceed`, Open Findings is `None` and Public content approval is `approved`/);
     });
 
     it('documents an extract command that really runs, for both channels', () => {
+        expect(template).toContain('exact output from `P` of `node scripts/release-notes-publication.mjs extract');
         const command = /`node (scripts\/release-notes-publication\.mjs extract [^`]+)`/.exec(template)![1];
         const dir = tmp();
         for (const [tag, wantPre] of [['v0.37.0', false], ['v0.35.1-pre', true]] as const) {
@@ -397,7 +400,8 @@ describe('REQ_REL_RELEASEACTION AC-8, SPEC_REL_RELEASEACTION AC-6: the Release C
         }
     });
 
-    it('tells the Release Actor that a draft failure is a finding and that nothing is published then', () => {
+    it('tells Admin@CrewN that a draft failure is a finding and that nothing is published then', () => {
+        expect(template).toContain('| Publication | Admin |');
         expect(template).toMatch(/verification failure leaves an unpublished draft and no Marketplace publication, and is a finding/);
     });
 });

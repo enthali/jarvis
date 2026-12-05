@@ -17,7 +17,7 @@ The processes are Jarvis's own, aligned with the Syspilot baseline recorded in `
 
 - [Contract Documents](contract-documents.md) — shared method for every Contract kind: single ownership statement, replace-in-place state with append-only Handover log, scope-change rule, presenting the Contract for User-owned gates, and refresh on acknowledgement.
 - [Change](change.md) — every modification to versioned source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation, including mixed changes that also touch process documents. Owned and run by the Project Manager; Architect, Developer, Tester, Technical Writer and Admin deliver their artifacts, Quality reviews and executes the tests, the User validates.
-- [Release](release.md) — publishing a Jarvis version to GitHub and the VS Code Marketplace. Initiated by the Project Manager, run by Release; ends in an irreversible publication, so the preflight is the final check.
+- [Release](release.md) — publishing a Jarvis version to GitHub and the VS Code Marketplace. Owned by Admin, initiated and closed by the Project Manager, run in an execution crew by Admin with Technical Writer and Quality; ends in an irreversible publication, so the preflight is the final check.
 - [Process Change](process-change.md) — process-document-only changes (`docs/Jarvis Contracts/`, `docs/Jarvis Actors/`, `.github/instructions/`, `.github/skills/`, `.syspilot/project.toml`). Owned by Admin, initiated and closed by the Project Manager, peer-reviewed by Quality.
 
 ```{toctree}

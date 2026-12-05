@@ -114,7 +114,7 @@ describe('REQ_REL_CHANNEL AC-7 / SPEC_REL_CHANNEL AC-6: Release Contract', () =>
     });
 
     it('Publication gate and step 4 check the channel on GitHub and Marketplace', () => {
-        expect(rc).toMatch(/\| Publication \| Release \| Tag pushed \(`v\{version\}` for a release, `v\{version\}-pre` for a pre-release\)/);
+        expect(rc).toMatch(/\| Publication \| Admin \| Tag pushed \(`v\{version\}` for a release, `v\{version\}-pre` for a pre-release\)/);
         expect(rc).toContain('marked Pre-release if and only if the tag ends in `-pre`');
     });
 });

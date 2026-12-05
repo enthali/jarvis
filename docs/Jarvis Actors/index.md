@@ -14,17 +14,16 @@ The cards are derived from the syspilot 0.10 role cards and adapted to this proj
 | [Architect](Architect.md) | `@CrewN` | Technical architecture, product specification |
 | [Developer](Developer.md) | `@CrewN` | Implementation, unit testing |
 | [Tester](Tester.md) | `@CrewN` | Adversarial testing |
-| [Quality](Quality.md) | `@CrewN` | Quality review, test execution, User validation recording |
-| [Release](Release.md) | `@` | Packaging, release delivery |
+| [Quality](Quality.md) | `@CrewN` | Quality review, test execution, User-owned gate recording |
 | [Research](Research.md) | `@Lab` | Investigation, technical due diligence |
 | [Technical Writer](Technical%20Writer.md) | `@CrewN` | User-facing product documentation |
-| [Admin](Admin.md) | `@` and `@CrewN` | Project infrastructure; process, method, tool layer, and resource semaphore |
+| [Admin](Admin.md) | `@` and `@CrewN` | Project infrastructure; process, method, tool layer, resource semaphore, and release delivery |
 
 ## Topology, Addressing, and Crew Retro
 
-- **Locations:** Portfolio, release, and cross-worktree resource coordination run in the root checkout (`@`: `Project Manager@`, `Admin@`, `Release@`). Investigation runs in `@Lab` (`Research@Lab`). Parallel Change and Process Change execution runs in isolated crew worktrees (`@Crew1`, `@Crew2`, and any overflow `@CrewN`), each hosting a full six-role crew (`Architect`, `Developer`, `Tester`, `Quality`, `Technical Writer`, `Admin`) on its own `feature/*` branch.
-- **Addressing:** A bare `<Role>` address resolves inside the caller's own location, so crew teammates message each other as `Architect`, `Developer`, `Tester`, `Quality`, `Technical Writer`, and `Admin`. From a worktree, address root actors with trailing `@` (`Project Manager@`, `Admin@`, `Release@`). From `@`, address a specific crew or lab actor as `<Role>@Crew1`, `<Role>@Crew2`, or `Research@Lab`.
-- **Two-stage crew Retro:** When more than one crew is active and a Change closes, participating crew roles run a non-blocking two-stage Retro: (1) each role updates its own `context.md` with durable learnings expected to matter in at least two weeks (or leaves it unchanged when nothing meets that bar); (2) each role reads its same-role peer's `context.md` in the other active crew(s) and discusses or escalates contradictions. Durable cross-crew role rules are promoted into versioned documentation or instructions via `Admin@`.
+- **Locations:** Portfolio and cross-worktree resource coordination run in the root checkout (`@`: `Project Manager@`, `Admin@`). Investigation runs in `@Lab` (`Research@Lab`). Parallel Change, Process Change, and Release execution runs in isolated crew worktrees (`@Crew1`, `@Crew2`, and any overflow `@CrewN`), each hosting a full six-role crew (`Architect`, `Developer`, `Tester`, `Quality`, `Technical Writer`, `Admin`) on its own `feature/*` or `release/v{version}` branch.
+- **Addressing:** A bare `<Role>` address resolves inside the caller's own location, so crew teammates message each other as `Architect`, `Developer`, `Tester`, `Quality`, `Technical Writer`, and `Admin`. From a worktree, address root actors with trailing `@` (`Project Manager@`, `Admin@`). From `@`, address a specific crew or lab actor as `<Role>@Crew1`, `<Role>@Crew2`, or `Research@Lab`.
+- **Two-stage crew Retro:** When more than one crew is active and a Change, Process Change, or Release closes, participating crew roles run a non-blocking two-stage Retro: (1) each role updates its own `context.md` (and any `memory/contract-<kind>.md` node) with durable learnings expected to matter in at least two weeks (or leaves it unchanged when nothing meets that bar); (2) each role reads its same-role peer's `context.md` (and matching `memory/contract-<kind>.md` node) in the other active crew(s) and discusses or escalates contradictions. Durable cross-crew role rules are promoted into versioned documentation or instructions via `Admin@`.
 
 ```{toctree}
 :hidden:
@@ -34,7 +33,6 @@ Architect
 Developer
 Tester
 Quality
-Release
 Research
 Technical Writer
 Admin

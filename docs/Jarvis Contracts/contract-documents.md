@@ -48,7 +48,7 @@ Every Contract kind inherits these rules, including a kind added later. A Contra
 2. **Scope change.** The template carries the scope-change rule of the previous section where the intent and the artifact rows meet.
 3. **Single ownership statement.** The template names each artifact's owner once, in its owner table, and names no artifact owner in a section heading.
 4. **Presenting the Contract for a User-owned gate.** In the step that asks the User to set a User-owned gate, the asking actor presents the Contract document to the User for review within that same step, because the User reviews it before deciding. The default is opening the document in the User's editor; an adopting project may name its own way.
-5. **Refresh on acknowledgement.** The receiving actor re-reads its own `context.md`, its role card, and the Contract, then verifies the committed `Current responsibility` before it acknowledges. The shared Contract-handling instruction states this for every kind.
+5. **Refresh on acknowledgement.** The receiving actor re-reads its own `context.md`, any `memory/contract-<kind>.md` matching the Contract's kind when present in its memory graph, its role card, and the Contract, then verifies the committed `Current responsibility` before it acknowledges. The shared Contract-handling instruction states this for every kind.
 
 ## Tailoring
 
