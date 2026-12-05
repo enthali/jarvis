@@ -1,6 +1,6 @@
 # Process Change Contract: crew-based-release
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Admin<br>
 **Current responsibility:** Project Manager@<br>
 **Assigned crew:** Crew1<br>
@@ -53,20 +53,20 @@ Out of scope: product source code, product specifications/Needs, packaging and C
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, scope, and observable outcome approved | approved |
 | Contract release | yes | User | Explicit authorization to start artifact work | approved (2026-12-05 07:35 CET) |
-| Version control | yes | Project Manager | Local branch `feature/process-change-crew-based-release` squash-integrated into `development` at closure and commit recorded | pending |
+| Version control | yes | Project Manager | Local branch `feature/process-change-crew-based-release` squash-integrated into `development` at closure and commit recorded | integrated |
 | Changed process documents | yes | Admin | Included documents, rationale, applicable checks, and affected process-owner and described-actor consultations are linked | complete |
 | Tests reading `release.md` | yes (User exception, 2026-12-05 07:46 CET) | Developer | `release-channel.test.ts`, `release-notes-publication-system.test.ts` and `docs-workflow.test.ts` pass against the new `release.md` in `Crew1` (3 files, 74 tests); changed assertions are listed below | complete |
 | Requirement-level check of those tests | yes (User exception) | Tester | `564c45cd` assertions reviewed against `REQ_REL_CHANNEL` AC-7, `REQ_REL_RELEASEACTION` AC-8 and `REQ_REL_DOCSWORKFLOW` AC-9; no weakening; focused command passes 3 files / 74 tests | complete |
 | Quality review | yes | Quality | Both process findings resolved at `b00936c5`; 74 focused tests and strict Sphinx passed | proceed |
 | User validation | yes | User | User selected `Accept crew-based Release process` in Quality's validation prompt | accepted |
-| Closure | yes | Project Manager | Closure checklist satisfied | pending |
+| Closure | yes | Project Manager | Closure checklist satisfied | complete |
 
 ## Version Control
 
-**Status:** pending<br>
+**Status:** integrated<br>
 **Integration target:** `development`<br>
 **Working branch:** `feature/process-change-crew-based-release`<br>
-**Integration evidence:** pending
+**Integration evidence:** squash `4f7b2947` on `development`
 
 ## Changed Process Documents
 
@@ -128,19 +128,19 @@ After Quality's `proceed` (`Open Findings` is `None`), `Quality@CrewN` presents 
 
 ## Closure
 
-**Status:** pending
+**Status:** complete
 
 `Project Manager@` acquires `development` (`REQUEST development FOR process-change-crew-based-release` from `Admin@`), integrates `feature/process-change-crew-based-release`, runs `syspilot.contract-statistics`, completes the checklist below, sets header Status `closed` and Closure Status `complete`, and commits that closed Contract state on `development` while still holding `GRANTED development`. Only after the closure commit exists on `development` does `Project Manager@` send `RELEASE development`, `RELEASE Crew1`, and `UNREGISTER feature/process-change-crew-based-release` to `Admin@`.
 
-- [ ] Intent is approved and Contract release is approved.
-- [ ] Every included changed document has completion evidence.
-- [ ] Affected process-owner and described-actor consultations are recorded and addressed.
-- [ ] Quality recorded the peer sets, reading evidence, findings, and all four limits.
-- [ ] Quality's current judgment is `proceed` and Open Findings contains `None`.
-- [ ] The User accepted the observable outcome, or explicit User delegation is recorded in the artifact row.
-- [ ] Every included row is terminal and the current blocker is `none`.
-- [ ] The integration commit on `development` is recorded.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed` and the final Contract state and owned artifacts are committed together on `development` before `RELEASE development`, `RELEASE Crew1`, and `UNREGISTER feature/process-change-crew-based-release` are sent.
+- [x] Intent is approved and Contract release is approved.
+- [x] Every included changed document has completion evidence.
+- [x] Affected process-owner and described-actor consultations are recorded and addressed.
+- [x] Quality recorded the peer sets, reading evidence, findings, and all four limits.
+- [x] Quality's current judgment is `proceed` and Open Findings contains `None`.
+- [x] The User accepted the observable outcome, or explicit User delegation is recorded in the artifact row.
+- [x] Every included row is terminal and the current blocker is `none`.
+- [x] The integration commit on `development` is recorded.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed` and the final Contract state and owned artifacts are committed together on `development` before `RELEASE development`, `RELEASE Crew1`, and `UNREGISTER feature/process-change-crew-based-release` are sent.
 
-**Final outcome:** pending
+**Final outcome:** The separate `Release` actor is retired. A Release is a Contract run by `Admin@CrewN` on `release/v{version}` in one crew worktree, dispatched, validated and closed like every other Contract, with `Quality@CrewN` recording the User's decisions and `Project Manager@` holding `development` for back-merge and closure; `Release/context.md` lives on as `memory/contract-release.md` under `Admin@Crew1`/`Admin@Crew2`; `contract-handling.instructions.md` carries the contract-scoped memory rule; the three tests that read `release.md` follow the new text. User accepted the process on 2026-12-05; this is not a publication and not a Public content approval. Squash `4f7b2947` on `development`; branch retained; unreleased.
