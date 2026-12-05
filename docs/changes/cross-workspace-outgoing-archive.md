@@ -1,6 +1,6 @@
 # Change Contract: cross-workspace-outgoing-archive
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager@<br>
 **Assigned crew:** Crew2<br>
@@ -72,7 +72,7 @@ Out of scope: delivery semantics, the message tree, auto-delivery, and archiving
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization to start the change; set by the User only | approved (2026-12-05 08:09 CET) |
-| Version control | yes | Project Manager | Local branch `feature/cross-workspace-outgoing-archive` in `Crew2`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/cross-workspace-outgoing-archive` in `Crew2`; squash-integrated into `development` at closure; the branch is retained | merged |
 | Product specification | yes | Architect | 13 Needs updated across `us_flow.rst`, `req_msg.rst`, `req_flow.rst`, `spec_msg.rst`, `spec_com.rst`, `spec_flow.rst` (including post-publication archive failure partial outcome and archive/Requeue clause reconciliation); strict Sphinx `-W --keep-going -E` and 3 spec test suites pass | done |
 | Infrastructure impact | not applicable: no workflow, CI, packaging or build change; confirmed by Admin when the Architect hands on | Admin | none | not applicable |
 | Documentation impact | yes | Technical Writer | Updated `docs/user guides/core.md`, `docs/user guides/flow.md`, and `packages/flow/README.md` at `7dea16ee`; `docs/build.ps1 -Clean` passed | done |
@@ -80,7 +80,7 @@ Out of scope: delivery semantics, the message tree, auto-delivery, and archiving
 | Test design | yes | Tester | Requirement-level tests and validation procedures trace to the changed specification | done (see Test Design) |
 | Quality review and test execution | yes | Quality | `proceed`: partial outcome and Settings verified at `08c42008`, Requeue verification at `0b7eff29`, and observable redelivery wording at `0fcdb188`; no open findings | done |
 | User validation | yes | User | User confirmed the live Alpha/Beta round trip and Message Flow result on 2026-12-05; separate verification coverage is recorded below | accepted |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | closed |
 
 ## Product Specification
 
@@ -230,16 +230,16 @@ After `Quality@Crew2` records `proceed`, `Quality@Crew2` presents the observable
 
 ## Closure
 
-**Status:** pending
+**Status:** closed
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development` before `RELEASE development`, `RELEASE Crew2` and `UNREGISTER feature/cross-workspace-outgoing-archive` are sent.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development` before `RELEASE development`, `RELEASE Crew2` and `UNREGISTER feature/cross-workspace-outgoing-archive` are sent.
 
-**Final outcome:** pending
+**Final outcome:** A message an Actor sends to an Actor of another workspace is written into the sender's own `.jarvis/messages/archive/` at send time, so the message log and the Message Flow diagram show both directions of a conversation. It follows `jarvis.messages.logging`, a message to the own workspace is archived once on receipt, and the requeue of an outgoing entry no longer places it into the local inbox. User accepted the live Alpha/Beta round trip and the Message Flow result on 2026-12-05. Squash `bf94c4fb` on `development`, rebuilt after the merge (compile exit 0, 115 tests in the six affected files pass); branch retained; unreleased.
