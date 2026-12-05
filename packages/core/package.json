@@ -34,7 +34,8 @@
     "onView:jarvisMessages",
     "onView:jarvisReminders",
     "onView:jarvisHeartbeat",
-    "onView:jarvisActors"
+    "onView:jarvisActors",
+    "onView:jarvisResources"
   ],
   "main": "./out/extension.js",
   "types": "./out/engine/index.d.ts",
@@ -98,6 +99,10 @@
           "id": "jarvisHeartbeat",
           "name": "Heartbeat",
           "when": "config.jarvis.heartbeat.enabled == true"
+        },
+        {
+          "id": "jarvisResources",
+          "name": "Resources"
         }
       ]
     },
@@ -119,6 +124,8 @@
       { "command": "jarvis.refreshHeartbeat", "title": "Jarvis: Refresh Heartbeat", "icon": "$(refresh)" },
       { "command": "jarvis.filterMessagesPendingOn", "title": "Show Only Pending Messages", "icon": "$(filter)" },
       { "command": "jarvis.filterMessagesPendingOff", "title": "Show All Actors", "icon": "$(filter-filled)" },
+      { "command": "jarvis.forceReleaseResource", "title": "Force Release", "icon": "$(unlock)" },
+      { "command": "jarvis.removeResourceWaiter", "title": "Remove from Queue", "icon": "$(trash)" },
       { "command": "jarvis.revealInExplorer", "title": "Reveal in Explorer" },
       { "command": "jarvis.revealInOS", "title": "Reveal in File Explorer" },
       { "command": "jarvis.openInTerminal", "title": "Open in Terminal" },
@@ -143,6 +150,8 @@
         { "command": "jarvis.refreshHeartbeat", "when": "false" },
         { "command": "jarvis.filterMessagesPendingOn", "when": "false" },
         { "command": "jarvis.filterMessagesPendingOff", "when": "false" },
+        { "command": "jarvis.forceReleaseResource", "when": "false" },
+        { "command": "jarvis.removeResourceWaiter", "when": "false" },
         { "command": "jarvis.revealInExplorer", "when": "false" },
         { "command": "jarvis.revealInOS", "when": "false" },
         { "command": "jarvis.openInTerminal", "when": "false" },
@@ -166,6 +175,8 @@
         { "command": "jarvis.filterMessagesPendingOff", "when": "view == jarvisMessages && jarvis.messages.filterPending", "group": "navigation@1" }
       ],
       "view/item/context": [
+        { "command": "jarvis.forceReleaseResource", "when": "viewItem == jarvisResourceHeld", "group": "inline@1" },
+        { "command": "jarvis.removeResourceWaiter", "when": "viewItem == jarvisResourceWaiter", "group": "inline@1" },
         { "command": "jarvis.sendMessages", "when": "viewItem == jarvisSessionAutoDeliver || viewItem == jarvisSessionPaused", "group": "inline@1" },
         { "command": "jarvis.pauseDelivery", "when": "viewItem == jarvisSessionAutoDeliver", "group": "inline@2" },
         { "command": "jarvis.resumeDelivery", "when": "viewItem == jarvisSessionPaused", "group": "inline@2" },

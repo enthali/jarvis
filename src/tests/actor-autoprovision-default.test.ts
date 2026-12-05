@@ -1,6 +1,6 @@
 /**
  * REQ_MOD_ACTORRULES AC-3 / SPEC_MOD_ACTORRULES AC-1..AC-3: jarvis.actor.autoProvision defaults to true
- * in the manifest and in the runtime fallback; unset provisions the three files, explicit false removes them.
+ * in the manifest and in the runtime fallback; unset provisions the bundled files, explicit false removes them.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
@@ -44,7 +44,7 @@ describe('jarvis.actor.autoProvision defaults to true', () => {
             const unset = vscode.workspace.getConfiguration('jarvis.actor').get<boolean>('autoProvision', true);
 
             await provisionModuleAssets(ctx, { namespace: 'jarvis-actor', instructionsSourceDir: sourceDir, enabled: unset });
-            expect(bundled).toHaveLength(3);
+            expect(bundled).toHaveLength(4);
             for (const n of bundled) {
                 expect(fs.readFileSync(path.join(target, n))).toEqual(fs.readFileSync(path.join(sourceDir, n)));
             }

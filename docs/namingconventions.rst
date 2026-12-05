@@ -67,6 +67,11 @@ Theme Abbreviations
      - Message Flow Visualization (separate add-on module, D3 chord diagram of
        inter-agent message flow, Webview Panel editor tab)
      - ``US_FLOW_CHORDVIEW``, ``REQ_FLOW_WEBVIEWPANEL``, ``SPEC_FLOW_CHORDRENDER``
+   * - ``RES``
+     - Resource Mutex (exclusive named resources, FIFO waiting queues,
+       ``Resource`` wake-up messages, generated catalog instruction, Resources
+       sidebar view)
+     - ``US_RES_MUTEX``, ``REQ_RES_TOOLS``, ``SPEC_RES_STORE``
    * - ``AC``
      - Acceptance Criteria (type ``ac``): ``AC_<AREA>_<NAME>``, where the area is the
        theme of the story the criterion validates; ``MOD_`` modules and ``ROOT_JARVIS``

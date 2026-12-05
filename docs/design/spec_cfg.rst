@@ -366,10 +366,30 @@ Configuration Design Specifications
         { rel: '.jarvis/state/',             durability: 'transient' },
         { rel: '.jarvis/heartbeat.yaml',     durability: 'transient' },
         { rel: '.jarvis/reminders.yaml',     durability: 'transient' },
-        { rel: 'jarvis-*',                   durability: 'transient' },   // files Jarvis generates into shared directories (REQ_MOD_ACTORRULES AC-2)
+        { rel: '.jarvis/resources.yaml',     durability: 'transient' },
+        { rel: '.jarvis/resourcelogs/',      durability: 'transient' },
+        { rel: 'jarvis-*',                   durability: 'transient' },   // files Jarvis generates into shared directories (REQ_MOD_ACTORRULES AC-2, REQ_RES_INSTRUCTIONS AC-4)
         { rel: '!packages/*/assets/**',      durability: 'transient' },   // the asset sources of this repository stay tracked
         { rel: '.jarvis/actors/',            durability: 'durable' },
       ];
+
+      /** Resource mutex state and operation log paths (REQ_RES_STATE_LOG). */
+      export function getResourcesPath(): string | undefined {
+        const dir = getJarvisDir();
+        return dir ? path.join(dir, 'resources.yaml') : undefined;
+      }
+
+      export function getResourceLogsDir(): string | undefined {
+        const dir = getJarvisDir();
+        return dir ? path.join(dir, 'resourcelogs') : undefined;
+      }
+
+      export function ensureResourceLogsDir(): string | undefined {
+        const dir = getResourceLogsDir();
+        if (!dir) { return undefined; }
+        fs.mkdirSync(dir, { recursive: true });
+        return dir;
+      }
 
       /** (GH #60) The entries of the managed .gitignore region, in declaration
        *  order. Independent of whether a workspace is open — the region

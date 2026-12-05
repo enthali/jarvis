@@ -43,9 +43,10 @@ capability modules. Install only what you need.
   commands, or single-shot LLM agent steps. Each agent step must name `vendor` and `model`
   (the model ID); there is no default or fallback. Use **Jarvis: List Language Models** or `jarvis_listModels` to inspect the pairs
   currently offered to Jarvis by VS Code.
-- **Messaging, reminders & LM tools** — an inter-actor inbox (also between workspaces on the same machine) with automatic (active by default, pauseable per Actor) or manual delivery announcements, reminders, and the four Agent Host tools (`jarvis_sendMessage`, `jarvis_receiveMessage`, `jarvis_listActors`, `jarvis_createActorSession`). Extension tools remain available under package-prefixed references such as `#jarvis_core_listModels`, `#jarvis_core_createActor`, and `#jarvis_kanban_openKanbanBoard` while the chat is open in a window running Jarvis.
+- **Messaging, reminders & LM tools** — an inter-actor inbox (also between workspaces on the same machine) with automatic (active by default, pauseable per Actor) or manual delivery announcements, reminders, and the Agent Host messaging tools (`jarvis_sendMessage`, `jarvis_receiveMessage`, `jarvis_listActors`, `jarvis_createActorSession`). Extension tools remain available under package-prefixed references such as `#jarvis_core_listModels`, `#jarvis_core_createActor`, and `#jarvis_kanban_openKanbanBoard` while the chat is open in a window running Jarvis.
+- **Resources** — deterministic exclusive-resource mutex across workspace Actors and worktrees, with FIFO waiting, `Resource` inbox wake-ups, five Agent Host tools (`jarvis_acquireResource`, `jarvis_releaseResource`, `jarvis_listResources`, `jarvis_createResource`, `jarvis_deleteResource`), a generated resource catalog instruction, and a **Resources** sidebar view with **Force Release** and **Remove from Queue**
 - **Module asset provisioning** — `provisionModuleAssets(context, config)` lets any add-on self-install its own bundled Copilot Skills/Instructions into the workspace's `.github/skills/` and `.github/instructions/` on activation; namespaced, idempotent, and orphan-safe, without touching user-authored or other modules' files
-- **Actor kernel instructions** — core ships three bundled Copilot Instructions files (`jarvis-actor.kernel`, `jarvis-actor.memory`, `jarvis-actor.authoring`) that teach AI assistants the Jarvis actor behavioral contract; provisioned by default, opt out via `jarvis.actor.autoProvision: false`
+- **Actor kernel instructions** — core ships four bundled Copilot Instructions files (`jarvis-actor.kernel`, `jarvis-actor.memory`, `jarvis-actor.authoring`, `jarvis-actor.resources`) that teach AI assistants the Jarvis actor behavioral contract; provisioned by default, opt out via `jarvis.actor.autoProvision: false`
 
 ### Jarvis PIM
 
@@ -58,7 +59,7 @@ capability modules. Install only what you need.
 
 ### Jarvis MCP
 
-- Opt-in MCP HTTP transport (`jarvis.mcp.enabled: true`) exposes tools in the Jarvis engine registry, including those contributed by installed modules. The four Agent Host tools are not in that registry and are not exposed.
+- Opt-in MCP HTTP transport (`jarvis.mcp.enabled: true`) exposes tools in the Jarvis engine registry, including those contributed by installed modules. The Agent Host messaging and resource tools are not in that registry and are not exposed.
 
 ### Jarvis Message Flow
 

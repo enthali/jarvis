@@ -16,6 +16,7 @@ Design Specifications describe **how** requirements are fulfilled technically.
    spec_aut
    spec_msg
    spec_com
+   spec_res
    spec_pim
    spec_olk
    spec_rec

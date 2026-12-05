@@ -17,6 +17,7 @@ export interface QueuedMessage {
     text: string;        // message content
     timestamp: string;   // ISO 8601 UTC
     notified?: boolean;  // true after the auto-delivery announcement was handed to the Agent Host (inbox only)
+    resourceWakeUpId?: string;
 }
 
 export interface StoredMessage extends QueuedMessage {
@@ -95,6 +96,7 @@ function parseMessage(dir: string, name: string): StoredMessage | undefined {
         }
         const message: StoredMessage = { id: name, destination: raw.destination, sender: raw.sender, text: raw.text, timestamp: raw.timestamp };
         if (raw.notified) { message.notified = true; }
+        if (typeof raw.resourceWakeUpId === 'string') { message.resourceWakeUpId = raw.resourceWakeUpId; }
         return message;
     } catch (err) {
         if (!isEnoent(err)) { warn(`message store: skipping unreadable ${name}: ${err instanceof Error ? err.message : err}`); }
@@ -168,6 +170,7 @@ function migrateLegacyFile(legacyPath: string, targetDir: string): void {
         if (fs.existsSync(path.join(targetDir, filename)) || fs.existsSync(path.join(path.dirname(targetDir), 'archive', filename))) { continue; }
         const body: QueuedMessage = { destination: entry.destination, sender: entry.sender, text: entry.text, timestamp: entry.timestamp };
         if (entry.notified) { body.notified = true; }
+        if (entry.resourceWakeUpId) { body.resourceWakeUpId = entry.resourceWakeUpId; }
         publish(targetDir, filename, JSON.stringify(body, null, 2));
     }
     try { fs.unlinkSync(legacyPath); } catch { /* best-effort */ }
@@ -253,17 +256,18 @@ export function readQueue(messagesDir: string): StoredMessage[] {
 }
 
 /** Publishes one message atomically and returns its stored representation. */
-function publishMessage(dir: string, destination: string, sender: string, text: string, timestamp: string): StoredMessage {
+function publishMessage(dir: string, destination: string, sender: string, text: string, timestamp: string, resourceWakeUpId?: string): StoredMessage {
     const id = `${timestampSafe(timestamp)}-${crypto.randomUUID()}.json`;
     const message: QueuedMessage = { destination, sender, text, timestamp };
+    if (resourceWakeUpId) { message.resourceWakeUpId = resourceWakeUpId; }
     publish(dir, id, JSON.stringify(message, null, 2));
     return { id, ...message };
 }
 
 /** Publishes one message atomically into inbox/ and returns its id; never writes to archive/. */
-export function appendMessage(messagesDir: string, destination: string, sender: string, text: string, timestamp: string = nextTimestamp()): string {
+export function appendMessage(messagesDir: string, destination: string, sender: string, text: string, timestamp: string = nextTimestamp(), resourceWakeUpId?: string): string {
     if (!messagesDir) { return ''; }
-    return publishMessage(inboxDir(messagesDir), destination, sender, text, timestamp).id;
+    return publishMessage(inboxDir(messagesDir), destination, sender, text, timestamp, resourceWakeUpId).id;
 }
 
 /** Publishes one inbox message and returns its timestamp for downstream audit logging. */
@@ -293,6 +297,7 @@ export function popMessage(messagesDir: string, destination: string, archive: bo
             if (!stored) { continue; } // received or deleted after the scan
             const body: QueuedMessage = { destination: stored.destination, sender: stored.sender, text: stored.text, timestamp: stored.timestamp };
             if (stored.notified) { body.notified = true; }
+            if (stored.resourceWakeUpId) { body.resourceWakeUpId = stored.resourceWakeUpId; }
             message = body;
             if (archive) {
                 fs.mkdirSync(archiveDir(messagesDir), { recursive: true });

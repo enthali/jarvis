@@ -37,6 +37,8 @@ docs/_build/
 .jarvis/state/
 .jarvis/heartbeat.yaml
 .jarvis/reminders.yaml
+.jarvis/resources.yaml
+.jarvis/resourcelogs/
 jarvis-*
 !packages/*/assets/**
 # END JARVIS MANAGED
@@ -46,6 +48,8 @@ jarvis-*
 testdata/.jarvis/messages/
 testdata/.jarvis/heartbeat.yaml
 testdata/.jarvis/state/
+testdata/.jarvis/resources.yaml
+testdata/.jarvis/resourcelogs/
 
 # Extension Development Host isolated extensions (launch.json --extensions-dir)
 .vscode-test/

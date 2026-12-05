@@ -52,6 +52,26 @@ export function ensureMessagesDir(): string | undefined {
     return dir;
 }
 
+/** Returns <workspaceRoot>/.jarvis/resources.yaml, or undefined. */
+export function getResourcesPath(): string | undefined {
+    const dir = getJarvisDir();
+    return dir ? path.join(dir, 'resources.yaml') : undefined;
+}
+
+/** Returns <workspaceRoot>/.jarvis/resourcelogs, or undefined. */
+export function getResourceLogsDir(): string | undefined {
+    const dir = getJarvisDir();
+    return dir ? path.join(dir, 'resourcelogs') : undefined;
+}
+
+/** Ensures the resource log directory exists lazily on the first write. */
+export function ensureResourceLogsDir(): string | undefined {
+    const dir = getResourceLogsDir();
+    if (!dir) { return undefined; }
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+}
+
 /** Returns <workspaceRoot>/.jarvis/messages/inbox, or undefined. */
 export function getInboxDir(): string | undefined {
     const dir = getMessagesDir();
@@ -162,6 +182,8 @@ type Durability = 'transient' | 'durable';
 export const WORKSPACE_PATHS: ReadonlyArray<{ rel: string; durability: Durability }> = [
     { rel: '.jarvis/logs/',              durability: 'transient' },
     { rel: '.jarvis/messages/',          durability: 'transient' },
+    { rel: '.jarvis/resources.yaml',     durability: 'transient' },
+    { rel: '.jarvis/resourcelogs/',      durability: 'transient' },
     { rel: '.jarvis/state/',             durability: 'transient' },
     { rel: '.jarvis/heartbeat.yaml',     durability: 'transient' },
     { rel: '.jarvis/reminders.yaml',     durability: 'transient' },

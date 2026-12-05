@@ -483,7 +483,7 @@ Modular Delivery Design Specifications
 
 .. spec:: Actor Rule Set Provisioning
    :id: SPEC_MOD_ACTORRULES
-   :status: approved
+   :status: implemented
    :links: REQ_MOD_ACTORRULES; REQ_MOD_ACTORRULES_MIGRATE; SPEC_MOD_SKILL_PROVISION; SPEC_MOD_CORE_PKG
 
    **Description:**
@@ -501,6 +501,7 @@ Modular Delivery Design Specifications
             jarvis-actor.kernel.instructions.md
             jarvis-actor.memory.instructions.md
             jarvis-actor.authoring.instructions.md
+            jarvis-actor.resources.instructions.md
 
    No ``skills/`` directory — this set ships instructions only.
 
@@ -560,17 +561,17 @@ Modular Delivery Design Specifications
       "jarvis.actor.autoProvision": {
         "type": "boolean",
         "default": true,
-        "description": "Install the Jarvis actor rule files (kernel, memory, authoring) into .github/instructions/. On by default — set to false in workspaces that do not run Jarvis actors to remove them."
+        "description": "Automatically provision bundled actor instruction files into the workspace on activation. Default true — set to false in workspaces that do not use Jarvis actors to remove them."
       }
 
    **Acceptance Criteria:**
 
    * AC-1: With ``jarvis.actor.autoProvision`` unset, activation writes the
-     three files into ``.github/instructions/``; with it explicitly ``false``,
+     four files into ``.github/instructions/``; with it explicitly ``false``,
      activation writes nothing there.
-   * AC-2: With it ``true`` or unset, the three files appear with content
+   * AC-2: With it ``true`` or unset, the four files appear with content
      byte-identical to the bundled sources.
-   * AC-3: Setting it to ``false`` removes exactly those three files and
+   * AC-3: Setting it to ``false`` removes exactly those four files and
      leaves every other file in the directory untouched — including
      ``mermaid.instructions.md``, which is owned by the MermaidChart extension
      and appears in no Jarvis manifest.

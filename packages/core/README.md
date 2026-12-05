@@ -8,6 +8,7 @@ Jarvis Core is the actor harness for Visual Studio Code. Since 0.32.0 it support
 - **Messaging** — Actor inboxes (one file per message) with automatic announcements active by default (pause or resume per Actor in the Messages view; `queued` or `steering` delivery mode) or manual announcements through VS Code's Agent Host, also to Actors in other workspaces on the same machine; message content is read by a tool, never inserted into a prompt
 - **Reminders** — Set one-off, time-scheduled reminders; a due reminder is queued as a message to the Actor and announced under the normal delivery setting, with no VS Code notification of its own
 - **Heartbeat** — Periodic background jobs with a live status view in the activity bar
+- **Resources** — Deterministic mutex for exclusive named resources shared across workspace Actors, with FIFO queues, `Resource` inbox wake-ups, five Agent Host tools, and a **Resources** sidebar view with **Force Release** and **Remove from Queue**
 - **Engine API** — Extension point for add-ons (PIM, Recorder, MCP) to register tools and to self-provision their bundled Copilot Skills/Instructions into `.github/` via `provisionModuleAssets`
 
 ## Add-ons
@@ -44,7 +45,7 @@ The Jarvis client publishes and approves its own four tools:
 | `jarvis_listActors(workspace?)` | List Actor addresses and short descriptions; with `workspace`, those of another workspace. |
 | `jarvis_createActorSession(actor)` | Find or create an Actor chat and return its session address. |
 
-Remove `senderSession` and `destination` from send and receive calls in existing instructions and skills; all four tools reject unexpected arguments before taking any action. These tools are not exposed through MCP. The old session-list, read-message, send-to-session and prompt-injection tools, the Inject Prompt command and `jarvis.messages.notificationTemplate` are removed. Provisioning refreshes bundled instructions when enabled; project-owned copies require manual updates.
+Remove `senderSession` and `destination` from send and receive calls in existing instructions and skills; all four tools reject unexpected arguments before taking any action. For exclusive workspace resources (FIFO queues, `Resource` wake-ups, and the **Resources** view), Jarvis also provides five Agent Host resource tools (`jarvis_acquireResource`, `jarvis_releaseResource`, `jarvis_listResources`, `jarvis_createResource`, `jarvis_deleteResource`) described in the [Core guide](../../docs/user%20guides/core.md#resources). None of these Agent Host tools are exposed through MCP. The old session-list, read-message, send-to-session and prompt-injection tools, the Inject Prompt command and `jarvis.messages.notificationTemplate` are removed. Provisioning refreshes bundled instructions when enabled; project-owned copies require manual updates.
 
 Messages to Actors in other workspaces on the same machine, and the one-file-per-message store with its automatic migration, are described in the [Core guide](../../docs/user%20guides/core.md#messages-to-other-workspaces). Actors can also work in separate Git worktrees of one repository, with their own chats and a shared message queue; see [Actors in Git worktrees](../../docs/user%20guides/core.md#actors-in-git-worktrees).
 

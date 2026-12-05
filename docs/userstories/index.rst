@@ -16,6 +16,7 @@ User Stories or Stakeholder needs describe **why** functionality is needed from 
    us_aut
    us_msg
    us_com
+   us_res
    us_pim
    us_rec
    us_actor

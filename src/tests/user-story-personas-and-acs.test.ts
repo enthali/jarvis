@@ -37,7 +37,7 @@ const FORBIDDEN: [string, RegExp][] = [
 
 describe('User Story personas (GH #33)', () => {
     it('finds all stories', () => {
-        expect(files.length).toBe(13);
+        expect(files.length).toBe(14);
         expect(stories.length).toBeGreaterThanOrEqual(68);
     });
 

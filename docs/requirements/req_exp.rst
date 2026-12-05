@@ -25,11 +25,12 @@ Explorer Requirements
 
    **Description:**
    The extension SHALL provide tree views inside the Jarvis sidebar: the
-   ACTORS view (``REQ_ACTOR_TREE``), "Messages", "Heartbeat", and
-   "Categories". The Messages view displays message destinations and queued
-   messages per ``REQ_MSG_EXPLORER``. The Categories view displays Outlook
-   categories (see ``REQ_PIM_CATVIEW``). Visibility of Messages and Heartbeat
-   follows their feature toggles (``REQ_CFG_TOGGLES``).
+   ACTORS view (``REQ_ACTOR_TREE``), "Messages", "Reminders", "Heartbeat",
+   "Resources" (``REQ_RES_VIEW``), and "Categories". The Messages view displays
+   message destinations and queued messages per ``REQ_MSG_EXPLORER``. The
+   Categories view displays Outlook categories (see ``REQ_PIM_CATVIEW``).
+   Visibility of Messages and Heartbeat follows their feature toggles
+   (``REQ_CFG_TOGGLES``).
 
    **Acceptance Criteria:**
 
@@ -43,11 +44,12 @@ Explorer Requirements
    * AC-4: The sidebar contains a "Heartbeat" tree view.
    * AC-5: The sidebar contains a "Categories" tree view (visible when
      categories are enabled — see ``REQ_PIM_CATVIEW`` for visibility rules).
-   * AC-6: The Messages, Reminders, and Heartbeat tree views SHALL show VS
-     Code's native "Collapse All" title-bar button (``showCollapseAll: true``
-     on ``createTreeView()``); for the ACTORS view see ``REQ_ACTOR_TREE``
-     AC-9. This is UI convenience only — no change to tree content, node
-     structure, or click behavior.
+   * AC-6: The Messages, Reminders, Heartbeat, and Resources tree views SHALL
+     show VS Code's native "Collapse All" title-bar button
+     (``showCollapseAll: true`` on ``createTreeView()``); for the ACTORS view
+     see ``REQ_ACTOR_TREE`` AC-9. This is UI convenience only — no change to
+     tree content, node structure, or click behavior.
+   * AC-7: The sidebar contains a "Resources" tree view (``REQ_RES_VIEW``).
 
 
 .. req:: Background Cache with Reactive Tree Update
