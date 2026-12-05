@@ -104,10 +104,10 @@ describe('SPEC_ACTOR_CONTEXTMENU: package.json menu bindings (core)', () => {
     });
 
     it('jarvisActorFile has Open / Copy Path / Copy Full Path / Copy File Name', () => {
-        expect(items).toContainEqual({ command: 'jarvis.openActorFile', when: 'viewItem == jarvisActorFile', group: 'open' });
-        expect(items).toContainEqual({ command: 'jarvis.copyPath', when: 'viewItem == jarvisActorFile', group: 'clipboard@1' });
-        expect(items).toContainEqual({ command: 'jarvis.copyFullPath', when: 'viewItem == jarvisActorFile', group: 'clipboard@2' });
-        expect(items).toContainEqual({ command: 'jarvis.copyFileName', when: 'viewItem == jarvisActorFile', group: 'clipboard@3' });
+        expect(items).toContainEqual({ command: 'jarvis.openActorFile', when: 'viewItem =~ /^jarvisActorFile(:|$)/', group: 'open' });
+        expect(items).toContainEqual({ command: 'jarvis.copyPath', when: 'viewItem =~ /^jarvisActorFile(:|$)/', group: 'clipboard@1' });
+        expect(items).toContainEqual({ command: 'jarvis.copyFullPath', when: 'viewItem =~ /^jarvisActorFile(:|$)/', group: 'clipboard@2' });
+        expect(items).toContainEqual({ command: 'jarvis.copyFileName', when: 'viewItem =~ /^jarvisActorFile(:|$)/', group: 'clipboard@3' });
     });
 
     it('no menu entry or command is left for the removed touched-files function', () => {

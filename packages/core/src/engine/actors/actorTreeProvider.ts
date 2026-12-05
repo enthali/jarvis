@@ -172,7 +172,7 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
         if (element.kind === 'actorFile') {
             const item = new vscode.TreeItem(element.label, vscode.TreeItemCollapsibleState.None);
             item.resourceUri = vscode.Uri.file(element.filePath);
-            item.contextValue = 'jarvisActorFile';
+            item.contextValue = isTranscriptFile(element.filePath) ? 'jarvisActorFile:transcript' : 'jarvisActorFile';
             item.command = { command: 'jarvis.openActorFile', title: 'Open File', arguments: [element] };
             return item;
         }
@@ -182,4 +182,10 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
         item.contextValue = 'jarvisActorFileFolder';
         return item;
     }
+}
+
+function isTranscriptFile(filePath: string): boolean {
+    if (!filePath.toLowerCase().endsWith('.txt')) { return false; }
+    const segments = filePath.replace(/\\/g, '/').toLowerCase().split('/');
+    return segments.slice(0, -1).includes('transcripts');
 }
