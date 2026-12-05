@@ -151,9 +151,12 @@ Messaging User Stories
 
     **Acceptance Criteria:**
 
-    * AC-1: The Messages view lists the queued messages, grouped by target
-      session; when nothing is queued it shows the single entry
-      ``nothing to deliver``.
+    * AC-1: The Messages view lists discovered Actors (including those with zero
+      waiting messages) and any other destination with waiting messages, grouped
+      by target session. When the pending-messages filter is off and neither
+      Actors nor waiting messages exist, it shows the single entry ``nothing to
+      deliver``; when the filter is active (AC-5), only destinations with waiting
+      messages or the filtered empty state are shown.
     * AC-2: Clicking a message opens the message queue file and reveals that
       message. If the position cannot be determined, the file opens at its
       start, without an error dialog. Clicking only navigates: the queue and the
@@ -166,5 +169,10 @@ Messaging User Stories
       the Reminders view collapses every expanded node in one click. It only
       changes what is expanded: no node is removed, reordered, or reloaded, and
       no click action fires.
+    * AC-5: The User can toggle a filter in the Messages view to show only
+      Actors with waiting messages and can see when the filter is active; when
+      the filter is active and no messages are waiting, the view states this
+      clearly. The filtered view updates live as messages arrive or are
+      received and resets to showing all Actors when the window reloads.
 
 

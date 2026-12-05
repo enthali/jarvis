@@ -797,6 +797,15 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         messageProvider.reload();
         if (ahpClient?.isConnected()) { void announcer.runAuto(); }
     });
+    const filterMessagesPendingOnCommand = vscode.commands.registerCommand('jarvis.filterMessagesPendingOn', () => {
+        messageProvider.setFilterPending(true);
+        void vscode.commands.executeCommand('setContext', 'jarvis.messages.filterPending', true);
+    });
+    const filterMessagesPendingOffCommand = vscode.commands.registerCommand('jarvis.filterMessagesPendingOff', () => {
+        messageProvider.setFilterPending(false);
+        void vscode.commands.executeCommand('setContext', 'jarvis.messages.filterPending', false);
+    });
+    void vscode.commands.executeCommand('setContext', 'jarvis.messages.filterPending', false);
 
     // cancelReminder tree command
     const cancelReminderCommand = vscode.commands.registerCommand('jarvis.cancelReminder', (node?: ReminderNode) => {
@@ -875,6 +884,8 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         openReminderFileCommand,
         pauseDeliveryCommand,
         resumeDeliveryCommand,
+        filterMessagesPendingOnCommand,
+        filterMessagesPendingOffCommand,
         { dispose: () => clearInterval(pollInterval) },
         vscode.workspace.onDidChangeConfiguration(e => {
             if (e.affectsConfiguration('jarvis.scanInterval')) { syncScannerTimer(); }

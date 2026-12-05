@@ -52,10 +52,12 @@ Message Queue Requirements
    :links: US_COM_SEND; REQ_EXP_TREEVIEW; REQ_MSG_EDITORPLACEMENT
 
    **Description:**
-   The Messages tree view SHALL display every discovered Actor (and any
-   additional destination that has pending messages) as a root-level node with
-   its pending message count and active/paused auto-delivery state
-   (``REQ_MSG_AUTODELIVER_TREE``).
+   The Messages tree view SHALL display root-level destination nodes with their
+   pending message count and active/paused auto-delivery state
+   (``REQ_MSG_AUTODELIVER_TREE``): when the pending-messages filter is off
+   (default), every discovered Actor plus any additional destination with
+   pending messages; when the filter is on, only destinations with waiting
+   messages.
 
    **Acceptance Criteria:**
 
@@ -64,9 +66,9 @@ Message Queue Requirements
    * AC-2: Each parent node SHALL display the count of pending messages as a
      suffix (e.g. ``Architect (0)`` or ``Scout@lab (3)``)
    * AC-3: Each child node SHALL display a truncated preview of the message text
-   * AC-4: When no Actor is discovered and the inbox is empty, a single node
-     with label ``nothing to deliver`` SHALL be shown (per ``REQ_EXP_TREEVIEW``
-     AC-8)
+   * AC-4: When the pending-messages filter is off, no Actor is discovered, and
+     the inbox is empty, a single node with label ``nothing to deliver`` SHALL
+     be shown (per ``REQ_EXP_TREEVIEW`` AC-3)
    * AC-5 (``ui-improvements`` CR): Clicking a session group node's label
      SHALL open that session's chat at the Main placement target when a
      live session already exists for that destination, or SHALL be a
@@ -74,6 +76,22 @@ Message Queue Requirements
      by ``REQ_MSG_EDITORPLACEMENT`` AC-10. The node remains expandable
      (AC-1) independent of this click binding, same pattern as
      ``REQ_ACTOR_TREE`` AC-10 for Actor nodes.
+   * AC-6: The ``jarvisMessages`` view title bar SHALL provide a filter toggle
+     that switches between showing all destinations (default off at activation)
+     and showing only destinations with waiting messages. The toggle SHALL show
+     visibly whether the filter is active (distinct icon and tooltip). The
+     filter state SHALL be session-only (not persisted across a window reload).
+   * AC-7: When the pending-messages filter is active, the tree SHALL list only
+     destinations that have at least one waiting message (``count > 0``):
+     active and paused Actors with 0 waiting messages SHALL be hidden, while
+     paused Actors with waiting messages SHALL remain visible with their paused
+     state and actions, and non-Actor pending destinations SHALL remain
+     visible. When the filter is active and no destination has waiting
+     messages, the tree SHALL show a single non-collapsible item labeled
+     ``No pending messages (filter active)``.
+   * AC-8: While the filter is active, the tree SHALL refresh automatically
+     when messages arrive, are received, or are deleted, so rows appear and
+     disappear without requiring a manual refresh.
 
 .. req:: Delete Individual Message
    :id: REQ_MSG_DELETE
@@ -206,17 +224,21 @@ Message Queue Requirements
    :links: US_COM_DELIVERY; REQ_MSG_AUTODELIVER_CONFIG; REQ_MSG_EXPLORER
 
    **Description:**
-   The Messages tree view SHALL display every discovered Actor directly at root
-   level (with no separate "Auto Delivery" group node), showing its pending
-   message count and active vs. paused state directly on the row.
+   The Messages tree view SHALL display visible destinations directly at root
+   level (with no separate "Auto Delivery" group node), showing each
+   destination's pending message count and active vs. paused state directly on
+   the row. Root-level visibility follows ``REQ_MSG_EXPLORER`` (all discovered
+   Actors when the pending-messages filter is off; only destinations with
+   waiting messages when the filter is on).
 
    **Acceptance Criteria:**
 
-   * AC-1: Every discovered addressable Actor SHALL appear as a root-level
-     session node in the Messages tree, including when it has 0 pending messages
-     (e.g. ``Architect (0)``). Any non-Actor destination that currently has
-     pending messages in ``inbox/`` SHALL also appear at root level so its
-     messages remain visible and deletable.
+   * AC-1: When the pending-messages filter is off, every discovered
+     addressable Actor SHALL appear as a root-level session node in the
+     Messages tree, including when it has 0 pending messages (e.g.
+     ``Architect (0)``), together with any non-Actor destination that currently
+     has pending messages in ``inbox/``. When the filter is active, visibility
+     follows ``REQ_MSG_EXPLORER`` AC-6..AC-8.
    * AC-2: There SHALL be NO "Auto Delivery" group node.
    * AC-3: An Actor node whose auto-delivery is active (not in
      ``delivery-paused.json``) SHALL show a green play/deliver arrow icon and

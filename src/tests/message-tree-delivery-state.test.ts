@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ThemeColor, ThemeIcon } from 'vscode';
+import * as fs from 'fs';
+import * as path from 'path';
 
 const state = vi.hoisted(() => ({
     messages: [] as Array<{ id: string; destination: string; sender: string; text: string; timestamp: string }>,
@@ -11,7 +13,7 @@ vi.mock('../../packages/core/src/engine/sessions/messageQueue', () => ({
     readDeliveryPaused: () => state.paused,
 }));
 
-import { MessageTreeProvider, type SessionGroupNode } from '../../packages/core/src/apps/session/messageTreeProvider';
+import { MessageTreeProvider, type MessageNode, type SessionGroupNode } from '../../packages/core/src/apps/session/messageTreeProvider';
 
 describe('SPEC_MSG_AUTODELIVER_TREE: flat opt-out Messages view', () => {
     it('shows every Actor, including zero-message Actors, followed by non-Actor pending destinations', () => {
@@ -45,5 +47,102 @@ describe('SPEC_MSG_AUTODELIVER_TREE: flat opt-out Messages view', () => {
         expect(((active.iconPath as ThemeIcon).color as ThemeColor).id).toBe('charts.green');
         expect(paused.contextValue).toBe('jarvisSessionPaused');
         expect((paused.iconPath as ThemeIcon).id).toBe('debug-pause');
+    });
+
+    it('defaults to all Actors, then shows only Actors with pending messages while preserving pause state', () => {
+        state.messages = [
+            { id: 'one.json', destination: 'Developer', sender: 'Sender', text: 'one', timestamp: 't1' },
+            { id: 'two.json', destination: 'External', sender: 'Sender', text: 'two', timestamp: 't2' },
+        ];
+        state.paused = ['Developer'];
+        const provider = new MessageTreeProvider(() => '/messages', () => ['Architect', 'Developer']);
+
+        expect(provider.getChildren().map(node => node.kind)).toEqual(['session', 'session', 'session']);
+        provider.setFilterPending(true);
+
+        const nodes = provider.getChildren().filter((node): node is SessionGroupNode => node.kind === 'session');
+        expect(nodes.map(node => [node.destination, node.label, node.paused])).toEqual([
+            ['Developer', 'Developer (1)', true],
+            ['External', 'External (1)', false],
+        ]);
+    });
+
+    it('uses a clear filtered empty state and emits refreshes as queue changes appear and disappear', () => {
+        state.messages = [];
+        state.paused = [];
+        const provider = new MessageTreeProvider(() => '/messages', () => ['Architect']);
+        const refreshes: Array<MessageNode | undefined> = [];
+        const subscription = provider.onDidChangeTreeData(node => refreshes.push(node));
+        provider.setFilterPending(true);
+
+        const empty = provider.getChildren()[0];
+        expect(provider.getTreeItem(empty).label).toBe('No pending messages (filter active)');
+
+        state.messages = [
+            { id: 'one.json', destination: 'Architect', sender: 'Sender', text: 'one', timestamp: 't1' },
+        ];
+        provider.reload();
+        expect(provider.getChildren().filter(node => node.kind === 'session')).toHaveLength(1);
+        expect(refreshes).toEqual([undefined, undefined]);
+
+        state.messages = [];
+        provider.reload();
+        expect(provider.getTreeItem(provider.getChildren()[0]).label).toBe('No pending messages (filter active)');
+        expect(refreshes).toEqual([undefined, undefined, undefined]);
+        subscription.dispose();
+    });
+
+    it('restores the existing unfiltered empty state when the filter is turned off', () => {
+        state.messages = [];
+        const provider = new MessageTreeProvider(() => '/messages', () => []);
+
+        provider.setFilterPending(true);
+        provider.setFilterPending(false);
+
+        expect(provider.getTreeItem(provider.getChildren()[0]).label).toBe('nothing to deliver');
+    });
+});
+
+describe('SPEC_MSG_TREEPROVIDER: pending-messages toolbar filter', () => {
+    const root = path.resolve(__dirname, '../..');
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'packages/core/package.json'), 'utf8'));
+    const extension = fs.readFileSync(path.join(root, 'packages/core/src/extension.ts'), 'utf8');
+
+    it('contributes mutually exclusive title commands with visible state and no palette entry', () => {
+        const commands = manifest.contributes.commands;
+        expect(commands).toContainEqual({
+            command: 'jarvis.filterMessagesPendingOn',
+            title: 'Show Only Pending Messages',
+            icon: '$(filter)',
+        });
+        expect(commands).toContainEqual({
+            command: 'jarvis.filterMessagesPendingOff',
+            title: 'Show All Actors',
+            icon: '$(filter-filled)',
+        });
+        expect(manifest.contributes.menus['view/title']).toEqual(expect.arrayContaining([
+            {
+                command: 'jarvis.filterMessagesPendingOn',
+                when: 'view == jarvisMessages && !jarvis.messages.filterPending',
+                group: 'navigation@1',
+            },
+            {
+                command: 'jarvis.filterMessagesPendingOff',
+                when: 'view == jarvisMessages && jarvis.messages.filterPending',
+                group: 'navigation@1',
+            },
+        ]));
+        expect(manifest.contributes.menus.commandPalette).toEqual(expect.arrayContaining([
+            { command: 'jarvis.filterMessagesPendingOn', when: 'false' },
+            { command: 'jarvis.filterMessagesPendingOff', when: 'false' },
+        ]));
+    });
+
+    it('initializes context false and updates provider state with each toolbar command', () => {
+        expect(extension).toContain("registerCommand('jarvis.filterMessagesPendingOn'");
+        expect(extension).toContain('messageProvider.setFilterPending(true)');
+        expect(extension).toContain("registerCommand('jarvis.filterMessagesPendingOff'");
+        expect(extension).toContain('messageProvider.setFilterPending(false)');
+        expect(extension.match(/setContext', 'jarvis\.messages\.filterPending', false/g)).not.toBeNull();
     });
 });

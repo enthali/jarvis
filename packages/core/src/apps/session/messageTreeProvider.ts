@@ -26,6 +26,7 @@ export interface MessageLeafNode {
 
 interface EmptyNode {
     kind: 'empty';
+    label: string;
 }
 
 export type MessageNode = SessionGroupNode | MessageLeafNode | EmptyNode;
@@ -38,6 +39,7 @@ export class MessageTreeProvider implements vscode.TreeDataProvider<MessageNode>
 
     private _onDidChangeTreeData = new vscode.EventEmitter<MessageNode | undefined>();
     readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
+    private filterPending = false;
 
     constructor(
         private readonly _queuePath: () => string,
@@ -46,6 +48,12 @@ export class MessageTreeProvider implements vscode.TreeDataProvider<MessageNode>
 
     reload(): void {
         this._onDidChangeTreeData.fire(undefined);
+    }
+
+    setFilterPending(value: boolean): void {
+        if (this.filterPending === value) { return; }
+        this.filterPending = value;
+        this.reload();
     }
 
     getChildren(element?: MessageNode): MessageNode[] {
@@ -68,8 +76,11 @@ export class MessageTreeProvider implements vscode.TreeDataProvider<MessageNode>
             const actors = [...new Set(this._actorAddresses())]
                 .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
             const actorSet = new Set(actors);
-            const destinations = [...actors, ...[...groups.keys()].filter(destination => !actorSet.has(destination))];
-            if (destinations.length === 0) { return [{ kind: 'empty' }]; }
+            const destinations = [...actors, ...[...groups.keys()].filter(destination => !actorSet.has(destination))]
+                .filter(destination => !this.filterPending || (groups.get(destination)?.length ?? 0) > 0);
+            if (destinations.length === 0) {
+                return [{ kind: 'empty', label: this.filterPending ? 'No pending messages (filter active)' : 'nothing to deliver' }];
+            }
             return destinations.map(destination => {
                 const children = groups.get(destination) ?? [];
                 return {
@@ -127,7 +138,7 @@ export class MessageTreeProvider implements vscode.TreeDataProvider<MessageNode>
 
         // empty node
         const item = new vscode.TreeItem(
-            'nothing to deliver',
+            element.label,
             vscode.TreeItemCollapsibleState.None
         );
         return item;

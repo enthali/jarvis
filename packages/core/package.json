@@ -117,6 +117,8 @@
       { "command": "jarvis.pauseHeartbeatJob", "title": "Jarvis: Pause Heartbeat Job", "icon": "$(debug-pause)" },
       { "command": "jarvis.resumeHeartbeatJob", "title": "Jarvis: Resume Heartbeat Job", "icon": "$(debug-continue)" },
       { "command": "jarvis.refreshHeartbeat", "title": "Jarvis: Refresh Heartbeat", "icon": "$(refresh)" },
+      { "command": "jarvis.filterMessagesPendingOn", "title": "Show Only Pending Messages", "icon": "$(filter)" },
+      { "command": "jarvis.filterMessagesPendingOff", "title": "Show All Actors", "icon": "$(filter-filled)" },
       { "command": "jarvis.revealInExplorer", "title": "Reveal in Explorer" },
       { "command": "jarvis.revealInOS", "title": "Reveal in File Explorer" },
       { "command": "jarvis.openInTerminal", "title": "Open in Terminal" },
@@ -139,6 +141,8 @@
         { "command": "jarvis.pauseHeartbeatJob", "when": "false" },
         { "command": "jarvis.resumeHeartbeatJob", "when": "false" },
         { "command": "jarvis.refreshHeartbeat", "when": "false" },
+        { "command": "jarvis.filterMessagesPendingOn", "when": "false" },
+        { "command": "jarvis.filterMessagesPendingOff", "when": "false" },
         { "command": "jarvis.revealInExplorer", "when": "false" },
         { "command": "jarvis.revealInOS", "when": "false" },
         { "command": "jarvis.openInTerminal", "when": "false" },
@@ -157,7 +161,9 @@
       "view/title": [
         { "command": "jarvis.newActor", "when": "view == jarvisActors", "group": "navigation@1" },
         { "command": "jarvis.rescan", "when": "view == jarvisActors", "group": "navigation@2" },
-        { "command": "jarvis.refreshHeartbeat", "when": "view == jarvisHeartbeat", "group": "navigation@1" }
+        { "command": "jarvis.refreshHeartbeat", "when": "view == jarvisHeartbeat", "group": "navigation@1" },
+        { "command": "jarvis.filterMessagesPendingOn", "when": "view == jarvisMessages && !jarvis.messages.filterPending", "group": "navigation@1" },
+        { "command": "jarvis.filterMessagesPendingOff", "when": "view == jarvisMessages && jarvis.messages.filterPending", "group": "navigation@1" }
       ],
       "view/item/context": [
         { "command": "jarvis.sendMessages", "when": "viewItem == jarvisSessionAutoDeliver || viewItem == jarvisSessionPaused", "group": "inline@1" },

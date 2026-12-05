@@ -129,11 +129,11 @@ Message Queue Design Specifications
    Class ``MessageTreeProvider`` in
    ``packages/core/src/apps/session/messageTreeProvider.ts`` implements
    ``vscode.TreeDataProvider<MessageNode>`` for the "Messages" tree view.
-   Root-level node enumeration (all discovered addressable Actors including
-   zero-count rows plus any extra ``inbox/`` destinations), active vs. paused
-   icons, and ``SessionGroupNode`` context values (``jarvisSessionAutoDeliver``
-   / ``jarvisSessionPaused``) are governed authoritatively by
-   ``SPEC_MSG_AUTODELIVER_TREE``.
+   Root-level node enumeration (discovered addressable Actors plus any extra
+   ``inbox/`` destinations), active vs. paused icons, and ``SessionGroupNode``
+   context values (``jarvisSessionAutoDeliver`` / ``jarvisSessionPaused``) are
+   governed by ``SPEC_MSG_AUTODELIVER_TREE``, filtered by the pending-messages
+   filter below.
 
    **Node types:**
 
@@ -159,13 +159,44 @@ Message Queue Design Specifications
 
       interface EmptyNode {
         kind: 'empty';
+        label: string;       // "nothing to deliver" (unfiltered) or "No pending messages (filter active)" (filtered)
       }
+
+   **Pending-messages filter (``REQ_MSG_EXPLORER`` AC-6..AC-8):**
+
+   * ``MessageTreeProvider`` holds session-only private in-memory state
+     ``private filterPending = false`` (never persisted to settings or
+     ``workspaceState``/``globalState``, so reload resets it to ``false``) and
+     exposes a setter-only method ``setFilterPending(value: boolean): void``
+     (no-op when ``this.filterPending === value``; otherwise updates
+     ``this.filterPending = value`` and calls ``this.reload()`` to fire
+     ``_onDidChangeTreeData.fire(undefined)``). No public getter is exposed.
+   * In ``extension.ts``, activation initializes VS Code context key
+     ``jarvis.messages.filterPending`` to ``false`` via
+     ``vscode.commands.executeCommand('setContext', 'jarvis.messages.filterPending', false)``
+     and registers two mutually exclusive title-bar toggle commands (both
+     hidden from ``commandPalette`` with ``when: "false"``):
+
+     * ``jarvis.filterMessagesPendingOn`` (title ``"Show Only Pending Messages"``,
+       icon ``"$(filter)"``, ``view/title`` ``when: "view == jarvisMessages && !jarvis.messages.filterPending"``,
+       ``group: "navigation@1"``): sets ``messageProvider.setFilterPending(true)``
+       and updates context key ``jarvis.messages.filterPending`` to ``true``.
+     * ``jarvis.filterMessagesPendingOff`` (title ``"Show All Actors"``,
+       icon ``"$(filter-filled)"``, ``view/title`` ``when: "view == jarvisMessages && jarvis.messages.filterPending"``,
+       ``group: "navigation@1"``): sets ``messageProvider.setFilterPending(false)``
+       and updates context key ``jarvis.messages.filterPending`` to ``false``.
 
    **getChildren(element?):**
 
-   * No element (root) → follows ``SPEC_MSG_AUTODELIVER_TREE`` (all discovered
-     addressable Actors plus any additional pending ``inbox/`` destinations;
-     single ``EmptyNode`` only when both sets are empty).
+   * No element (root) → follows ``SPEC_MSG_AUTODELIVER_TREE`` to build the
+     ordered ``SessionGroupNode`` list (discovered addressable Actors plus any
+     additional pending ``inbox/`` destinations). When the private
+     ``filterPending`` flag is ``true``, filters to nodes with
+     ``children.length > 0`` and returns
+     ``[{ kind: 'empty', label: 'No pending messages (filter active)' }]`` if
+     none remain. When ``filterPending`` is ``false``, returns
+     ``[{ kind: 'empty', label: 'nothing to deliver' }]`` only when both sets
+     are empty.
    * ``SessionGroupNode`` → return ``element.children``
    * ``MessageLeafNode`` / ``EmptyNode`` → return ``[]``
 
@@ -180,10 +211,17 @@ Message Queue Design Specifications
    * ``MessageLeafNode`` → non-collapsible, label = truncated text (max 80 chars),
      ``contextValue = 'messageItem'`` (enables trash button), ``item.command``
      = ``jarvis.openMessageFile`` (``SPEC_EXP_MESSAGE_OPENFILE``).
-   * ``EmptyNode`` → non-collapsible, label = ``"nothing to deliver"``
+   * ``EmptyNode`` → non-collapsible, label = ``element.label``
+     (``"nothing to deliver"`` when unfiltered; ``"No pending messages (filter
+     active)"`` when filtered).
 
-   **Inline actions (``package.json`` menus):**
+   **Inline and title-bar actions (``package.json`` menus):**
 
+   * ``view/title`` for ``view == jarvisMessages``:
+     ``jarvis.filterMessagesPendingOn`` (``!jarvis.messages.filterPending``,
+     ``$(filter)``) and ``jarvis.filterMessagesPendingOff``
+     (``jarvis.messages.filterPending``, ``$(filter-filled)``) in
+     ``navigation@1``.
    * Session node actions (``jarvis.sendMessages``, ``jarvis.pauseDelivery``,
      ``jarvis.resumeDelivery``): specified in ``SPEC_MSG_AUTODELIVER_TREE`` and
      ``SPEC_MSG_AUTODELIVER_CMDS``.
@@ -193,9 +231,33 @@ Message Queue Design Specifications
    **reload():**
 
    Calls ``this._onDidChangeTreeData.fire(undefined)`` to refresh the tree from
-   the current ``inbox/``, ``delivery-paused.json``, and ``actorScanner`` state.
-   Called after inbox mutations, pause/resume commands, and Actor scanner
-   updates.
+   the current ``inbox/``, ``delivery-paused.json``, ``actorScanner``, and
+   ``filterPending`` state. Called after inbox mutations, pause/resume commands,
+   filter toggles, and Actor scanner updates.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``MessageTreeProvider`` starts with the filter off and returns all
+     discovered Actors (plus non-Actor pending destinations); calling
+     ``setFilterPending`` with the current state is a no-op without firing a
+     redundant refresh.
+   * AC-2: After ``setFilterPending(true)``, ``getChildren()`` returns only
+     ``SessionGroupNode`` entries with ``children.length > 0``, preserving
+     ordering, counts, and ``paused`` state (hiding paused Actors with 0
+     waiting messages and keeping paused Actors with waiting messages).
+   * AC-3: After ``setFilterPending(true)`` when no destination has waiting
+     messages, ``getChildren()`` returns a single ``EmptyNode`` whose tree item
+     label is ``"No pending messages (filter active)"``; with the filter off
+     and no Actors or messages, the label remains ``"nothing to deliver"``.
+   * AC-4: Calling ``reload()`` after a message arrives or the last message for
+     a destination is removed dynamically adds or removes that destination
+     while the filter is active.
+   * AC-5: ``package.json`` contributes ``jarvis.filterMessagesPendingOn``
+     (``$(filter)``) and ``jarvis.filterMessagesPendingOff``
+     (``$(filter-filled)``) in ``view/title`` gated by
+     ``jarvis.messages.filterPending`` and hidden from ``commandPalette``, and
+     activation initializes ``jarvis.messages.filterPending`` to ``false``
+     without persisting it.
 
 
 .. spec:: MCP Server Module
@@ -332,9 +394,11 @@ Message Queue Design Specifications
 
    **Description:**
    ``MessageTreeProvider`` in ``packages/core/src/apps/session/messageTreeProvider.ts``
-   shows every discovered addressable Actor (from ``actorScanner``) directly at
-   root level — with no separate ``AutoDeliveryGroupNode`` — plus any non-Actor
-   destination that currently holds pending messages in ``inbox/``.
+   builds root-level ``SessionGroupNode`` entries directly — with no separate
+   ``AutoDeliveryGroupNode`` — from discovered addressable Actors (via
+   ``actorScanner``) plus any non-Actor destination that currently holds
+   pending messages in ``inbox/``, subject to the pending-messages filter and
+   empty-state rules of ``SPEC_MSG_TREEPROVIDER``.
 
    **Node types:**
 
@@ -358,11 +422,11 @@ Message Queue Design Specifications
    3. Collect all discovered addressable Actor canonical addresses (sorted
       alphabetically, case-insensitive), followed by any additional pending
       ``inbox/`` destinations not in that Actor set.
-   4. If the combined list is empty, return ``[{ kind: 'empty' }]``
-      (``nothing to deliver``).
-   5. Otherwise return one ``SessionGroupNode`` per destination with
+   4. Build one ``SessionGroupNode`` per destination with
       ``label = `${destination} (${children.length})``` and
       ``paused = pausedSet.has(destination)``.
+   5. Apply the pending-messages filter and empty-state selection specified in
+      ``SPEC_MSG_TREEPROVIDER``.
 
    **getTreeItem for ``SessionGroupNode``:**
 

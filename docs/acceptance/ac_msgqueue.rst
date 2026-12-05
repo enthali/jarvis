@@ -3,7 +3,7 @@ Actor Communication Acceptance Criteria
 
 Manual procedure for the message path between Actor chats of the Messaging module,
 executed by the User in an Extension Development Host on the ``testdata`` workspace
-against the real Agent Host, with Copilot Chat signed in, as three journeys. The Actor
+against the real Agent Host, with Copilot Chat signed in, as four journeys. The Actor
 fixtures are the folders ``TestTarget``, ``TestSender``, ``Test1`` and ``Test2`` under
 ``testdata/.jarvis/actors/``; ``TestTarget`` has the summary ``UAT messaging target``
 and ``TestSender`` the summary ``UAT messaging sender``. "The chat of X" is opened from
@@ -72,6 +72,40 @@ NOT RUN, not PASS.
       **Then** the first call reports that ``jarvis_receiveMessage`` takes no arguments
       and names ``message`` without changing the waiting count; the second call returns
       the real waiting message, never the invented argument.
+
+.. ac:: The Messages view filters to pending destinations and resets on window reload
+   :id: AC_MSG_PENDING_FILTER_JOURNEY
+   :status: verified
+   :validates: US_MSG_TREE
+
+   **Given** automatic delivery is off for ``TestTarget`` and ``Test1``, no pending
+   message exists, the Messages view is open, and the filter button is in the
+   **Show Only Pending Messages** state
+
+   1. **When** the tester observes the visible rows and toolbar state
+      **Then** every discovered Actor, including zero-message rows, is visible with its
+      existing active/paused state; the filter button is the unfilled icon and the
+      tooltip offers **Show Only Pending Messages**.
+
+   2. **When** the tester clicks **Show Only Pending Messages**
+      **Then** zero-message Actors disappear, the toolbar swaps to the filled icon and
+      **Show All Actors** tooltip, and the tree shows exactly
+      ``No pending messages (filter active)``.
+
+   3. **When** ``TestTarget`` is paused, the tester queues one message for
+      ``TestTarget``, then queues one for ``Test1``
+      **Then** both rows appear without a manual refresh, with counts ``(1)``;
+      ``TestTarget`` retains its pause icon and Resume action while the filter is on.
+
+   4. **When** the tester receives the last message for ``TestTarget`` and deletes the
+      last message for ``Test1``
+      **Then** each row disappears as its last message is removed without a manual
+      refresh, and the filtered empty sentence returns.
+
+   5. **When** the tester runs ``Developer: Reload Window`` while the filter is active
+      and reopens the Messages view
+      **Then** the filter is off: all zero-message Actor rows return, and the toolbar
+      again offers **Show Only Pending Messages**.
 
 .. ac:: An Actor chat is created named and introduced, found again also when archived, and the message tools work in the Agents window
    :id: AC_MSG_CHAT_JOURNEY
