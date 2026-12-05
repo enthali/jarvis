@@ -37,10 +37,15 @@ Message Flow Visualization Requirements
 
    **Description:**
    The diagram SHALL source its data from the message archive directory
-   ``<workspaceRoot>/.jarvis/messages/archive/`` (one JSON file per message,
+   ``<workspaceRoot>/.jarvis/messages/archive/`` (one JSON file per delivered,
+   outgoing cross-workspace, or migrated message,
    ``{destination, sender, text, timestamp}`` per ``REQ_MSG_AUDITLOG``) — no new
    logging, no separate format, and no permanent dual-read of legacy JSON arrays
-   (``REQ_MSG_MIGRATION`` AC-5).
+   (``REQ_MSG_MIGRATION`` AC-5). Because an outgoing cross-workspace entry uses
+   ``sender = <localActor>`` and ``destination = <remoteActor>:<otherWorkspace>``
+   while the reply uses ``sender = <remoteActor>:<otherWorkspace>`` and
+   ``destination = <localActor>``, both directions of a cross-workspace
+   conversation appear as directed edges on the same two nodes.
 
    **Acceptance Criteria:**
 
@@ -340,7 +345,8 @@ Message Flow Visualization Requirements
    :links: US_FLOW_LOGVIEWER; REQ_FLOW_LOGVIEWER; REQ_MSG_QUEUE; REQ_MSG_AUDITLOG
 
    **Description:**
-   A "Requeue" button on each log-viewer entry SHALL copy that message back
+   A "Requeue" button on each local log-viewer entry (entries addressed to a
+   local Actor rather than another workspace, AC-7) SHALL copy that message back
    into the live message queue (``REQ_MSG_QUEUE``), addressed to its
    original recipient — a redelivery of a past message, not a new send.
    This SHALL NOT create a new entry in the persistent audit log
@@ -384,3 +390,10 @@ Message Flow Visualization Requirements
      no idempotency/deduplication guard, matching the "any number of
      redeliveries" nature of the feature (a user may deliberately want to
      resend the same message more than once).
+   * AC-7: **Foreign-workspace destinations:** An archive entry whose
+     ``destination`` contains ``:`` (an outgoing cross-workspace message
+     addressed to another workspace, ``REQ_ACTOR_ADDRESS`` AC-10) SHALL NOT be
+     requeued into the local ``inbox/``. The Message Log Viewer SHALL omit the
+     Requeue button on such entries, and the requeue service
+     (``requeueToInbox``) SHALL reject any entry whose ``destination`` contains
+     ``:`` without writing to ``inbox/`` or modifying ``archive/``.

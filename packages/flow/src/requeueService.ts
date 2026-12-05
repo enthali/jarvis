@@ -16,10 +16,14 @@ export interface QueuedMessageCopy {
 
 /**
  * Publishes a copy of `entry` as one new file `<timestampSafe>-<uuid>.json` in `inboxDir`, atomically
- * (hidden tmp file, then rename). destination, sender, text and timestamp are kept verbatim;
- * archive/ is never touched. Returns the new file name.
+ * (hidden tmp file, then rename). Foreign-workspace destinations are rejected before any write;
+ * otherwise destination, sender, text and timestamp are kept verbatim and archive/ is never touched.
+ * Returns the new file name.
  */
 export async function requeueToInbox(inboxDir: string, entry: QueuedMessageCopy): Promise<string> {
+    if (entry.destination.includes(':')) {
+        throw new Error(`Cannot requeue a message addressed to another workspace: ${entry.destination}`);
+    }
     const filename = `${entry.timestamp.replace(/[^0-9A-Za-z.\-_]/g, '-')}-${crypto.randomUUID()}.json`;
     await fs.promises.mkdir(inboxDir, { recursive: true });
     const tmp = path.join(inboxDir, `.${filename}.tmp`);

@@ -1,6 +1,6 @@
 # Jarvis Message Flow
 
-Jarvis Message Flow (`enthali.jarvis-flow`) is an interactive D3 chord diagram of message traffic between actors and sessions, plus a message log viewer. Both read the archive of received messages (`.jarvis/messages/archive/`, one file per message), so it requires [Jarvis Core](core.md) with `jarvis.messages.enabled` set to `true` and `jarvis.messages.logging` on (the default). A message appears there once the receiving Actor has read it with `jarvis_receiveMessage`; a message that is still waiting is in the Messages view only. If the archive is empty or missing, the diagram shows an empty state instead of an error.
+Jarvis Message Flow (`enthali.jarvis-flow`) is an interactive D3 chord diagram of message traffic between actors and sessions, plus a message log viewer. Both read the message archive (`.jarvis/messages/archive/`, one file per message), so it requires [Jarvis Core](core.md) with `jarvis.messages.enabled` set to `true` and `jarvis.messages.logging` on (the default). A local message appears there once the receiving Actor has read it with `jarvis_receiveMessage` (a message that is still waiting is in the Messages view only); an outgoing message to another workspace is also written to the sending workspace's archive when sent, so the diagram and log show both directions of a cross-workspace conversation. If the archive is empty or missing, the diagram shows an empty state instead of an error.
 
 ## Open the diagram
 
@@ -19,7 +19,7 @@ Use the icon button **Jarvis: Open Message Flow** in the title bar of the Messag
 Use the icon button **Jarvis: Open Message Log** next to it in the title bar of the Messages view, or run **Jarvis: Open Message Log**. The log viewer lists every message of the archive, newest first, with sender, recipient, date and time, and the full message text.
 
 - While the list is scrolled to the top, new entries appear by themselves. Scrolling down freezes the list so nothing shifts while you read; **Jump to Top** (shown only when you are not at the top) scrolls back and resumes updating.
-- **Requeue** on an entry copies that message back into the inbox of this workspace for its original recipient, with the original sender and timestamp, as a new file. It is a redelivery, not a new send, so the archive is not changed. You can requeue the same entry more than once. A notification confirms the requeue, or reports the error if it could not be written (for example, when no workspace is open).
+- **Requeue** on an entry copies that message back into the inbox of this workspace for its original recipient, with the original sender and timestamp, as a new file. It is a redelivery, not a new send, so the archive is not changed. You can requeue the same entry more than once. A notification confirms the requeue, or reports the error if it could not be written (for example, when no workspace is open). Entries addressed to an Actor in another workspace do not show **Requeue**, because requeueing only redelivers into this workspace's inbox.
 
 ## Configuration
 

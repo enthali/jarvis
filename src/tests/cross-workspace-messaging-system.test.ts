@@ -16,7 +16,7 @@ import {
 import {
     ONLINE_THRESHOLD_MS, listWorkspaces, registerWorkspace, resolveWorkspace, startWorkspaceHeartbeat,
 } from '../../packages/core/src/engine/core/workspaceRegistry';
-import { appendMessage, popMessage, readArchive, readQueue } from '../../packages/core/src/engine/sessions/messageQueue';
+import { appendMessage, appendMessageRecord, archiveMessage, popMessage, readArchive, readQueue } from '../../packages/core/src/engine/sessions/messageQueue';
 import { loadFlowData } from '../../packages/flow/src/dataService';
 import { requeueToInbox } from '../../packages/flow/src/requeueService';
 
@@ -60,7 +60,7 @@ const scanOther = async (actorsFolder: string): Promise<ActorScanner> => {
 };
 
 /** The tools of one window of `ws`, as extension.ts wires them, with the real store. */
-async function windowOf(ws: Workspace, caller: { title: string; folder?: string }) {
+async function windowOf(ws: Workspace, caller: { title: string; folder?: string }, messagesLogging = true) {
     const scanner = new ActorScanner(() => ws.actors, () => undefined, () => ws.root);
     await scanner.rescan();
     const deps: ActorMessageToolDeps = {
@@ -75,7 +75,9 @@ async function windowOf(ws: Workspace, caller: { title: string; folder?: string 
             list: () => listWorkspaces(registry),
             resolve: token => resolveWorkspace(token, registry),
             scanActors: scanOther,
-            appendMessage: (dir, destination, sender, text) => { appendMessage(dir, destination, sender, text); },
+            appendMessage: (dir, destination, sender, text) => appendMessageRecord(dir, destination, sender, text),
+            archiveMessage: (destination, sender, text, timestamp) => { archiveMessage(ws.messages, destination, sender, text, timestamp); },
+            messagesLogging: () => messagesLogging,
         },
     };
     const tools = createActorMessageTools(deps);
@@ -125,7 +127,10 @@ describe('AC_CROSS_WORKSPACE_MESSAGING_JOURNEY: Lead in ws-alpha talks to Actors
 
         const sent = await a.call(TOOL_SEND, { session: 'Scout@lab:ws-beta', text: 'status?' });
         expect(sent.isError).toBeUndefined();
-        expect(readQueue(beta.messages).map(m => [m.destination, m.sender, m.text])).toEqual([['Scout@lab', 'Lead:ws-alpha', 'status?']]);
+        const delivered = readQueue(beta.messages);
+        const outgoing = readArchive(alpha.messages);
+        expect(delivered.map(m => [m.destination, m.sender, m.text])).toEqual([['Scout@lab', 'Lead:ws-alpha', 'status?']]);
+        expect(outgoing).toMatchObject([{ destination: 'Scout@lab:ws-beta', sender: 'Lead', text: 'status?', timestamp: delivered[0].timestamp }]);
         expect(readQueue(alpha.messages)).toEqual([]);
 
         const got = await bScout.call(TOOL_RECEIVE, {});
@@ -139,11 +144,17 @@ describe('AC_CROSS_WORKSPACE_MESSAGING_JOURNEY: Lead in ws-alpha talks to Actors
         const back = await a.call(TOOL_RECEIVE, {});
         expect(back.text).toContain('Scout@lab:ws-beta');
         expect(back.text).toContain('all green');
+        const flow = loadFlowData(path.join(alpha.messages, 'archive'));
+        expect(flow.nodes.sort()).toEqual(['Lead', 'Scout@lab:ws-beta']);
+        expect(flow.edges.map(edge => `${edge.source}->${edge.target}`).sort()).toEqual([
+            'Lead->Scout@lab:ws-beta',
+            'Scout@lab:ws-beta->Lead',
+        ]);
         void b;
     });
 
     it('queues for an offline workspace, says so, validates the Actor even then, and delivers after it reopens', async () => {
-        const { beta, a } = await twoWorkspaces();
+        const { alpha, beta, a } = await twoWorkspaces();
         const stale = listWorkspaces(registry).find(e => e.name === 'ws-beta')!;
         registerWorkspace(beta.facts, registry, new Date(Date.parse(stale.lastSeen) - ONLINE_THRESHOLD_MS - 60_000));
 
@@ -154,6 +165,7 @@ describe('AC_CROSS_WORKSPACE_MESSAGING_JOURNEY: Lead in ws-alpha talks to Actors
         const typo = await a.call(TOOL_SEND, { session: 'Analysts:ws-beta', text: 'x' });
         expect(typo.isError).toBe(true);
         expect(readQueue(beta.messages).map(m => m.text)).toEqual(['when you are back']);
+        expect(readArchive(alpha.messages).map(m => m.text)).toEqual(['when you are back']);
 
         registerWorkspace(beta.facts, registry);
         const reopened = await windowOf(beta, { title: 'Analyst' });
@@ -170,6 +182,45 @@ describe('AC_CROSS_WORKSPACE_MESSAGING_JOURNEY: Lead in ws-alpha talks to Actors
         expect(r.isError).toBe(true);
         expect(readQueue(beta.messages)).toEqual([]);
         expect(readQueue(alpha.messages)).toEqual([]);
+    });
+
+    it('archives a send to the own workspace token only once, on receipt', async () => {
+        const { alpha, a } = await twoWorkspaces();
+
+        await a.call(TOOL_SEND, { session: 'Lead:ws-alpha', text: 'self' });
+
+        expect(readArchive(alpha.messages)).toEqual([]);
+        expect(readQueue(alpha.messages).map(m => m.text)).toEqual(['self']);
+        await a.call(TOOL_RECEIVE, {});
+        expect(readArchive(alpha.messages).map(m => m.text)).toEqual(['self']);
+    });
+
+    it('does not create an archive directory for an outgoing send when logging is disabled', async () => {
+        const alpha = makeWorkspace('ws-alpha');
+        const beta = makeWorkspace('ws-beta');
+        writeActor(alpha, undefined, 'Lead');
+        writeActor(beta, undefined, 'Analyst');
+        registerWorkspace(alpha.facts, registry);
+        registerWorkspace(beta.facts, registry);
+        const a = await windowOf(alpha, { title: 'Lead' }, false);
+
+        await a.call(TOOL_SEND, { session: 'Analyst:ws-beta', text: 'quiet' });
+
+        expect(readQueue(beta.messages).map(m => m.text)).toEqual(['quiet']);
+        expect(fs.existsSync(path.join(alpha.messages, 'archive'))).toBe(false);
+    });
+
+    it('reports queued success when the sender archive fails after target publication', async () => {
+        const { alpha, beta, a } = await twoWorkspaces();
+        fs.mkdirSync(alpha.messages, { recursive: true });
+        fs.writeFileSync(path.join(alpha.messages, 'archive'), 'not a directory');
+
+        const result = await a.call(TOOL_SEND, { session: 'Analyst:ws-beta', text: 'queued despite archive failure' });
+
+        expect(result.isError).toBeUndefined();
+        expect(result.text).toContain('Message queued for "Analyst:ws-beta"');
+        expect(result.text).toContain('could not be archived locally');
+        expect(readQueue(beta.messages).map(m => m.text)).toEqual(['queued despite archive failure']);
     });
 
     it('treats `Analyst@:ws-beta` like `Analyst:ws-beta` and does not let `Scout:ws-beta` reach `Scout@lab`', async () => {
@@ -285,6 +336,15 @@ describe('REQ_MSG_QUEUE / REQ_FLOW_REQUEUE: messages of the store in Flow', () =
         const again = popMessage(ws.messages, 'Dev').message!;
         expect([again.sender, again.text, again.timestamp]).toEqual([entry.sender, entry.text, entry.timestamp]);
         expect(readArchive(ws.messages).filter(m => m.text === 'fresh')).toHaveLength(2);
+    });
+
+    it('does not requeue an outgoing foreign-workspace archive entry', async () => {
+        const ws = makeWorkspace('main');
+        archiveMessage(ws.messages, 'Analyst:ws-beta', 'Lead', 'sent', '2026-12-05T07:00:00.000Z');
+        const entry = readArchive(ws.messages)[0];
+
+        await expect(requeueToInbox(path.join(ws.messages, 'inbox'), entry)).rejects.toThrow(/another workspace/);
+        expect(fs.existsSync(path.join(ws.messages, 'inbox'))).toBe(false);
     });
 });
 

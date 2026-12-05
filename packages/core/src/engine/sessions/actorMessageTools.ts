@@ -19,8 +19,12 @@ export interface CrossWorkspaceDeps {
     resolve(token: string): WorkspaceLookup;
     /** Scans the Actors folder of another workspace without writing to it. */
     scanActors(actorsFolder: string): Promise<Pick<ActorScanner, 'actors' | 'resolveAddress'>>;
-    /** Publishes into the inbox of another workspace. */
-    appendMessage(messagesDir: string, destination: string, sender: string, text: string): void;
+    /** Publishes into the inbox of another workspace and returns the persisted timestamp. */
+    appendMessage(messagesDir: string, destination: string, sender: string, text: string): { timestamp: string } | undefined;
+    /** Publishes the outgoing entry into this workspace's audit archive. */
+    archiveMessage(destination: string, sender: string, text: string, timestamp: string): void;
+    /** Reads the setting that governs archive writes. */
+    messagesLogging(): boolean;
 }
 
 export interface ActorMessageToolDeps {
@@ -105,12 +109,26 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
             return fail(`Actor "${actorPart}" does not exist in workspace "${target.token}".\nValid Actors: ${valid}`);
         }
         const sender = `${caller.address}:${workspaceToken(self, deps.workspaces.list())}`;
-        deps.workspaces.appendMessage(target.entry.messagesDir, dest.actor.address, sender, text);
-        deps.log(`sendMessage: "${sender}" to "${dest.actor.address}:${target.token}"`);
         const address = `${dest.actor.address}:${target.token}`;
-        return ok(target.online
+        const published = deps.workspaces.appendMessage(target.entry.messagesDir, dest.actor.address, sender, text);
+        if (!published) { return fail('The message could not be queued because the target workspace has no message directory.'); }
+        let archiveFailure: string | undefined;
+        if (target.entry.id !== self.id && deps.workspaces.messagesLogging()) {
+            try {
+                deps.workspaces.archiveMessage(address, caller.address, text, published.timestamp);
+            } catch (err) {
+                archiveFailure = err instanceof Error ? err.message : String(err);
+                deps.log(`sendMessage: "${sender}" to "${address}" queued, but outgoing archive failed: ${archiveFailure}`);
+            }
+        }
+        const result = target.online
             ? `Message queued for "${address}" from "${sender}".`
-            : `Message queued for "${address}" from "${sender}", but workspace "${target.token}" appears offline: it is not delivered to the Actor until that workspace is open.`);
+            : `Message queued for "${address}" from "${sender}", but workspace "${target.token}" appears offline: it is not delivered to the Actor until that workspace is open.`;
+        if (archiveFailure) {
+            return ok(`${result} The outgoing message could not be archived locally: ${archiveFailure}`);
+        }
+        deps.log(`sendMessage: "${sender}" to "${address}"`);
+        return ok(result);
     }
 
     return [

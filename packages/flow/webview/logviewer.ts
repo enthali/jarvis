@@ -67,11 +67,11 @@ function render(): void {
           <span style="margin-left:auto;">${escapeHtml(formatTimestamp(e.timestamp))}</span>
         </div>
         <div style="white-space:pre-wrap;word-wrap:break-word;font-size:13px;">${escapeHtml(e.text)}</div>
-        <div style="margin-top:8px;text-align:right;">
+        ${e.destination.includes(':') ? '' : `<div style="margin-top:8px;text-align:right;">
           <button class="requeue-btn" data-index="${i}" style="padding:4px 10px;font-size:11px;
               background:var(--vscode-button-background);color:var(--vscode-button-foreground);
               border:none;border-radius:3px;cursor:pointer;">Requeue</button>
-        </div>
+        </div>`}
       </div>
     `).join('');
 

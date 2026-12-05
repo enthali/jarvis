@@ -206,7 +206,7 @@
         "title": "Messages",
         "properties": {
           "jarvis.messages.enabled": { "type": "boolean", "default": true, "description": "Enable the Messages feature." },
-          "jarvis.messages.logging": { "type": "boolean", "default": true, "description": "When enabled, received messages are archived in .jarvis/messages/archive/ (used by Message Flow and Log Viewer)." },
+          "jarvis.messages.logging": { "type": "boolean", "default": true, "description": "When enabled, received messages and outgoing messages sent to another workspace are archived in .jarvis/messages/archive/ (used by Message Flow and Log Viewer)." },
           "jarvis.messages.deliveryMode": { "type": "string", "enum": ["queued", "steering"], "default": "queued", "description": "How automatic message notifications enter Actor chats. Queued waits behind the current turn; steering delivers into an active turn." }
         }
       },

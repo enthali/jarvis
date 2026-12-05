@@ -8,8 +8,8 @@ Message Flow Visualization Design Specifications
 
    **Description:**
    ``packages/flow/src/dataService.ts`` reads the message archive directory
-   ``<workspaceRoot>/.jarvis/messages/archive/`` (one JSON file per delivered or
-   migrated message, ``SPEC_MSG_AUDITLOG``) and aggregates it into the node/edge
+   ``<workspaceRoot>/.jarvis/messages/archive/`` (one JSON file per archived
+   message, ``SPEC_MSG_AUDITLOG``) and aggregates it into the node/edge
    shape the renderer consumes. Read-only — never writes to or removes files in
    ``archive/``. Scans ignore hidden dotfiles (``.tmp``) and skip malformed JSON
    files gracefully; valid entries are ordered ascending by filename/timestamp.
@@ -624,6 +624,9 @@ Message Flow Visualization Design Specifications
       "skip while not ``panel.visible``" guard as the chord diagram.
    6. HTML/CSS uses VS Code theme CSS variables throughout (background,
       foreground, font, button colors) — no hardcoded color values.
+   7. Entries whose ``destination`` contains ``:`` (foreign-workspace
+      destinations) are displayed normally without a Requeue button
+      (``REQ_FLOW_REQUEUE`` AC-7).
 
 
 .. spec:: Message Requeue (Redelivery)
@@ -715,13 +718,21 @@ Message Flow Visualization Design Specifications
    read removes duplicates already in the files; the entry appended by the
    requeue is added after it, so it is never dropped.)
 
-   **Webview-side trigger (``logviewer.ts``):** the
+   **Webview-side trigger (``logviewer.ts``):** for local entries (whose
+   ``destination`` does not contain ``:``), the
    Requeue button's click handler disables the button, sets its label to
    "Requeuing…" and posts
    ``{ type: 'requeue', entry: { sender, destination, text, timestamp } }``
    (the full original entry, not just an index — the log viewer holds the
    already-loaded, reverse-chronological array client-side) to the
-   extension host. The host answers ``{ type: 'requeueResult', ok }`` and, on
+   extension host. For outgoing cross-workspace entries (whose ``destination``
+   contains ``:``), ``logviewer.ts`` omits the Requeue button because a local
+   inbox requeue cannot deliver to another workspace (``REQ_FLOW_REQUEUE``
+   AC-7). As defense in depth, ``requeueToInbox()`` in ``requeueService.ts``
+   also rejects any entry whose ``destination`` contains ``:`` before writing
+   any file, and ``handleRequeue()`` catches that error and surfaces
+   ``{ ok: false }`` with an error notification. The host answers
+   ``{ type: 'requeueResult', ok }`` and, on
    success, shows a non-modal information notification
    ``Requeued to "<destination>"``; on failure it shows an error notification
    naming the destination, in addition to the warning in the log
@@ -748,3 +759,7 @@ Message Flow Visualization Design Specifications
    6. A successful requeue shows a non-modal information notification and a
       failed one an error notification, both raised by the host
       (``REQ_FLOW_REQUEUE`` AC-4/AC-5).
+   7. ``requeueToInbox()`` rejects any entry whose ``destination`` contains
+      ``:`` before any filesystem write (no file written to ``inbox/``,
+      ``archive/`` untouched), and ``logviewer.ts`` omits the Requeue button
+      for those entries (``REQ_FLOW_REQUEUE`` AC-7).

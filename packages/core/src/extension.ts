@@ -12,7 +12,7 @@ import { activateHeartbeat, HeartbeatScheduler, HeartbeatJob, HeartbeatStep, lis
 import { JobNode } from './apps/session/heartbeatTreeProvider';
 import { JarvisEngine } from './engine/core/coreApi';
 import type { JarvisCoreApi } from './engine/core/types';
-import { deleteMessage, appendMessage, popMessage, readDeliveryPaused, pauseDelivery, resumeDelivery, readQueue, markNotified, migrateLegacyMessageStore, setMessageStoreLogger } from './engine/sessions/messageQueue';
+import { deleteMessage, appendMessage, appendMessageRecord, archiveMessage, popMessage, readDeliveryPaused, pauseDelivery, resumeDelivery, readQueue, markNotified, migrateLegacyMessageStore, setMessageStoreLogger } from './engine/sessions/messageQueue';
 import { removeReminder, setRemindersLogger } from './apps/session/reminders';
 import { processDueReminders } from './apps/session/reminderDelivery';
 import { createCancelReminderHandler, createListRemindersHandler, createSetReminderHandler, findReminderLine } from './apps/session/reminderRuntime';
@@ -204,7 +204,11 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             scanner.dispose();
             return scanner;
         },
-        appendMessage: (messagesDir: string, destination: string, sender: string, text: string) => { appendMessage(messagesDir, destination, sender, text); },
+        appendMessage: (messagesDir: string, destination: string, sender: string, text: string) => appendMessageRecord(messagesDir, destination, sender, text),
+        archiveMessage: (destination: string, sender: string, text: string, timestamp: string) => {
+            archiveMessage(resolveMessagesPath(), destination, sender, text, timestamp);
+        },
+        messagesLogging,
     };
 
     if (userDataDir) {

@@ -56,7 +56,7 @@ Message Flow Visualization User Stories
    **As a** Jarvis User,
    **I want** a scrollable, newest-first viewer for the persistent message
    audit log (sender, recipient, timestamp, and word-wrapped content per
-   entry) with a Requeue button on each entry,
+   entry) with the ability to redeliver a local entry,
    **so that** I can browse message history and recover/redeliver a
    specific message to its original recipient without hand-editing JSON
    files.
@@ -77,10 +77,10 @@ Message Flow Visualization User Stories
    * AC-4: A "Jump to Top" button, visible only when not scrolled to the
      top, scrolls the list back to the top and resumes the automatic
      refresh at once, without waiting for the next periodic refresh.
-   * AC-5: A "Requeue" button on each entry copies that message back into
-     the live message queue, addressed to its original recipient — this is
-     a redelivery, not a new send: it SHALL NOT create a new entry in the
-     persistent audit log, even though an ordinary send does.
+   * AC-5: The user can redeliver a logged message addressed to a local
+     recipient to its original recipient without creating a new entry in the
+     message log; entries addressed to another workspace cannot be redelivered
+     from the log.
    * AC-6: This feature is delivered as part of the existing jarvis-flow
      add-on (no new package) — the core extension and other add-ons are
      unaffected if jarvis-flow is not installed, consistent with

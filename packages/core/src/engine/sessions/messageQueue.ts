@@ -252,13 +252,30 @@ export function readQueue(messagesDir: string): StoredMessage[] {
     return scanDir(inboxDir(messagesDir));
 }
 
+/** Publishes one message atomically and returns its stored representation. */
+function publishMessage(dir: string, destination: string, sender: string, text: string, timestamp: string): StoredMessage {
+    const id = `${timestampSafe(timestamp)}-${crypto.randomUUID()}.json`;
+    const message: QueuedMessage = { destination, sender, text, timestamp };
+    publish(dir, id, JSON.stringify(message, null, 2));
+    return { id, ...message };
+}
+
 /** Publishes one message atomically into inbox/ and returns its id; never writes to archive/. */
 export function appendMessage(messagesDir: string, destination: string, sender: string, text: string, timestamp: string = nextTimestamp()): string {
     if (!messagesDir) { return ''; }
-    const id = `${timestampSafe(timestamp)}-${crypto.randomUUID()}.json`;
-    const message: QueuedMessage = { destination, sender, text, timestamp };
-    publish(inboxDir(messagesDir), id, JSON.stringify(message, null, 2));
-    return id;
+    return publishMessage(inboxDir(messagesDir), destination, sender, text, timestamp).id;
+}
+
+/** Publishes one inbox message and returns its timestamp for downstream audit logging. */
+export function appendMessageRecord(messagesDir: string, destination: string, sender: string, text: string, timestamp: string = nextTimestamp()): StoredMessage | undefined {
+    if (!messagesDir) { return undefined; }
+    return publishMessage(inboxDir(messagesDir), destination, sender, text, timestamp);
+}
+
+/** Publishes one already-sent or received message atomically into archive/. */
+export function archiveMessage(messagesDir: string, destination: string, sender: string, text: string, timestamp: string = nextTimestamp()): string {
+    if (!messagesDir) { return ''; }
+    return publishMessage(archiveDir(messagesDir), destination, sender, text, timestamp).id;
 }
 
 /** Receives the oldest message of a destination: claimed through an exclusive marker, then moved to archive/ (or unlinked), so a concurrent receive can win it at most once. */

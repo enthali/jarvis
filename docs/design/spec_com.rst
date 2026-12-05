@@ -188,7 +188,7 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Message Tools of the Jarvis AHP Client
    :id: SPEC_COM_TOOLS
    :status: implemented
-   :links: REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_WSREGISTRY; US_COM_SENDER; US_COM_FIND; US_COM_SEND; SPEC_COM_CLIENTMODULE; SPEC_COM_INBOX; SPEC_COM_BINDING; SPEC_ACTOR_ADDRESS; SPEC_MSG_WSREGISTRY
+   :links: REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_WSREGISTRY; US_COM_SENDER; US_COM_FIND; US_COM_SEND; SPEC_COM_CLIENTMODULE; SPEC_COM_INBOX; SPEC_COM_BINDING; SPEC_ACTOR_ADDRESS; SPEC_MSG_WSREGISTRY; SPEC_MSG_AUDITLOG
 
    **Description:**
    The client publishes four tools to the sessions of the Actors of its
@@ -243,9 +243,25 @@ confirm** are assumptions that no run has checked yet.
      atomically into the target workspace's ``inbox/`` with ``destination`` =
      target canonical address and ``sender`` =
      ``<caller.address>:<sourceWorkspaceToken>`` (basename if unique across
-     registered workspaces, else ``id``). If the target workspace is offline,
-     the success message states explicitly that the message is queued and the
-     workspace appears offline (never reporting delivery to the Actor).
+     registered workspaces, else ``id``). After that write succeeds, when the
+     target workspace is not the calling workspace itself
+     (``target.entry.id !== self.id``) and ``jarvis.messages.logging`` is
+     ``true``, the handler also writes one outgoing entry into the sending
+     workspace's ``archive/`` via ``archiveMessage`` (``SPEC_MSG_QUEUESTORE``,
+     ``SPEC_MSG_AUDITLOG``) with ``sender`` = ``caller.address``,
+     ``destination`` = ``<targetCanonicalAddress>:<targetWorkspaceToken>``, and
+     the same ``text`` and ``timestamp`` as the message published to the target
+     ``inbox/`` (including when the target workspace is offline). If that
+     local ``archiveMessage`` call throws after the target ``inbox/`` write has
+     succeeded, the handler catches the error, logs it, and returns a non-error
+     tool result that preserves the online or offline queued wording and
+     separately notes that the outgoing message could not be archived locally
+     (never failing an already-queued send). Addressing
+     the sender's own workspace via its workspace token does not write an
+     archive entry on send because the message is archived once on receipt. If
+     the target workspace is offline, the success message states explicitly
+     that the message is queued and the workspace appears offline (never
+     reporting delivery to the Actor).
    * ``jarvis_receiveMessage`` without parameters. It returns the oldest
      waiting message of the calling Actor with sender and time, and the number
      of messages still waiting, atomically claiming it from ``inbox/`` to

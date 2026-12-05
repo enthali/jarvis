@@ -10,7 +10,7 @@ Message Queue Requirements
    **Description:**
    The extension SHALL maintain a lock-free file-per-message store under
    ``<workspaceRoot>/.jarvis/messages/`` with ``inbox/`` for pending messages
-   and ``archive/`` for delivered messages (``REQ_MSG_AUDITLOG``). One store
+   and ``archive/`` for archived messages (``REQ_MSG_AUDITLOG``). One store
    serves local messages (root and all worktrees) and incoming cross-workspace
    messages.
 
@@ -266,7 +266,7 @@ Message Queue Requirements
 
    **Description:**
    The extension SHALL provide a boolean configuration setting to enable or
-   disable message archiving on receipt.
+   disable message archiving (on receipt and on outgoing cross-workspace send).
 
    **Acceptance Criteria:**
 
@@ -276,17 +276,23 @@ Message Queue Requirements
      file from ``inbox/`` without creating or writing any file in ``archive/``
    * AC-3: When the setting is ``true``, receiving a message SHALL atomically
      move its file from ``inbox/`` into ``archive/``
+   * AC-4: When the setting is ``false``, sending a cross-workspace message
+     SHALL NOT write any file into the sending workspace's ``archive/`` (nor
+     create ``archive/``); when ``true``, an outgoing cross-workspace send to
+     another workspace SHALL write one entry into the sending workspace's
+     ``archive/`` (``REQ_MSG_AUDITLOG`` AC-3)
 
 
 .. req:: Message Audit Log File
    :id: REQ_MSG_AUDITLOG
    :status: implemented
    :priority: optional
-   :links: US_MSG_LOGGING; REQ_MSG_QUEUE; REQ_MSG_LOGSETTING
+   :links: US_MSG_LOGGING; REQ_MSG_QUEUE; REQ_MSG_LOGSETTING; REQ_ACTOR_ADDRESS; REQ_MSG_WSREGISTRY
 
    **Description:**
    The extension SHALL maintain a persistent archive directory holding one JSON
-   file per delivered (or migrated) message when logging is enabled.
+   file per delivered, outgoing cross-workspace, or migrated message when
+   logging is enabled.
 
    **Acceptance Criteria:**
 
@@ -294,11 +300,28 @@ Message Queue Requirements
      ``<workspaceRoot>/.jarvis/messages/archive/``, obtained from the central
      path resolver (``REQ_CFG_PATHSINGLESOURCE``)
    * AC-2: Each file in ``archive/`` SHALL be a JSON object with the same
-     ``QueuedMessage`` shape as ``inbox/``
-   * AC-3: Receiving a message (when ``jarvis.messages.logging`` is ``true``)
-     and scan-time legacy migration (``REQ_MSG_MIGRATION``) SHALL be the only
-     writers to ``archive/``; deleting a pending message from ``inbox/`` SHALL
-     NOT modify ``archive/``
+     ``QueuedMessage`` shape as ``inbox/`` (``destination``, ``sender``,
+     ``text``, ``timestamp``; ``notified`` is omitted for outgoing entries). For
+     a received message, ``destination`` is a local canonical Actor address; for
+     an outgoing cross-workspace send, ``sender`` is the calling Actor's local
+     canonical address and ``destination`` is the target's qualified
+     cross-workspace address ``<targetCanonicalAddress>:<targetWorkspaceToken>``
+     (``REQ_ACTOR_ADDRESS`` AC-10)
+   * AC-3: Receiving a message (when ``jarvis.messages.logging`` is ``true``),
+     sending a cross-workspace message to another workspace (when
+     ``jarvis.messages.logging`` is ``true``), and scan-time legacy migration
+     (``REQ_MSG_MIGRATION``) SHALL be the only writers to ``archive/``; deleting
+     a pending message from ``inbox/`` SHALL NOT modify ``archive/``. An
+     outgoing cross-workspace entry SHALL be written only after publishing to
+     the target workspace's ``inbox/`` succeeds (including when the target
+     workspace is offline), with the same ``text`` and ``timestamp`` as the
+     published inbox message. If writing that outgoing entry to the sending
+     workspace's ``archive/`` fails after target publication has succeeded, the
+     send result SHALL still report that the target message was queued
+     (preserving online/offline wording) and separately surface that it could
+     not be archived locally, rather than failing the send. A message addressed
+     to the sender's own workspace via its workspace token is a local message
+     and SHALL NOT be archived on send (it is archived once, on receipt)
    * AC-4: If ``archive/`` does not exist when the first message is archived, it
      SHALL be created automatically
 

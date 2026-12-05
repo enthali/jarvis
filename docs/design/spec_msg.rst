@@ -9,7 +9,8 @@ Message Queue Design Specifications
    **Description:**
    Module ``packages/core/src/engine/sessions/messageQueue.ts`` provides
    lock-free file-per-message storage under ``<workspaceRoot>/.jarvis/messages/``
-   with ``inbox/`` for pending messages and ``archive/`` for received messages.
+   with ``inbox/`` for pending messages and ``archive/`` for received and
+   outgoing cross-workspace messages.
    The directory is resolved by ``configPaths.getMessagesDir()``
    (``SPEC_CFG_PATHRESOLVER``); when undefined (no workspace open), reads return
    an empty list and writes are silently skipped. Subdirectories are created
@@ -31,7 +32,7 @@ Message Queue Design Specifications
    .. code-block:: typescript
 
       export interface QueuedMessage {
-        destination: string; // canonical Actor address within target workspace (name or name@worktree)
+        destination: string; // canonical Actor address within target workspace (inbox/, received archive/) or qualified cross-workspace address <actor>:<workspace> (outgoing cross-workspace archive/)
         sender: string;      // canonical Actor address, qualified cross-workspace address, or component name
         text: string;        // message content
         timestamp: string;   // ISO 8601 UTC
@@ -58,6 +59,14 @@ Message Queue Design Specifications
      omitted, timestamps increase strictly monotonically within a process
      (``Math.max(Date.now(), lastTimestampMs + 1)``) so burst sends preserve
      FIFO filename order. Does NOT write to ``archive/``.
+   * ``archiveMessage(messagesDir, destination, sender, text, timestamp?): string``
+     — atomically publishes one file ``<timestampSafe>-<uuid>.json`` (same
+     ``QueuedMessage`` shape, without ``notified``) into
+     ``<messagesDir>/archive/`` via ``.tmp`` + ``renameSync`` (creating
+     ``archive/`` lazily if absent) and returns its filename ``id``. Uses the
+     same monotonic timestamp clock when ``timestamp`` is omitted and preserves
+     a supplied ``timestamp`` verbatim so an outgoing cross-workspace entry
+     matches the delivered inbox message. Never writes to ``inbox/``.
    * **Exclusive claim marker:** Because ``renameSync`` is not an exclusive
      cross-process claim on Windows, both ``popMessage`` and ``markNotified``
      first acquire ``inbox/.<id>.claim`` using exclusive creation
@@ -105,6 +114,10 @@ Message Queue Design Specifications
      touches ``archive/``.
    * AC-5: Hidden ``.tmp`` files and corrupt ``.json`` files never crash
      ``readQueue`` or ``popMessage``.
+   * AC-6: ``archiveMessage`` publishes atomically into ``archive/`` via
+     ``.tmp`` + ``renameSync`` (creating ``archive/`` lazily), preserves a
+     supplied ``timestamp`` verbatim, omits ``notified``, and never writes to
+     ``inbox/``.
 
 
 .. spec:: Message Tree Data Provider
@@ -458,21 +471,22 @@ Message Queue Design Specifications
    **Description:**
    ``jarvis.messages.logging`` in the ``Messages`` configuration group of
    ``packages/core/package.json`` controls whether received messages are moved
-   to ``archive/`` or unlinked.
+   to ``archive/`` (rather than unlinked) and whether outgoing cross-workspace
+   messages are written to ``archive/``.
 
    .. code-block:: json
 
       "jarvis.messages.logging": {
         "type": "boolean",
         "default": true,
-        "description": "When enabled, received messages are archived in .jarvis/messages/archive/ (used by Message Flow and Log Viewer)."
+        "description": "When enabled, received messages and outgoing cross-workspace messages are archived in .jarvis/messages/archive/ (used by Message Flow and Log Viewer)."
       }
 
 
 .. spec:: Message Audit Log Implementation
    :id: SPEC_MSG_AUDITLOG
    :status: implemented
-   :links: REQ_MSG_AUDITLOG; REQ_MSG_LOGSETTING; SPEC_MSG_QUEUESTORE; SPEC_MSG_LOGSETTING; REQ_CFG_PATHSINGLESOURCE
+   :links: REQ_MSG_AUDITLOG; REQ_MSG_LOGSETTING; SPEC_MSG_QUEUESTORE; SPEC_MSG_LOGSETTING; SPEC_COM_TOOLS; REQ_CFG_PATHSINGLESOURCE
 
    **Description:**
    When ``jarvis.messages.logging`` is ``true`` (default), ``popMessage``
@@ -482,6 +496,24 @@ Message Queue Design Specifications
    When ``jarvis.messages.logging`` is ``false``, ``popMessage`` unlinks the
    inbox file without creating or writing to ``archive/``. Deleting a pending
    message from ``inbox/`` never touches ``archive/``.
+
+   For outgoing cross-workspace sends (``SPEC_COM_TOOLS``), after
+   ``sendCrossWorkspace`` publishes the message into another workspace's
+   ``inbox/`` (``target.entry.id !== self.id``, whether that workspace is online
+   or offline), if ``jarvis.messages.logging`` is ``true``, it calls
+   ``archiveMessage`` (``SPEC_MSG_QUEUESTORE``) to publish one entry into the
+   sending workspace's ``archive/`` with ``sender`` = ``caller.address``,
+   ``destination`` = ``<targetCanonicalAddress>:<targetWorkspaceToken>``, and
+   the exact same ``text`` and ``timestamp`` as the message written to the
+   target ``inbox/``. If ``archiveMessage`` throws after target publication has
+   succeeded, ``sendCrossWorkspace`` catches the error, logs the archive
+   failure, and returns a non-error queued result that preserves the online or
+   offline wording and appends a notice that the outgoing entry could not be
+   archived locally (so the caller is not misled into retrying an already-queued
+   message). When ``jarvis.messages.logging`` is ``false``, when the
+   target workspace is the sending workspace itself (``target.entry.id === self.id``),
+   or when publishing to the target ``inbox/`` fails, nothing is written to
+   ``archive/``.
 
 
 .. spec:: Scan-Time Legacy Message Store Migration
