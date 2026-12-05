@@ -1,6 +1,6 @@
 # Change Contract: messages-tree-pending-filter
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager@<br>
 **Assigned crew:** Crew1<br>
@@ -73,7 +73,7 @@ Out of scope: filtering by sender, by text or by Actor name, a persistent filter
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization to start the change; set by the User only | approved (2026-12-05 16:11 CET) |
-| Version control | yes | Project Manager | Local branch `feature/messages-tree-pending-filter` in `Crew1`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/messages-tree-pending-filter` in `Crew1`; squash-integrated into `development` at closure; the branch is retained; squash `4f8024cb` on `development` | done |
 | Product specification | yes | Architect | `US_MSG_TREE`, `REQ_EXP_TREEVIEW`, `REQ_MSG_EXPLORER`, `REQ_MSG_AUTODELIVER_TREE`, `SPEC_MSG_TREEPROVIDER`, `SPEC_MSG_AUTODELIVER_TREE` updated and reconciled; strict Sphinx `-W --keep-going -E` and spec format tests (19/19) pass | done |
 | Infrastructure impact | not applicable: the manifest of Core gains a command and a menu entry but no workflow, CI or packaging step changes; Admin confirms when the Architect hands on | Admin | none | not applicable |
 | Documentation impact | yes | Technical Writer | Updated `docs/user guides/core.md` and `packages/core/README.md`; `docs/build.ps1 -Clean` passed (0 warnings) | done |
@@ -81,7 +81,7 @@ Out of scope: filtering by sender, by text or by Actor name, a persistent filter
 | Test design | yes | Tester | Provider, manifest/wiring and `AC_MSG_PENDING_FILTER_JOURNEY` cover `US_MSG_TREE`, `REQ_MSG_EXPLORER`, `REQ_MSG_AUTODELIVER_TREE` and both filter Specs; 4 focused files / 20 tests, 2 spec files / 19 tests, strict Sphinx and refresh mutation pass | complete |
 | Quality review and test execution | yes | Quality | `proceed` with no open findings: independent live run recorded at `a46b0908`, final Needs and 39 focused tests pass at `6a63840d`; runtime and packaging evidence at `9b535478` remains valid | proceed |
 | User validation | yes | User | User accepted and confirmed all five live validation steps passed (2026-12-05) | accepted |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | done |
 
 ## Product Specification
 
@@ -224,16 +224,16 @@ After `Quality@Crew1` records `proceed`, `Quality@Crew1` presents the observable
 
 ## Closure
 
-**Status:** pending
+**Status:** done
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development` before `RELEASE development`, `RELEASE Crew1` and `UNREGISTER feature/messages-tree-pending-filter` are sent.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development` before `RELEASE development`, `RELEASE Crew1` and `UNREGISTER feature/messages-tree-pending-filter` are sent.
 
-**Final outcome:** pending
+**Final outcome:** The Messages view has a title-bar toggle that shows only Actors with at least one waiting message (a paused Actor with a waiting message keeps its pause state). It is off at start, lasts for the window session, shows its state through a changed icon and title, follows the queue live, and says "No pending messages (filter active)" when nothing waits. The User accepted a live run of all five journey steps, and the Tester independently verified them. Squash `4f8024cb` on `development` (`development` had moved without conflicts; only `packages/core/package.json` overlapped and merged automatically; recompiled Core and ran 110 tests of five affected files); branch retained, unreleased.
