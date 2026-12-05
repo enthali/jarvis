@@ -225,26 +225,52 @@ confirm** are assumptions that no run has checked yet.
 
    **Tools:**
 
-   * ``jarvis_sendMessage`` with ``session`` (the recipient Actor, a local or
-     cross-workspace address of ``SPEC_ACTOR_ADDRESS``) and ``text``.
+   * ``jarvis_sendMessage`` with ``session`` (a single recipient Actor address
+     or a non-empty array of recipient Actor addresses, each a local or
+     cross-workspace address of ``SPEC_ACTOR_ADDRESS``) and ``text``. The input
+     schema keeps ``required: ['session', 'text']`` and
+     ``properties: ['session', 'text']``, with ``session`` defined as
+     ``anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' },
+     minItems: 1 }]`` so single-recipient calls stay unchanged. The tool
+     description names a single recipient as the normal case for a HANDOFF or
+     CONSULT and the array for identical notes and pings that several Actors
+     need.
      The sender is the Actor whose session made the call
      (``SPEC_COM_BINDING``); the model does not name it, and the old parameter
      ``senderSession`` no longer exists. A call from a chat that is no Actor chat
-     fails with that message. For a local ``session`` (no ``:``), the recipient
-     is ``resolveAddress(session, <worktree of the caller>)``; an unknown or
-     ambiguous value fails as before, and a found recipient is written
-     atomically into the local ``inbox/`` (``SPEC_MSG_QUEUESTORE``). For a
-     cross-workspace ``session`` (``<actorPart>:<workspace>``): resolve
-     ``<workspace>`` via ``SPEC_MSG_WSREGISTRY`` (unknown or ambiguous workspace
-     fails with known/disambiguated workspace ids); validate ``<actorPart>``
-     against a read-only scan of the target workspace's ``actorsFolder`` (using
+     fails with that message. Self-sending is allowed in both single- and
+     multi-recipient calls (User, 2026-12-05).
+     **Validation (all-or-nothing before any write):** ``text`` must be a
+     non-empty, non-blank string, and ``session`` must be either a non-empty,
+     non-blank string or a non-empty array whose elements are all non-empty,
+     non-blank strings. Each recipient entry is validated in input order before
+     any inbox write occurs. For a local entry (no ``:``), the recipient is
+     ``resolveAddress(entry, <worktree of the caller>)``; an unknown or
+     ambiguous value fails as before. For a cross-workspace entry
+     (``<actorPart>:<workspace>``): resolve ``<workspace>`` via
+     ``SPEC_MSG_WSREGISTRY`` (unknown or ambiguous workspace fails with
+     known/disambiguated workspace ids); verify the calling workspace is
+     registered (``self()`` present); validate ``<actorPart>`` against a
+     read-only scan of the target workspace's ``actorsFolder`` (using
      ``from = undefined`` so bare ``actor`` and ``actor@`` both target the
-     remote root, and ``actor@worktree`` targets that remote worktree); write
-     atomically into the target workspace's ``inbox/`` with ``destination`` =
-     target canonical address and ``sender`` =
-     ``<caller.address>:<sourceWorkspaceToken>`` (basename if unique across
-     registered workspaces, else ``id``). After that write succeeds, when the
-     target workspace is not the calling workspace itself
+     remote root, and ``actor@worktree`` targets that remote worktree; within
+     one call, scans may be cached per ``target.entry.id``). Each resolved
+     recipient carries a canonical deduplication key
+     ``(workspaceId, targetCanonicalAddress)`` — using
+     ``self?.id ?? '<local>'`` for local entries and ``target.entry.id`` for
+     cross-workspace entries. If two entries resolve to the same canonical key
+     (including bare vs explicit ``name@`` or ``name@worktree``, workspace name
+     vs id, or local vs own-workspace token), the call aborts before any write
+     with ``isError: true`` naming the duplicate canonical address and offending
+     inputs.
+     **Publication (per validated recipient in input order):** After all entries
+     validate, each recipient is written independently. A local recipient is
+     written atomically into the local ``inbox/`` (``SPEC_MSG_QUEUESTORE``). A
+     cross-workspace recipient is written atomically into the target
+     workspace's ``inbox/`` with ``destination`` = target canonical address and
+     ``sender`` = ``<caller.address>:<sourceWorkspaceToken>`` (basename if
+     unique across registered workspaces, else ``id``). After that write
+     succeeds, when the target workspace is not the calling workspace itself
      (``target.entry.id !== self.id``) and ``jarvis.messages.logging`` is
      ``true``, the handler also writes one outgoing entry into the sending
      workspace's ``archive/`` via ``archiveMessage`` (``SPEC_MSG_QUEUESTORE``,
@@ -253,15 +279,25 @@ confirm** are assumptions that no run has checked yet.
      the same ``text`` and ``timestamp`` as the message published to the target
      ``inbox/`` (including when the target workspace is offline). If that
      local ``archiveMessage`` call throws after the target ``inbox/`` write has
-     succeeded, the handler catches the error, logs it, and returns a non-error
-     tool result that preserves the online or offline queued wording and
-     separately notes that the outgoing message could not be archived locally
-     (never failing an already-queued send). Addressing
+     succeeded, the handler catches the error, logs it, and records a non-error
+     outcome for that recipient that preserves the online or offline queued
+     wording and separately notes that the outgoing message could not be
+     archived locally (never failing an already-queued send). Addressing
      the sender's own workspace via its workspace token does not write an
      archive entry on send because the message is archived once on receipt. If
-     the target workspace is offline, the success message states explicitly
-     that the message is queued and the workspace appears offline (never
-     reporting delivery to the Actor).
+     the target workspace is offline, that recipient's queued line states
+     explicitly that the message is queued and the workspace appears offline
+     (never reporting delivery to the Actor). If an inbox write fails after
+     validation has passed (a local ``appendMessage`` throws, or a
+     cross-workspace ``appendMessage`` returns ``undefined`` or throws), the
+     handler catches the error, logs metadata and the failure reason (never
+     message text), records a failed line naming the target address and reason
+     (without archiving), and continues to the remaining validated recipients.
+     Whenever at least one local message was queued, ``changed()`` is called
+     once. Per-recipient outcome lines are joined with ``\n`` (so a single
+     recipient produces the exact single line as before); the tool returns
+     ``isError: true`` if and only if at least one recipient's inbox write
+     failed.
    * ``jarvis_receiveMessage`` without parameters. It returns the oldest
      waiting message of the calling Actor with sender and time, and the number
      of messages still waiting, atomically claiming it from ``inbox/`` to
@@ -343,6 +379,26 @@ confirm** are assumptions that no run has checked yet.
      Actor fails as a call from a chat that is no Actor chat.
    * AC-4: In a workspace without worktree Actors the results equal those of
      before this change.
+   * AC-5: ``jarvis_sendMessage`` keeps ``required: ['session', 'text']`` and
+     ``properties: ['session', 'text']``, with ``session`` accepting a single
+     non-empty string or a non-empty array of non-empty strings (``anyOf``);
+     single-string calls behave identically to before, and self-sending is
+     allowed in both forms.
+   * AC-6: For an array ``session``, all entries are validated and deduplicated
+     by canonical ``(workspaceId, actorAddress)`` before any inbox write; any
+     blank, malformed, unknown, ambiguous, or duplicate entry aborts the entire
+     call with ``isError: true`` naming the offending or duplicate address and
+     writes nothing.
+   * AC-7: After validation passes, each recipient is written independently in
+     input order; a successful call returns one line per recipient naming the
+     target address and any offline or local-archive warning, while any
+     post-validation inbox write failure continues to remaining recipients,
+     calls ``changed()`` if any local write succeeded, and returns
+     ``isError: true`` with one line per recipient showing which succeeded and
+     which failed.
+   * AC-8: The description of ``jarvis_sendMessage`` names a single recipient as
+     the normal case for a HANDOFF or CONSULT and the array for identical notes
+     and pings needed by several Actors.
 
 .. spec:: Inbox and Announcement
    :id: SPEC_COM_INBOX

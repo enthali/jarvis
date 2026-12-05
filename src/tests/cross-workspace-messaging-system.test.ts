@@ -1,6 +1,6 @@
 /**
  * Requirement-level tests of cross-workspace messaging (REQ_MSG_WSREGISTRY, REQ_ACTOR_AGENT_DISCOVERY AC-10,
- * REQ_MSG_QUEUE, AC_CROSS_WORKSPACE_MESSAGING_JOURNEY). Two real workspaces (real Git repositories, one with a real
+ * REQ_MSG_QUEUE, REQ_COM_CAPABILITY AC-7..AC-9, AC_CROSS_WORKSPACE_MESSAGING_JOURNEY). Two real workspaces (real Git repositories, one with a real
  * linked worktree), the real scanner, registry, message store and tool handlers, and the Flow archive reader and requeue.
  * Only the chat sessions are absent; the tool context names the calling Actor.
  */
@@ -172,6 +172,103 @@ describe('AC_CROSS_WORKSPACE_MESSAGING_JOURNEY: Lead in ws-alpha talks to Actors
         const got = await reopened.call(TOOL_RECEIVE, {});
         expect(got.text).toContain('when you are back');
         expect(got.text).toContain('Lead:ws-alpha');
+    });
+
+    it('publishes one mixed multi-recipient send to the real local and remote inbox stores', async () => {
+        const { alpha, beta, a } = await twoWorkspaces();
+
+        const result = await a.call(TOOL_SEND, {
+            session: ['Scout@lab:ws-beta', 'Lead', 'Analyst@:ws-beta'],
+            text: 'one call, same note',
+        });
+
+        expect(result.isError).toBeUndefined();
+        expect(result.text.split('\n')).toEqual([
+            'Message queued for "Scout@lab:ws-beta" from "Lead:ws-alpha".',
+            'Message queued for "Lead" from "Lead".',
+            'Message queued for "Analyst:ws-beta" from "Lead:ws-alpha".',
+        ]);
+        expect(readQueue(beta.messages).map(m => [m.destination, m.sender, m.text])).toEqual([
+            ['Scout@lab', 'Lead:ws-alpha', 'one call, same note'],
+            ['Analyst', 'Lead:ws-alpha', 'one call, same note'],
+        ]);
+        expect(readQueue(alpha.messages).map(m => [m.destination, m.sender, m.text])).toEqual([
+            ['Lead', 'Lead', 'one call, same note'],
+        ]);
+        expect(readArchive(alpha.messages).map(m => [m.destination, m.sender, m.text])).toEqual([
+            ['Scout@lab:ws-beta', 'Lead', 'one call, same note'],
+            ['Analyst:ws-beta', 'Lead', 'one call, same note'],
+        ]);
+    });
+
+    it('keeps every real inbox unchanged when a multi-recipient entry is invalid or a canonical duplicate', async () => {
+        const { alpha, beta, a } = await twoWorkspaces();
+
+        const invalid = await a.call(TOOL_SEND, {
+            session: ['Lead', 'Missing:ws-beta'],
+            text: 'must not queue',
+        });
+        expect(invalid.isError).toBe(true);
+        expect(invalid.text).toContain('Missing');
+        expect(readQueue(alpha.messages)).toEqual([]);
+        expect(readQueue(beta.messages)).toEqual([]);
+
+        const duplicate = await a.call(TOOL_SEND, {
+            session: ['Lead', 'Lead:ws-alpha'],
+            text: 'must not queue either',
+        });
+        expect(duplicate.isError).toBe(true);
+        expect(duplicate.text).toContain('Duplicate recipient "Lead:ws-alpha"');
+        expect(duplicate.text).toContain('"Lead" and "Lead:ws-alpha"');
+        expect(readQueue(alpha.messages)).toEqual([]);
+        expect(readQueue(beta.messages)).toEqual([]);
+    });
+
+    it('returns offline wording only for the offline recipient of a mixed multi-recipient send', async () => {
+        const { alpha, beta, a } = await twoWorkspaces();
+        const stale = listWorkspaces(registry).find(e => e.name === 'ws-beta')!;
+        registerWorkspace(beta.facts, registry, new Date(Date.parse(stale.lastSeen) - ONLINE_THRESHOLD_MS - 60_000));
+
+        const result = await a.call(TOOL_SEND, {
+            session: ['Lead', 'Analyst:ws-beta'],
+            text: 'mixed availability',
+        });
+
+        expect(result.isError).toBeUndefined();
+        expect(result.text.split('\n')).toEqual([
+            'Message queued for "Lead" from "Lead".',
+            'Message queued for "Analyst:ws-beta" from "Lead:ws-alpha", but workspace "ws-beta" appears offline: it is not delivered to the Actor until that workspace is open.',
+        ]);
+        expect(readQueue(alpha.messages).map(m => m.text)).toEqual(['mixed availability']);
+        expect(readQueue(beta.messages).map(m => m.text)).toEqual(['mixed availability']);
+    });
+
+    it('continues after a real cross-workspace inbox write failure and reports every outcome', async () => {
+        const alpha = makeWorkspace('ws-alpha');
+        const beta = makeWorkspace('ws-beta');
+        writeActor(alpha, undefined, 'Lead');
+        writeActor(alpha, undefined, 'Helper');
+        writeActor(beta, undefined, 'Analyst');
+        registerWorkspace(alpha.facts, registry);
+        registerWorkspace(beta.facts, registry);
+        fs.writeFileSync(beta.messages, 'blocks the messages directory');
+        const a = await windowOf(alpha, { title: 'Lead' });
+
+        const result = await a.call(TOOL_SEND, {
+            session: ['Analyst:ws-beta', 'Lead', 'Helper'],
+            text: 'partial success',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(result.text.split('\n')).toEqual([
+            expect.stringMatching(/^Failed for "Analyst:ws-beta": /),
+            'Message queued for "Lead" from "Lead".',
+            'Message queued for "Helper" from "Lead".',
+        ]);
+        expect(readQueue(alpha.messages).map(m => [m.destination, m.text])).toEqual([
+            ['Lead', 'partial success'],
+            ['Helper', 'partial success'],
+        ]);
     });
 
     it('keeps bare addresses local and does not fall back to another workspace', async () => {

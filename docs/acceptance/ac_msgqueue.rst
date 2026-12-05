@@ -52,6 +52,20 @@ NOT RUN, not PASS.
       appears only as the result of the ``jarvis_receiveMessage`` call that the Actor makes
       after the announcement, never as a prompt of the User.
 
+   5. **When** the tester has ``TestSender`` call ``jarvis_sendMessage`` once with the
+      session array ``["TestTarget", "Test1", "TestSender"]`` and text ``Same note``
+      **Then** the call returns one outcome line for each address in that order, and
+      ``TestTarget``, ``Test1`` and ``TestSender`` each have one waiting message with the
+      same text and sender ``TestSender`` (self-sending remains allowed); none is reduced
+      to a single shared message.
+
+   6. **When** the tester records the three waiting counts, then calls
+      ``jarvis_sendMessage`` with session array ``["TestTarget", "Missing Actor"]`` and
+      text ``Must not queue``, and finally calls it with
+      ``["TestTarget", "TestTarget@"]``
+      **Then** both calls report an error that names ``Missing Actor`` or the duplicate
+      recipient respectively, and every waiting count remains unchanged.
+
 .. ac:: An Actor chat is created named and introduced, found again also when archived, and the message tools work in the Agents window
    :id: AC_MSG_CHAT_JOURNEY
    :status: approved

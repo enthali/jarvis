@@ -33,6 +33,9 @@ Actor Communication User Stories
      waits until that workspace opens, and queuing is never reported as
      delivery. Concurrent sends do not overwrite each other, and concurrent
      receives never claim the same message.
+   * AC-9: An Actor can send the same message to several Actors in one step;
+     each recipient receives its own waiting message with the same sender and
+     text, and the sender learns the outcome for every recipient.
 
 
 .. story:: Messages Name Their Sender and Fail Visibly When Misaddressed
@@ -56,6 +59,9 @@ Actor Communication User Stories
    * AC-3: A reply to a message reaches the Actor that sent it, also when the
      replying Actor has a neighbour of the same name in another worktree or
      when the sender lives in another workspace on the same machine.
+   * AC-4: When sending to several recipients, an invalid, unknown, ambiguous,
+     or duplicate recipient fails the entire send visibly with the offending
+     address named, and no recipient receives a message.
 
 
 .. story:: Actors Find Other Actors

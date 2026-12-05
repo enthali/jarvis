@@ -26,7 +26,7 @@ If your project-owned prompts, skills and agent instructions still use the forme
 
 | Former call or reference | Current call or action |
 |--------------------------|------------------------|
-| `jarvis_sendMessage(session, text, senderSession)` / `#jarvis_core_sendMessage` | `jarvis_sendMessage(session, text)`; `session` names the recipient Actor. The calling Actor chat supplies the sender. |
+| `jarvis_sendMessage(session, text, senderSession)` / `#jarvis_core_sendMessage` | `jarvis_sendMessage(session, text)`; `session` names one recipient Actor or a list of recipient Actors. The calling Actor chat supplies the sender. |
 | `jarvis_receiveMessage(destination)` / `#jarvis_core_receiveMessage` | `jarvis_receiveMessage()`; only the calling Actor's inbox is accessible. Repeat until `remaining` is `0`. |
 | `#jarvis_core_listActors` | `jarvis_listActors()`; returns Actor names and short descriptions, not `actor.yaml` path IDs. |
 | `jarvis_listChatSessions` / `#jarvis_core_listChatSessions` | No general session-list tool. Use `jarvis_listActors()` for Actors or the Agents window for chats. |

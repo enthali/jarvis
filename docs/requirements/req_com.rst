@@ -110,6 +110,37 @@ Actor Communication Requirements
      is resolved in the location of the calling Actor, and the sender returned
      by receiving and the Actors returned by listing are in the form relative to
      the calling Actor (``REQ_ACTOR_ADDRESS`` AC-3 to AC-7).
+   * AC-7: Sending SHALL support both a single recipient address and a non-empty
+     list of recipient addresses with one text, preserving single-recipient
+     calls unchanged. Every address form valid for a single call (local bare
+     name, ``name@``, ``name@worktree``, and ``name[@worktree]:workspace``)
+     SHALL be valid in the list; self-sending remains permitted in both single-
+     and multi-recipient calls (User, 2026-12-05). Each recipient receives its
+     own waiting message with the same text and the sender's canonical address,
+     and existing per-recipient rules (outgoing cross-workspace archiving of
+     ``REQ_MSG_AUDITLOG`` and per-recipient auto-delivery state of
+     ``REQ_COM_NOTIFY``) SHALL apply independently to each recipient.
+   * AC-8: Before queuing any message in a multi-recipient send, Jarvis SHALL
+     validate every recipient address in the list. If any entry is blank,
+     malformed, unknown, or ambiguous, or if two entries resolve to the same
+     canonical recipient (same workspace and canonical Actor address, including
+     bare vs explicit forms or local vs own-workspace-qualified forms), the
+     entire call SHALL fail with an error naming the offending or duplicate
+     address and SHALL leave every inbox unchanged.
+   * AC-9: A successful multi-recipient send SHALL return one outcome entry per
+     recipient naming its target address and, for an offline cross-workspace
+     recipient, the same offline wording as a single call. If writing to one or
+     more recipients' inboxes fails after validation has passed, Jarvis SHALL
+     still attempt the remaining validated recipients, return an error result
+     listing the outcome (queued or failed with reason) for every recipient so
+     the caller knows which recipients received the message and which did not,
+     and notify the local Messages view whenever at least one local message was
+     queued. An outgoing archive failure after a target inbox write succeeds
+     remains a non-error warning on that recipient's outcome
+     (``REQ_MSG_AUDITLOG`` AC-3).
+   * AC-10: The send tool's description SHALL name a single recipient as the
+     normal case (such as HANDOFF or CONSULT) and the recipient list for
+     identical notes and pings needed by several Actors.
 
 .. req:: Delivery Announcement
    :id: REQ_COM_NOTIFY

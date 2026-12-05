@@ -62,6 +62,21 @@ describe('SPEC_COM_TOOLS: the four tools', () => {
         expect(props(TOOL_FIND)).toEqual(['workspace']);
         expect(props(TOOL_CREATE_SESSION)).toEqual(['actor']);
     });
+
+    it('keeps the send properties and accepts one recipient or a non-empty recipient array (SPEC_COM_TOOLS AC-5)', () => {
+        const send = createActorMessageTools(harness().deps).find(t => t.name === TOOL_SEND)!;
+        const schema = send.inputSchema as {
+            required: string[];
+            properties: { session: { anyOf: { type: string; minItems?: number; items?: { type: string } }[] } };
+        };
+        expect(schema.required).toEqual(['session', 'text']);
+        expect(schema.properties.session.anyOf).toEqual([
+            { type: 'string', minLength: 1 },
+            { type: 'array', items: { type: 'string', minLength: 1 }, minItems: 1 },
+        ]);
+        expect(send.description).toContain('HANDOFF or CONSULT');
+        expect(send.description).toContain('array of recipients');
+    });
 });
 
 describe('jarvis_sendMessage', () => {
@@ -110,6 +125,85 @@ describe('jarvis_sendMessage', () => {
         const h = harness();
         await toolOf(h, TOOL_SEND).handler(ctx('Developer'), { session: 'Architect', text: 'TOP-SECRET-CONTENT' });
         expect(h.logs.join('\n')).not.toContain('TOP-SECRET-CONTENT');
+    });
+
+    it('queues one message per recipient in input order with one changed event and permits self-sending', async () => {
+        const h = harness();
+
+        const result = await toolOf(h, TOOL_SEND).handler(ctx('Developer'), {
+            session: ['Architect', 'Developer', 'Twin2'],
+            text: 'same note',
+        });
+
+        expect(result.isError).toBeUndefined();
+        expect(h.inbox.map(m => [m.destination, m.sender, m.text])).toEqual([
+            ['Architect', 'Developer', 'same note'],
+            ['Developer', 'Developer', 'same note'],
+            ['Twin2', 'Developer', 'same note'],
+        ]);
+        expect(result.text.split('\n')).toEqual([
+            'Message queued for "Architect" from "Developer".',
+            'Message queued for "Developer" from "Developer".',
+            'Message queued for "Twin2" from "Developer".',
+        ]);
+        expect(h.changed).toBe(1);
+    });
+
+    it('validates every recipient before the first write and names the offending entry', async () => {
+        const h = harness();
+
+        const result = await toolOf(h, TOOL_SEND).handler(ctx('Developer'), {
+            session: ['Architect', 'Nobody'],
+            text: 'not written',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(result.text).toContain('"Nobody"');
+        expect(h.inbox).toEqual([]);
+        expect(h.changed).toBe(0);
+        const blank = await toolOf(h, TOOL_SEND).handler(ctx('Developer'), {
+            session: ['Architect', '   '],
+            text: 'not written',
+        });
+        expect(blank.isError).toBe(true);
+        expect(blank.text).toContain('session[1]');
+        expect(h.inbox).toEqual([]);
+    });
+
+    it('rejects canonical duplicates before any write and names both inputs', async () => {
+        const h = harness(['Architect', 'Developer', 'Developer@wt']);
+
+        const result = await toolOf(h, TOOL_SEND).handler(ctx('Developer'), {
+            session: ['Architect', 'Architect@'],
+            text: 'not written',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(result.text).toContain('Duplicate recipient "Architect"');
+        expect(result.text).toContain('"Architect" and "Architect@"');
+        expect(h.inbox).toEqual([]);
+    });
+
+    it('continues after a post-validation local write failure and reports partial success as an error', async () => {
+        const h = harness();
+        h.deps.appendMessage = (destination, sender, text) => {
+            if (destination === 'Architect') { throw new Error('inbox blocked'); }
+            h.inbox.push({ destination, sender, text, timestamp: `t${h.inbox.length}` });
+        };
+
+        const result = await toolOf(h, TOOL_SEND).handler(ctx('Developer'), {
+            session: ['Architect', 'Twin2'],
+            text: 'partial',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(result.text.split('\n')).toEqual([
+            'Failed for "Architect": inbox blocked',
+            'Message queued for "Twin2" from "Developer".',
+        ]);
+        expect(h.inbox.map(m => m.destination)).toEqual(['Twin2']);
+        expect(h.changed).toBe(1);
+        expect(h.logs).toContain('sendMessage: "Developer" to "Architect" failed: inbox blocked');
     });
 });
 

@@ -39,7 +39,7 @@ The Jarvis client publishes and approves its own four tools:
 
 | Call | Purpose |
 |------|---------|
-| `jarvis_sendMessage(session, text)` | Queue a message for the recipient Actor; the sender comes from the calling chat. Actors in Git worktrees are addressed as `name`, `name@` (the workspace) or `name@worktree`; Actors of another workspace on this machine as `name:workspace`. |
+| `jarvis_sendMessage(session, text)` | Queue a message for one recipient Actor or a non-empty list of Actors; the sender comes from the calling chat. Every address is validated and duplicates are rejected before any message is queued, and the result lists one outcome per recipient. Actors in Git worktrees are addressed as `name`, `name@` (the workspace) or `name@worktree`; Actors of another workspace on this machine as `name:workspace`. |
 | `jarvis_receiveMessage()` | Read and remove the calling Actor's oldest message; repeat until `remaining` is `0`. The sender can be used unchanged to reply. |
 | `jarvis_listActors(workspace?)` | List Actor addresses and short descriptions; with `workspace`, those of another workspace. |
 | `jarvis_createActorSession(actor)` | Find or create an Actor chat and return its session address. |
