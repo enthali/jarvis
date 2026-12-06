@@ -298,7 +298,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 | Validation | Observation | Date |
 |---|---|---|
-| Presented resource coordination (`US_RES_MUTEX`), catalog (`US_RES_CATALOG`), and Resources sidebar actions and reload persistence (`US_RES_VIEW`) for acceptance. | The User selected **Akzeptiert** and supplied no live observations. This records the acceptance decision, not execution of the live journey. | 2026-12-06 |
+| Presented resource coordination (`US_RES_MUTEX`), catalog (`US_RES_CATALOG`), and Resources sidebar actions and reload persistence (`US_RES_VIEW`) for acceptance. | The User selected **Akzeptiert** and supplied no live observations with the decision. Later the same day the User stated that they created a resource in the Extension Host and tested it there, in the `systest` workspace because the opened Crew1 worktree workspace was unsuitable. This is the User's statement; no detailed observations were recorded, and Quality or Tester did not execute the full journey, so the ACs stay `approved`. | 2026-12-06 |
 
 **Decision:** accepted.
 
@@ -322,4 +322,4 @@ After integration, `Project Manager@` runs `syspilot.contract-statistics`, compl
 - [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
 - [x] Header Status is `closed`, committed on `development` before `RELEASE development`, `RELEASE <CrewN>` and `UNREGISTER feature/<change>` are sent.
 
-**Final outcome:** Five Agent Host tools (acquire, release, list, create, delete resource) give Actors a FIFO mutex with queue wake-up messages, single-writer state in `.jarvis/resources.yaml`, logs, a generated catalog instruction, a static rules instruction and a Resources sidebar tree. The User accepted without live observations; Quality verified Crew1 EDH startup and the Resources empty state, and the full live journey was not executed, so its ACs stay `approved`, not `verified`. Squash on `development` (full suite 1,253 tests, all-package compile); branch retained, unreleased.
+**Final outcome:** Five Agent Host tools (acquire, release, list, create, delete resource) give Actors a FIFO mutex with queue wake-up messages, single-writer state in `.jarvis/resources.yaml`, logs, a generated catalog instruction, a static rules instruction and a Resources sidebar tree. The User accepted and later stated a live test in the `systest` workspace (no detailed observations recorded); Quality verified Crew1 EDH startup and the Resources empty state, and the full live journey was not executed, so its ACs stay `approved`, not `verified`. Squash on `development` (full suite 1,253 tests, all-package compile); branch retained, unreleased.
