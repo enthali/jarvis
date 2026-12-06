@@ -258,12 +258,12 @@ Modular Delivery Requirements
 
 .. req:: Actor Rule Set Delivery
    :id: REQ_MOD_ACTORRULES
-   :status: approved
+   :status: implemented
    :priority: required
    :links: US_MOD_ACTORRULES; REQ_MOD_SKILL_PROVISION; REQ_MOD_SKILL_OPTOUT; REQ_MOD_CORE
 
    **Description:**
-   ``packages/core`` SHALL bundle the three actor behavioural rule files and
+   ``packages/core`` SHALL bundle the four actor behavioural rule files and
    provision them through the existing ``provisionModuleAssets`` helper. This
    requirement adds a *consumer* of that mechanism; it changes nothing about the
    mechanism itself.
@@ -286,6 +286,8 @@ Modular Delivery Requirements
         - The common cross-repository version plus the one reconciled added rule
       * - ``jarvis-actor.authoring.instructions.md``
         - The common cross-repository version, unchanged
+      * - ``jarvis-actor.resources.instructions.md``
+        - Static resource mutex coordination rules (``REQ_RES_INSTRUCTIONS``)
 
    **Acceptance Criteria:**
 

@@ -1,6 +1,6 @@
 // SPEC_FLOW_DATASERVICE, SPEC_FLOW_REQUEUE: the Flow reads archive/ and requeues into inbox/.
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -18,7 +18,10 @@ beforeEach(() => {
     fs.mkdirSync(archiveDir, { recursive: true });
 });
 
-afterEach(() => { fs.rmSync(tmpDir, { recursive: true, force: true }); });
+afterEach(() => {
+    vi.unstubAllGlobals();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+});
 
 const entry = (text: string, timestamp: string) => ({ destination: 'A', sender: 'B', text, timestamp });
 
@@ -64,5 +67,67 @@ describe('SPEC_FLOW_REQUEUE: requeueToInbox', () => {
         await requeueToInbox(inboxDir, e);
 
         expect(fs.readdirSync(inboxDir)).toHaveLength(2);
+    });
+
+    it('rejects a foreign destination before writing', async () => {
+        const e = { ...entry('remote', '2026-01-01T00:00:00.000Z'), destination: 'A:other' };
+
+        await expect(requeueToInbox(inboxDir, e)).rejects.toThrow(/another workspace/);
+        expect(fs.existsSync(inboxDir)).toBe(false);
+    });
+
+    it('renders Requeue only for an eligible local entry', async () => {
+        const posted: unknown[] = [];
+        const listeners: Record<string, (event: MessageEvent) => void> = {};
+        const buttonCache = new Map<string, {
+            dataset: { index: string }; disabled: boolean; textContent: string;
+            addEventListener: (type: string, listener: () => void) => void; click: () => void;
+        }>();
+        const buttons = () => {
+            const matches = [...list.innerHTML.matchAll(/<button class="requeue-btn" data-index="(\d+)"/g)];
+            return matches.map(match => buttonCache.get(match[1]) ?? (() => {
+                const button = {
+                    dataset: { index: match[1] },
+                    disabled: false,
+                    textContent: 'Requeue',
+                    addEventListener: (_type: string, listener: () => void) => { button.click = listener; },
+                    click: () => {},
+                };
+                buttonCache.set(match[1], button);
+                return button;
+            })());
+        };
+        const element = () => ({
+            style: { display: '' },
+            innerHTML: '',
+            scrollTop: 0,
+            addEventListener: () => {},
+        });
+        const root = element();
+        const list = {
+            ...element(),
+            querySelectorAll: buttons,
+        };
+        const elements: Record<string, ReturnType<typeof element>> = {
+            'log-root': root,
+            'log-list': list,
+            'log-empty': element(),
+            'jump-to-top-btn': element(),
+        };
+        vi.resetModules();
+        vi.stubGlobal('document', { getElementById: (id: string) => elements[id] });
+        vi.stubGlobal('window', { addEventListener: (type: string, listener: (event: MessageEvent) => void) => { listeners[type] = listener; } });
+        vi.stubGlobal('acquireVsCodeApi', () => ({ postMessage: (message: unknown) => { posted.push(message); } }));
+
+        await import('../../packages/flow/webview/logviewer');
+        listeners.message({ data: { type: 'logData', payload: [
+            { destination: 'Remote:workspace', sender: 'Lead', text: 'outgoing', timestamp: '2026-01-01T00:00:00.000Z' },
+            { destination: 'Local', sender: 'Remote:workspace', text: 'incoming', timestamp: '2026-01-01T00:00:01.000Z' },
+        ] } } as MessageEvent);
+        const rendered = buttons();
+
+        expect(rendered.map(button => button.dataset.index)).toEqual(['1']);
+        rendered[0].click();
+        expect(posted).toContainEqual({ type: 'requeue', entry: expect.objectContaining({ destination: 'Local' }) });
     });
 });

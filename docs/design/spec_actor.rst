@@ -459,7 +459,7 @@ Actor Design Specifications
         - ``jarvisActorFileFolder``; tooltip = absolute path, forward slashes
       * - ``actorFile``
         - None
-        - ``jarvisActorFile``; tooltip = absolute path, forward slashes; command ``jarvis.openActorFile``
+        - ``jarvisActorFile:transcript`` when ``filePath`` ends with ``.txt`` under a ``transcripts/`` path segment (case-insensitive), otherwise ``jarvisActorFile``; tooltip = absolute path, forward slashes; command ``jarvis.openActorFile``
 
    **``jarvis.openActorFile``** (``extension.ts``, hidden from the Command
    Palette):
@@ -547,7 +547,7 @@ Actor Design Specifications
       * - ``jarvisActor``
         - ``jarvis.openActorSession``; ``jarvis.revealInExplorer``, ``jarvis.revealInOS``, ``jarvis.openInTerminal``
         - ``jarvis.copyPath``, ``jarvis.copyFullPath``
-      * - ``jarvisActorFile``
+      * - ``jarvisActorFile`` / ``jarvisActorFile:transcript`` (``viewItem =~ /^jarvisActorFile(:|$)/``)
         - ``jarvis.openActorFile``
         - ``jarvis.copyPath``, ``jarvis.copyFullPath``, ``jarvis.copyFileName``
 

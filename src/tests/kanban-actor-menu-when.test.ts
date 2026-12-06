@@ -48,7 +48,7 @@ describe('REQ_KAN_UX AC-6: Add Kanban Board menu entry on actor nodes only', () 
     it('control: the four Files-node contextValues are still produced by actorTreeProvider.ts', () => {
         expect(treeSrc).toMatch(/category:\s*'agent'\s*\|\s*'files'\s*;/);
         expect(treeSrc).toContain('jarvisActorFileCategory:${element.category}');
-        for (const literal of ["'jarvisActorFile'", "'jarvisActorFileFolder'"]) {
+        for (const literal of ["'jarvisActorFile'", "'jarvisActorFile:transcript'", "'jarvisActorFileFolder'"]) {
             expect(treeSrc).toContain(literal);
         }
     });

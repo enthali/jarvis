@@ -94,8 +94,9 @@ describe('SPEC_ACTOR_ADDRESS: the cross-workspace form', () => {
 
 describe('SPEC_COM_TOOLS: addressing another workspace', () => {
     interface Written { dir: string; destination: string; sender: string; text: string }
+    interface Archived { destination: string; sender: string; text: string; timestamp: string }
 
-    function setup(opts: { selfRegistered?: boolean; lastSeen?: Date } = {}) {
+    function setup(opts: { selfRegistered?: boolean; lastSeen?: Date; logging?: boolean; publish?: boolean | ((destination: string) => boolean); archiveError?: string } = {}) {
         const myRoot = mkRoot('me');
         const theirRoot = mkRoot('them');
         const me = opts.selfRegistered === false ? undefined : registerWorkspace(facts(myRoot), registry)!;
@@ -106,37 +107,91 @@ describe('SPEC_COM_TOOLS: addressing another workspace', () => {
             return { id: `${folder}/actor.yaml`, name, localName: name, summary: `${name} summary`, folder, address: canonicalAddress(name, undefined) };
         });
         const written: Written[] = [];
+        const localWritten: Written[] = [];
+        const archived: Archived[] = [];
+        const logged: string[] = [];
         const local = new ActorScanner(() => '', () => undefined, () => myRoot);
         (local as unknown as { _actors: unknown[] })._actors = [{ id: 'x', name: 'Developer', localName: 'Developer', summary: 's', folder: path.join(myRoot, 'd'), address: canonicalAddress('Developer', undefined) }];
         const deps: ActorMessageToolDeps = {
             scanner: local,
-            appendMessage: () => undefined,
+            appendMessage: (destination, sender, text) => { localWritten.push({ dir: myRoot, destination, sender, text }); },
             popMessage: () => ({ message: null, remaining: 0 }),
             ensureChat: async () => 'c',
             changed: () => undefined,
-            log: () => undefined,
+            log: text => { logged.push(text); },
             workspaces: {
                 self: () => me,
                 list: () => listWorkspaces(registry),
                 resolve: token => resolveWorkspace(token, registry),
                 scanActors: async () => remote,
-                appendMessage: (dir, destination, sender, text) => { written.push({ dir, destination, sender, text }); },
+                appendMessage: (dir, destination, sender, text) => {
+                    written.push({ dir, destination, sender, text });
+                    const succeeds = typeof opts.publish === 'function' ? opts.publish(destination) : opts.publish !== false;
+                    return succeeds ? { timestamp: '2026-12-05T07:00:00.000Z' } : undefined;
+                },
+                archiveMessage: (destination, sender, text, timestamp) => {
+                    if (opts.archiveError) { throw new Error(opts.archiveError); }
+                    archived.push({ destination, sender, text, timestamp });
+                },
+                messagesLogging: () => opts.logging !== false,
             },
         };
         const tools = createActorMessageTools(deps);
         const call = (name: string, input: Record<string, unknown>) =>
             tools.find(t => t.name === name)!.handler({ session: 's', title: 'Developer', workingFolder: myRoot, chat: 'ahp-chat:/x' }, input);
-        return { call, written, me, them, deps };
+        return { call, written, localWritten, archived, logged, me, them, deps };
     }
 
     it('writes into the inbox of the other workspace with a sender qualified by the own workspace', async () => {
-        const { call, written, them } = setup();
+        const { call, written, archived, them } = setup();
 
         const r = await call(TOOL_SEND, { session: 'Architect:them', text: 'hi' });
 
         expect(r.isError).toBeUndefined();
         expect(written).toEqual([{ dir: them.messagesDir, destination: 'Architect', sender: 'Developer:me', text: 'hi' }]);
+        expect(archived).toEqual([{ destination: 'Architect:them', sender: 'Developer', text: 'hi', timestamp: '2026-12-05T07:00:00.000Z' }]);
         expect(r.text).not.toContain('offline');
+    });
+
+    it('does not archive an outgoing message when message logging is disabled', async () => {
+        const { call, written, archived } = setup({ logging: false });
+
+        await call(TOOL_SEND, { session: 'Architect:them', text: 'quiet' });
+
+        expect(written).toHaveLength(1);
+        expect(archived).toEqual([]);
+    });
+
+    it('does not archive an outgoing message when target publication fails', async () => {
+        const { call, archived } = setup({ publish: false });
+
+        const result = await call(TOOL_SEND, { session: 'Architect:them', text: 'not published' });
+
+        expect(result.isError).toBe(true);
+        expect(archived).toEqual([]);
+    });
+
+    it('reports a non-error partial outcome when local archiving fails after target publication', async () => {
+        const { call, written, archived, logged } = setup({ archiveError: 'archive blocked' });
+
+        const result = await call(TOOL_SEND, { session: 'Architect:them', text: 'delivered' });
+
+        expect(result.isError).toBeUndefined();
+        expect(result.text).toContain('Message queued for "Architect:them"');
+        expect(result.text).toContain('could not be archived locally: archive blocked');
+        expect(written).toHaveLength(1);
+        expect(archived).toEqual([]);
+        expect(logged).toContainEqual(expect.stringContaining('queued, but outgoing archive failed: archive blocked'));
+    });
+
+    it('preserves offline wording when local archiving fails after target publication', async () => {
+        const { call } = setup({ lastSeen: new Date(Date.now() - 10 * 60_000), archiveError: 'archive blocked' });
+
+        const result = await call(TOOL_SEND, { session: 'Architect:them', text: 'offline delivery' });
+
+        expect(result.isError).toBeUndefined();
+        expect(result.text).toContain('appears offline');
+        expect(result.text).toContain('could not be archived locally');
     });
 
     it('accepts the workspace id as the token', async () => {
@@ -182,12 +237,110 @@ describe('SPEC_COM_TOOLS: addressing another workspace', () => {
     });
 
     it('answers a qualified sender: the reply goes back to the sending workspace', async () => {
-        const { call, written, me } = setup();
+        const { call, written, archived, me } = setup();
 
         const r = await call(TOOL_SEND, { session: 'Developer:me', text: 'reply' });
 
         expect(r.isError).toBeUndefined();
         expect(written[0]).toMatchObject({ dir: me!.messagesDir, destination: 'Developer', sender: 'Developer:me' });
+        expect(archived).toEqual([]);
+    });
+
+    it('validates a mixed local and cross-workspace list before any write', async () => {
+        const { call, written, localWritten } = setup();
+
+        const result = await call(TOOL_SEND, {
+            session: ['Developer', 'Ghost:them'],
+            text: 'not queued anywhere',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(result.text).toContain('Ghost');
+        expect(localWritten).toEqual([]);
+        expect(written).toEqual([]);
+    });
+
+    it('names the full offending qualified address only for list validation failures', async () => {
+        const { call, written, localWritten } = setup();
+
+        const list = await call(TOOL_SEND, {
+            session: ['Developer', 'Architect:missing-space'],
+            text: 'not queued anywhere',
+        });
+        expect(list.isError).toBe(true);
+        expect(list.text).toContain('Recipient "Architect:missing-space" is invalid.');
+        expect(list.text).toContain('Workspace "missing-space" is not registered');
+        expect(localWritten).toEqual([]);
+        expect(written).toEqual([]);
+
+        const single = await call(TOOL_SEND, {
+            session: 'Architect:missing-space',
+            text: 'not queued',
+        });
+        expect(single.isError).toBe(true);
+        expect(single.text).not.toContain('Recipient "Architect:missing-space" is invalid.');
+        expect(single.text).toContain('Workspace "missing-space" is not registered');
+        expect(localWritten).toEqual([]);
+        expect(written).toEqual([]);
+    });
+
+    it('rejects equivalent local, own-workspace and cross-workspace aliases as canonical duplicates', async () => {
+        const { call, written, localWritten, them, me } = setup();
+
+        const own = await call(TOOL_SEND, { session: ['Developer', `Developer@:${me!.id}`], text: 'x' });
+        expect(own.isError).toBe(true);
+        expect(own.text).toContain('Duplicate recipient "Developer');
+        expect(localWritten).toEqual([]);
+        expect(written).toEqual([]);
+
+        const remote = await call(TOOL_SEND, {
+            session: ['Architect:them', `Architect@:${them.id}`],
+            text: 'x',
+        });
+        expect(remote.isError).toBe(true);
+        expect(remote.text).toContain('Duplicate recipient "Architect:them"');
+        expect(remote.text).toContain('Architect:them');
+        expect(remote.text).toContain(`Architect@:${them.id}`);
+        expect(written).toEqual([]);
+    });
+
+    it('publishes mixed recipients in input order and returns one line per recipient', async () => {
+        const { call, written, localWritten } = setup();
+
+        const result = await call(TOOL_SEND, {
+            session: ['Architect:them', 'Developer', 'Developer:them'],
+            text: 'broadcast',
+        });
+
+        expect(result.isError).toBeUndefined();
+        expect(written.map(m => [m.destination, m.sender, m.text])).toEqual([
+            ['Architect', 'Developer:me', 'broadcast'],
+            ['Developer', 'Developer:me', 'broadcast'],
+        ]);
+        expect(localWritten.map(m => [m.destination, m.sender, m.text])).toEqual([
+            ['Developer', 'Developer', 'broadcast'],
+        ]);
+        expect(result.text.split('\n')).toEqual([
+            'Message queued for "Architect:them" from "Developer:me".',
+            'Message queued for "Developer" from "Developer".',
+            'Message queued for "Developer:them" from "Developer:me".',
+        ]);
+    });
+
+    it('continues cross-workspace publication after one inbox write fails', async () => {
+        const { call, written } = setup({ publish: destination => destination !== 'Architect' });
+
+        const result = await call(TOOL_SEND, {
+            session: ['Architect:them', 'Developer:them'],
+            text: 'partial',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(result.text.split('\n')).toEqual([
+            'Failed for "Architect:them": The message could not be queued because the target workspace has no message directory.',
+            'Message queued for "Developer:them" from "Developer:me".',
+        ]);
+        expect(written.map(m => m.destination)).toEqual(['Architect', 'Developer']);
     });
 
     it('jarvis_listActors names the other workspaces and lists their actors with the workspace token', async () => {

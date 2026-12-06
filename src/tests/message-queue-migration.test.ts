@@ -39,8 +39,8 @@ beforeEach(() => {
 
     vi.doMock('../../packages/core/src/engine/core/configPaths', () => ({
         getAutoDeliveryPath: () => path.join(messagesDir, 'autodelivery.json'),
+        getDeliveryPausedPath: () => path.join(messagesDir, 'delivery-paused.json'),
         getLegacyAutoDeliveryPath: () => path.join(jarvisDir, 'autodelivery.json'),
-        ensureMessagesDir: () => { fs.mkdirSync(messagesDir, { recursive: true }); return messagesDir; },
     }));
 });
 
@@ -233,34 +233,56 @@ describe('SPEC_MSG_MIGRATION: scan-time migration of the four legacy files', () 
     });
 });
 
-describe('Auto-delivery list', () => {
-    it('union-read merges legacy + current, deduplicates', async () => {
+describe('SPEC_MSG_AUTODELIVER_STORE: opt-out delivery state', () => {
+    it('defaults to active, preserves paused exceptions and retires legacy opt-in files without copying them', async () => {
         fs.writeFileSync(path.join(jarvisDir, 'autodelivery.json'), JSON.stringify(['A', 'B']));
         fs.writeFileSync(path.join(messagesDir, 'autodelivery.json'), JSON.stringify(['B', 'C']));
+        fs.writeFileSync(path.join(messagesDir, 'delivery-paused.json'), JSON.stringify(['Paused']));
 
-        const { readAutoDelivery } = await store();
+        const { readDeliveryPaused } = await store();
 
-        expect(readAutoDelivery().sort()).toEqual(['A', 'B', 'C']);
+        expect(readDeliveryPaused(path.join(messagesDir, 'delivery-paused.json'))).toEqual(['Paused']);
+        expect(fs.existsSync(path.join(jarvisDir, 'autodelivery.json'))).toBe(false);
+        expect(fs.existsSync(path.join(messagesDir, 'autodelivery.json'))).toBe(false);
     });
 
-    it('addAutoDelivery persists the union and removes the legacy file', async () => {
-        fs.writeFileSync(path.join(jarvisDir, 'autodelivery.json'), JSON.stringify(['A']));
+    it('pauseDelivery and resumeDelivery persist exceptions atomically', async () => {
+        const { pauseDelivery, resumeDelivery, readDeliveryPaused } = await store();
+        const filePath = path.join(messagesDir, 'delivery-paused.json');
 
-        const { addAutoDelivery } = await store();
-        addAutoDelivery('', 'B');
+        pauseDelivery(filePath, 'A');
+        pauseDelivery(filePath, 'A');
+        pauseDelivery(filePath, 'B');
+        expect(readDeliveryPaused(filePath)).toEqual(['A', 'B']);
+        expect(names(messagesDir).filter(name => name.startsWith('.delivery-paused'))).toEqual([]);
 
-        expect(fs.existsSync(path.join(jarvisDir, 'autodelivery.json'))).toBe(false);
-        expect(JSON.parse(fs.readFileSync(path.join(messagesDir, 'autodelivery.json'), 'utf8')).sort()).toEqual(['A', 'B']);
+        resumeDelivery(filePath, 'A');
+        expect(readDeliveryPaused(filePath)).toEqual(['B']);
     });
 
-    it('removeAutoDelivery persists the filtered union and removes the legacy file', async () => {
-        fs.writeFileSync(path.join(jarvisDir, 'autodelivery.json'), JSON.stringify(['A', 'B']));
-        fs.writeFileSync(path.join(messagesDir, 'autodelivery.json'), JSON.stringify(['C']));
+    it('malformed state returns an empty paused list', async () => {
+        const filePath = path.join(messagesDir, 'delivery-paused.json');
+        fs.writeFileSync(filePath, '{broken', 'utf8');
 
-        const { removeAutoDelivery } = await store();
-        removeAutoDelivery('', 'A');
+        const { readDeliveryPaused } = await store();
 
-        expect(fs.existsSync(path.join(jarvisDir, 'autodelivery.json'))).toBe(false);
-        expect(JSON.parse(fs.readFileSync(path.join(messagesDir, 'autodelivery.json'), 'utf8')).sort()).toEqual(['B', 'C']);
+        expect(readDeliveryPaused(filePath)).toEqual([]);
+    });
+
+    it('does not infer legacy deletion targets from an explicit paused-state path', async () => {
+        const explicitJarvisDir = path.join(tmpDir, 'other', '.jarvis');
+        const explicitMessagesDir = path.join(explicitJarvisDir, 'messages');
+        const explicitPausedPath = path.join(explicitMessagesDir, 'delivery-paused.json');
+        fs.mkdirSync(explicitMessagesDir, { recursive: true });
+        fs.writeFileSync(path.join(explicitMessagesDir, 'autodelivery.json'), '[]');
+        fs.writeFileSync(path.join(explicitJarvisDir, 'autodelivery.json'), '[]');
+        fs.writeFileSync(path.join(messagesDir, 'autodelivery.json'), '["real-workspace-sentinel"]');
+
+        const { readDeliveryPaused } = await store();
+        expect(readDeliveryPaused(explicitPausedPath)).toEqual([]);
+
+        expect(fs.readFileSync(path.join(explicitMessagesDir, 'autodelivery.json'), 'utf8')).toBe('[]');
+        expect(fs.readFileSync(path.join(explicitJarvisDir, 'autodelivery.json'), 'utf8')).toBe('[]');
+        expect(fs.readFileSync(path.join(messagesDir, 'autodelivery.json'), 'utf8')).toBe('["real-workspace-sentinel"]');
     });
 });

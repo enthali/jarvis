@@ -169,7 +169,7 @@ interface Harness {
     session: RecordingSession; engine: FakeEngine; capture: FakeCapture; folder: string;
     ports: SessionPorts; sent: { to: string; text: string }[]; events: string[];
     marks: string[]; unmarks: string[]; running: boolean[]; warns: string[]; errors: string[]; infos: string[]; logs: string[];
-    files: TranscriptFile[];
+    files: TranscriptFile[]; pending: Array<{ id: string; actorId: string; actorName: string; transcriptPath: string; startedAt: number }>;
 }
 
 function harness(over: Partial<SessionPorts> = {}): Harness {
@@ -177,11 +177,12 @@ function harness(over: Partial<SessionPorts> = {}): Harness {
     const engine = new FakeEngine();
     const capture = new FakeCapture();
     const h: Harness = {
-        engine, capture, folder, sent: [], events: [], marks: [], unmarks: [], running: [], warns: [], errors: [], infos: [], logs: [], files: [],
+        engine, capture, folder, sent: [], events: [], marks: [], unmarks: [], running: [], warns: [], errors: [], infos: [], logs: [], files: [], pending: [],
         session: undefined as never, ports: undefined as never,
     };
     h.ports = {
         isEnabled: () => true,
+        isDeferred: () => false,
         platform: 'win32',
         ensureComponents: async () => { h.events.push('components'); },
         createEngine: () => { h.events.push('engine'); return engine; },
@@ -199,6 +200,11 @@ function harness(over: Partial<SessionPorts> = {}): Harness {
         setRunning: r => h.running.push(r),
         markActor: id => { h.marks.push(id); return () => h.unmarks.push(id); },
         send: (to, text) => { h.events.push('send'); h.sent.push({ to, text }); },
+        addPending: async entry => {
+            const id = `p${h.pending.length + 1}`;
+            h.pending.push({ id, ...entry });
+            return id;
+        },
         log: m => h.logs.push(m),
         now: () => Date.now(),
         ...over,
@@ -206,7 +212,7 @@ function harness(over: Partial<SessionPorts> = {}): Harness {
     h.session = new RecordingSession(h.ports);
     return h;
 }
-const actorOf = (h: Harness): RecordedActor => ({ id: 'a1', name: 'Nora', folder: h.folder });
+const actorOf = (h: Harness): RecordedActor => ({ id: 'a1', name: 'Nora', address: 'Nora@lab', folder: h.folder });
 
 describe('RecordingSession.start (SPEC_REC_SESSION AC-1, AC-2, AC-3)', () => {
     it('runs the steps in order and ends up running with mark, context key and view data', async () => {
@@ -307,7 +313,7 @@ describe('RecordingSession while running and end (AC-4, AC-5, AC-7, AC-10)', () 
         await h.session.end('user');
         expect(h.capture.stopped).toBe(true);
         expect(h.engine.finished).toBe(true);
-        expect(h.sent).toEqual([{ to: 'Nora', text: `A new meeting transcript is available: ${path0}` }]);
+        expect(h.sent).toEqual([{ to: 'Nora@lab', text: `A new meeting transcript is available: ${path0}` }]);
         expect(h.unmarks).toEqual(['a1']);
         expect(h.running).toEqual([true, false]);
         expect(h.session.state).toBe('idle');
@@ -319,6 +325,46 @@ describe('RecordingSession while running and end (AC-4, AC-5, AC-7, AC-10)', () 
         await h.session.start(actorOf(h));
         await Promise.all([h.session.end('user'), h.session.end('user')]);
         expect(h.sent).toHaveLength(1);
+    });
+
+    it('deferred end persists independent entries and sends nothing across recordings', async () => {
+        const h = harness({ isDeferred: () => true });
+        await h.session.start(actorOf(h));
+        await h.session.end('user');
+        expect(h.session.lastPendingId).toBe('p1');
+
+        await h.session.start({ id: 'a2', name: 'Other', address: 'Other', folder: h.folder });
+        await h.session.end('user');
+
+        expect(h.sent).toEqual([]);
+        expect(h.pending).toHaveLength(2);
+        expect(h.pending.map(entry => entry.actorName)).toEqual(['Nora', 'Other']);
+        expect(h.pending.map(entry => entry.id)).toEqual(['p1', 'p2']);
+        expect(h.session.lastPendingId).toBe('p2');
+    });
+
+    it('evaluates deferred notification when the recording ends, not when it starts', async () => {
+        let deferred = false;
+        const h = harness({ isDeferred: () => deferred });
+        await h.session.start(actorOf(h));
+        deferred = true;
+
+        await h.session.end('user');
+
+        expect(h.sent).toEqual([]);
+        expect(h.pending).toHaveLength(1);
+        expect(h.pending[0]).toMatchObject({ actorName: 'Nora' });
+    });
+
+    it('deferred shutdown never sends and attempts to add the pending entry after close', async () => {
+        const h = harness({ isDeferred: () => true });
+        await h.session.start(actorOf(h));
+
+        await within(h.session.shutdown(), 1000);
+
+        expect(h.sent).toEqual([]);
+        expect(h.pending).toHaveLength(1);
+        expect(h.events.indexOf('close')).toBeLessThan(h.events.indexOf('send') === -1 ? h.events.length : h.events.indexOf('send'));
     });
 
     it('the state is finishing while the engine flushes; elapsed time is frozen then', async () => {

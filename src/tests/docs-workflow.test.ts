@@ -91,6 +91,7 @@ describe('REQ_REL_DOCSWORKFLOW AC-9: Release Contract watches docs.yml', () => {
 
     it('Publication gate, step 4 and evidence table all name docs.yml', () => {
         const gate = release.split('\n').find(l => l.startsWith('| Publication |')) ?? '';
+        expect(gate).toContain('| Publication | Admin |');
         expect(gate).toContain('docs.yml');
         const step = release.split('\n').find(l => /^4\. Watch/.test(l)) ?? '';
         expect(step).toMatch(/^4\. Watch `release\.yml` on the tag and `docs\.yml` on `main` to completion/);

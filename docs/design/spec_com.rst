@@ -188,7 +188,7 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Message Tools of the Jarvis AHP Client
    :id: SPEC_COM_TOOLS
    :status: implemented
-   :links: REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_WSREGISTRY; US_COM_SENDER; US_COM_FIND; US_COM_SEND; SPEC_COM_CLIENTMODULE; SPEC_COM_INBOX; SPEC_COM_BINDING; SPEC_ACTOR_ADDRESS; SPEC_MSG_WSREGISTRY
+   :links: REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_WSREGISTRY; US_COM_SENDER; US_COM_FIND; US_COM_SEND; SPEC_COM_CLIENTMODULE; SPEC_COM_INBOX; SPEC_COM_BINDING; SPEC_ACTOR_ADDRESS; SPEC_MSG_WSREGISTRY; SPEC_MSG_AUDITLOG
 
    **Description:**
    The client publishes four tools to the sessions of the Actors of its
@@ -225,28 +225,82 @@ confirm** are assumptions that no run has checked yet.
 
    **Tools:**
 
-   * ``jarvis_sendMessage`` with ``session`` (the recipient Actor, a local or
-     cross-workspace address of ``SPEC_ACTOR_ADDRESS``) and ``text``.
+   * ``jarvis_sendMessage`` with ``session`` (a single recipient Actor address
+     or a non-empty array of recipient Actor addresses, each a local or
+     cross-workspace address of ``SPEC_ACTOR_ADDRESS``) and ``text``. The input
+     schema keeps ``required: ['session', 'text']`` and
+     ``properties: ['session', 'text']``, with ``session`` defined as
+     ``anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' },
+     minItems: 1 }]`` so single-recipient calls stay unchanged. The tool
+     description names a single recipient as the normal case for a HANDOFF or
+     CONSULT and the array for identical notes and pings that several Actors
+     need.
      The sender is the Actor whose session made the call
      (``SPEC_COM_BINDING``); the model does not name it, and the old parameter
      ``senderSession`` no longer exists. A call from a chat that is no Actor chat
-     fails with that message. For a local ``session`` (no ``:``), the recipient
-     is ``resolveAddress(session, <worktree of the caller>)``; an unknown or
-     ambiguous value fails as before, and a found recipient is written
-     atomically into the local ``inbox/`` (``SPEC_MSG_QUEUESTORE``). For a
-     cross-workspace ``session`` (``<actorPart>:<workspace>``): resolve
-     ``<workspace>`` via ``SPEC_MSG_WSREGISTRY`` (unknown or ambiguous workspace
-     fails with known/disambiguated workspace ids); validate ``<actorPart>``
-     against a read-only scan of the target workspace's ``actorsFolder`` (using
+     fails with that message. Self-sending is allowed in both single- and
+     multi-recipient calls (User, 2026-12-05).
+     **Validation (all-or-nothing before any write):** ``text`` must be a
+     non-empty, non-blank string, and ``session`` must be either a non-empty,
+     non-blank string or a non-empty array whose elements are all non-empty,
+     non-blank strings. Each recipient entry is validated in input order before
+     any inbox write occurs. For a local entry (no ``:``), the recipient is
+     ``resolveAddress(entry, <worktree of the caller>)``; an unknown or
+     ambiguous value fails as before. For a cross-workspace entry
+     (``<actorPart>:<workspace>``): resolve ``<workspace>`` via
+     ``SPEC_MSG_WSREGISTRY`` (unknown or ambiguous workspace fails with
+     known/disambiguated workspace ids); verify the calling workspace is
+     registered (``self()`` present); validate ``<actorPart>`` against a
+     read-only scan of the target workspace's ``actorsFolder`` (using
      ``from = undefined`` so bare ``actor`` and ``actor@`` both target the
-     remote root, and ``actor@worktree`` targets that remote worktree); write
-     atomically into the target workspace's ``inbox/`` with ``destination`` =
-     target canonical address and ``sender`` =
-     ``<caller.address>:<sourceWorkspaceToken>`` (basename if unique across
-     registered workspaces, else ``id``). If the target workspace is offline,
-     the success message states explicitly that the message is queued and the
-     workspace appears offline (never reporting delivery to the Actor).
-   * ``jarvis_receiveMessage`` without parameters. It returns the oldest
+     remote root, and ``actor@worktree`` targets that remote worktree; within
+     one call, scans may be cached per ``target.entry.id``). Each resolved
+     recipient carries a canonical deduplication key
+     ``(workspaceId, targetCanonicalAddress)`` — using
+     ``self?.id ?? '<local>'`` for local entries and ``target.entry.id`` for
+     cross-workspace entries. If two entries resolve to the same canonical key
+     (including bare vs explicit ``name@`` or ``name@worktree``, workspace name
+     vs id, or local vs own-workspace token), the call aborts before any write
+     with ``isError: true`` naming the duplicate canonical address and offending
+     inputs.
+     **Publication (per validated recipient in input order):** After all entries
+     validate, each recipient is written independently. A local recipient is
+     written atomically into the local ``inbox/`` (``SPEC_MSG_QUEUESTORE``). A
+     cross-workspace recipient is written atomically into the target
+     workspace's ``inbox/`` with ``destination`` = target canonical address and
+     ``sender`` = ``<caller.address>:<sourceWorkspaceToken>`` (basename if
+     unique across registered workspaces, else ``id``). After that write
+     succeeds, when the target workspace is not the calling workspace itself
+     (``target.entry.id !== self.id``) and ``jarvis.messages.logging`` is
+     ``true``, the handler also writes one outgoing entry into the sending
+     workspace's ``archive/`` via ``archiveMessage`` (``SPEC_MSG_QUEUESTORE``,
+     ``SPEC_MSG_AUDITLOG``) with ``sender`` = ``caller.address``,
+     ``destination`` = ``<targetCanonicalAddress>:<targetWorkspaceToken>``, and
+     the same ``text`` and ``timestamp`` as the message published to the target
+     ``inbox/`` (including when the target workspace is offline). If that
+     local ``archiveMessage`` call throws after the target ``inbox/`` write has
+     succeeded, the handler catches the error, logs it, and records a non-error
+     outcome for that recipient that preserves the online or offline queued
+     wording and separately notes that the outgoing message could not be
+     archived locally (never failing an already-queued send). Addressing
+     the sender's own workspace via its workspace token does not write an
+     archive entry on send because the message is archived once on receipt. If
+     the target workspace is offline, that recipient's queued line states
+     explicitly that the message is queued and the workspace appears offline
+     (never reporting delivery to the Actor). If an inbox write fails after
+     validation has passed (a local ``appendMessage`` throws, or a
+     cross-workspace ``appendMessage`` returns ``undefined`` or throws), the
+     handler catches the error, logs metadata and the failure reason (never
+     message text), records a failed line naming the target address and reason
+     (without archiving), and continues to the remaining validated recipients.
+     Whenever at least one local message was queued, ``changed()`` is called
+     once. Per-recipient outcome lines are joined with ``\n`` (so a single
+     recipient produces the exact single line as before); the tool returns
+     ``isError: true`` if and only if at least one recipient's inbox write
+     failed.
+   * ``jarvis_receiveMessage`` without parameters (``properties: {}``,
+     ``additionalProperties: false``; its description explicitly states that it
+     takes no arguments and is called with ``{}``). It returns the oldest
      waiting message of the calling Actor with sender and time, and the number
      of messages still waiting, atomically claiming it from ``inbox/`` to
      ``archive/`` (or unlinking when logging is off; ``SPEC_MSG_QUEUESTORE``).
@@ -270,6 +324,21 @@ confirm** are assumptions that no run has checked yet.
      (containing ``:``) fails with an error explaining that sessions can only be
      created in the local workspace. Otherwise it finds or creates the chat of
      that Actor (``SPEC_COM_BINDING``) and returns its session address.
+
+   **Strict input validation (all four tools):** Every message tool declares
+   ``additionalProperties: false`` in its ``inputSchema``, and its handler
+   rejects any own enumerable key outside its declared properties
+   (``jarvis_receiveMessage``: none; ``jarvis_sendMessage``: ``session``,
+   ``text``; ``jarvis_listActors``: ``workspace``;
+   ``jarvis_createActorSession``: ``actor``) before performing any side effect
+   (``popMessage``, ``appendMessage``, ``archiveMessage``, ``ensureChat``,
+   ``scanActors``, or ``changed``). The error returns ``isError: true``, names
+   the unexpected key(s), and states the accepted parameter(s) — or for
+   ``jarvis_receiveMessage``, that it takes no arguments and must be called with
+   ``{}``. Rejecting unexpected keys on ``jarvis_sendMessage`` (including
+   ``sender``, ``senderSession``, or ``from``) strengthens ``US_COM_SENDER``
+   AC-1 by refusing spoofed or hallucinated inputs outright rather than
+   silently ignoring them.
 
    **Caller:** The client reads the calling chat from the envelope channel of
    the actions ``chat/toolCallStart`` and ``chat/toolCallReady``, or from
@@ -327,6 +396,41 @@ confirm** are assumptions that no run has checked yet.
      Actor fails as a call from a chat that is no Actor chat.
    * AC-4: In a workspace without worktree Actors the results equal those of
      before this change.
+   * AC-5: ``jarvis_sendMessage`` keeps ``required: ['session', 'text']`` and
+     ``properties: ['session', 'text']``, with ``session`` accepting a single
+     non-empty string or a non-empty array of non-empty strings (``anyOf``);
+     single-string calls behave identically to before, and self-sending is
+     allowed in both forms.
+   * AC-6: For an array ``session``, all entries are validated and deduplicated
+     by canonical ``(workspaceId, actorAddress)`` before any inbox write; any
+     blank, malformed, unknown, ambiguous, or duplicate entry aborts the entire
+     call with ``isError: true`` naming the offending or duplicate address and
+     writes nothing.
+   * AC-7: After validation passes, each recipient is written independently in
+     input order; a successful call returns one line per recipient naming the
+     target address and any offline or local-archive warning, while any
+     post-validation inbox write failure continues to remaining recipients,
+     calls ``changed()`` if any local write succeeded, and returns
+     ``isError: true`` with one line per recipient showing which succeeded and
+     which failed.
+   * AC-8: The description of ``jarvis_sendMessage`` names a single recipient as
+     the normal case for a HANDOFF or CONSULT and the array for identical notes
+     and pings needed by several Actors.
+   * AC-9: Every message tool's ``inputSchema`` sets
+     ``additionalProperties: false``, and every handler rejects any own
+     enumerable key outside its declared properties (``jarvis_receiveMessage``:
+     none; ``jarvis_sendMessage``: ``session``, ``text``;
+     ``jarvis_listActors``: ``workspace``; ``jarvis_createActorSession``:
+     ``actor``) with ``isError: true`` naming the unexpected key(s) and allowed
+     parameter(s) (or ``{}`` for ``jarvis_receiveMessage``), before performing
+     any inbox read/write, archive write, or chat creation.
+   * AC-10: Calling ``jarvis_receiveMessage`` with any argument leaves all
+     waiting messages in the inbox (without calling ``popMessage`` or
+     ``changed``) so a subsequent call with ``{}`` receives the oldest waiting
+     message; calling ``jarvis_sendMessage`` with spoofed sender keys
+     (``sender``, ``senderSession``, ``from``) or other unexpected keys fails
+     with ``isError: true`` without queuing any message (``US_COM_SENDER``
+     AC-1).
 
 .. spec:: Inbox and Announcement
    :id: SPEC_COM_INBOX
@@ -340,8 +444,10 @@ confirm** are assumptions that no run has checked yet.
    ``destination`` holds the canonical address of an Actor in this workspace
    (``SPEC_ACTOR_ADDRESS``); ``sender`` holds either a local canonical address,
    a qualified cross-workspace address (``<actor>[@<worktree>]:<workspace>``),
-   or a component name. The list of Actors with automatic delivery stays
-   ``<workspace>/.jarvis/messages/autodelivery.json``.
+   or a component name. Automatic delivery is opt-out: every discovered
+   addressable Actor is active unless listed in
+   ``<workspace>/.jarvis/messages/delivery-paused.json``
+   (``SPEC_MSG_AUTODELIVER_STORE``).
 
    **Announcement:**
 
@@ -349,28 +455,36 @@ confirm** are assumptions that no run has checked yet.
       create/change/delete events, reloading the Messages view and triggering
       ``runAuto`` on arrival) and runs an initial check once connected so
       messages queued while the workspace was closed are announced on startup.
-      For each Actor (one canonical address) with at least one message whose
-      ``notified`` is not set and whose setting asks for automatic delivery,
-      the extension asks the client to announce. The announcement goes to the
-      chat of that Actor, found from its address (``SPEC_COM_BINDING``).
-      The User can ask for the same delivery for one Actor by hand (the play
+      For each discovered addressable Actor whose canonical address is NOT in
+      ``delivery-paused.json`` and that has at least one message whose
+      ``notified`` is not set, the extension asks the client to announce. The
+      automatic sweep MUST re-check whether the next Actor is currently eligible
+      (not paused in ``delivery-paused.json``) immediately before announcing it,
+      so pausing Actor B while Actor A's announcement is in flight prevents B
+      from being announced or marked ``notified``. The announcement goes to the
+      chat of that Actor, found from its address (``SPEC_COM_BINDING``). The
+      User can ask for the same delivery for any Actor by hand (the manual send
       action of the Messages view).
    2. When the Actor has no chat, the client creates it first
       (``SPEC_COM_BINDING`` Creating the chat). The announcement is queued only
       after the start-up instruction and the name were handed over
       (``REQ_COM_NOTIFY`` AC-5).
-   3. The announcement goes to the chat of that Actor (``SPEC_COM_INJECT``). It
-      names the number of waiting messages and tells the Actor to read them with
-      ``jarvis_receiveMessage`` until none is left. It contains nothing that a
-      sender wrote (``REQ_COM_NOTIFY`` AC-1 and AC-2). The setting of the old
-      notification template does not apply to it.
-   4. After the client has handed the announcement to the Agent Host, only the
-      announced message files are marked ``notified: true`` individually via
-      ``markNotified(messagesDir, ids)`` (``SPEC_MSG_QUEUESTORE``), ignoring any
-      file already claimed by receipt. A message that is already marked is not
-      announced again.
-   5. An Actor without automatic delivery gets no announcement and no chat
-      unless the User asks for the delivery (``REQ_COM_NOTIFY`` AC-3). The
+   3. The announcement goes to the chat of that Actor (``SPEC_COM_INJECT``)
+      with the exact fixed text
+      ``[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).``
+      (no count, no "inbox", nothing that a sender wrote; ``REQ_COM_NOTIFY``
+      AC-1, AC-2). Before sending, ``deliverAnnouncement`` checks the target
+      chat's ``state.queuedMessages`` for an already queued Jarvis notification
+      and skips sending a duplicate (``REQ_COM_NOTIFY`` AC-6).
+   4. After the client has handled the announcement (sent or deduplicated),
+      only the pending message files counted in this pass are marked
+      ``notified: true`` individually via ``markNotified(messagesDir, ids)``
+      (``SPEC_MSG_QUEUESTORE``), ignoring any file already claimed by receipt.
+      A message that is already marked is not announced again.
+   5. An Actor listed in ``delivery-paused.json`` gets no automatic
+      announcement, no chat creation, and no ``notified: true`` flag unless the
+      User asks for manual delivery (``REQ_COM_NOTIFY`` AC-3). The messages
+      wait until the Actor receives them or auto-delivery is resumed.
       messages wait until the Actor receives them.
 
    **No connection:** While the client has no connection to the Agent Host, for
@@ -398,9 +512,10 @@ confirm** are assumptions that no run has checked yet.
    defines:
 
    * Creating the chat of an Actor: the start-up instruction, built as today
-     (``SPEC_ACTOR_INITPROMPT``).
-   * Announcing messages (``SPEC_COM_INBOX``): a constant text with the number
-     of waiting messages.
+     (``SPEC_ACTOR_INITPROMPT``), always dispatched with ``kind: 'queued'``.
+   * Announcing messages (``SPEC_COM_INBOX``): the fixed count-free text
+     ``[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).``
+     (prefix constant ``[Jarvis Message Service]``).
 
    The name of the chat is set by the client directly with
    ``session/titleChanged``, not by text. Typing ``/rename`` into the chat also
@@ -425,13 +540,40 @@ confirm** are assumptions that no run has checked yet.
    files with a non-empty description (``REQ_COM_CHATNAME`` AC-5,
    ``SPEC_ACTOR_WHOAMI`` step 5).
 
-   **Delivery:** The function hands the text to the Agent Host with
-   ``pendingMessageSet``. An idle chat starts a turn at once, a busy chat takes
-   the text when it is idle (``FI-2026-10-27-ahp-message-path-spike``). The
-   function never uses ``turnStarted`` on an existing chat, because that
-   replaces the running turn and removes it from the history
-   (``REQ_COM_NOTIFY`` AC-4). A new chat has no running turn, so its
-   start-up instruction may use either.
+   **Delivery & deduplication:** ``queue()`` hands the text to the Agent Host
+   with ``chat/pendingMessageSet`` and a client-generated UUID ``id``. It never
+   uses ``turnStarted`` on an existing chat, because that replaces the running
+   turn and removes it from the history (``REQ_COM_NOTIFY`` AC-4).
+
+   * **Delivery mode (``jarvis.messages.deliveryMode``):** configured in
+     ``packages/core/package.json`` under the ``Messages`` settings group as a
+     string enum ``"queued" | "steering"`` with default ``"queued"`` and read
+     live via an injected ``deliveryMode?: () => 'queued' | 'steering'``
+     callback on ``MessagePathOptions``. ``deliverAnnouncement`` passes
+     ``kind: deliveryMode()`` to ``chat/pendingMessageSet``. Verified at runtime
+     against VS Code Agent Host protocol 1.2.0 / ``copilotcli``
+     (``FI-2026-12-04-ahp-steering-pending-message.md``): ``kind: 'steering'``
+     starts a turn immediately on an idle chat (no idle fallback required) and
+     steers a busy chat without destroying the running turn, appearing in
+     ``state.queuedMessages`` as ``{ id, kind: "steering" }``. A provider that
+     does not implement ``sendSteeringMessage`` rejects ``kind: 'steering'``
+     with ``"The session provider does not support steering messages."``
+     (logged/propagated without silent fallback).
+   * **Queued notification deduplication (``REQ_COM_NOTIFY`` AC-6):**
+     ``MessagePath`` retains the ``id`` of each announcement it dispatches
+     **per chat channel** (e.g. ``Map<string, Set<string>>``) so pruning
+     completed IDs against one chat's snapshot never evicts still-pending IDs
+     belonging to another chat. Before ``deliverAnnouncement`` dispatches a new
+     ``chat/pendingMessageSet``, it reads ``state.queuedMessages`` of the target
+     chat (``await this.snapshot(chatChannel)``), prunes only that chat's
+     retained IDs that are no longer present, and checks whether any entry in
+     ``state.queuedMessages`` matches a retained notification ``id`` for that
+     chat OR (after a Jarvis restart, when retained IDs are empty) has
+     ``message.text`` starting with ``[Jarvis Message Service]``. If matched,
+     ``deliverAnnouncement`` skips sending a duplicate and logs at ``info``
+     level. Because ``state.queuedMessages`` contains both ``kind: 'queued'``
+     and ``kind: 'steering'`` entries, this single check deduplicates both
+     modes.
 
 .. spec:: Actor Session Binding
    :id: SPEC_COM_BINDING

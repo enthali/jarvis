@@ -79,10 +79,11 @@ Recording User Stories
    * AC-1: When a recording starts, the transcript view opens automatically in the Secondary editor column, without taking my focus away from what I am working on
    * AC-2: At the top of the view I see a prominent button to end the recording, and next to it which Actor the recording is for, the elapsed time, and how many words have been captured so far
    * AC-3: Below, I see the text appear as it is transcribed, and the newest text stays visible without my scrolling
-   * AC-4: Pressing the button ends the recording; the transcript then completes (``US_REC_TRANSCRIPT`` AC-3) and the Actor is notified (``US_REC_DISPATCH``)
+   * AC-4: Pressing the button ends the recording; the transcript then completes (``US_REC_TRANSCRIPT`` AC-3) and notification follows the active notification mode (``US_REC_DISPATCH``)
    * AC-5: If I close the view while a recording runs, I am asked whether to end the recording; if I answer no, the view reappears
-   * AC-6: When I bring the view back during a recording, from the Actor or from the StatusBar, it is shown and focused and holds all the text so far
-   * AC-7: After the recording has ended, the view stays open with the final text until I close it; closing it then asks nothing
+   * AC-6: When I bring the running recording back while a recording is active, its transcript view is shown and focused with all the text so far and the control to end the recording reachable
+   * AC-7: After a recording has ended, its view stays open with the final text until I close it, and starting another recording opens its own view without replacing earlier finished views; when notification is deferred, I can trigger notification for that recording from its view while it is still pending; closing a finished view asks nothing
+   * AC-8: I can reopen a finished recording's view on demand; triggering notification from a reopened view is offered only while that recording's notification is still pending
 
 
 .. story:: Notify the Actor of a New Transcript
@@ -93,9 +94,12 @@ Recording User Stories
    :links: US_REC_TRANSCRIPT; US_COM_DELIVERY
 
    **As a** Jarvis User,
-   **I want** the Actor I recorded for to be told when its transcript is complete,
-   **so that** it knows a new transcript is waiting and can start on the minutes.
+   **I want** the Actor I recorded for to be told when its transcript is complete — either immediately or later when I choose to defer notifications across multiple recordings,
+   **so that** it knows a new transcript is waiting and can start on the minutes at the right time.
 
    **Acceptance Criteria:**
 
-   * AC-1: When the transcript is complete, a message is sent to the target Actor saying that a new transcript is available and giving its file path
+   * AC-1: By default, when a transcript is complete, a message is sent to the target Actor saying that a new transcript is available and giving its file path
+   * AC-2: When I choose to defer notifications, completing a recording holds its notification as pending instead of notifying the Actor immediately; starting further recordings keeps each pending notification separate for its own Actor
+   * AC-3: I can see how many notifications are pending and send either a single pending notification or all pending notifications at once, and unsent notifications remain available when I reopen the workspace
+   * AC-4: If a pending notification can no longer be sent because its transcript or target Actor is gone, I am informed and the pending entry is not discarded silently

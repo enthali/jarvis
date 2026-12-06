@@ -2,23 +2,18 @@
 // Requirements: REQ_MSG_EXPLORER, REQ_MSG_DELETE, REQ_EXP_TREEVIEW
 
 import * as vscode from 'vscode';
-import { readQueue, readAutoDelivery } from '../../engine/sessions/messageQueue';
+import { readQueue, readDeliveryPaused } from '../../engine/sessions/messageQueue';
 
 // ---------------------------------------------------------------------------
 // Node types
 // ---------------------------------------------------------------------------
-
-export interface AutoDeliveryGroupNode {
-    kind: 'autoDeliveryGroup';
-    sessions: string[];
-}
 
 export interface SessionGroupNode {
     kind: 'session';
     label: string;
     destination: string;
     children: MessageLeafNode[];
-    isAutoDeliver: boolean;
+    paused: boolean;
 }
 
 export interface MessageLeafNode {
@@ -31,9 +26,10 @@ export interface MessageLeafNode {
 
 interface EmptyNode {
     kind: 'empty';
+    label: string;
 }
 
-export type MessageNode = AutoDeliveryGroupNode | SessionGroupNode | MessageLeafNode | EmptyNode;
+export type MessageNode = SessionGroupNode | MessageLeafNode | EmptyNode;
 
 // ---------------------------------------------------------------------------
 // Tree Data Provider
@@ -43,19 +39,28 @@ export class MessageTreeProvider implements vscode.TreeDataProvider<MessageNode>
 
     private _onDidChangeTreeData = new vscode.EventEmitter<MessageNode | undefined>();
     readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
+    private filterPending = false;
 
-    constructor(private _queuePath: () => string) {}
+    constructor(
+        private readonly _queuePath: () => string,
+        private readonly _actorAddresses: () => string[],
+    ) {}
 
     reload(): void {
         this._onDidChangeTreeData.fire(undefined);
+    }
+
+    setFilterPending(value: boolean): void {
+        if (this.filterPending === value) { return; }
+        this.filterPending = value;
+        this.reload();
     }
 
     getChildren(element?: MessageNode): MessageNode[] {
         if (!element) {
             const messagesPath = this._queuePath();
             const messages = readQueue(messagesPath);
-            const autoDeliverySessions = readAutoDelivery(messagesPath);
-            // Group by destination
+            const paused = new Set(readDeliveryPaused());
             const groups = new Map<string, MessageLeafNode[]>();
             for (let i = 0; i < messages.length; i++) {
                 const m = messages[i];
@@ -68,49 +73,24 @@ export class MessageTreeProvider implements vscode.TreeDataProvider<MessageNode>
                     id: m.id,
                 });
             }
-            const result: MessageNode[] = [];
-            // Manual sessions (not in autoDelivery list)
-            for (const [destination, children] of groups) {
-                if (!autoDeliverySessions.includes(destination)) {
-                    result.push({
-                        kind: 'session',
-                        label: `${destination} (${children.length})`,
-                        destination,
-                        children,
-                        isAutoDeliver: false,
-                    });
-                }
+            const actors = [...new Set(this._actorAddresses())]
+                .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+            const actorSet = new Set(actors);
+            const destinations = [...actors, ...[...groups.keys()].filter(destination => !actorSet.has(destination))]
+                .filter(destination => !this.filterPending || (groups.get(destination)?.length ?? 0) > 0);
+            if (destinations.length === 0) {
+                return [{ kind: 'empty', label: this.filterPending ? 'No pending messages (filter active)' : 'nothing to deliver' }];
             }
-            // AutoDeliveryGroupNode (always shown)
-            result.push({
-                kind: 'autoDeliveryGroup',
-                sessions: autoDeliverySessions,
+            return destinations.map(destination => {
+                const children = groups.get(destination) ?? [];
+                return {
+                    kind: 'session',
+                    label: `${destination} (${children.length})`,
+                    destination,
+                    children,
+                    paused: paused.has(destination),
+                };
             });
-            return result;
-        }
-
-        if (element.kind === 'autoDeliveryGroup') {
-            const messagesPath = this._queuePath();
-            const messages = readQueue(messagesPath);
-            const groups = new Map<string, MessageLeafNode[]>();
-            for (let i = 0; i < messages.length; i++) {
-                const m = messages[i];
-                if (!groups.has(m.destination)) { groups.set(m.destination, []); }
-                groups.get(m.destination)!.push({
-                    kind: 'message',
-                    destination: m.destination,
-                    sender: m.sender || 'unknown',
-                    text: m.text,
-                    id: m.id,
-                });
-            }
-            return element.sessions.map(sessionName => ({
-                kind: 'session' as const,
-                label: `${sessionName} (${(groups.get(sessionName) || []).length})`,
-                destination: sessionName,
-                children: groups.get(sessionName) || [],
-                isAutoDeliver: true,
-            }));
         }
 
         if (element.kind === 'session') {
@@ -121,22 +101,15 @@ export class MessageTreeProvider implements vscode.TreeDataProvider<MessageNode>
     }
 
     getTreeItem(element: MessageNode): vscode.TreeItem {
-        if (element.kind === 'autoDeliveryGroup') {
-            const item = new vscode.TreeItem(
-                'Auto Delivery',
-                vscode.TreeItemCollapsibleState.Expanded
-            );
-            item.iconPath = new vscode.ThemeIcon('zap');
-            item.contextValue = 'autoDeliveryGroup';
-            return item;
-        }
-
         if (element.kind === 'session') {
             const item = new vscode.TreeItem(
                 element.label,
                 vscode.TreeItemCollapsibleState.Collapsed
             );
-            item.contextValue = element.isAutoDeliver ? 'jarvisSessionAutoDeliver' : 'jarvisSessionManual';
+            item.contextValue = element.paused ? 'jarvisSessionPaused' : 'jarvisSessionAutoDeliver';
+            item.iconPath = element.paused
+                ? new vscode.ThemeIcon('debug-pause')
+                : new vscode.ThemeIcon('play', new vscode.ThemeColor('charts.green'));
             item.command = {
                 command: 'jarvis.openMessageActorChat',
                 title: 'Open Session',
@@ -165,7 +138,7 @@ export class MessageTreeProvider implements vscode.TreeDataProvider<MessageNode>
 
         // empty node
         const item = new vscode.TreeItem(
-            'nothing to deliver',
+            element.label,
             vscode.TreeItemCollapsibleState.None
         );
         return item;

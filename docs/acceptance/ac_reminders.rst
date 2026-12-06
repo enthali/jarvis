@@ -14,11 +14,11 @@ tester computes ``deliverAt`` values with
 
 .. ac:: Journey: a reminder is set and delivered, a second one is opened and cancelled
    :id: AC_REMINDERS_JOURNEY
-   :status: approved
+   :status: verified
    :validates: US_MSG_REMINDERS
 
-   **Given** ``TestTarget`` set to auto-delivery, the Reminders view visible in
-   the Jarvis sidebar and ``reminders.yaml`` empty
+   **Given** ``TestTarget`` not paused (active by default), the Reminders view
+   visible in the Jarvis sidebar and ``reminders.yaml`` empty
 
    1. **When** the tester has the agent call
       ``jarvis_setReminder({ text: "T-1 test reminder", session: "TestTarget", deliverAt: "<now+30s ISO>" })``
@@ -38,11 +38,12 @@ tester computes ``deliverAt`` values with
 
 .. ac:: A pending reminder survives a window reload and is delivered when due
    :id: AC_REMINDERS_SURVIVE_RELOAD
-   :status: approved
+   :status: verified
    :validates: US_MSG_REMINDERS
 
    **Given** a reminder for ``TestTarget`` with ``deliverAt`` two minutes in the
-   future, shown in the Reminders view, and ``TestTarget`` set to auto-delivery
+   future, shown in the Reminders view, and ``TestTarget`` not paused (active by
+   default)
    **When** the tester runs ``Developer: Reload Window`` and waits until
    ``deliverAt`` has passed
    **Then** after the reload the Reminders view still shows the reminder, and at

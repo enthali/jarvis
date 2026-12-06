@@ -27,7 +27,7 @@ afterEach(() => {
 const git = (cwd: string, ...args: string[]): string =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8', windowsHide: true });
 
-const CORE_RULES = ['jarvis-actor.authoring.instructions.md', 'jarvis-actor.kernel.instructions.md', 'jarvis-actor.memory.instructions.md'];
+const CORE_RULES = ['jarvis-actor.authoring.instructions.md', 'jarvis-actor.kernel.instructions.md', 'jarvis-actor.memory.instructions.md', 'jarvis-actor.resources.instructions.md'];
 const KANBAN_SKILL = path.join('.github', 'skills', 'jarvis-kanban.board', 'SKILL.md');
 const KANBAN_RULE = path.join('.github', 'instructions', 'jarvis-kanban.yaml.instructions.md');
 const USER_FILE = path.join('.github', 'instructions', 'user.local.instructions.md');

@@ -110,32 +110,81 @@ Actor Communication Requirements
      is resolved in the location of the calling Actor, and the sender returned
      by receiving and the Actors returned by listing are in the form relative to
      the calling Actor (``REQ_ACTOR_ADDRESS`` AC-3 to AC-7).
+   * AC-7: Sending SHALL support both a single recipient address and a non-empty
+     list of recipient addresses with one text, preserving single-recipient
+     calls unchanged. Every address form valid for a single call (local bare
+     name, ``name@``, ``name@worktree``, and ``name[@worktree]:workspace``)
+     SHALL be valid in the list; self-sending remains permitted in both single-
+     and multi-recipient calls (User, 2026-12-05). Each recipient receives its
+     own waiting message with the same text and the sender's canonical address,
+     and existing per-recipient rules (outgoing cross-workspace archiving of
+     ``REQ_MSG_AUDITLOG`` and per-recipient auto-delivery state of
+     ``REQ_COM_NOTIFY``) SHALL apply independently to each recipient.
+   * AC-8: Before queuing any message in a multi-recipient send, Jarvis SHALL
+     validate every recipient address in the list. If any entry is blank,
+     malformed, unknown, or ambiguous, or if two entries resolve to the same
+     canonical recipient (same workspace and canonical Actor address, including
+     bare vs explicit forms or local vs own-workspace-qualified forms), the
+     entire call SHALL fail with an error naming the offending or duplicate
+     address and SHALL leave every inbox unchanged.
+   * AC-9: A successful multi-recipient send SHALL return one outcome entry per
+     recipient naming its target address and, for an offline cross-workspace
+     recipient, the same offline wording as a single call. If writing to one or
+     more recipients' inboxes fails after validation has passed, Jarvis SHALL
+     still attempt the remaining validated recipients, return an error result
+     listing the outcome (queued or failed with reason) for every recipient so
+     the caller knows which recipients received the message and which did not,
+     and notify the local Messages view whenever at least one local message was
+     queued. An outgoing archive failure after a target inbox write succeeds
+     remains a non-error warning on that recipient's outcome
+     (``REQ_MSG_AUDITLOG`` AC-3).
+   * AC-10: The send tool's description SHALL name a single recipient as the
+     normal case (such as HANDOFF or CONSULT) and the recipient list for
+     identical notes and pings needed by several Actors.
+   * AC-11: Every message tool SHALL declare no additional input properties and
+     SHALL reject calls carrying any unexpected argument key before performing
+     any state change (never popping a message from an inbox, queuing a
+     message, or creating a chat). The error SHALL name the unexpected key(s)
+     and the accepted parameter(s) (or ``{}`` for receiving, which takes no
+     arguments).
 
 .. req:: Delivery Announcement
    :id: REQ_COM_NOTIFY
-   :status: approved
+   :status: implemented
    :priority: required
    :links: US_COM_DELIVERY; US_COM_AUTHORITY; REQ_COM_CAPABILITY
 
    **Description:**
-   When a message is stored for an Actor whose setting asks to be told, or when
-   the User asks for the delivery of the waiting messages, Jarvis SHALL tell the
-   chat of that Actor that messages are waiting, with a fixed text.
+   When a message is stored for an Actor whose automatic delivery is active
+   (not paused), or when the User asks for manual delivery of waiting messages,
+   Jarvis SHALL tell the chat of that Actor that new messages are waiting, using
+   a single fixed text and without queuing duplicate notifications.
 
    **Acceptance Criteria:**
 
-   * AC-1: The announcement names the number of waiting messages and asks the
-     Actor to receive them with the ability of ``REQ_COM_CAPABILITY``.
+   * AC-1: The announcement SHALL use the exact fixed text
+     ``[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).``
+     (no message count, no "inbox" wording, no extra instructions).
    * AC-2: The text is defined by Jarvis. It contains no message content and
      nothing that the sending Actor wrote.
-   * AC-3: When the setting of the Actor asks for no announcement, nothing is
-     sent to its chat (``US_COM_DELIVERY`` AC-1).
-   * AC-4: An announcement never interrupts or replaces what the Actor is
-     doing. When the chat is busy, the announcement waits until the chat is
-     idle.
+   * AC-3: When automatic delivery is paused for the Actor
+     (``REQ_MSG_AUTODELIVER_CONFIG``), nothing is sent to its chat
+     automatically and ``notified`` SHALL NOT be set (``US_COM_DELIVERY`` AC-2).
+   * AC-4: An announcement SHALL NEVER replace or destroy a running turn
+     (``turnStarted`` is never used on an existing chat). Delivery mode SHALL be
+     configurable via ``jarvis.messages.deliveryMode`` (``"queued"`` default, or
+     ``"steering"``): in ``queued`` mode a busy chat takes the announcement once
+     idle; in ``steering`` mode the announcement is sent with kind ``steering``
+     (starting a turn immediately on an idle chat and steering a busy chat).
    * AC-5: When the Actor has no chat, Jarvis creates it first (``REQ_COM_CHATNAME``
      AC-1) and announces the messages only after the chat has received its
      start-up instruction and its name.
+   * AC-6: Before queuing a new announcement, Jarvis SHALL inspect the target
+     chat's ``state.queuedMessages`` (covering both ``queued`` and ``steering``
+     pending items). If a Jarvis notification is already waiting there (matched
+     by a client-assigned notification ``id`` recorded by this session, or after
+     a restart by the fixed ``[Jarvis Message Service]`` text prefix), Jarvis
+     SHALL NOT queue a duplicate notification.
 
 .. req:: Only Jarvis Writes Into an Actor Chat
    :id: REQ_COM_INJECT

@@ -27,6 +27,7 @@ interface FakeSession {
     chat: string;
     status?: number;
     activeClient?: { clientId: string; tools: { name: string }[] };
+    queuedMessages: { id: string; kind: string; message: { text: string } }[];
 }
 
 interface Dispatched { channel: string; action: any; clientSeq: number }
@@ -80,7 +81,7 @@ class RichHost {
     dropConnection(): void { this.wss.clients.forEach(c => c.terminate()); }
 
     addSession(title: string, folder: string, modifiedAt: string, uri = `copilotcli:/${Math.random().toString(36).slice(2)}`): FakeSession {
-        const s: FakeSession = { uri, title, workingDirectories: [hostSpelling(folder)], modifiedAt, chat: `ahp-chat:/${Math.random().toString(36).slice(2)}` };
+        const s: FakeSession = { uri, title, workingDirectories: [hostSpelling(folder)], modifiedAt, chat: `ahp-chat:/${Math.random().toString(36).slice(2)}`, queuedMessages: [] };
         this.sessions.set(uri, s);
         return s;
     }
@@ -103,6 +104,10 @@ class RichHost {
             if (s && action.type === 'session/titleChanged') { s.title = action.title; }
             if (s && action.type === 'session/activeClientSet') { s.activeClient = action.activeClient; }
             if (s && action.type === 'session/isArchivedChanged') { s.status = action.isArchived ? (s.status ?? 1) | 64 : (s.status ?? 1) & ~64; }
+            const chatSession = [...this.sessions.values()].find(candidate => candidate.chat === channel);
+            if (chatSession && action.type === 'chat/pendingMessageSet') {
+                chatSession.queuedMessages.push({ id: action.id, kind: action.kind, message: action.message });
+            }
             if (this.silent.has(action.type)) { return; }
             const rejection = this.reject.has(action.type) ? { rejectionReason: 'not allowed in this test' } : {};
             this.push(channel, action, { origin: { clientId: this.clientIds[this.clientIds.length - 1], clientSeq }, ...rejection });
@@ -123,9 +128,12 @@ class RichHost {
             s.activeClient = p.activeClient;
         } else if (msg.method === 'subscribe') {
             const s = this.sessions.get(p.channel);
+            const chatSession = [...this.sessions.values()].find(candidate => candidate.chat === p.channel);
             result = s
                 ? { snapshot: { resource: p.channel, state: { title: s.title, chats: [{ resource: s.chat }], defaultChat: s.chat, customizations: this.customizations() } } }
-                : { snapshot: { resource: p.channel, state: { turns: [] } } };
+                : chatSession
+                    ? { snapshot: { resource: p.channel, state: { queuedMessages: chatSession.queuedMessages } } }
+                    : { snapshot: { resource: p.channel, state: { turns: [] } } };
             if (this.subscribeDelayMs) {
                 const prev = this.pendingSubs.get(p.channel);
                 if (prev) {
@@ -177,7 +185,7 @@ async function until(cond: () => boolean, what: string, ms = 4000): Promise<void
     }
 }
 
-async function connected(host: RichHost, over: { actors?: string[]; tools?: AhpToolSpec[]; agentWaitCreateMs?: number; agentWaitExistingMs?: number; ackTimeoutMs?: number } = {}) {
+async function connected(host: RichHost, over: { actors?: string[]; tools?: AhpToolSpec[]; agentWaitCreateMs?: number; agentWaitExistingMs?: number; ackTimeoutMs?: number; deliveryMode?: () => 'queued' | 'steering' } = {}) {
     const lines: string[] = [];
     const calls: Call[] = [];
     const client = new AhpClient({
@@ -191,6 +199,7 @@ async function connected(host: RichHost, over: { actors?: string[]; tools?: AhpT
             agentWaitCreateMs: over.agentWaitCreateMs ?? 300,
             agentWaitExistingMs: over.agentWaitExistingMs ?? 100,
             ackTimeoutMs: over.ackTimeoutMs ?? 500,
+            deliveryMode: over.deliveryMode,
         },
     });
     cleanups.push(() => client.dispose());
@@ -402,8 +411,8 @@ describe('SPEC_COM_INBOX / SPEC_COM_INJECT: the announcement (REQ_COM_NOTIFY)', 
         const queued = host.ofType('chat/pendingMessageSet');
         expect(queued).toHaveLength(1);
         expect(queued[0].channel).toBe(dev.chat);
-        expect(queued[0].action.message.text).toBe(announcementText(3));
-        expect(queued[0].action.message.text).toContain('3 new message(s)');
+        expect(queued[0].action.message.text).toBe(announcementText());
+        expect(queued[0].action.message.text).toBe('[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).');
         expect(queued[0].action.message.text).toContain('jarvis_receiveMessage');
         expect(queued[0].action.message.agent).toEqual({ uri: AGENT_URI('Developer') });
     });
@@ -418,10 +427,70 @@ describe('SPEC_COM_INBOX / SPEC_COM_INJECT: the announcement (REQ_COM_NOTIFY)', 
         expect(order).toEqual(['queued:You are the ', 'session/titleChanged', 'queued:[Jarvis Mess']);
     });
 
-    it('the announcement text carries no text of a sender: it is built from the count only', () => {
-        expect(announcementText(2)).toBe(announcementText(2));
-        expect(announcementText(2)).not.toBe(announcementText(3));
-        expect(announcementText(1)).not.toMatch(/sender|from:/i);
+    it('the announcement text is fixed and carries no count or sender text', () => {
+        expect(announcementText()).toBe('[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).');
+        expect(announcementText()).not.toMatch(/sender|from:/i);
+        expect(announcementText()).not.toMatch(/\d+ new/);
+    });
+
+    it('deduplicates a notification already queued in the target chat', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const { client } = await connected(host);
+
+        await client.deliverAnnouncement(REQ('Developer'), 1);
+        dev.queuedMessages[0].message.text = 'notification body unavailable';
+        await client.deliverAnnouncement(REQ('Developer'), 1);
+
+        expect(host.ofType('chat/pendingMessageSet')).toHaveLength(1);
+    });
+
+    it('uses the fixed notification prefix to deduplicate after a restart', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        dev.queuedMessages.push({
+            id: 'id-from-previous-process',
+            kind: 'queued',
+            message: { text: '[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).' },
+        });
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const { client } = await connected(host);
+
+        await client.deliverAnnouncement(REQ('Developer'), 1);
+
+        expect(host.ofType('chat/pendingMessageSet')).toHaveLength(0);
+    });
+
+    it('retains notification IDs independently per Actor chat', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        const arch = host.addSession('Architect', WORKSPACE, '2026-10-28T10:00:01Z');
+        host.agents = [
+            { name: 'Developer', uri: AGENT_URI('Developer') },
+            { name: 'Architect', uri: AGENT_URI('Architect') },
+        ];
+        const { client } = await connected(host);
+
+        await client.deliverAnnouncement(REQ('Developer'), 1);
+        dev.queuedMessages[0].message.text = 'notification body unavailable';
+        await client.deliverAnnouncement(REQ('Architect'), 1);
+        arch.queuedMessages[0].message.text = 'notification body unavailable';
+        await client.deliverAnnouncement(REQ('Developer'), 1);
+
+        const channels = host.ofType('chat/pendingMessageSet').map(entry => entry.channel);
+        expect(channels).toEqual([dev.chat, arch.chat]);
+    });
+
+    it.each(['queued', 'steering'] as const)('uses the configured %s delivery mode live', async mode => {
+        const host = await new RichHost().start();
+        host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const { client } = await connected(host, { deliveryMode: () => mode });
+
+        await client.deliverAnnouncement(REQ('Developer'), 1);
+
+        expect(host.ofType('chat/pendingMessageSet')[0].action.kind).toBe(mode);
     });
 
     it('fails when the host rejects the action, and says why', async () => {
@@ -449,7 +518,7 @@ describe('SPEC_COM_INBOX / SPEC_COM_INJECT: the announcement (REQ_COM_NOTIFY)', 
         const { client, lines } = await connected(host);
         await client.deliverAnnouncement({ ...REQ('Developer'), startupText: 'SECRET-STARTUP-TEXT' }, 2);
         expect(lines.join('\n')).not.toContain('SECRET-STARTUP-TEXT');
-        expect(lines.join('\n')).not.toContain(announcementText(2));
+        expect(lines.join('\n')).not.toContain(announcementText());
         expect(lines.join('\n')).not.toContain(host.token);
     });
 });

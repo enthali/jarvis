@@ -4,7 +4,7 @@ Jarvis MCP (`enthali.jarvis-mcp`) exposes all tools registered with the Jarvis e
 
 The server listens on localhost only. Tool input schemas come from the `languageModelTools` declarations of the installed extensions.
 
-The Agent Host tools `jarvis_sendMessage`, `jarvis_receiveMessage`, `jarvis_listActors`, and `jarvis_createActorSession` are not registered with the engine and are not offered through MCP. External scripts that wake an Actor must use a heartbeat step instead of MCP messaging; see the migration section in [Getting Started](getting-started.md).
+The Agent Host messaging and resource tools (`jarvis_sendMessage`, `jarvis_receiveMessage`, `jarvis_listActors`, `jarvis_createActorSession`, `jarvis_acquireResource`, `jarvis_releaseResource`, `jarvis_listResources`, `jarvis_createResource`, and `jarvis_deleteResource`) are not registered with the engine and are not offered through MCP. External scripts that wake an Actor must use a heartbeat step instead of MCP messaging; see the migration section in [Getting Started](getting-started.md).
 
 ## Enable the server
 

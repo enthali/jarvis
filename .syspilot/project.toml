@@ -1,0 +1,5 @@
+schema_version = 1
+source_repository = "https://github.com/enthali/syspilot"
+release_tag = "v0.12.0"
+commit_sha = "c254ed338a6aed3ad7cd4a68e5e1c29a840bb3a6"
+baseline_status = "verified"

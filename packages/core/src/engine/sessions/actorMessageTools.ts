@@ -19,8 +19,12 @@ export interface CrossWorkspaceDeps {
     resolve(token: string): WorkspaceLookup;
     /** Scans the Actors folder of another workspace without writing to it. */
     scanActors(actorsFolder: string): Promise<Pick<ActorScanner, 'actors' | 'resolveAddress'>>;
-    /** Publishes into the inbox of another workspace. */
-    appendMessage(messagesDir: string, destination: string, sender: string, text: string): void;
+    /** Publishes into the inbox of another workspace and returns the persisted timestamp. */
+    appendMessage(messagesDir: string, destination: string, sender: string, text: string): { timestamp: string } | undefined;
+    /** Publishes the outgoing entry into this workspace's audit archive. */
+    archiveMessage(destination: string, sender: string, text: string, timestamp: string): void;
+    /** Reads the setting that governs archive writes. */
+    messagesLogging(): boolean;
 }
 
 export interface ActorMessageToolDeps {
@@ -49,6 +53,39 @@ function textInput(input: Record<string, unknown>, key: string): string | undefi
     const v = input[key];
     return typeof v === 'string' && v.trim() !== '' ? v : undefined;
 }
+
+function rejectUnexpectedArguments(tool: string, input: Record<string, unknown>, allowed: string[]): ToolResult | undefined {
+    const unexpected = Object.keys(input).filter(key => !allowed.includes(key));
+    if (unexpected.length === 0) { return undefined; }
+    const keys = unexpected.map(key => JSON.stringify(key)).join(', ');
+    if (allowed.length === 0) {
+        return fail(`Unexpected argument${unexpected.length === 1 ? '' : 's'} ${keys}. ${tool} takes no arguments; call it with {}.`);
+    }
+    return fail(`Unexpected argument${unexpected.length === 1 ? '' : 's'} ${keys}. Allowed parameters: ${allowed.join(', ')}.`);
+}
+
+type ValidatedLocalRecipient = {
+    kind: 'local';
+    input: string;
+    key: string;
+    address: string;
+    targetAddress: string;
+};
+
+type ValidatedCrossRecipient = {
+    kind: 'cross';
+    input: string;
+    key: string;
+    address: string;
+    targetAddress: string;
+    sender: string;
+    target: WorkspaceRegistryEntry;
+    online: boolean;
+    workspaceToken: string;
+    archive: boolean;
+};
+
+type ValidatedRecipient = ValidatedLocalRecipient | ValidatedCrossRecipient;
 
 export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec[] {
     /** Actors with an address that resolves uniquely, without the `name@` spellings, as [canonical address, entry]. */
@@ -90,13 +127,35 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
     };
     const isFound = (v: { entry: WorkspaceRegistryEntry } | ToolResult): v is { entry: WorkspaceRegistryEntry; online: boolean; token: string } => 'entry' in v;
 
-    async function sendCrossWorkspace(caller: { address: string }, actorPart: string, workspace: string, text: string): Promise<ToolResult> {
+    const recipientInputs = (value: unknown): string[] | ToolResult => {
+        if (typeof value === 'string') {
+            return value.trim() === '' ? fail('"session" and "text" are required.') : [value];
+        }
+        if (!Array.isArray(value) || value.length === 0) {
+            return fail('"session" must be a non-empty recipient address or a non-empty array of recipient addresses.');
+        }
+        for (let i = 0; i < value.length; i++) {
+            if (typeof value[i] !== 'string' || value[i].trim() === '') {
+                return fail(`"session[${i}]" must be a non-empty recipient address; offending input: ${JSON.stringify(value[i])}.`);
+            }
+        }
+        return value;
+    };
+
+    const isRecipientInputs = (v: string[] | ToolResult): v is string[] => Array.isArray(v);
+    const crossScannerCache = new Map<string, Promise<Pick<ActorScanner, 'actors' | 'resolveAddress'>>>();
+    async function validateCrossRecipient(caller: { address: string }, input: string, actorPart: string, workspace: string): Promise<ValidatedCrossRecipient | ToolResult> {
         if (!deps.workspaces) { return fail('Messages to other workspaces are not available here.'); }
         const target = findWorkspace(workspace);
         if (!isFound(target)) { return target; }
         const self = deps.workspaces.self();
         if (!self) { return fail('This workspace is not registered (a linked Git worktree does not register), so a reply could not reach it.'); }
-        const remote = await deps.workspaces.scanActors(target.entry.actorsFolder);
+        let scan = crossScannerCache.get(target.entry.id);
+        if (!scan) {
+            scan = deps.workspaces.scanActors(target.entry.actorsFolder);
+            crossScannerCache.set(target.entry.id, scan);
+        }
+        const remote = await scan;
         // `from` is undefined on purpose: both `name` and `name@` address the root Actor of the other workspace.
         const dest = remote.resolveAddress(actorPart, undefined);
         if (dest.status === 'ambiguous') { return fail(ambiguousActorMessage(dest.matches[0].name, dest.matches)); }
@@ -105,51 +164,160 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
             return fail(`Actor "${actorPart}" does not exist in workspace "${target.token}".\nValid Actors: ${valid}`);
         }
         const sender = `${caller.address}:${workspaceToken(self, deps.workspaces.list())}`;
-        deps.workspaces.appendMessage(target.entry.messagesDir, dest.actor.address, sender, text);
-        deps.log(`sendMessage: "${sender}" to "${dest.actor.address}:${target.token}"`);
         const address = `${dest.actor.address}:${target.token}`;
-        return ok(target.online
-            ? `Message queued for "${address}" from "${sender}".`
-            : `Message queued for "${address}" from "${sender}", but workspace "${target.token}" appears offline: it is not delivered to the Actor until that workspace is open.`);
+        return {
+            kind: 'cross',
+            input,
+            key: `${target.entry.id}\0${dest.actor.address}`,
+            address: dest.actor.address,
+            targetAddress: address,
+            sender,
+            target: target.entry,
+            online: target.online,
+            workspaceToken: target.token,
+            archive: target.entry.id !== self.id && deps.workspaces.messagesLogging(),
+        };
+    }
+
+    async function validateRecipient(caller: { address: string; worktree?: string }, input: string): Promise<ValidatedRecipient | ToolResult> {
+        const parsed = parseCrossWorkspaceAddress(input);
+        if (parsed.kind === 'invalid') {
+            return fail(`"${input}" is not a valid address: a workspace address is <actor>[@<worktree>]:<workspace> with exactly one ":".`);
+        }
+        if (parsed.kind === 'cross') {
+            return validateCrossRecipient(caller, input, parsed.actorPart, parsed.workspace);
+        }
+        const dest = deps.scanner.resolveAddress(input, caller.worktree);
+        if (dest.status === 'ambiguous') { return fail(ambiguousActorMessage(dest.matches[0].name, dest.matches)); }
+        if (dest.status === 'unknown' || !dest.actor.address) { return unknownActor(input, caller.worktree); }
+        return {
+            kind: 'local',
+            input,
+            key: `${deps.workspaces?.self()?.id ?? '<local>'}\0${dest.actor.address}`,
+            address: dest.actor.address,
+            targetAddress: dest.actor.address,
+        };
+    }
+
+    const isValidatedRecipient = (v: ValidatedRecipient | ToolResult): v is ValidatedRecipient => 'kind' in v;
+    async function publishCrossRecipient(recipient: ValidatedCrossRecipient, caller: { address: string }, text: string): Promise<{ text: string; failed: boolean; localWrite: boolean }> {
+        let published: { timestamp: string } | undefined;
+        try {
+            published = deps.workspaces!.appendMessage(recipient.target.messagesDir, recipient.address, recipient.sender, text);
+        } catch (err) {
+            const reason = err instanceof Error ? err.message : String(err);
+            deps.log(`sendMessage: "${recipient.sender}" to "${recipient.targetAddress}" failed: ${reason}`);
+            return { text: `Failed for "${recipient.targetAddress}": ${reason}`, failed: true, localWrite: false };
+        }
+        if (!published) {
+            const reason = 'The message could not be queued because the target workspace has no message directory.';
+            deps.log(`sendMessage: "${recipient.sender}" to "${recipient.targetAddress}" failed: ${reason}`);
+            return { text: `Failed for "${recipient.targetAddress}": ${reason}`, failed: true, localWrite: false };
+        }
+        let archiveFailure: string | undefined;
+        if (recipient.archive) {
+            try {
+                deps.workspaces!.archiveMessage(recipient.targetAddress, caller.address, text, published.timestamp);
+            } catch (err) {
+                archiveFailure = err instanceof Error ? err.message : String(err);
+                deps.log(`sendMessage: "${recipient.sender}" to "${recipient.targetAddress}" queued, but outgoing archive failed: ${archiveFailure}`);
+            }
+        }
+        const result = recipient.online
+            ? `Message queued for "${recipient.targetAddress}" from "${recipient.sender}".`
+            : `Message queued for "${recipient.targetAddress}" from "${recipient.sender}", but workspace "${recipient.workspaceToken}" appears offline: it is not delivered to the Actor until that workspace is open.`;
+        if (archiveFailure) {
+            return { text: `${result} The outgoing message could not be archived locally: ${archiveFailure}`, failed: false, localWrite: recipient.target.id === deps.workspaces!.self()?.id };
+        }
+        deps.log(`sendMessage: "${recipient.sender}" to "${recipient.targetAddress}"`);
+        return { text: result, failed: false, localWrite: recipient.target.id === deps.workspaces!.self()?.id };
+    }
+
+    function publishLocalRecipient(recipient: ValidatedLocalRecipient, caller: { address: string }, text: string): { text: string; failed: boolean; localWrite: boolean } {
+        try {
+            deps.appendMessage(recipient.address, caller.address, text);
+        } catch (err) {
+            const reason = err instanceof Error ? err.message : String(err);
+            deps.log(`sendMessage: "${caller.address}" to "${recipient.address}" failed: ${reason}`);
+            return { text: `Failed for "${recipient.targetAddress}": ${reason}`, failed: true, localWrite: false };
+        }
+        deps.log(`sendMessage: "${caller.address}" to "${recipient.address}"`);
+        return { text: `Message queued for "${recipient.address}" from "${caller.address}".`, failed: false, localWrite: true };
     }
 
     return [
         {
             name: TOOL_SEND,
             title: 'Send Message to Actor',
-            description: 'jarvis_core: Sends a text message to another Actor. The sender is the Actor of this chat. Fails with the list of valid Actor addresses when the Actor does not exist.',
+            description: 'jarvis_core: Sends one text message to another Actor. Use one recipient for a HANDOFF or CONSULT, or an array of recipients for the same note or ping to several Actors. The sender is the Actor of this chat. Validation failures list valid Actor addresses when the Actor does not exist.',
             inputSchema: {
                 type: 'object',
                 required: ['session', 'text'],
+                additionalProperties: false,
                 properties: {
-                    session: { type: 'string', description: 'The address of the receiving Actor: a name (an Actor of your own location), name@ (the Actor of the workspace itself), name@worktree, or name[@worktree]:workspace for an Actor of another workspace.' },
+                    session: {
+                        anyOf: [
+                            { type: 'string', minLength: 1 },
+                            { type: 'array', items: { type: 'string', minLength: 1 }, minItems: 1 },
+                        ],
+                        description: 'One receiving Actor address, or a non-empty array of addresses: a name, name@, name@worktree, or name[@worktree]:workspace. Every recipient must be valid before any message is queued.',
+                    },
                     text: { type: 'string', description: 'The message text.' },
                 },
             },
             handler: async (ctx, input) => {
+                const unexpected = rejectUnexpectedArguments(TOOL_SEND, input, ['session', 'text']);
+                if (unexpected) { return unexpected; }
                 const caller = callerActor(ctx);
                 if (isResult(caller)) { return caller; }
-                const to = textInput(input, 'session');
                 const text = textInput(input, 'text');
-                if (!to || !text) { return fail('"session" and "text" are required.'); }
-                const parsed = parseCrossWorkspaceAddress(to);
-                if (parsed.kind === 'invalid') { return fail(`"${to}" is not a valid address: a workspace address is <actor>[@<worktree>]:<workspace> with exactly one ":".`); }
-                if (parsed.kind === 'cross') { return sendCrossWorkspace(caller, parsed.actorPart, parsed.workspace, text); }
-                const dest = deps.scanner.resolveAddress(to, caller.worktree);
-                if (dest.status === 'ambiguous') { return fail(ambiguousActorMessage(dest.matches[0].name, dest.matches)); }
-                if (dest.status === 'unknown' || !dest.actor.address) { return unknownActor(to, caller.worktree); }
-                deps.appendMessage(dest.actor.address, caller.address, text);
-                deps.changed();
-                deps.log(`sendMessage: "${caller.address}" to "${dest.actor.address}"`);
-                return ok(`Message queued for "${dest.actor.address}" from "${caller.address}".`);
+                const isRecipientList = Array.isArray(input.session);
+                const inputs = recipientInputs(input.session);
+                if (!text || !isRecipientInputs(inputs)) {
+                    return !isRecipientInputs(inputs) ? inputs : fail('"session" and "text" are required.');
+                }
+
+                const validated: ValidatedRecipient[] = [];
+                const seen = new Map<string, ValidatedRecipient>();
+                crossScannerCache.clear();
+                for (const value of inputs) {
+                    const recipient = await validateRecipient(caller, value);
+                    if (!isValidatedRecipient(recipient)) {
+                        return isRecipientList
+                            ? fail(`Recipient "${value}" is invalid.\n${recipient.text}`)
+                            : recipient;
+                    }
+                    const duplicate = seen.get(recipient.key);
+                    if (duplicate) {
+                        return fail(`Duplicate recipient "${recipient.targetAddress}" resolves from inputs "${duplicate.input}" and "${recipient.input}".`);
+                    }
+                    seen.set(recipient.key, recipient);
+                    validated.push(recipient);
+                }
+
+                const outcomes: string[] = [];
+                let localWrite = false;
+                let failed = false;
+                for (const recipient of validated) {
+                    const result = recipient.kind === 'local'
+                        ? publishLocalRecipient(recipient, caller, text)
+                        : await publishCrossRecipient(recipient, caller, text);
+                    outcomes.push(result.text);
+                    failed ||= result.failed;
+                    localWrite ||= result.localWrite;
+                }
+                if (localWrite) { deps.changed(); }
+                return failed ? fail(outcomes.join('\n')) : ok(outcomes.join('\n'));
             },
         },
         {
             name: TOOL_RECEIVE,
             title: 'Receive Message from Inbox',
-            description: 'jarvis_core: Returns and removes the oldest message waiting for the Actor of this chat, with sender and time, and the number of messages still waiting. Call it until remaining is 0.',
-            inputSchema: { type: 'object', properties: {} },
-            handler: async ctx => {
+            description: 'jarvis_core: Takes no arguments; call it with {}. Returns and removes the oldest message waiting for the Actor of this chat, with sender and time, and the number of messages still waiting. Call it until remaining is 0.',
+            inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+            handler: async (ctx, input) => {
+                const unexpected = rejectUnexpectedArguments(TOOL_RECEIVE, input, []);
+                if (unexpected) { return unexpected; }
                 const caller = callerActor(ctx);
                 if (isResult(caller)) { return caller; }
                 const got = deps.popMessage(caller.address);
@@ -166,9 +334,12 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
             description: 'jarvis_core: Returns the Actors of this workspace with name and short description. The name is the address to pass as session. With workspace, returns the Actors of that other workspace instead.',
             inputSchema: {
                 type: 'object',
+                additionalProperties: false,
                 properties: { workspace: { type: 'string', description: 'Optional name or id of another workspace, as listed in the workspaces of a call without it.' } },
             },
             handler: async (ctx, input) => {
+                const unexpected = rejectUnexpectedArguments(TOOL_FIND, input, ['workspace']);
+                if (unexpected) { return unexpected; }
                 const workspace = textInput(input, 'workspace');
                 if (workspace) {
                     if (!deps.workspaces) { return fail('Other workspaces are not available here.'); }
@@ -198,9 +369,12 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
             inputSchema: {
                 type: 'object',
                 required: ['actor'],
+                additionalProperties: false,
                 properties: { actor: { type: 'string', description: 'The address of the Actor, as for session of jarvis_sendMessage.' } },
             },
             handler: async (ctx, input) => {
+                const unexpected = rejectUnexpectedArguments(TOOL_CREATE_SESSION, input, ['actor']);
+                if (unexpected) { return unexpected; }
                 const value = textInput(input, 'actor');
                 if (!value) { return fail('"actor" is required.'); }
                 if (value.includes(':')) { return fail('An Actor chat can only be created in this workspace: the address of another workspace is not accepted here.'); }

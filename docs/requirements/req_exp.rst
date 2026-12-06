@@ -19,32 +19,37 @@ Explorer Requirements
 
 .. req:: Sidebar Tree Views
    :id: REQ_EXP_TREEVIEW
-   :status: approved
+   :status: implemented
    :priority: mandatory
    :links: US_EXP_SIDEBAR; US_MSG_TREE; US_AUT_HEARTBEATTREE; REQ_ACTOR_TREE; REQ_CFG_TOGGLES
 
    **Description:**
    The extension SHALL provide tree views inside the Jarvis sidebar: the
-   ACTORS view (``REQ_ACTOR_TREE``), "Messages", "Heartbeat", and
-   "Categories". The Messages view displays queued messages grouped by target
-   session. The Categories view displays Outlook categories (see
-   ``REQ_PIM_CATVIEW``). Visibility of Messages and Heartbeat follows their
-   feature toggles (``REQ_CFG_TOGGLES``).
+   ACTORS view (``REQ_ACTOR_TREE``), "Messages", "Reminders", "Heartbeat",
+   "Resources" (``REQ_RES_VIEW``), and "Categories". The Messages view displays
+   message destinations and queued messages per ``REQ_MSG_EXPLORER``. The
+   Categories view displays Outlook categories (see ``REQ_PIM_CATVIEW``).
+   Visibility of Messages and Heartbeat follows their feature toggles
+   (``REQ_CFG_TOGGLES``).
 
    **Acceptance Criteria:**
 
    * AC-1: The sidebar contains the ACTORS view (``REQ_ACTOR_TREE``).
    * AC-2: The sidebar contains a "Messages" tree view.
-   * AC-3: When the message queue is empty, the Messages tree view SHALL display a
-     single node with label ``nothing to deliver``.
+   * AC-3: Root-level visibility, pending-messages filtering, and empty-state
+     entries of the Messages tree view SHALL follow ``REQ_MSG_EXPLORER``
+     (``nothing to deliver`` when the filter is off and neither Actors nor
+     queued messages exist; ``No pending messages (filter active)`` when the
+     filter is on and no messages are waiting).
    * AC-4: The sidebar contains a "Heartbeat" tree view.
    * AC-5: The sidebar contains a "Categories" tree view (visible when
      categories are enabled — see ``REQ_PIM_CATVIEW`` for visibility rules).
-   * AC-6: The Messages, Reminders, and Heartbeat tree views SHALL show VS
-     Code's native "Collapse All" title-bar button (``showCollapseAll: true``
-     on ``createTreeView()``); for the ACTORS view see ``REQ_ACTOR_TREE``
-     AC-9. This is UI convenience only — no change to tree content, node
-     structure, or click behavior.
+   * AC-6: The Messages, Reminders, Heartbeat, and Resources tree views SHALL
+     show VS Code's native "Collapse All" title-bar button
+     (``showCollapseAll: true`` on ``createTreeView()``); for the ACTORS view
+     see ``REQ_ACTOR_TREE`` AC-9. This is UI convenience only — no change to
+     tree content, node structure, or click behavior.
+   * AC-7: The sidebar contains a "Resources" tree view (``REQ_RES_VIEW``).
 
 
 .. req:: Background Cache with Reactive Tree Update

@@ -16,6 +16,7 @@ Requirements describe **what** the system must do.
    req_aut
    req_msg
    req_com
+   req_res
    req_pim
    req_olk
    req_rec

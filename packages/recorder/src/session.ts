@@ -12,7 +12,7 @@ import { TranscriptFile } from './transcriptFile';
 export type RecordingState = 'idle' | 'starting' | 'running' | 'finishing';
 export type EndReason = 'user' | 'breakdown' | 'shutdown';
 
-export interface RecordedActor { id: string; name: string; folder: string }
+export interface RecordedActor { id: string; name: string; folder: string; address?: string }
 
 export const LOG_INTERVAL_MS = 10000;
 export const TICK_MS = 1000;
@@ -44,6 +44,7 @@ export class WordCounter {
 
 export interface SessionPorts {
     isEnabled(): boolean;
+    isDeferred(): boolean;
     platform: string;
     /** Components ready (download with progress inside); rejects with the reason. */
     ensureComponents(): Promise<void>;
@@ -59,6 +60,7 @@ export interface SessionPorts {
     /** Red circle on the Actor node; the returned function removes it. */
     markActor(actorId: string): () => void;
     send(actorName: string, text: string): void;
+    addPending(entry: { actorId: string; actorName: string; transcriptPath: string; startedAt: number }): Promise<string>;
     log(message: string): void;
     now(): number;
 }
@@ -89,6 +91,7 @@ export class RecordingSession {
     private tickTimer: Timer | undefined;
     private breakdownRaised = false;
     private sentTranscript = false;
+    private _lastPendingId: string | undefined;
 
     private startPromise: Promise<void> | undefined;
     private endPromise: Promise<void> | undefined;
@@ -108,6 +111,7 @@ export class RecordingSession {
     /** A recording counts as running from `running` until it is idle again (D-17). */
     get isActive(): boolean { return this._state === 'running' || this._state === 'finishing'; }
     get transcriptPath(): string | undefined { return this.file?.path; }
+    get lastPendingId(): string | undefined { return this._lastPendingId; }
 
     /** Time from `running` to now, frozen when the end begins (SPEC_REC_STATUSBAR AC-2). */
     elapsedMs(): number {
@@ -128,6 +132,7 @@ export class RecordingSession {
         this.words = new WordCounter();
         this.breakdownRaised = false;
         this.sentTranscript = false;
+        this._lastPendingId = undefined;
         this._endedAt = undefined;
         this._startedAt = undefined;
         this.cancel = undefined;
@@ -228,7 +233,16 @@ export class RecordingSession {
             await this.guarded('dispatch', async () => {
                 if (this.file && actor && !this.sentTranscript) {
                     this.sentTranscript = true;
-                    p.send(actor.name, `A new meeting transcript is available: ${this.file.path}`);
+                    if (p.isDeferred()) {
+                        this._lastPendingId = await p.addPending({
+                            actorId: actor.id,
+                            actorName: actor.name,
+                            transcriptPath: this.file.path,
+                            startedAt: this._startedAt ?? p.now(),
+                        });
+                    } else {
+                        p.send(actor.address || actor.name, `A new meeting transcript is available: ${this.file.path}`);
+                    }
                 }
             });
             p.log(`[Recording] ended (${reason}) -> ${this.file?.path ?? ''}`);

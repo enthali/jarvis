@@ -9,7 +9,8 @@ Message Queue Design Specifications
    **Description:**
    Module ``packages/core/src/engine/sessions/messageQueue.ts`` provides
    lock-free file-per-message storage under ``<workspaceRoot>/.jarvis/messages/``
-   with ``inbox/`` for pending messages and ``archive/`` for received messages.
+   with ``inbox/`` for pending messages and ``archive/`` for received and
+   outgoing cross-workspace messages.
    The directory is resolved by ``configPaths.getMessagesDir()``
    (``SPEC_CFG_PATHRESOLVER``); when undefined (no workspace open), reads return
    an empty list and writes are silently skipped. Subdirectories are created
@@ -31,7 +32,7 @@ Message Queue Design Specifications
    .. code-block:: typescript
 
       export interface QueuedMessage {
-        destination: string; // canonical Actor address within target workspace (name or name@worktree)
+        destination: string; // canonical Actor address within target workspace (inbox/, received archive/) or qualified cross-workspace address <actor>:<workspace> (outgoing cross-workspace archive/)
         sender: string;      // canonical Actor address, qualified cross-workspace address, or component name
         text: string;        // message content
         timestamp: string;   // ISO 8601 UTC
@@ -58,6 +59,14 @@ Message Queue Design Specifications
      omitted, timestamps increase strictly monotonically within a process
      (``Math.max(Date.now(), lastTimestampMs + 1)``) so burst sends preserve
      FIFO filename order. Does NOT write to ``archive/``.
+   * ``archiveMessage(messagesDir, destination, sender, text, timestamp?): string``
+     — atomically publishes one file ``<timestampSafe>-<uuid>.json`` (same
+     ``QueuedMessage`` shape, without ``notified``) into
+     ``<messagesDir>/archive/`` via ``.tmp`` + ``renameSync`` (creating
+     ``archive/`` lazily if absent) and returns its filename ``id``. Uses the
+     same monotonic timestamp clock when ``timestamp`` is omitted and preserves
+     a supplied ``timestamp`` verbatim so an outgoing cross-workspace entry
+     matches the delivered inbox message. Never writes to ``inbox/``.
    * **Exclusive claim marker:** Because ``renameSync`` is not an exclusive
      cross-process claim on Windows, both ``popMessage`` and ``markNotified``
      first acquire ``inbox/.<id>.claim`` using exclusive creation
@@ -105,16 +114,26 @@ Message Queue Design Specifications
      touches ``archive/``.
    * AC-5: Hidden ``.tmp`` files and corrupt ``.json`` files never crash
      ``readQueue`` or ``popMessage``.
+   * AC-6: ``archiveMessage`` publishes atomically into ``archive/`` via
+     ``.tmp`` + ``renameSync`` (creating ``archive/`` lazily), preserves a
+     supplied ``timestamp`` verbatim, omits ``notified``, and never writes to
+     ``inbox/``.
 
 
 .. spec:: Message Tree Data Provider
    :id: SPEC_MSG_TREEPROVIDER
    :status: implemented
-   :links: REQ_MSG_EXPLORER; REQ_MSG_DELETE; REQ_EXP_TREEVIEW; SPEC_MSG_QUEUESTORE; SPEC_MSG_EDITORPLACEMENT
+   :links: REQ_MSG_EXPLORER; REQ_MSG_DELETE; REQ_EXP_TREEVIEW; SPEC_MSG_QUEUESTORE; SPEC_MSG_AUTODELIVER_TREE; SPEC_MSG_EDITORPLACEMENT
 
    **Description:**
-   Class ``MessageTreeProvider`` in ``src/messageTreeProvider.ts`` implements
+   Class ``MessageTreeProvider`` in
+   ``packages/core/src/apps/session/messageTreeProvider.ts`` implements
    ``vscode.TreeDataProvider<MessageNode>`` for the "Messages" tree view.
+   Root-level node enumeration (discovered addressable Actors plus any extra
+   ``inbox/`` destinations), active vs. paused icons, and ``SessionGroupNode``
+   context values (``jarvisSessionAutoDeliver`` / ``jarvisSessionPaused``) are
+   governed by ``SPEC_MSG_AUTODELIVER_TREE``, filtered by the pending-messages
+   filter below.
 
    **Node types:**
 
@@ -124,9 +143,10 @@ Message Queue Design Specifications
 
       interface SessionGroupNode {
         kind: 'session';
-        label: string;       // e.g. "My Session (3)"
-        destination: string; // raw destination name
+        label: string;       // e.g. "Architect (0)" or "Scout@lab (3)"
+        destination: string; // canonical Actor address (or raw destination)
         children: MessageLeafNode[];
+        paused: boolean;     // true iff in delivery-paused.json (SPEC_MSG_AUTODELIVER_TREE)
       }
 
       interface MessageLeafNode {
@@ -134,48 +154,110 @@ Message Queue Design Specifications
         destination: string;
         sender: string;
         text: string;
-        id: string;        // filename in inbox/ (SPEC_MSG_QUEUESTORE)
+        id: string;          // filename in inbox/ (SPEC_MSG_QUEUESTORE)
       }
 
       interface EmptyNode {
         kind: 'empty';
+        label: string;       // "nothing to deliver" (unfiltered) or "No pending messages (filter active)" (filtered)
       }
+
+   **Pending-messages filter (``REQ_MSG_EXPLORER`` AC-6..AC-8):**
+
+   * ``MessageTreeProvider`` holds session-only private in-memory state
+     ``private filterPending = false`` (never persisted to settings or
+     ``workspaceState``/``globalState``, so reload resets it to ``false``) and
+     exposes a setter-only method ``setFilterPending(value: boolean): void``
+     (no-op when ``this.filterPending === value``; otherwise updates
+     ``this.filterPending = value`` and calls ``this.reload()`` to fire
+     ``_onDidChangeTreeData.fire(undefined)``). No public getter is exposed.
+   * In ``extension.ts``, activation initializes VS Code context key
+     ``jarvis.messages.filterPending`` to ``false`` via
+     ``vscode.commands.executeCommand('setContext', 'jarvis.messages.filterPending', false)``
+     and registers two mutually exclusive title-bar toggle commands (both
+     hidden from ``commandPalette`` with ``when: "false"``):
+
+     * ``jarvis.filterMessagesPendingOn`` (title ``"Show Only Pending Messages"``,
+       icon ``"$(filter)"``, ``view/title`` ``when: "view == jarvisMessages && !jarvis.messages.filterPending"``,
+       ``group: "navigation@1"``): sets ``messageProvider.setFilterPending(true)``
+       and updates context key ``jarvis.messages.filterPending`` to ``true``.
+     * ``jarvis.filterMessagesPendingOff`` (title ``"Show All Actors"``,
+       icon ``"$(filter-filled)"``, ``view/title`` ``when: "view == jarvisMessages && jarvis.messages.filterPending"``,
+       ``group: "navigation@1"``): sets ``messageProvider.setFilterPending(false)``
+       and updates context key ``jarvis.messages.filterPending`` to ``false``.
 
    **getChildren(element?):**
 
-   * No element (root):
-
-     1. Read queue via ``readQueue(filePath)``
-     2. Group by ``destination`` → produce ``SessionGroupNode[]``
-     3. If empty → return single ``EmptyNode``
-
+   * No element (root) → follows ``SPEC_MSG_AUTODELIVER_TREE`` to build the
+     ordered ``SessionGroupNode`` list (discovered addressable Actors plus any
+     additional pending ``inbox/`` destinations). When the private
+     ``filterPending`` flag is ``true``, filters to nodes with
+     ``children.length > 0`` and returns
+     ``[{ kind: 'empty', label: 'No pending messages (filter active)' }]`` if
+     none remain. When ``filterPending`` is ``false``, returns
+     ``[{ kind: 'empty', label: 'nothing to deliver' }]`` only when both sets
+     are empty.
    * ``SessionGroupNode`` → return ``element.children``
    * ``MessageLeafNode`` / ``EmptyNode`` → return ``[]``
 
    **getTreeItem(element):**
 
    * ``SessionGroupNode`` → collapsible, label = ``"${destination} (${count})"``,
-     contextValue = ``'messageSession'`` (enables send button).
-     **``ui-improvements`` CR**: ``item.command`` is set to
-     ``jarvis.openMessageActorChat``, which shows the chat of the Actor when it
-     exists (``REQ_COM_OPEN`` AC-3, ``SPEC_COM_OPEN``). The former handler that
-     resolved the destination to a session UUID is removed
-     (``retire-legacy-session-lookup`` CR).
+     icon and ``contextValue`` (``jarvisSessionAutoDeliver`` or
+     ``jarvisSessionPaused``) per ``SPEC_MSG_AUTODELIVER_TREE``.
+     ``item.command`` is set to ``jarvis.openMessageActorChat``, which shows
+     the chat of the Actor when it exists (``REQ_COM_OPEN`` AC-3,
+     ``SPEC_COM_OPEN``).
    * ``MessageLeafNode`` → non-collapsible, label = truncated text (max 80 chars),
-     contextValue = ``'messageItem'`` (enables trash button)
-   * ``EmptyNode`` → non-collapsible, label = ``"nothing to deliver"``
+     ``contextValue = 'messageItem'`` (enables trash button), ``item.command``
+     = ``jarvis.openMessageFile`` (``SPEC_EXP_MESSAGE_OPENFILE``).
+   * ``EmptyNode`` → non-collapsible, label = ``element.label``
+     (``"nothing to deliver"`` when unfiltered; ``"No pending messages (filter
+     active)"`` when filtered).
 
-   **Inline actions (``package.json`` menus):**
+   **Inline and title-bar actions (``package.json`` menus):**
 
-   * ``view/item/context`` when ``viewItem == messageSession``:
-     ``jarvis.sendMessages`` (icon: ``$(debug-start)``)
+   * ``view/title`` for ``view == jarvisMessages``:
+     ``jarvis.filterMessagesPendingOn`` (``!jarvis.messages.filterPending``,
+     ``$(filter)``) and ``jarvis.filterMessagesPendingOff``
+     (``jarvis.messages.filterPending``, ``$(filter-filled)``) in
+     ``navigation@1``.
+   * Session node actions (``jarvis.sendMessages``, ``jarvis.pauseDelivery``,
+     ``jarvis.resumeDelivery``): specified in ``SPEC_MSG_AUTODELIVER_TREE`` and
+     ``SPEC_MSG_AUTODELIVER_CMDS``.
    * ``view/item/context`` when ``viewItem == messageItem``:
-     ``jarvis.deleteMessage`` (icon: ``$(trash)``)
+     ``jarvis.deleteMessage`` (icon: ``$(trash)``).
 
    **reload():**
 
-   Re-read queue file and call ``this._onDidChangeTreeData.fire(undefined)``
-   to refresh the entire tree. Called after queue mutations and setting changes.
+   Calls ``this._onDidChangeTreeData.fire(undefined)`` to refresh the tree from
+   the current ``inbox/``, ``delivery-paused.json``, ``actorScanner``, and
+   ``filterPending`` state. Called after inbox mutations, pause/resume commands,
+   filter toggles, and Actor scanner updates.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``MessageTreeProvider`` starts with the filter off and returns all
+     discovered Actors (plus non-Actor pending destinations); calling
+     ``setFilterPending`` with the current state is a no-op without firing a
+     redundant refresh.
+   * AC-2: After ``setFilterPending(true)``, ``getChildren()`` returns only
+     ``SessionGroupNode`` entries with ``children.length > 0``, preserving
+     ordering, counts, and ``paused`` state (hiding paused Actors with 0
+     waiting messages and keeping paused Actors with waiting messages).
+   * AC-3: After ``setFilterPending(true)`` when no destination has waiting
+     messages, ``getChildren()`` returns a single ``EmptyNode`` whose tree item
+     label is ``"No pending messages (filter active)"``; with the filter off
+     and no Actors or messages, the label remains ``"nothing to deliver"``.
+   * AC-4: Calling ``reload()`` after a message arrives or the last message for
+     a destination is removed dynamically adds or removes that destination
+     while the filter is active.
+   * AC-5: ``package.json`` contributes ``jarvis.filterMessagesPendingOn``
+     (``$(filter)``) and ``jarvis.filterMessagesPendingOff``
+     (``$(filter-filled)``) in ``view/title`` gated by
+     ``jarvis.messages.filterPending`` and hidden from ``commandPalette``, and
+     activation initializes ``jarvis.messages.filterPending`` to ``false``
+     without persisting it.
 
 
 .. spec:: MCP Server Module
@@ -241,107 +323,68 @@ Message Queue Design Specifications
    :links: REQ_MSG_AUTODELIVER_CONFIG; SPEC_MSG_QUEUESTORE; REQ_CFG_PATHSINGLESOURCE
 
    **Description:**
-   Helper functions in ``src/messageQueue.ts`` (or a dedicated
-   ``src/autoDelivery.ts`` module) manage the auto-delivery list at
-   ``.jarvis/messages/autodelivery.json``.
-   The file is a flat JSON array of destination name strings.
+   Helper functions in ``packages/core/src/engine/sessions/messageQueue.ts``
+   manage the opt-out paused list at
+   ``<workspaceRoot>/.jarvis/messages/delivery-paused.json``
+   (resolved by ``configPaths.getDeliveryPausedPath()``). The file is a flat
+   JSON array of canonical Actor addresses whose automatic delivery is paused.
 
-   **Path resolution (GH #59):**
-
-   .. code-block:: typescript
-
-      import * as configPaths from './configPaths';
-      // configPaths.getAutoDeliveryPath() — no derivation from the queue path.
-
-   The path was previously derived as
-   ``path.join(path.dirname(messagesPath), 'autodelivery.json')``. After
-   ``REQ_CFG_MSGDIR`` that derivation still lands on the correct path, which is
-   why it is called out rather than quietly replaced: it would have passed every
-   test while keeping "this file sits next to the queue" as a live assumption,
-   and the next relocation would break it silently. The functions therefore take
-   their own resolved path, not the queue's
-   (``REQ_CFG_PATHSINGLESOURCE`` AC-2).
+   **Legacy migration (opt-in → opt-out):**
+   On read (``readDeliveryPaused``), if either legacy opt-in file exists
+   (``configPaths.getAutoDeliveryPath()`` = ``.jarvis/messages/autodelivery.json``
+   or ``configPaths.getLegacyAutoDeliveryPath()`` = ``.jarvis/autodelivery.json``),
+   it is retired (unlinked best-effort) without copying its entries into
+   ``delivery-paused.json``, because those entries were *enabled* Actors and
+   copying them would invert them into paused ones
+   (``REQ_MSG_AUTODELIVER_CONFIG`` AC-8). All Actors start active.
 
    **Public API:**
 
    .. code-block:: typescript
 
-      function readAutoDelivery(filePath: string | undefined): string[] {
-        if (!filePath || !fs.existsSync(filePath)) { return []; }
-        try {
-          const raw = fs.readFileSync(filePath, 'utf8');
-          return JSON.parse(raw) as string[];
-        } catch {
-          log.warn('[MSG] autodelivery list malformed — falling back to empty list');
-          return [];
-        }
-      }
+      export function readDeliveryPaused(filePath?: string): string[];
+      export function pauseDelivery(filePath: string | undefined, destination: string): void;
+      export function resumeDelivery(filePath: string | undefined, destination: string): void;
 
-      function addAutoDelivery(filePath: string | undefined, destination: string): void {
-        if (!filePath) { return; }
-        const list = readAutoDelivery(filePath);
-        if (!list.includes(destination)) {
-          list.push(destination);
-          configPaths.ensureMessagesDir();
-          fs.writeFileSync(filePath, JSON.stringify(list, null, 2));
-        }
-      }
+   * ``readDeliveryPaused`` retires any legacy ``autodelivery.json`` files,
+     reads ``delivery-paused.json`` (defaulting to ``[]`` if missing), logs a
+     warning and returns ``[]`` if malformed.
+   * ``pauseDelivery`` appends ``destination`` if absent, ensures
+     ``.jarvis/messages/`` exists, and writes ``delivery-paused.json``
+     atomically (``.tmp`` + rename).
+   * ``resumeDelivery`` filters ``destination`` out of the paused list and
+     persists the updated file (removing or writing ``[]``).
 
-      function removeAutoDelivery(filePath: string | undefined, destination: string): void {
-        if (!filePath) { return; }
-        const list = readAutoDelivery(filePath).filter(d => d !== destination);
-        fs.writeFileSync(filePath, JSON.stringify(list, null, 2));
-      }
+   **Acceptance Criteria:**
 
-   **Design notes:**
-
-   * The signature change from ``messagesPath`` to the file's own path is the
-     substance of the fix. Passing the queue path and deriving inside is what
-     made the queue's location an input to three unrelated files.
-   * Reads participate in the union described by ``SPEC_CFG_STATEMIGRATION``
-     (identity = the session name, so the union is a plain set union).
-   * ``log`` is the shared ``LogOutputChannel`` passed through or accessible
-     via module scope
+   * AC-1: Missing ``delivery-paused.json`` yields ``[]`` (all Actors active).
+   * AC-2: Malformed ``delivery-paused.json`` logs a warning and returns ``[]``.
+   * AC-3: Legacy ``autodelivery.json`` (current or flat path) is removed on
+     read without adding its entries to ``delivery-paused.json``.
+   * AC-4: ``pauseDelivery`` and ``resumeDelivery`` persist exceptions across
+     restarts.
 
 
 .. spec:: Notified Flag on QueuedMessage
    :id: SPEC_MSG_AUTODELIVER_TAG
    :status: implemented
-   :links: REQ_MSG_AUTODELIVER_TAG; SPEC_MSG_QUEUESTORE
+   :links: REQ_MSG_AUTODELIVER_TAG; SPEC_MSG_QUEUESTORE; SPEC_COM_INBOX
 
    **Description:**
-   Extend the ``QueuedMessage`` interface in ``src/messageQueue.ts`` with an
-   optional ``notified`` field. Add a ``writeQueue`` helper so the poll loop
-   can persist the updated queue after tagging.
+   ``QueuedMessage`` in ``packages/core/src/engine/sessions/messageQueue.ts``
+   carries an optional ``notified?: boolean`` field (absent on messages written
+   by ``appendMessage``). Updating ``notified`` is governed authoritatively by
+   ``markNotified(messagesDir, ids)`` in ``SPEC_MSG_QUEUESTORE`` and
+   ``SPEC_COM_INBOX``: each announced ``inbox/<id>`` file is updated
+   individually under its exclusive ``.<id>.claim`` marker via ``.tmp`` +
+   rename, never by rewriting a whole queue array and never resurrecting a
+   message already claimed into ``archive/``.
 
-   **Updated interface:**
-
-   .. code-block:: typescript
-
-      export interface QueuedMessage {
-        destination: string; // target chat tab label
-        sender: string;      // originating session or component
-        text: string;        // message content
-        timestamp: string;   // ISO 8601
-        notified?: boolean;  // true after auto-delivery notification
-      }
-
-   **New helper:**
-
-   .. code-block:: typescript
-
-      export function writeQueue(filePath: string, queue: QueuedMessage[]): void {
-        fs.mkdirSync(path.dirname(filePath), { recursive: true });
-        fs.writeFileSync(filePath, JSON.stringify(queue, null, 2));
-      }
-
-   **Design notes:**
-
-   * ``notified`` is absent on existing messages and on all messages written by
-     ``appendMessage`` — the field is only set by the poll loop
-   * ``writeQueue`` is intentionally minimal; all mutation logic stays in the
-     poll loop so the helper has no side-effects
-   * No change to ``popMessage``, ``deleteMessage``, or ``appendMessage``
+   **Callers:** only the ``Announcer`` (``actorAnnouncements.ts``) invokes
+   ``markNotified`` after watcher, startup, resume, or manual announcements
+   complete. Manual ``jarvis.sendMessages`` ignores existing ``notified``
+   flags when selecting messages to announce. ``appendMessage``, ``popMessage``,
+   and ``deleteMessage`` do not interpret ``notified``.
 
 
 .. spec:: Auto-Delivery Message Tree Provider
@@ -350,61 +393,50 @@ Message Queue Design Specifications
    :links: REQ_MSG_AUTODELIVER_TREE; REQ_MSG_AUTODELIVER_CMDS; SPEC_MSG_TREEPROVIDER; SPEC_MSG_AUTODELIVER_STORE
 
    **Description:**
-   Restructure ``MessageTreeProvider`` in ``src/messageTreeProvider.ts`` to
-   separate manual sessions from auto-delivery sessions. A new
-   ``AutoDeliveryGroupNode`` appears as a fixed root entry. The provider
-   receives a ``resolveAutoDeliveryPath`` helper (or the ``messagesPath``
-   resolver) so it can read the auto-delivery list.
+   ``MessageTreeProvider`` in ``packages/core/src/apps/session/messageTreeProvider.ts``
+   builds root-level ``SessionGroupNode`` entries directly — with no separate
+   ``AutoDeliveryGroupNode`` — from discovered addressable Actors (via
+   ``actorScanner``) plus any non-Actor destination that currently holds
+   pending messages in ``inbox/``, subject to the pending-messages filter and
+   empty-state rules of ``SPEC_MSG_TREEPROVIDER``.
 
-   **Extended node types:**
+   **Node types:**
 
    .. code-block:: typescript
 
-      interface AutoDeliveryGroupNode {
-        kind: 'autoDeliveryGroup';
-        children: SessionGroupNode[];
-      }
-
-      // Updated SessionGroupNode — adds contextValue discriminator
-      interface SessionGroupNode {
+      export interface SessionGroupNode {
         kind: 'session';
-        label: string;
-        destination: string;
+        label: string;          // e.g. "Architect (0)" or "Scout@lab (2)"
+        destination: string;    // canonical Actor address (or raw destination)
         children: MessageLeafNode[];
-        contextValue: 'jarvisSessionManual' | 'jarvisSessionAutoDeliver';
+        paused: boolean;        // true iff destination is in delivery-paused.json
       }
 
-      type MessageNode =
-        | AutoDeliveryGroupNode
-        | SessionGroupNode
-        | MessageLeafNode
-        | EmptyNode;
+      export type MessageNode = SessionGroupNode | MessageLeafNode | EmptyNode;
 
-   **getChildren(element?) — root level:**
+   **getChildren(undefined) — root level:**
 
-   1. Read queue via ``readQueue(messagesPath)``.
-   2. Read auto-delivery list via ``readAutoDelivery(messagesPath)``.
-   3. For each destination in the queue NOT in the auto-delivery list → produce
-      a ``SessionGroupNode`` with ``contextValue: 'jarvisSessionManual'``.
-   4. If no manual sessions → return single ``EmptyNode`` followed by the
-      ``AutoDeliveryGroupNode``.
-   5. Always append one ``AutoDeliveryGroupNode`` to the root result.
+   1. Read pending messages via ``readQueue(messagesDir)`` and group by
+      ``destination``.
+   2. Read paused exceptions via ``readDeliveryPaused()`` into a ``Set``.
+   3. Collect all discovered addressable Actor canonical addresses (sorted
+      alphabetically, case-insensitive), followed by any additional pending
+      ``inbox/`` destinations not in that Actor set.
+   4. Build one ``SessionGroupNode`` per destination with
+      ``label = `${destination} (${children.length})``` and
+      ``paused = pausedSet.has(destination)``.
+   5. Apply the pending-messages filter and empty-state selection specified in
+      ``SPEC_MSG_TREEPROVIDER``.
 
-   **getChildren(AutoDeliveryGroupNode):**
+   **getTreeItem for ``SessionGroupNode``:**
 
-   For each destination in the auto-delivery list, produce a
-   ``SessionGroupNode`` with ``contextValue: 'jarvisSessionAutoDeliver'``.
-   The ``children`` array is populated from the queue for that destination
-   (may be empty — ``(0)`` is shown).
-
-   **getTreeItem updates:**
-
-   * ``AutoDeliveryGroupNode`` → collapsible, label ``"Auto Delivery"``,
-     iconPath ``new vscode.ThemeIcon('zap')``, no contextValue
-   * ``SessionGroupNode`` with ``contextValue: 'jarvisSessionManual'`` →
-     contextValue = ``'jarvisSessionManual'``
-   * ``SessionGroupNode`` with ``contextValue: 'jarvisSessionAutoDeliver'`` →
-     contextValue = ``'jarvisSessionAutoDeliver'``
+   * ``paused === false`` (active):
+     ``iconPath = new vscode.ThemeIcon('play', new vscode.ThemeColor('charts.green'))``,
+     ``contextValue = 'jarvisSessionAutoDeliver'``.
+   * ``paused === true`` (paused):
+     ``iconPath = new vscode.ThemeIcon('debug-pause')``,
+     ``contextValue = 'jarvisSessionPaused'``.
+   * ``command`` stays ``jarvis.openMessageActorChat`` (``SPEC_COM_OPEN``).
 
    **package.json inline actions:**
 
@@ -414,18 +446,18 @@ Message Queue Design Specifications
         "view/item/context": [
           {
             "command": "jarvis.sendMessages",
-            "when": "viewItem == jarvisSessionManual || viewItem == jarvisSessionAutoDeliver",
-            "group": "inline"
+            "when": "viewItem == jarvisSessionAutoDeliver || viewItem == jarvisSessionPaused",
+            "group": "inline@1"
           },
           {
-            "command": "jarvis.enableAutoDelivery",
-            "when": "viewItem == jarvisSessionManual",
-            "group": "inline"
-          },
-          {
-            "command": "jarvis.disableAutoDelivery",
+            "command": "jarvis.pauseDelivery",
             "when": "viewItem == jarvisSessionAutoDeliver",
-            "group": "inline"
+            "group": "inline@2"
+          },
+          {
+            "command": "jarvis.resumeDelivery",
+            "when": "viewItem == jarvisSessionPaused",
+            "group": "inline@2"
           },
           {
             "command": "jarvis.deleteMessage",
@@ -435,46 +467,42 @@ Message Queue Design Specifications
         ]
       }
 
-   **Design notes:**
-
-   * The ``AutoDeliveryGroupNode`` is always returned regardless of list size
-     (satisfies ``REQ_MSG_AUTODELIVER_TREE AC-2``)
-   * Sessions inside the Auto Delivery group still show the manual play button
-     so the user can force an immediate delivery (``REQ_MSG_AUTODELIVER_TREE AC-7``)
-   * The existing ``messageSession`` contextValue is replaced by
-     ``jarvisSessionManual`` and ``jarvisSessionAutoDeliver`` — any existing
-     ``when``-clause using ``messageSession`` must be updated accordingly
+   **Refresh:** ``extension.ts`` subscribes ``messageProvider.reload()`` to
+   ``actorScanner.onDidScan`` (or ``onDidChange``) so newly created or removed
+   Actors appear in the Messages tree immediately.
 
 
-.. spec:: Enable / Disable Auto-Delivery Commands
+.. spec:: Pause / Resume Auto-Delivery Commands
    :id: SPEC_MSG_AUTODELIVER_CMDS
    :status: implemented
    :links: REQ_MSG_AUTODELIVER_CMDS; SPEC_MSG_AUTODELIVER_STORE; SPEC_MSG_AUTODELIVER_TREE
 
    **Description:**
-   Register ``jarvis.enableAutoDelivery`` and ``jarvis.disableAutoDelivery`` in
-   ``extension.ts``. Both commands accept a ``SessionGroupNode`` argument from
-   the tree view context menu.
+   Register ``jarvis.pauseDelivery`` and ``jarvis.resumeDelivery`` in
+   ``extension.ts`` (replacing ``jarvis.enableAutoDelivery`` and
+   ``jarvis.disableAutoDelivery``). Both commands accept a ``SessionGroupNode``
+   argument from the Messages tree view.
 
    **Handlers:**
 
    .. code-block:: typescript
 
       vscode.commands.registerCommand(
-        'jarvis.enableAutoDelivery',
+        'jarvis.pauseDelivery',
         (node?: SessionGroupNode) => {
           if (!node) { return; }
-          addAutoDelivery(configPaths.getAutoDeliveryPath(), node.destination);
+          pauseDelivery(configPaths.getDeliveryPausedPath(), node.destination);
           messageProvider.reload();
         }
       );
 
       vscode.commands.registerCommand(
-        'jarvis.disableAutoDelivery',
+        'jarvis.resumeDelivery',
         (node?: SessionGroupNode) => {
           if (!node) { return; }
-          removeAutoDelivery(configPaths.getAutoDeliveryPath(), node.destination);
+          resumeDelivery(configPaths.getDeliveryPausedPath(), node.destination);
           messageProvider.reload();
+          if (ahpClient?.isConnected()) { void announcer.runAuto(); }
         }
       );
 
@@ -484,23 +512,19 @@ Message Queue Design Specifications
 
       [
         {
-          "command": "jarvis.enableAutoDelivery",
-          "title": "Jarvis: Enable Direct Delivery",
-          "icon": "$(zap)"
+          "command": "jarvis.pauseDelivery",
+          "title": "Pause Auto-Delivery",
+          "icon": "$(debug-pause)"
         },
         {
-          "command": "jarvis.disableAutoDelivery",
-          "title": "Jarvis: Disable Direct Delivery",
-          "icon": "$(zap)"
+          "command": "jarvis.resumeDelivery",
+          "title": "Resume Auto-Delivery",
+          "icon": "$(play)"
         }
       ]
 
-   **Design notes:**
-
-   * Guards against missing node (command-palette invocation returns early)
-   * ``messageProvider.reload()`` is sufficient — no ``vscode.window.showInformationMessage``
-     needed; the tree update itself confirms the action
-   * Disposables pushed to ``context.subscriptions``
+   Both commands are hidden from the Command Palette via ``"when": "false"``
+   in ``contributes.menus.commandPalette``.
 
 
 .. spec:: Message Logging Setting Configuration
@@ -511,21 +535,22 @@ Message Queue Design Specifications
    **Description:**
    ``jarvis.messages.logging`` in the ``Messages`` configuration group of
    ``packages/core/package.json`` controls whether received messages are moved
-   to ``archive/`` or unlinked.
+   to ``archive/`` (rather than unlinked) and whether outgoing cross-workspace
+   messages are written to ``archive/``.
 
    .. code-block:: json
 
       "jarvis.messages.logging": {
         "type": "boolean",
         "default": true,
-        "description": "When enabled, received messages are archived in .jarvis/messages/archive/ (used by Message Flow and Log Viewer)."
+        "description": "When enabled, received messages and outgoing cross-workspace messages are archived in .jarvis/messages/archive/ (used by Message Flow and Log Viewer)."
       }
 
 
 .. spec:: Message Audit Log Implementation
    :id: SPEC_MSG_AUDITLOG
    :status: implemented
-   :links: REQ_MSG_AUDITLOG; REQ_MSG_LOGSETTING; SPEC_MSG_QUEUESTORE; SPEC_MSG_LOGSETTING; REQ_CFG_PATHSINGLESOURCE
+   :links: REQ_MSG_AUDITLOG; REQ_MSG_LOGSETTING; SPEC_MSG_QUEUESTORE; SPEC_MSG_LOGSETTING; SPEC_COM_TOOLS; REQ_CFG_PATHSINGLESOURCE
 
    **Description:**
    When ``jarvis.messages.logging`` is ``true`` (default), ``popMessage``
@@ -535,6 +560,24 @@ Message Queue Design Specifications
    When ``jarvis.messages.logging`` is ``false``, ``popMessage`` unlinks the
    inbox file without creating or writing to ``archive/``. Deleting a pending
    message from ``inbox/`` never touches ``archive/``.
+
+   For outgoing cross-workspace sends (``SPEC_COM_TOOLS``), after
+   ``sendCrossWorkspace`` publishes the message into another workspace's
+   ``inbox/`` (``target.entry.id !== self.id``, whether that workspace is online
+   or offline), if ``jarvis.messages.logging`` is ``true``, it calls
+   ``archiveMessage`` (``SPEC_MSG_QUEUESTORE``) to publish one entry into the
+   sending workspace's ``archive/`` with ``sender`` = ``caller.address``,
+   ``destination`` = ``<targetCanonicalAddress>:<targetWorkspaceToken>``, and
+   the exact same ``text`` and ``timestamp`` as the message written to the
+   target ``inbox/``. If ``archiveMessage`` throws after target publication has
+   succeeded, ``sendCrossWorkspace`` catches the error, logs the archive
+   failure, and returns a non-error queued result that preserves the online or
+   offline wording and appends a notice that the outgoing entry could not be
+   archived locally (so the caller is not misled into retrying an already-queued
+   message). When ``jarvis.messages.logging`` is ``false``, when the
+   target workspace is the sending workspace itself (``target.entry.id === self.id``),
+   or when publishing to the target ``inbox/`` fails, nothing is written to
+   ``archive/``.
 
 
 .. spec:: Scan-Time Legacy Message Store Migration

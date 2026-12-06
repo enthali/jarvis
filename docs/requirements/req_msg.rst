@@ -10,7 +10,7 @@ Message Queue Requirements
    **Description:**
    The extension SHALL maintain a lock-free file-per-message store under
    ``<workspaceRoot>/.jarvis/messages/`` with ``inbox/`` for pending messages
-   and ``archive/`` for delivered messages (``REQ_MSG_AUDITLOG``). One store
+   and ``archive/`` for archived messages (``REQ_MSG_AUDITLOG``). One store
    serves local messages (root and all worktrees) and incoming cross-workspace
    messages.
 
@@ -52,18 +52,23 @@ Message Queue Requirements
    :links: US_COM_SEND; REQ_EXP_TREEVIEW; REQ_MSG_EDITORPLACEMENT
 
    **Description:**
-   The Messages tree view SHALL display queued messages grouped by target session
-   name.
+   The Messages tree view SHALL display root-level destination nodes with their
+   pending message count and active/paused auto-delivery state
+   (``REQ_MSG_AUTODELIVER_TREE``): when the pending-messages filter is off
+   (default), every discovered Actor plus any additional destination with
+   pending messages; when the filter is on, only destinations with waiting
+   messages.
 
    **Acceptance Criteria:**
 
-   * AC-1: Messages SHALL be grouped under collapsible parent nodes labeled with
-     the session name
+   * AC-1: Messages SHALL be grouped under collapsible root-level nodes labeled
+     with the Actor's canonical address (or destination name)
    * AC-2: Each parent node SHALL display the count of pending messages as a
-     suffix (e.g. ``My Session (3)``)
+     suffix (e.g. ``Architect (0)`` or ``Scout@lab (3)``)
    * AC-3: Each child node SHALL display a truncated preview of the message text
-   * AC-4: When the queue is empty, a single node with label ``nothing to deliver``
-     SHALL be shown (per ``REQ_EXP_TREEVIEW`` AC-8)
+   * AC-4: When the pending-messages filter is off, no Actor is discovered, and
+     the inbox is empty, a single node with label ``nothing to deliver`` SHALL
+     be shown (per ``REQ_EXP_TREEVIEW`` AC-3)
    * AC-5 (``ui-improvements`` CR): Clicking a session group node's label
      SHALL open that session's chat at the Main placement target when a
      live session already exists for that destination, or SHALL be a
@@ -71,6 +76,22 @@ Message Queue Requirements
      by ``REQ_MSG_EDITORPLACEMENT`` AC-10. The node remains expandable
      (AC-1) independent of this click binding, same pattern as
      ``REQ_ACTOR_TREE`` AC-10 for Actor nodes.
+   * AC-6: The ``jarvisMessages`` view title bar SHALL provide a filter toggle
+     that switches between showing all destinations (default off at activation)
+     and showing only destinations with waiting messages. The toggle SHALL show
+     visibly whether the filter is active (distinct icon and tooltip). The
+     filter state SHALL be session-only (not persisted across a window reload).
+   * AC-7: When the pending-messages filter is active, the tree SHALL list only
+     destinations that have at least one waiting message (``count > 0``):
+     active and paused Actors with 0 waiting messages SHALL be hidden, while
+     paused Actors with waiting messages SHALL remain visible with their paused
+     state and actions, and non-Actor pending destinations SHALL remain
+     visible. When the filter is active and no destination has waiting
+     messages, the tree SHALL show a single non-collapsible item labeled
+     ``No pending messages (filter active)``.
+   * AC-8: While the filter is active, the tree SHALL refresh automatically
+     when messages arrive, are received, or are deleted, so rows appear and
+     disappear without requiring a manual refresh.
 
 .. req:: Delete Individual Message
    :id: REQ_MSG_DELETE
@@ -134,30 +155,40 @@ Message Queue Requirements
   :links: US_COM_DELIVERY; REQ_MSG_QUEUE; REQ_CFG_FIXEDPATHS
 
    **Description:**
-   The extension SHALL maintain a persistent JSON file at
-   ``<workspaceRoot>/.jarvis/messages/autodelivery.json`` that stores the list of
-   session names for which auto-delivery is enabled.
+   Auto-delivery SHALL be **opt-out** by default: the discovered Actor list is
+   the source of truth, every discovered Actor starts active (including newly
+   created Actors and cross-workspace deliveries), and the extension SHALL
+   maintain a persistent JSON file at
+   ``<workspaceRoot>/.jarvis/messages/delivery-paused.json`` storing only the
+   canonical addresses of Actors whose automatic delivery is paused.
 
    **Acceptance Criteria:**
 
-   * AC-1: The file SHALL be a JSON array of strings (canonical Actor addresses,
-     ``REQ_ACTOR_ADDRESS`` AC-2)
+   * AC-1: ``delivery-paused.json`` SHALL be a JSON array of strings (canonical
+     Actor addresses, ``REQ_ACTOR_ADDRESS`` AC-2) representing paused exceptions
+     only.
    * AC-2: The path SHALL be obtained from the central path resolver
-     (``REQ_CFG_PATHSINGLESOURCE``). It SHALL NOT be derived from the queue
-     path. The previous wording required exactly that derivation, which
-     ``REQ_CFG_MSGDIR`` would have left accidentally correct — passing tests
-     while preserving an invariant that does not hold.
-   * AC-3: If the file does not exist, the extension SHALL treat the auto-delivery
-     list as empty (no error)
-   * AC-4: Adding a session SHALL append its name to the array and persist the
-     updated file
-   * AC-5: Removing a session SHALL filter it out of the array and persist the
-     updated file
-   * AC-6: If the file is malformed, the extension SHALL fall back to an empty
-     list and log a warning
+     (``REQ_CFG_PATHSINGLESOURCE``) and SHALL NOT be derived from the inbox
+     path.
+   * AC-3: If ``delivery-paused.json`` does not exist, the paused list SHALL be
+     empty (every discovered Actor has automatic delivery active, with no
+     error).
+   * AC-4: Pausing an Actor SHALL append its canonical address to
+     ``delivery-paused.json`` (deduplicated) and persist the file. While paused,
+     incoming local and cross-workspace messages SHALL remain in ``inbox/``
+     without setting ``notified`` or announcing automatically.
+   * AC-5: Resuming an Actor SHALL remove its canonical address from
+     ``delivery-paused.json`` and persist the file, resuming automatic delivery.
+   * AC-6: If ``delivery-paused.json`` is malformed, the extension SHALL fall
+     back to an empty paused list and log a warning.
    * AC-7: Heartbeat jobs and reminders SHALL NOT add or remove destinations
-     from this list when sending messages. A destination absent from the list
+     from ``delivery-paused.json`` when sending messages. A paused destination
      remains eligible for manual notification of its queued messages.
+   * AC-8: **Legacy migration:** If legacy opt-in ``autodelivery.json`` exists
+     (under ``.jarvis/messages/autodelivery.json`` or ``.jarvis/autodelivery.json``),
+     reading the store SHALL retire (remove) the legacy file without copying its
+     entries into ``delivery-paused.json``, so all Actors start active and
+     previously enabled Actors are never inverted into paused ones.
 
 
 .. req:: Notified Flag on Queued Message
@@ -168,19 +199,22 @@ Message Queue Requirements
 
    **Description:**
    The ``QueuedMessage`` data type SHALL support an optional ``notified`` boolean
-   field to track whether the message has already been auto-delivered.
+   field to track whether a pending message in ``inbox/`` has already been
+   announced.
 
    **Acceptance Criteria:**
 
    * AC-1: ``QueuedMessage`` SHALL include an optional ``notified?: boolean`` field
-   * AC-2: Messages appended via ``appendMessage`` SHALL have ``notified``
+   * AC-2: Messages published via ``appendMessage`` SHALL have ``notified``
      absent (``undefined``) by default
-   * AC-3: The ``notified`` flag is not interpreted by ``appendMessage``,
-     ``popMessage``, or ``readMessage`` — only the poll loop reads and writes it
+   * AC-3: The ``notified`` flag is not interpreted by ``appendMessage`` or
+     ``popMessage`` — only the announcement path (watcher, startup, resume, and
+     manual delivery via ``Announcer``) reads and updates it per file
+     (``REQ_MSG_QUEUE`` AC-6)
    * AC-4: The manual ``jarvis.sendMessages`` command SHALL ignore the
      ``notified`` field — it always delivers regardless of flag state
-   * AC-5: ``popMessage`` and ``readMessage`` behaviour SHALL be unchanged
-     — the flag is irrelevant to message consumption
+   * AC-5: ``popMessage`` behaviour SHALL be unchanged — the flag is irrelevant
+     to message consumption
 
 
 .. req:: Auto-Delivery Message Tree Layout
@@ -190,26 +224,32 @@ Message Queue Requirements
    :links: US_COM_DELIVERY; REQ_MSG_AUTODELIVER_CONFIG; REQ_MSG_EXPLORER
 
    **Description:**
-   The Messages tree view SHALL be restructured to show manual and auto-delivery
-   sessions in separate groups.
+   The Messages tree view SHALL display visible destinations directly at root
+   level (with no separate "Auto Delivery" group node), showing each
+   destination's pending message count and active vs. paused state directly on
+   the row. Root-level visibility follows ``REQ_MSG_EXPLORER`` (all discovered
+   Actors when the pending-messages filter is off; only destinations with
+   waiting messages when the filter is on).
 
    **Acceptance Criteria:**
 
-   * AC-1: Sessions NOT in ``autodelivery.json`` SHALL be displayed at root
-     level as today (manual delivery)
-   * AC-2: A collapsible "Auto Delivery" group node SHALL always be present as
-     a root-level node, even when the list is empty
-   * AC-3: The "Auto Delivery" group SHALL contain one child node per session
-     in ``autodelivery.json``; each child shows the pending message count
-     (e.g. ``My Session (2)``) or ``(0)`` when no messages are pending
-   * AC-4: The "Auto Delivery" group node SHALL use a lightning-bolt icon
-     (``$(zap)`` ThemeIcon)
-   * AC-5: Session nodes inside the "Auto Delivery" group SHALL have
-     contextValue ``jarvisSessionAutoDeliver``
-   * AC-6: Session nodes at root level (manual) SHALL have contextValue
-     ``jarvisSessionManual``
-   * AC-7: The manual send button (``$(debug-start)``) SHALL remain on both
-     manual AND auto-delivery session nodes
+   * AC-1: When the pending-messages filter is off, every discovered
+     addressable Actor SHALL appear as a root-level session node in the
+     Messages tree, including when it has 0 pending messages (e.g.
+     ``Architect (0)``), together with any non-Actor destination that currently
+     has pending messages in ``inbox/``. When the filter is active, visibility
+     follows ``REQ_MSG_EXPLORER`` AC-6..AC-8.
+   * AC-2: There SHALL be NO "Auto Delivery" group node.
+   * AC-3: An Actor node whose auto-delivery is active (not in
+     ``delivery-paused.json``) SHALL show a green play/deliver arrow icon and
+     have ``contextValue`` ``jarvisSessionAutoDeliver``.
+   * AC-4: An Actor node whose auto-delivery is paused (present in
+     ``delivery-paused.json``) SHALL show a pause icon and have ``contextValue``
+     ``jarvisSessionPaused``.
+   * AC-5: The manual send button (``$(debug-start)``) SHALL remain available
+     on both active and paused session nodes.
+   * AC-6: Adding or removing an Actor (Actor scanner change) SHALL refresh the
+     Messages tree without requiring a manual rescan.
 
 
 .. req:: Auto-Delivery Context Menu Commands
@@ -219,22 +259,25 @@ Message Queue Requirements
    :links: US_COM_DELIVERY; REQ_MSG_AUTODELIVER_CONFIG; REQ_MSG_AUTODELIVER_TREE
 
    **Description:**
-   The extension SHALL provide commands to move sessions between the manual
-   and auto-delivery groups via context menus.
+   The extension SHALL provide inline and context-menu toggle commands on
+   session nodes to pause and resume automatic delivery.
 
    **Acceptance Criteria:**
 
-   * AC-1: A command ``jarvis.enableAutoDelivery`` SHALL be available in the
-     context menu of manual session nodes (``jarvisSessionManual``)
-   * AC-2: Invoking ``jarvis.enableAutoDelivery`` SHALL add the session to
-     ``autodelivery.json`` and refresh the Messages tree
-   * AC-3: A command ``jarvis.disableAutoDelivery`` SHALL be available in the
-     context menu of auto-delivery session nodes (``jarvisSessionAutoDeliver``)
-   * AC-4: Invoking ``jarvis.disableAutoDelivery`` SHALL remove the session from
-     ``autodelivery.json`` and refresh the Messages tree
+   * AC-1: A command ``jarvis.pauseDelivery`` SHALL be available inline and in
+     the context menu of active session nodes (``jarvisSessionAutoDeliver``).
+   * AC-2: Invoking ``jarvis.pauseDelivery`` SHALL add the session's canonical
+     address to ``delivery-paused.json`` and refresh the Messages tree.
+   * AC-3: A command ``jarvis.resumeDelivery`` SHALL be available inline and in
+     the context menu of paused session nodes (``jarvisSessionPaused``).
+   * AC-4: Invoking ``jarvis.resumeDelivery`` SHALL remove the session's
+     canonical address from ``delivery-paused.json``, refresh the Messages tree,
+     and trigger an auto-delivery pass when connected so waiting messages are
+     announced without waiting for a new send.
    * AC-5: Both commands SHALL be registered in ``package.json``
-     ``contributes.commands`` and in ``contributes.menus.view/item/context``
-     with appropriate ``when``-clauses
+     ``contributes.commands``, hidden from the Command Palette
+     (``when: "false"``), and bound in ``contributes.menus.view/item/context``
+     with their respective ``when``-clauses.
 
 
 .. req:: Message Logging Setting
@@ -245,7 +288,7 @@ Message Queue Requirements
 
    **Description:**
    The extension SHALL provide a boolean configuration setting to enable or
-   disable message archiving on receipt.
+   disable message archiving (on receipt and on outgoing cross-workspace send).
 
    **Acceptance Criteria:**
 
@@ -255,17 +298,23 @@ Message Queue Requirements
      file from ``inbox/`` without creating or writing any file in ``archive/``
    * AC-3: When the setting is ``true``, receiving a message SHALL atomically
      move its file from ``inbox/`` into ``archive/``
+   * AC-4: When the setting is ``false``, sending a cross-workspace message
+     SHALL NOT write any file into the sending workspace's ``archive/`` (nor
+     create ``archive/``); when ``true``, an outgoing cross-workspace send to
+     another workspace SHALL write one entry into the sending workspace's
+     ``archive/`` (``REQ_MSG_AUDITLOG`` AC-3)
 
 
 .. req:: Message Audit Log File
    :id: REQ_MSG_AUDITLOG
    :status: implemented
    :priority: optional
-   :links: US_MSG_LOGGING; REQ_MSG_QUEUE; REQ_MSG_LOGSETTING
+   :links: US_MSG_LOGGING; REQ_MSG_QUEUE; REQ_MSG_LOGSETTING; REQ_ACTOR_ADDRESS; REQ_MSG_WSREGISTRY
 
    **Description:**
    The extension SHALL maintain a persistent archive directory holding one JSON
-   file per delivered (or migrated) message when logging is enabled.
+   file per delivered, outgoing cross-workspace, or migrated message when
+   logging is enabled.
 
    **Acceptance Criteria:**
 
@@ -273,11 +322,28 @@ Message Queue Requirements
      ``<workspaceRoot>/.jarvis/messages/archive/``, obtained from the central
      path resolver (``REQ_CFG_PATHSINGLESOURCE``)
    * AC-2: Each file in ``archive/`` SHALL be a JSON object with the same
-     ``QueuedMessage`` shape as ``inbox/``
-   * AC-3: Receiving a message (when ``jarvis.messages.logging`` is ``true``)
-     and scan-time legacy migration (``REQ_MSG_MIGRATION``) SHALL be the only
-     writers to ``archive/``; deleting a pending message from ``inbox/`` SHALL
-     NOT modify ``archive/``
+     ``QueuedMessage`` shape as ``inbox/`` (``destination``, ``sender``,
+     ``text``, ``timestamp``; ``notified`` is omitted for outgoing entries). For
+     a received message, ``destination`` is a local canonical Actor address; for
+     an outgoing cross-workspace send, ``sender`` is the calling Actor's local
+     canonical address and ``destination`` is the target's qualified
+     cross-workspace address ``<targetCanonicalAddress>:<targetWorkspaceToken>``
+     (``REQ_ACTOR_ADDRESS`` AC-10)
+   * AC-3: Receiving a message (when ``jarvis.messages.logging`` is ``true``),
+     sending a cross-workspace message to another workspace (when
+     ``jarvis.messages.logging`` is ``true``), and scan-time legacy migration
+     (``REQ_MSG_MIGRATION``) SHALL be the only writers to ``archive/``; deleting
+     a pending message from ``inbox/`` SHALL NOT modify ``archive/``. An
+     outgoing cross-workspace entry SHALL be written only after publishing to
+     the target workspace's ``inbox/`` succeeds (including when the target
+     workspace is offline), with the same ``text`` and ``timestamp`` as the
+     published inbox message. If writing that outgoing entry to the sending
+     workspace's ``archive/`` fails after target publication has succeeded, the
+     send result SHALL still report that the target message was queued
+     (preserving online/offline wording) and separately surface that it could
+     not be archived locally, rather than failing the send. A message addressed
+     to the sender's own workspace via its workspace token is a local message
+     and SHALL NOT be archived on send (it is archived once, on receipt)
    * AC-4: If ``archive/`` does not exist when the first message is archived, it
      SHALL be created automatically
 
@@ -523,22 +589,22 @@ Message Queue Requirements
   :links: US_MSG_REMINDERS; REQ_MSG_REMINDERS_PERSIST; REQ_COM_NOTIFY; REQ_MSG_QUEUE; REQ_MSG_AUTODELIVER_CONFIG
 
   **Description:**
-  The existing 5-second poll loop SHALL be extended to check for due reminders
-  and queue their messages. The existing auto/manual message-delivery policy
-  SHALL then govern notification.
+  The existing 5-second poll loop SHALL check for due reminders and enqueue
+  their messages into the inbox. Delivery then follows the target Actor's
+  ordinary active/paused state (``REQ_MSG_AUTODELIVER_CONFIG``).
 
   **Acceptance Criteria:**
 
-   * AC-1: On each tick, after the existing auto-delivery handling, the loop
-     SHALL call ``popDueReminders(remindersPath, now)`` to retrieve all reminders
-     with ``deliverAt <= now``
+   * AC-1: On each tick, the loop SHALL call
+     ``popDueReminders(remindersPath, now)`` to retrieve all reminders with
+     ``deliverAt <= now``
    * AC-2: For each due reminder, the loop SHALL call
-     ``appendMessage(messagesPath, session, 'Reminder', text)`` to enqueue the
-     message for delivery
-   * AC-3: Enqueueing a due reminder SHALL NOT change the target's
-     auto-delivery preference. For a target already on the auto-delivery list,
-     the existing poll loop SHALL notify on a subsequent tick; otherwise the
-     message SHALL remain available for manual notification.
+     ``appendMessage(messagesDir, session, 'Reminder', text)`` to place the
+     message in ``inbox/``
+   * AC-3: Enqueueing a due reminder SHALL NOT alter the target's paused state
+     in ``delivery-paused.json``. Delivery of the queued message follows the
+     target Actor's normal active/paused state (announced automatically when
+     active; waits for manual delivery or receipt when paused).
    * AC-4: ``popDueReminders`` SHALL remove each due reminder from
      ``reminders.yaml`` before the loop attempts to enqueue it. A failed queue
      append SHALL NOT restore or retry that reminder (at-most-once processing).

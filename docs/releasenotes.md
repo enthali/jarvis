@@ -1,5 +1,27 @@
 # Release Notes
 
+## v0.39.0 (Pre-Release) - Resource Mutex, Auto-Delivery, and Recorder Deferred Notifications
+
+*2026-12-06*
+
+### Changes
+
+- **autodelivery-opt-out**: Message auto-delivery is now opt-out rather than opt-in, so every discovered Actor starts active and appears in the flat Messages view with a play/pause toggle (`delivery-paused.json` stores only paused exceptions and retires legacy `autodelivery.json`). Queued notifications are deduplicated per chat with a fixed count-free prompt, and `jarvis.messages.deliveryMode` lets workspaces choose between `queued` (default) and `steering` delivery.
+- **cross-workspace-outgoing-archive**: Sending a message to another workspace (`actor[@worktree]:workspace`) now writes an outgoing archive entry in the sender's `.jarvis/messages/archive/` when `jarvis.messages.logging` is enabled, so message logs and the Message Flow diagram show both directions of cross-workspace conversations while omitting local Requeue for foreign destinations.
+- **send-message-multi-recipient**: `jarvis_sendMessage` now accepts an array of recipient addresses in `session` to queue the same message for multiple Actors in one call. All addresses are validated and checked for canonical duplicates before any message is written, and the result reports per-recipient queuing (including offline-workspace notices when a target workspace is closed) or write failure.
+- **reject-unexpected-message-tool-arguments**: All four Actor messaging tools (`jarvis_receiveMessage`, `jarvis_sendMessage`, `jarvis_listActors`, and `jarvis_createActorSession`) now declare `additionalProperties: false` and reject unexpected arguments before any inbox or session side effect, naming the offending keys and expected parameters so models cannot confuse invented arguments with received messages.
+- **recorder-defer-notification**: Jarvis Recorder adds `jarvis.recording.deferNotification` so back-to-back recordings can finish without immediately waking their Actors, keeping a reload-persistent pending list: `Notify Actor` in a finished or reopened Recorder view sends that single recording's notification while pending, whereas the `Recorder: <N> pending` status bar item and `Jarvis: Notify Actor` command open the pending Quick Pick overview for single-entry notification, bulk `Notify all`, or reopening in Recorder View. Each recording keeps its own Recorder tab, the active-recording status bar item brings the live tab and `End recording` forward, and finished transcripts reopen on demand from both the VS Code Explorer and the ACTORS file tree.
+- **messages-tree-pending-filter**: A session-scoped filter toggle in the Messages view title bar hides idle rows and shows only Actors with waiting messages (preserving pause indicators and showing a clear empty-state message when nothing is queued), updating live as messages arrive or are received.
+- **resource-mutex**: Jarvis Core adds a deterministic resource mutex for shared workspace resources (`jarvis_acquireResource`, `jarvis_releaseResource`, `jarvis_listResources`, `jarvis_createResource`, `jarvis_deleteResource`) with exclusive ownership, FIFO waiting, automatic `Resource` wake-up messages on promotion, static rules and generated catalog instructions, audit logs under `.jarvis/resourcelogs/`, and a `Resources` sidebar view with Force Release and queue removal.
+
+### Limits
+
+- Resource mutex coordination uses the main VS Code window's store writer (concurrent multi-window writes to the same workspace are unsupported, while linked worktrees share the root store through the main window), and wake-up recovery is at-least-once so an interrupted promotion retry can repeat a wake-up message.
+- Recorder transcript tabs do not reopen automatically across a VS Code restart (reopen finished transcripts on demand from the Explorer or ACTORS file tree), and Jarvis Recorder remains Windows-only.
+- Cross-workspace messaging is same-machine only, and `steering` message delivery requires a session provider that supports steering messages.
+
+---
+
 ## v0.38.0 - Cross-Workspace Messaging
 
 *2026-12-03*

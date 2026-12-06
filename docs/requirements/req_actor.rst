@@ -739,8 +739,10 @@ Actor Requirements
      AC-4).
    * AC-7: ``contextValue`` SHALL be ``jarvisActorFileCategory:agent`` /
      ``jarvisActorFileCategory:files`` for the categories,
-     ``jarvisActorFileFolder`` for folders (``Collapsed``), and
-     ``jarvisActorFile`` for files (``collapsibleState = None``).
+     ``jarvisActorFileFolder`` for folders (``Collapsed``),
+     ``jarvisActorFile:transcript`` for transcript files (``*.txt`` under a
+     ``transcripts/`` path segment, case-insensitive, ``collapsibleState = None``),
+     and ``jarvisActorFile`` for all other files (``collapsibleState = None``).
    * AC-8: Right-clicking a file child SHALL show **Open** (same as clicking
      it), **Copy Path** (absolute path of the containing folder), **Copy
      Full Path** (absolute path of the file), and **Copy File Name** (bare

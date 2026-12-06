@@ -55,7 +55,7 @@ describe('Item 2: jarvis.copyFileName (SPEC_ACTOR_CONTEXTMENU AC-10)', () => {
 
     it('core package.json: jarvisActorFile has Copy File Name as clipboard@3, hidden from command palette', () => {
         const items: { command: string; when?: string; group?: string }[] = corePackageJson.contributes.menus['view/item/context'];
-        expect(items).toContainEqual({ command: 'jarvis.copyFileName', when: 'viewItem == jarvisActorFile', group: 'clipboard@3' });
+        expect(items).toContainEqual({ command: 'jarvis.copyFileName', when: 'viewItem =~ /^jarvisActorFile(:|$)/', group: 'clipboard@3' });
         const palette: { command: string; when?: string }[] = corePackageJson.contributes.menus.commandPalette;
         expect(palette).toContainEqual({ command: 'jarvis.copyFileName', when: 'false' });
     });

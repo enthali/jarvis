@@ -39,6 +39,16 @@ Modules
    sender identity, delivery and its control, the audit log and history, the MCP
    server for external tools, and editor-group placement of delivered chats.
 
+.. mod:: Resources
+   :id: MOD_RESOURCES
+   :status: approved
+   :tracked_by: ROOT_JARVIS
+
+   Deterministic exclusive resource mutex for Actors: named shared resources,
+   FIFO waiting queues, wake-up delivery via ``Resource`` messages, persistent
+   shared state and operation logs, static rules plus generated catalog
+   instructions, and the Resources sidebar view.
+
 .. mod:: Automation
    :id: MOD_AUTOMATION
    :status: approved

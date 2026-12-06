@@ -335,6 +335,18 @@ describe('REQ_ACTOR_WORKTREE AC-2/3/9: discovery and the ACTORS tree', () => {
         expect(tree.getTreeItem(group).contextValue).toBe('jarvisActorGroup');
     });
 
+    it('marks only .txt files under a transcripts path segment as transcript Actor files', async () => {
+        const { root, actors } = makeRepo();
+        const scanner = new ActorScanner(() => actors, () => {}, () => root);
+        const tree = new ActorTreeProvider(scanner, { state: () => 'idle' });
+        const item = (filePath: string) => tree.getTreeItem({ kind: 'actorFile', filePath, label: path.basename(filePath) }).contextValue;
+
+        expect(item(path.join(root, 'Lead', 'transcripts', 'meeting.txt'))).toBe('jarvisActorFile:transcript');
+        expect(item(path.join(root, 'Lead', 'TRANSCRIPTS', 'meeting.TXT'))).toBe('jarvisActorFile:transcript');
+        expect(item(path.join(root, 'Lead', 'transcripts', 'meeting.md'))).toBe('jarvisActorFile');
+        expect(item(path.join(root, 'Lead', 'notes', 'meeting.txt'))).toBe('jarvisActorFile');
+    });
+
     it('names or worktree folders with "@" stay visible but have no address and no message reaches them', async () => {
         const { root, actors } = makeRepo();
         writeActor(actors, 'Odd@Name');

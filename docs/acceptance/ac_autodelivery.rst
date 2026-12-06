@@ -1,50 +1,64 @@
 Auto Delivery Acceptance Criteria
 =================================
 
-Manual procedure for automatic delivery of the Messaging module, executed by the
-User in an Extension Development Host on the ``testdata`` workspace, as one journey in
-one sitting. The inbox and the list of Actors with automatic delivery are the files
-``queue.json`` and ``autodelivery.json`` in ``<workspace>/.jarvis/messages/``. To queue
-a message for the Actor ``TestTarget``, run ``Jarvis: Run Heartbeat Job`` and select the
-job ``t8-queue-message`` of ``testdata/heartbeat/heartbeat.yaml``. The delay between a
-queued message and its announcement is not specified; the tester records what is
-observed. A result that could not be observed is recorded NOT RUN, not PASS.
+Manual procedure for opt-out automatic delivery of the Messaging module,
+executed by the User in an Extension Development Host on the ``testdata``
+workspace, as one journey in one sitting. Pending messages live under
+``<workspace>/.jarvis/messages/inbox/`` and paused exceptions in
+``<workspace>/.jarvis/messages/delivery-paused.json``. To queue a message for
+the Actor ``TestTarget``, run ``Jarvis: Run Heartbeat Job`` and select the job
+``t8-queue-message`` of ``testdata/heartbeat/heartbeat.yaml``. The delay
+between a queued message and its announcement is not specified; the tester
+records what is observed. A result that could not be observed is recorded
+NOT RUN, not PASS.
 
-.. ac:: A node moves between manual and automatic delivery, and delivery announces in the chat without touching tabs or focus
+.. ac:: Actors start active in the Messages tree, toggle between paused and active, and deduplicate queued announcements
    :id: AC_AUTODELIVERY_JOURNEY
-   :status: approved
+   :status: verified
    :validates: US_COM_DELIVERY
 
-   **Given** the Messages view in the Jarvis Explorer with no Actor registered for
-   automatic delivery (``autodelivery.json`` absent or empty), one message queued for
-   ``TestTarget`` so that the node ``TestTarget`` is in the manual root, and the chat of
-   ``TestTarget`` closed in every column
+   **Given** the Messages view in the Jarvis Explorer with ``delivery-paused.json``
+   absent or empty (all discovered Actors active by default), ``TestTarget``
+   discovered as an Actor with 0 pending messages, and the chat of ``TestTarget``
+   closed in every column
 
-   1. **When** the tester expands the view, right-clicks ``TestTarget``, chooses
-      "Enable Direct Delivery", and runs ``Developer: Reload Window``
-      **Then** an "Auto Delivery" group node is visible from the start, the node moves
-      into that group right after "Enable Direct Delivery" without a manual rescan and is
-      still in the group after the reload.
+   1. **When** the tester expands the Messages view
+      **Then** there is no "Auto Delivery" group node; ``TestTarget (0)`` appears
+      directly at root level with a green play/deliver arrow icon and an inline
+      Pause button.
 
    2. **When** the tester opens two editor columns (an Actor chat in column 1,
-      ``context.md`` in column 2), focuses ``README.md`` in one of them, runs the job
-      ``t8-queue-message`` and waits for the announcement, and repeats this with the
-      integrated terminal focused instead of ``README.md``
-      **Then** no tab for ``TestTarget`` opens, no editor column is added, and the focus
-      stays in ``README.md`` and in the terminal respectively the whole time.
+      ``context.md`` in column 2), focuses ``README.md`` in one of them, runs the
+      job ``t8-queue-message`` and waits for the announcement, and repeats this
+      with the integrated terminal focused instead of ``README.md``
+      **Then** no tab for ``TestTarget`` opens, no editor column is added, the
+      focus stays in ``README.md`` and in the terminal respectively, and when the
+      tester opens ``TestTarget``'s chat the announcement reads exactly
+      ``[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).``.
 
-   3. **When** the tester clicks the node ``TestTarget`` to open its chat
-      **Then** the announcements of step 2 are visible in the chat.
+   3. **When** the tester clicks Pause on ``TestTarget``, runs
+      ``Developer: Reload Window``, and runs ``t8-queue-message``
+      **Then** ``TestTarget`` shows a pause icon before and after the reload,
+      ``delivery-paused.json`` contains ``TestTarget``, and the queued message
+      waits in ``inbox/`` without setting ``notified`` or announcing
+      automatically.
 
-   4. **When** the tester keeps the chat of ``TestTarget`` open, focused and idle, runs
-      the job ``t8-queue-message`` without pressing Play, and waits one minute
-      **Then** the chat shows an announcement of the waiting message without Play,
-      although its tab has the focus.
+   4. **When** the tester presses manual Send (``$(debug-start)``) on the paused
+      ``TestTarget`` node
+      **Then** one announcement is sent to ``TestTarget``'s chat without changing
+      its paused state.
 
-   5. **When** the tester queues a further message, waits for its announcement and
-      presses Play on the node ``TestTarget``
-      **Then** the chat shows one announcement after Play, without an error.
+   5. **When** the tester clicks Resume on ``TestTarget``
+      **Then** ``TestTarget`` returns to the green play arrow icon, is removed
+      from ``delivery-paused.json``, and resumes automatic delivery.
 
-   6. **When** the tester right-clicks ``TestTarget`` in the "Auto Delivery" group and
-      chooses "Disable Direct Delivery"
-      **Then** the node moves back into the manual root.
+   6. **When** ``TestTarget``'s chat is busy on a long turn and two messages are
+      queued in succession
+      **Then** only one Jarvis notification is queued in the chat (no duplicate
+      queued announcements).
+
+   7. **When** the tester switches ``jarvis.messages.deliveryMode`` to
+      ``"steering"`` and queues a message to ``TestTarget`` (both when idle and
+      when busy)
+      **Then** the idle chat starts a turn at once and the busy chat accepts the
+      steering announcement without destroying the running turn.

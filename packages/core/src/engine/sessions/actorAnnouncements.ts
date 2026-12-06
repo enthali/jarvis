@@ -2,8 +2,8 @@
 // Requirements: REQ_COM_NOTIFY, US_COM_DELIVERY
 // No `vscode` import: the extension passes the inbox, the delivery and the log as arguments.
 //
-// Announces waiting messages to the chat of an Actor through the Agent Host: automatically for the Actors
-// whose setting asks for it, and by hand for one Actor (the play action). Deliveries run one after the other.
+// Announces waiting messages through the Agent Host: automatically for active Actors,
+// and by hand for one Actor (the play action). Deliveries run one after the other.
 
 export interface InboxMessage {
     id: string;
@@ -18,8 +18,10 @@ export interface AnnouncerDeps {
     readQueue(): InboxMessage[];
     /** Marks the announced messages one file at a time (SPEC_MSG_QUEUESTORE markNotified). */
     markNotified(ids: string[]): void;
-    /** Names of the Actors with automatic delivery (US_COM_DELIVERY). */
+    /** Canonical addresses of the Actors whose automatic delivery is currently active (US_COM_DELIVERY). */
     autoDelivery(): string[];
+    /** Re-checks one Actor immediately before automatic delivery; the paused state may change during a sweep. */
+    isAutoDeliveryEnabled(actorName: string): boolean;
     /** Announces to the chat of the Actor, creating the chat first when there is none. Resolves when the announcement was handed to the Agent Host. */
     announce(actorName: string, count: number): Promise<void>;
     changed(): void;
@@ -54,6 +56,7 @@ export function createAnnouncer(deps: AnnouncerDeps): Announcer {
     return {
         runAuto: () => serialized(async () => {
             for (const name of deps.autoDelivery()) {
+                if (!deps.isAutoDeliveryEnabled(name)) { continue; }
                 try { await announce(name, true); }
                 catch (err) { deps.log('warn', `autoDelivery: delivery failed for "${name}": ${err instanceof Error ? err.message : err}`); }
             }

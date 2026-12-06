@@ -1,0 +1,153 @@
+# Process Change
+
+Use this process as the governing workflow for process-document-only changes in Jarvis: changes touching only `docs/Jarvis Contracts/`, `docs/Jarvis Actors/`, `.github/instructions/`, `.github/skills/`, or `.syspilot/project.toml`, with no product source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation. Mixed changes that combine process documents with any of those other artifacts run under the [Change process](change.md) instead.
+
+This process applies the [Contract Documents](contract-documents.md) method. The Admin owns this process and maintains the changed process documents; Quality supplies an independent comparison with their same-kind peers.
+
+## Process Definition
+
+- **Applicability:** Process-document-only changes touching only `docs/Jarvis Contracts/`, `docs/Jarvis Actors/`, `.github/instructions/`, `.github/skills/`, or `.syspilot/project.toml` (no product source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation; mixed changes use [Change](change.md)); enumerate the included paths in each instance.
+- **Process owner:** Admin.
+- **Canonical template:** The `Process Change Contract: {NAME}` section below.
+- **Concrete instances:** `docs/changes/process-change-{name}.md`.
+- **Initial responsibility:** Project Manager, who settles the intent, affected documents, and approval arrangements with the User.
+- **First handoff:** `Admin@CrewN`, after the User approves `Contract release`.
+- **Closure responsibility:** `Project Manager@`.
+- **Closure conditions:** The template's Closure checklist.
+
+## Initialization And Handoffs
+
+1. `Project Manager@` requests a free execution crew from `Admin@` (`REQUEST crew FOR process-change-{name}`) and waits for `GRANTED <CrewN>`. This single grant authorizes the dispatch writes inside `<CrewN>`, the branch registration, and every subsequent write on `feature/process-change-{name}` by the actor holding `Current responsibility`; it ends with `RELEASE <CrewN>` at closure. Once `GRANTED <CrewN>` has arrived, `Project Manager@` registers `feature/process-change-{name}` to `<CrewN>` (`REGISTER feature/process-change-{name} <CrewN>`), creates the local feature branch directly inside `<CrewN>` (`git -C <CrewN> checkout -B feature/process-change-{name} development`, leaving `@` untouched on `development`), tailors a copy of the canonical template at `docs/changes/process-change-{name}.md` with `**Assigned crew:** <CrewN>`, and records intent, affected documents, applicable checks, and the agreed Operation Mode definition.
+2. Ask the User to set the User-owned `Contract release` gate to `approved`, and in that same step open the Contract document in the User's editor, because the User reviews it before deciding; only the User sets this gate, and artifact work remains blocked until it reads `approved`.
+3. Commit the initialized instance on `feature/process-change-{name}` in `<CrewN>` and hand it to `Admin@<CrewN>`. Admin consults each affected process owner (`Project Manager@`, `Admin@`) and, for changed role cards, the actor whose domain the card describes. Admin records their responses, changes the included documents, and records the rationale and checks; consultation does not transfer current responsibility.
+4. Hand the committed instance and artifacts to `Quality` (`Quality@<CrewN>`) for the peer comparison and applicable checks. Quality returns findings to the affected artifact owner for resolution, then reassesses them.
+5. When `Quality@<CrewN>` reaches `proceed` (`Open Findings` is `None`), `Quality@<CrewN>` presents the verified outcome directly to the User (`ask_user`) while opening the Contract document in the User's editor, records the User's validation decision in `User Validation`, and hands responsibility to `Project Manager@` (or to the affected crew artifact owner if the User requests changes). `Project Manager@` acquires `development` from `Admin@` (`REQUEST development FOR process-change-{name}`), integrates via the Fast Path or Re-Integration Path, squash-integrates `feature/process-change-{name}` into `development`, runs `syspilot.contract-statistics`, satisfies the Closure checklist, sets header Status `closed` (and Closure Status `complete`), and commits that closed Contract state on `development` while still holding `GRANTED development`. Only after the closure commit exists on `development` does `Project Manager@` send `RELEASE development`, `RELEASE <CrewN>`, and `UNREGISTER feature/process-change-{name}` to `Admin@` (and trigger the two-stage crew Retro when more than one crew is active).
+
+Each handoff commits the current Contract state, its Handover log entry, and related artifacts before sending the Contract path and the commit. The receiving actor reads its `context.md`, any `memory/contract-process-change.md` present in its memory graph, its role card, and the Contract, and verifies the committed `Current responsibility` before ACK.
+
+## Manual Comparison Limits
+
+Quality compares each affected document with peers of the same kind for overlapping or duplicated obligations, contradiction, missing coverage, and responsibility-boundary collisions. It records each peer set and reading in the review-methods table.
+
+- The reviewer enumerates the peer set; a script does not discover it, because Needs-based analysis reads specification Needs rather than Markdown Contracts.
+- A peer not listed by the reviewer is not examined.
+- The judgment rests on a recorded reading; another reader may reach a different result.
+- A clean result means nothing was found among the listed peers; it says nothing about documents outside that set.
+
+Build, link, or schema checks (such as `python -m sphinx -b html docs docs/_build/html -W --keep-going -E` and `git check-ignore`) support the review; semantic consistency still rests on the recorded reading. Record their commands and results separately from the reading-based judgment.
+
+For a mechanical headings-and-fields inventory, substitute the selected peer paths in `git grep -n -E '^#{1,3} |^\*\*|^\|' -- '{peer-path-1}' '{peer-path-2}'`. Comparing this output can expose missing sections or fields cheaply; semantic consistency still rests on the recorded reading. Record the actual paths, command, result, and limits as an automated supporting check.
+
+## Canonical Template
+
+# Process Change Contract: {NAME}
+
+**Status:** proposed | active | blocked | review | accepted | closed<br>
+**Process owner:** Admin<br>
+**Current responsibility:** Project Manager<br>
+**Assigned crew:** Crew1 | Crew2 | {CrewN}<br>
+**Current blocker:** none | {needed decision or action}<br>
+**Created:** {DATE}<br>
+**Operation Mode:** {User-agreed mode as defined in the [Change template](change.md), and the specifics for this instance; User-owned gates remain User-owned}
+
+## Handover log
+
+Format owned by: Project Manager
+
+The handing-over actor appends one line as the last act before handing over, in the same commit that changes `Current responsibility`, taking `Date` as `YYYY-MM-DD` and `Time` as `HH:MM` in 24-hour local time from the system clock at that moment. The note states what the owner did and the facts that change the next owner's situation; evidence stays in the owner's section and remaining work in the open rows. The handover goes to the next actor that follows from the logical flow of the Contract. The log explains transitions; the header stays authoritative.
+
+| Date | Time | From | To | Note |
+|--|--|--|--|--|
+
+## Intent And Outcome
+
+**Status:** draft | approved<br>
+**Approval evidence:** {User decision and reference}
+
+**Goal and value:** {What becomes true, for whom, and why?}
+
+**Scope:** {Affected Contract templates, registry entries, role cards, and governing instructions and skills; enumerate the paths.}
+
+**Observable outcome:** {Inspectable documents and evidence that demonstrate the intent.}
+
+## Artifacts, Ownership And Process Gates
+
+**Ownership:** This table states each included artifact or gate owner once; section headings name no artifact owner.<br>
+**Scope change:** If intent widens after a row is terminal, return intent to `draft` for renewed approval; each affected owner reopens its row or records why its evidence remains applicable.
+
+| Artifact or gate | Included | Owner | Completion evidence | Status |
+|---|---|---|---|---|
+| Intent and outcome | yes | Project Manager | Goal, scope, and observable outcome approved | draft / approved |
+| Contract release | yes | User | Explicit authorization to start artifact work | pending / approved |
+| Version control | yes | Project Manager | Local branch `feature/process-change-{name}` squash-integrated into `development` at closure and commit recorded | pending / integrated |
+| Changed process documents | yes | Admin | Included documents, rationale, applicable checks, and affected process-owner and described-actor consultations are linked | pending / complete |
+| Quality review | yes | Quality | Each affected document compared with listed same-kind peers; applicable checks verified; findings resolved; current judgment `proceed` | pending / proceed / blocked |
+| User validation | yes / not applicable: {explicit User delegation recorded in this row} | User | Observable outcome accepted or changes requested | pending / accepted / changes requested / not applicable |
+| Closure | yes | Project Manager | Closure checklist satisfied | pending / complete |
+
+## Version Control
+
+**Status:** pending | integrated<br>
+**Integration target:** `development`<br>
+**Working branch:** `feature/process-change-{name}`<br>
+**Integration evidence:** {integrated commit on `development`; record once integrated}
+
+## Changed Process Documents
+
+**Status:** pending | in progress | complete
+
+| Document | Change and rationale | Consultations | Check and evidence |
+|---|---|---|---|
+| {path} | {what changed and why} | {affected process owner; described actor for a role card; their responses and disposition} | {applicable build/link/schema command and result, or review evidence} |
+
+## Quality Review
+
+**Status:** pending | in progress | proceed | blocked<br>
+**Current judgment:** {reasoned assessment of the currently valid documents and evidence}
+
+### Applied Review Methods
+
+| Method | Affected document and kind | Selected peer set | Evidence | Findings | Limits |
+|---|---|---|---|---|---|
+| Manual same-kind comparison: overlap/duplication, contradiction, coverage, responsibility boundaries | {path; template / registry / role card} | {explicit paths of every peer read} | {reviewed commit; recorded reading and reasoning for each comparison} | {issue references or no finding} | Reviewer-enumerated peers, not script-discovered; unlisted peers unexamined; reading-based judgment may differ between readers; clean result covers listed peers only |
+| Automated supporting checks | {paths} | {not applicable: command scope} | {command, commit, exit status, result} | {failures or no finding} | {what the command establishes and its limits} |
+
+Enumerate peers for every affected document, explain same-kind selection, and explicitly record when none are found. Needs-based tools read specification Needs rather than Markdown peers. The semantic comparison retains all four limits stated above alongside supporting checks.
+
+### Open Findings
+
+Keep only current findings; resolve each through its artifact owner, and let Quality confirm the outcome. An unresolved finding keeps the judgment `blocked`.
+
+| Artifact | Current issue | Required outcome |
+|---|---|---|
+| {path} | {observable issue} | {checkable resolution} |
+
+## User Validation
+
+**Recorded by:** Quality<br>
+**Status:** pending | accepted | changes requested | not applicable
+
+After Quality's `proceed` (`Open Findings` is `None`), `Quality@CrewN` presents the observable outcome directly to the User (`ask_user`), and in that same step opens the Contract in the User's editor. The User reviews the outcome and communicates the decision directly to `Quality@CrewN`, who records it here; a review judgment or forwarded claim from another actor does not replace this decision. Once `accepted`, `Quality@CrewN` hands responsibility to `Project Manager@` for integration and closure. If the User requests changes, `Quality@CrewN` transfers responsibility to the artifact owner who can produce the required outcome.
+
+Set this artifact to `not applicable` only when the User explicitly delegates validation of the finished outcome and that delegation is recorded in its artifact row. Operation mode does not delegate validation. In unattended mode, keep it `pending` until the User returns; Current responsibility stays with the User from Quality's handoff until the decision is recorded.
+
+**Decision and evidence:** {User's decision on the observable outcome and its reference | explicit User delegation from the artifact row}
+
+## Closure
+
+**Status:** pending | complete
+
+`Project Manager@` acquires `development` (`REQUEST development FOR process-change-{name}` from `Admin@`), integrates `feature/process-change-{name}` via the Fast Path or Re-Integration Path (keeping `development` held while `<CrewN>` merges `development`, re-runs applicable checks, and `Quality@<CrewN>` performs a delta-check when `development` advanced with overlapping changes), runs `syspilot.contract-statistics`, completes the checklist below, sets header Status `closed` and Closure Status `complete`, and commits that closed Contract state on `development` while still holding `GRANTED development`. Only after the closure commit exists on `development` does `Project Manager@` send `RELEASE development`, `RELEASE <CrewN>`, and `UNREGISTER feature/process-change-{name}` to `Admin@` (and trigger the two-stage crew Retro when more than one crew is active), so a queued actor never writes to `development` before the closure is committed.
+
+- [ ] Intent is approved and Contract release is approved.
+- [ ] Every included changed document has completion evidence.
+- [ ] Affected process-owner and described-actor consultations are recorded and addressed.
+- [ ] Quality recorded the peer sets, reading evidence, findings, and all four limits.
+- [ ] Quality's current judgment is `proceed` and Open Findings contains `None`.
+- [ ] The User accepted the observable outcome, or explicit User delegation is recorded in the artifact row.
+- [ ] Every included row is terminal and the current blocker is `none`.
+- [ ] The integration commit on `development` is recorded.
+- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [ ] Header Status is `closed` and the final Contract state and owned artifacts are committed together on `development` before `RELEASE development`, `RELEASE <CrewN>`, and `UNREGISTER feature/process-change-{name}` are sent.
+
+**Final outcome:** {accepted outcome and integrated commit, or reason closure remains blocked}

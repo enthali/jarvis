@@ -4,8 +4,9 @@
 
 # Actor instructions — provisioned output, source of truth is packages/core/assets/
 .github/instructions/*
-# Project-owned process instruction (Admin)
+# Project-owned process instructions (Admin)
 !.github/instructions/contract-handling.instructions.md
+!.github/instructions/semaphore.instructions.md
 
 # Actor agent bindings — Jarvis writes them from the actors folder at runtime
 .github/agents/*
@@ -26,8 +27,9 @@ out/
 # docs build artifacts
 docs/_build/
 
-# Contract statistics records (syspilot.contract-statistics)
+# Contract statistics records (syspilot.contract-statistics) and live resource semaphore state
 .syspilot/stats/
+.syspilot/resources.md
 
 # BEGIN JARVIS MANAGED (see jarvis.gitignore.autoManage)
 .jarvis/logs/
@@ -35,6 +37,8 @@ docs/_build/
 .jarvis/state/
 .jarvis/heartbeat.yaml
 .jarvis/reminders.yaml
+.jarvis/resources.yaml
+.jarvis/resourcelogs/
 jarvis-*
 !packages/*/assets/**
 # END JARVIS MANAGED
@@ -44,6 +48,8 @@ jarvis-*
 testdata/.jarvis/messages/
 testdata/.jarvis/heartbeat.yaml
 testdata/.jarvis/state/
+testdata/.jarvis/resources.yaml
+testdata/.jarvis/resourcelogs/
 
 # Extension Development Host isolated extensions (launch.json --extensions-dir)
 .vscode-test/

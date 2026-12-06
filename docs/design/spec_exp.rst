@@ -3,7 +3,7 @@ Explorer Design Specifications
 
 .. spec:: Extension Manifest & Activation
    :id: SPEC_EXP_EXTENSION
-   :status: approved
+   :status: implemented
    :links: REQ_EXP_ACTIVITYBAR, REQ_EXP_TREEVIEW, REQ_CFG_FOLDERPATHS, REQ_CFG_TOGGLES, SPEC_ACTOR_TREE, SPEC_ACTOR_SCANNER
 
    **Description:**
@@ -14,7 +14,7 @@ Explorer Design Specifications
 
    * ``activationEvents``: ``onStartupFinished``, ``onView:jarvisActors``,
      ``onView:jarvisMessages``, ``onView:jarvisReminders``,
-     ``onView:jarvisHeartbeat``.
+     ``onView:jarvisHeartbeat``, ``onView:jarvisResources``.
    * ``contributes.viewsContainers.activitybar``: ``jarvis-explorer``, title
      ``Jarvis``, icon ``resources/jarvis.svg``.
    * ``contributes.views.jarvis-explorer`` (in this order):
@@ -28,19 +28,20 @@ Explorer Design Specifications
           { "id": "jarvisReminders", "name": "Reminders",
             "when": "config.jarvis.messages.enabled == true && config.jarvis.reminders.enabled == true" },
           { "id": "jarvisHeartbeat", "name": "Heartbeat",
-            "when": "config.jarvis.heartbeat.enabled == true" }
+            "when": "config.jarvis.heartbeat.enabled == true" },
+          { "id": "jarvisResources", "name": "Resources" }
         ]
 
      The PIM add-on contributes ``jarvisCategories`` to the same container
-     (``SPEC_PIM_CATVIEW``). The ACTORS view has no ``when`` clause and no
-     feature toggle (``REQ_CFG_TOGGLES``).
+     (``SPEC_PIM_CATVIEW``). The ACTORS and Resources views have no ``when``
+     clause and no feature toggle (``REQ_CFG_TOGGLES``).
 
    **Activation:** the boot order is specified once, in
    ``SPEC_DEV_ACTIVATION``.
 
    **Acceptance Criteria:**
 
-   * AC-1: The four core views and their ``when`` clauses are exactly those
+   * AC-1: The five core views and their ``when`` clauses are exactly those
      above; no ``jarvisEntities``, ``jarvisProjects``, ``jarvisEvents`` or
      ``jarvisSessions`` view is contributed.
    * AC-2: No setting is written at activation.

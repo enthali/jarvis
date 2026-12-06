@@ -33,6 +33,9 @@ Actor Communication User Stories
      waits until that workspace opens, and queuing is never reported as
      delivery. Concurrent sends do not overwrite each other, and concurrent
      receives never claim the same message.
+   * AC-9: An Actor can send the same message to several Actors in one step;
+     each recipient receives its own waiting message with the same sender and
+     text, and the sender learns the outcome for every recipient.
 
 
 .. story:: Messages Name Their Sender and Fail Visibly When Misaddressed
@@ -56,6 +59,9 @@ Actor Communication User Stories
    * AC-3: A reply to a message reaches the Actor that sent it, also when the
      replying Actor has a neighbour of the same name in another worktree or
      when the sender lives in another workspace on the same machine.
+   * AC-4: When sending to several recipients, an invalid, unknown, ambiguous,
+     or duplicate recipient fails the entire send visibly with the offending
+     address named, and no recipient receives a message.
 
 
 .. story:: Actors Find Other Actors
@@ -105,17 +111,23 @@ Actor Communication User Stories
    :priority: required
 
    **As a** Jarvis User,
-   **I want** to control whether an incoming message only waits for an Actor or
-   also tells the Actor that it is waiting,
-   **so that** I decide when my Actors start working on their own.
+   **I want** incoming messages to tell Actors automatically by default, with a
+   direct way to pause and resume automatic delivery per Actor and to choose
+   whether announcements wait for an idle turn or steer an active one,
+   **so that** my Actors act without per-Actor setup while I stay in control of
+   when an Actor pauses or receives steering announcements.
 
    **Acceptance Criteria:**
 
-   * AC-1: A message can be stored without telling the Actor. It then waits
-     until the Actor looks for it or the User asks the Actor to.
-   * AC-2: A message can instead be stored and the Actor told that it is
-     waiting. The Actor then handles it without the User acting.
-   * AC-3: The setting survives a restart.
+   * AC-1: Automatic delivery is active by default for every discovered Actor,
+     including newly created Actors, without per-Actor opt-in.
+   * AC-2: The User can pause automatic delivery for any Actor so incoming
+     messages wait until the Actor reads them or the User triggers delivery, and
+     can resume it at any time.
+   * AC-3: Paused exceptions survive a restart.
+   * AC-4: The User can choose whether announcements wait for an idle turn
+     (default) or steer an active turn, without losing or duplicating queued
+     notifications.
 
 
 .. story:: The User Can Follow Every Delivery and Review the History
