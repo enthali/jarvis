@@ -299,4 +299,45 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
         expect(kernelAsset).toContain('## 3. Escalation');
         expect(kernelAsset).toContain('## 4. Culture');
     });
+
+    it('keeps the streamlined Core instruction set concise and preserves each file invariant', () => {
+        const dir = path.resolve(__dirname, '..', '..', 'packages', 'core', 'assets', 'instructions');
+        const kernel = fs.readFileSync(path.join(dir, 'jarvis-actor.kernel.instructions.md'), 'utf8');
+        const memory = fs.readFileSync(path.join(dir, 'jarvis-actor.memory.instructions.md'), 'utf8');
+        const authoring = fs.readFileSync(path.join(dir, 'jarvis-actor.authoring.instructions.md'), 'utf8');
+
+        expect(Buffer.byteLength(kernel + memory + authoring)).toBeLessThanOrEqual(4500);
+        for (const text of [kernel, memory, authoring]) { expect(text).toContain('applyTo: "**"'); }
+
+        for (const invariant of [
+            'jarvis_sendMessage', 'jarvis_receiveMessage', '**RECEIVE:**', 'remaining === 0',
+            'preserve each sender', '**SEND:**', '**RESPOND:**', 'commit your own files',
+            'push is only backup', 'Escalate blockers', 'Do not improvise',
+            "Never change another actor's state directly",
+            'involve the user', 'No blame', 'Respect collaborators', 'Reflect before responding',
+            'potentially stale context', 'constructive dissent', 'reasoning and evidence', 'even without certainty',
+        ]) {
+            expect(kernel, invariant).toContain(invariant);
+        }
+        for (const invariant of [
+            'Memory first', 'add a qualifying answer that is missing', 'at least two weeks',
+            'watch items', 'lessons/patterns that change future work', 'one concise line', 'replace outdated entries',
+            'companion nodes', 'routing files', 'reachable from `context.md`', 'relative links',
+            'never absolute paths or `..` escapes', 'move rather than copy',
+            'Delete obsolete child files', 'cue to move a topic', 'do not turn the cue into a quota',
+            'Commit changed memory nodes together',
+            'Never push unless instructed', 'Only the owning actor',
+        ]) {
+            expect(memory, invariant).toContain(invariant);
+        }
+        for (const invariant of [
+            'settled facts', 'open points as open', 'who decides',
+            'reason beside each material claim', 'Make an artifact before claiming it exists',
+            'find the reason first or record the conclusion as open',
+            'governing specification', 'Keep empty template sections empty',
+            'Define a boundary by what belongs inside it', 'When genuinely unsure',
+        ]) {
+            expect(authoring, invariant).toContain(invariant);
+        }
+    });
 });

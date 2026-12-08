@@ -586,8 +586,18 @@ Modular Delivery Design Specifications
    * AC-4: A second activation with the setting unchanged writes nothing
      (idempotent, ``SPEC_MOD_SKILL_PROVISION`` AC-4).
    * AC-5: ``packages/core/.vscodeignore`` does not exclude ``assets/**``.
-   * AC-6: The three bundled filenames each start with ``jarvis-actor.``, so
+   * AC-6: The bundled filenames each start with ``jarvis-actor.``, so
      none is skipped by the namespace check.
+   * AC-7: ``jarvis-actor.kernel.instructions.md``,
+     ``jarvis-actor.memory.instructions.md``, and
+     ``jarvis-actor.authoring.instructions.md`` each begin with
+     ``applyTo: "**"`` frontmatter, match the direct bullet style of
+     ``jarvis-actor.resources.instructions.md`` with a combined size of
+     ~3–4 KB (at most 4,500 bytes), satisfy ``REQ_MOD_ACTORRULES`` AC-9,
+     ``REQ_COM_CAPABILITY`` AC-5, and ``SPEC_ACTOR_WHOAMI`` AC-10
+     (headings ``## 1. Local Memory``, ``## 2. Messaging``,
+     ``## 3. Escalation``, ``## 4. Culture``; no identity section; no
+     ``jarvis_whoAmI``).
 
 
 .. spec:: Provisioning Manifest & Orphan Cleanup
