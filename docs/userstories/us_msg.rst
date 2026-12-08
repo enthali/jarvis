@@ -174,5 +174,9 @@ Messaging User Stories
       the filter is active and no messages are waiting, the view states this
       clearly. The filtered view updates live as messages arrive or are
       received and resets to showing all Actors when the window reloads.
+    * AC-6: Each waiting message shown under a destination identifies its
+      sender reference (including cross-workspace origin when present)
+      alongside a preview of the message text, so the User can tell at a glance
+      who sent each queued message.
 
 

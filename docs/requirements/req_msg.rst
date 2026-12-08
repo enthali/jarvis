@@ -65,7 +65,14 @@ Message Queue Requirements
      with the Actor's canonical address (or destination name)
    * AC-2: Each parent node SHALL display the count of pending messages as a
      suffix (e.g. ``Architect (0)`` or ``Scout@lab (3)``)
-   * AC-3: Each child node SHALL display a truncated preview of the message text
+   * AC-3: Each child node SHALL display the message's sender reference
+     (preserving ``@worktree`` and ``:workspace`` qualifiers as stored, with
+     ``unknown`` as fallback when ``sender`` is empty or whitespace-only;
+     files omitting the required ``sender`` string remain skipped per
+     ``REQ_MSG_QUEUE`` AC-1 and AC-7) prominently alongside a truncated
+     preview of the message text, so the sender remains visible even in a
+     narrow sidebar. Hovering over a child node SHALL display the sender
+     and full message text as a tooltip.
    * AC-4: When the pending-messages filter is off, no Actor is discovered, and
      the inbox is empty, a single node with label ``nothing to deliver`` SHALL
      be shown (per ``REQ_EXP_TREEVIEW`` AC-3)

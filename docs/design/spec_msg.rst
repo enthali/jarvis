@@ -197,7 +197,11 @@ Message Queue Design Specifications
      none remain. When ``filterPending`` is ``false``, returns
      ``[{ kind: 'empty', label: 'nothing to deliver' }]`` only when both sets
      are empty.
-   * ``SessionGroupNode`` → return ``element.children``
+   * ``SessionGroupNode`` → return ``element.children`` (each
+     ``MessageLeafNode`` populates ``sender`` as ``m.sender.trim() || 'unknown'``
+     to preserve ``@worktree`` and ``:workspace`` qualifiers while normalizing
+     empty or whitespace-only strings; files omitting the required ``sender``
+     string are skipped by ``readQueue`` per ``REQ_MSG_QUEUE`` AC-1 and AC-7)
    * ``MessageLeafNode`` / ``EmptyNode`` → return ``[]``
 
    **getTreeItem(element):**
@@ -208,7 +212,12 @@ Message Queue Design Specifications
      ``item.command`` is set to ``jarvis.openMessageActorChat``, which shows
      the chat of the Actor when it exists (``REQ_COM_OPEN`` AC-3,
      ``SPEC_COM_OPEN``).
-   * ``MessageLeafNode`` → non-collapsible, label = truncated text (max 80 chars),
+   * ``MessageLeafNode`` → non-collapsible, ``sender = element.sender.trim() || 'unknown'``,
+     ``label = sender`` (primary text so the sender remains visible even in a
+     narrow sidebar), ``description = truncated`` (truncated message preview:
+     ``element.text.length > 80 ? element.text.slice(0, 77) + '...' : element.text``),
+     ``tooltip`` = plain string ``From: <sender>\n<full text>`` (showing the
+     sender and full untruncated message text without Markdown interpretation),
      ``contextValue = 'messageItem'`` (enables trash button), ``item.command``
      = ``jarvis.openMessageFile`` (``SPEC_EXP_MESSAGE_OPENFILE``).
    * ``EmptyNode`` → non-collapsible, label = ``element.label``
@@ -258,6 +267,15 @@ Message Queue Design Specifications
      ``jarvis.messages.filterPending`` and hidden from ``commandPalette``, and
      activation initializes ``jarvis.messages.filterPending`` to ``false``
      without persisting it.
+   * AC-6: ``getTreeItem`` on a ``MessageLeafNode`` sets ``label`` to
+     ``element.sender.trim() || 'unknown'`` (preserving ``@worktree`` and
+     ``:workspace`` qualifiers, falling back to ``unknown`` for empty or
+     whitespace-only ``sender`` strings while files omitting ``sender`` stay
+     skipped by ``readQueue`` per ``REQ_MSG_QUEUE`` AC-1 and AC-7),
+     ``description`` to the message text truncated at 80 characters
+     (``slice(0, 77) + '...'`` when longer), and ``tooltip`` to the plain
+     string ``From: <sender>\n<full text>``, while keeping
+     ``contextValue = 'messageItem'`` and ``command = jarvis.openMessageFile``.
 
 
 .. spec:: MCP Server Module
