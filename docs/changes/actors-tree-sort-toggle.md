@@ -1,6 +1,6 @@
 # Change Contract: actors-tree-sort-toggle
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager@<br>
 **Assigned crew:** Crew2<br>
@@ -26,6 +26,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 | 2026-12-08 | 12:23 | Architect@Crew2 | Tester@Crew2 | Resolved Quality's `REQ_ACTOR_TREE` criterion collision: restored existing `AC-12` (empty state) and `AC-13`, renumbered the new sort-toggle criterion to `AC-14`, and aligned all specification references (`REQ_ACTOR_TREE` AC-4, `REQ_ENG_ACTORMARK` AC-1, `REQ_ENG_ACTORINDICATOR` AC-1, `REQ_ACTOR_MAIL` AC-20). Strict Sphinx (`-W --keep-going -E -q`) exit 0 and 3 spec vitest suites (28/28) pass. Handing over to align Test Design traces to `REQ_ACTOR_TREE` AC-14 and fix the live validation reset sequence. |
 | 2026-12-08 | 12:24 | Tester@Crew2 | Quality@Crew2 | Aligned all Test Design traces to `REQ_ACTOR_TREE` AC-14 and made restart evidence discriminating: priority mode is confirmed immediately before reload and alphabetical mode/toggle state are required afterward. |
 | 2026-12-08 | 12:37 | Quality@Crew2 | Project Manager@ | Recorded `proceed` at `0d82a807` and the User's acceptance of the ACTORS sorting journey. No open Change findings; the baseline Release assertion is routed to K91. |
+| 2026-12-08 | 12:45 | Project Manager | - | Integrated by squash 6e209d54; statistics recorded; Contract closed. |
 
 ## Intent And Outcome
 
