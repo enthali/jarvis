@@ -1,6 +1,6 @@
 # Change Contract: streamline-actor-instructions
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
 **Assigned crew:** Crew1<br>
@@ -67,7 +67,7 @@ Reduces per-turn prompt token overhead by ~50–65% across every Actor turn in e
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved (User 2026-12-08) | approved |
 | Contract release | yes | User | User approved Contract release (2026-12-08 19:08 CET) | approved |
-| Version control | yes | Project Manager | Local branch `feature/streamline-actor-instructions`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/streamline-actor-instructions`; squash-integrated into `development` at `dd8a635e`; the branch is retained | complete |
 | Product specification | yes | Architect | `REQ_MOD_ACTORRULES` (`docs/requirements/req_mod.rst`) and `SPEC_MOD_ACTORRULES` (`docs/design/spec_mod.rst`) updated; strict Sphinx (`-W --keep-going -E`, 0 warnings) and spec tests (28/28) pass | complete |
 | Infrastructure impact | yes | Admin | Confirmed directly against `.gitignore`, `packages/core/{build.js,.vscodeignore,package.json}`, `packages/core-gh`, and `.github/workflows/{release,docs}.yml`: no infrastructure file changes required (`npx vsce ls --no-dependencies`, `git check-ignore -v`, and 52/52 targeted tests verified) | complete |
 | Documentation impact | yes | Technical Writer | Swept `README.md`, `docs/user guides/`, and `packages/*/README.md`: no obsolete statements found; `docs/build.ps1 -Clean` passed (0 warnings) | complete |
@@ -75,7 +75,7 @@ Reduces per-turn prompt token overhead by ~50–65% across every Actor turn in e
 | Test design | yes | Tester | Clause-level instruction tests and the unchanged provisioning journey trace `REQ_MOD_ACTORRULES` AC-9 / `SPEC_MOD_ACTORRULES` AC-7; 56 focused tests pass and the culture-invariant mutation is caught | complete |
 | Quality review and test execution | yes | Quality | `proceed`: F1–F3 verified, no open findings; affected tests, strict Sphinx and all six VSIX pass at `03f8672e` | complete |
 | User validation | yes | User | User directly accepted the presented K90 outcome on 2026-12-08; no live observations reported | accepted |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Squash-integrated into `development` at `dd8a635e`; statistics recorded in `.syspilot/stats/streamline-actor-instructions-stat.md` | complete |
 
 ## Resources
 
@@ -233,7 +233,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending
+**Status:** complete
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `streamline-actor-instructions`, and integrates `feature/streamline-actor-instructions`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/streamline-actor-instructions` into `development`.
@@ -241,14 +241,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew1 status --short` is empty and `git -C Crew1 checkout --detach development` succeeds (keeping `Crew1` held and escalating if either check fails) before releasing `development` and `Crew1`, so another Contract never touches `development` or `Crew1` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
 
-**Final outcome:** pending
+**Final outcome:** The three Core actor instruction files (`kernel`, `memory`, `authoring`) keep their names and `applyTo: "**"` frontmatter and shrink from 9,414 to 3,908 packaged bytes, preserving all safeguards (F1-F3) and the exact `jarvis_sendMessage` / `jarvis_receiveMessage` names. Squash-integrated into `development` at `dd8a635e`; not released.
