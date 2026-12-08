@@ -1,6 +1,6 @@
 # Change Contract: resources-feature-toggle
 
-**Status:** accepted<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager@<br>
 **Assigned crew:** Crew1<br>
@@ -28,6 +28,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 | 2026-12-08 | 12:31 | Quality@Crew1 | Developer@Crew1 | Verified F2 and the extra-hold cleanup in F1. Returned the remaining pool wait-rule mismatch; the public Core guide also still describes the old procedure. User Validation remains pending. |
 | 2026-12-08 | 12:35 | Developer@Crew1 | Quality@Crew1 | Aligned the shipped pool rule and guide with the explicit exception to generic `queued` idling: keep trying unrequested candidates, idle only when all requested members are queued, stop on first grant, then retain one and release every other requested member. PM/User authorized the inherited Release assertion update; it now checks tool-neutral presentation by `Quality@CrewN`. Focused 76/76 and full 1,256/1,256 tests pass, with strict Sphinx and cumulative diff checks clean. |
 | 2026-12-08 | 12:50 | Quality@Crew1 | Project Manager@ | Recorded direct User acceptance of `9cc4dc37` after the independent review. No live observations were supplied; integration and closure remain pending. |
+| 2026-12-08 | 12:58 | Project Manager | - | Re-integration delta-check clean (1,261 tests); squash b74377c4; statistics recorded; Contract closed. |
 
 ## Intent And Outcome
 
@@ -237,7 +238,7 @@ Keep this table synchronized with currently open findings, including every faili
 ## User Validation
 
 **Recorded by:** Quality<br>
-**Status:** accepted
+**Status:** closed
 
 After `Quality@Crew1` records `proceed`, `Quality@Crew1` presents the observable outcome directly to the User, and in that same step opens the Contract in the User's editor. The User executes the validation procedures and communicates the decision directly to `Quality@Crew1`, who records it here. If the User accepts, `Quality@Crew1` transfers responsibility to `Project Manager@` for integration and closure. If the User requests changes, `Quality@Crew1` transfers responsibility to the crew artifact owner who can produce the required outcome.
 
