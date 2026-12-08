@@ -150,8 +150,10 @@ Actor Requirements
      Actor, ``<local name>@<worktree>`` (``REQ_ACTOR_WORKTREE`` AC-3, AC-9).
      Tooltip SHALL equal ``summary`` (or empty), and ``contextValue`` SHALL be
      ``jarvisActor``.
-   * AC-4: Actor nodes SHALL be sorted alphabetically by their label,
-     case-insensitive, in the order of ``REQ_ACTOR_WORKTREE`` AC-3.
+   * AC-4: By default, Actor nodes SHALL be sorted alphabetically by their
+     label, case-insensitive, in the order of ``REQ_ACTOR_WORKTREE`` AC-3.
+     When priority sorting is toggled on (AC-14), Actor nodes SHALL follow
+     the two-level priority order of AC-14.
    * AC-5: Changing ``jarvis.actors.folder`` SHALL trigger an immediate
      rescan of the view (reactive-cache pattern of ``REQ_EXP_REACTIVECACHE``).
    * AC-6: A change to an Actor's ``actor.yaml`` content SHALL be reflected
@@ -178,6 +180,15 @@ Actor Requirements
    * AC-13: The view SHALL use the ``jarvis.actors.folder`` setting
      (default ``.jarvis/actors/``, ``REQ_CFG_FOLDERPATHS``) and introduce no
      further setting.
+   * AC-14: The view's title bar SHALL offer a single toggle button switching
+     between alphabetical order (default, session-only — not persisted across
+     VS Code restarts) and two-level priority order: first by icon/status
+     priority (``error`` > ``waiting`` > ``working`` > ``mark`` > ``indicator``
+     > ``idle``, ranking higher optional ``priority`` first within marks and
+     within indicators per ``REQ_ENG_ACTORMARK`` / ``REQ_ENG_ACTORINDICATOR``),
+     second alphabetically (case-insensitive). Sorting SHALL apply within root
+     Actors and within each worktree group, keeping root Actors above worktree
+     groups.
 
 .. req:: Create Actor Command
    :id: REQ_ACTOR_CREATE

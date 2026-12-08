@@ -23,8 +23,8 @@ export class JarvisEngine implements JarvisCoreApi {
     private _scheduler: HeartbeatScheduler | undefined;
     private _resolveMessagesPath: (() => string) | undefined;
     private _onMessageQueued: (() => void) | undefined;
-    private _marker: ((actorId: string, icon: vscode.ThemeIcon) => vscode.Disposable) | undefined;
-    private _indicator: ((actorId: string, icon: vscode.ThemeIcon) => vscode.Disposable) | undefined;
+    private _marker: ((actorId: string, icon: vscode.ThemeIcon, priority?: number) => vscode.Disposable) | undefined;
+    private _indicator: ((actorId: string, icon: vscode.ThemeIcon, priority?: number) => vscode.Disposable) | undefined;
 
     private readonly _provisioned = new Map<string, { ctx: vscode.ExtensionContext; config: ModuleAssetConfig }>();
     private _initialScanDone = false;
@@ -89,29 +89,29 @@ export class JarvisEngine implements JarvisCoreApi {
     // --- Actor node mark API (SPEC_ENG_ACTORMARK) ---
 
     /** Wire the tree provider's mark function (called from activation). */
-    setMarker(marker: (actorId: string, icon: vscode.ThemeIcon) => vscode.Disposable): void {
+    setMarker(marker: (actorId: string, icon: vscode.ThemeIcon, priority?: number) => vscode.Disposable): void {
         this._marker = marker;
     }
 
-    markActor(actorId: string, icon: vscode.ThemeIcon): vscode.Disposable {
+    markActor(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable {
         if (!this._marker) {
             throw new Error('Actor tree is not available');
         }
-        return this._marker(actorId, icon);
+        return this._marker(actorId, icon, priority);
     }
 
     // --- Actor node indicator API (SPEC_ENG_ACTORINDICATOR) ---
 
     /** Wire the tree provider's indicator function (called from activation). */
-    setIndicator(indicator: (actorId: string, icon: vscode.ThemeIcon) => vscode.Disposable): void {
+    setIndicator(indicator: (actorId: string, icon: vscode.ThemeIcon, priority?: number) => vscode.Disposable): void {
         this._indicator = indicator;
     }
 
-    indicateActor(actorId: string, icon: vscode.ThemeIcon): vscode.Disposable {
+    indicateActor(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable {
         if (!this._indicator) {
             throw new Error('Actor tree is not available');
         }
-        return this._indicator(actorId, icon);
+        return this._indicator(actorId, icon, priority);
     }
 
     get onDidScanActors(): vscode.Event<void> {

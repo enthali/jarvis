@@ -40,9 +40,10 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
     readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
 
     /** Icon marks per Actor id, oldest first; the last one still set is shown (SPEC_ENG_ACTORMARK). */
-    private readonly _marks = new Map<string, { icon: vscode.ThemeIcon }[]>();
+    private readonly _marks = new Map<string, { icon: vscode.ThemeIcon; priority: number }[]>();
     /** Add-on indicators per Actor id, oldest first; weaker than marks (SPEC_ENG_ACTORINDICATOR). */
-    private readonly _indicators = new Map<string, { icon: vscode.ThemeIcon }[]>();
+    private readonly _indicators = new Map<string, { icon: vscode.ThemeIcon; priority: number }[]>();
+    private _sortByPriority = false;
 
     constructor(
         private readonly _scanner: ActorScanner,
@@ -57,19 +58,22 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
      * Icon mark of an add-on on one Actor node. Marks on the same id stack; the node
      * shows the most recent one still set (SPEC_ENG_ACTORMARK AC-1, AC-2, AC-3).
      */
-    mark(actorId: string, icon: vscode.ThemeIcon): vscode.Disposable {
-        return this._stack(this._marks, actorId, icon);
+    mark(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable {
+        return this._stack(this._marks, actorId, icon, priority);
     }
 
     /** Status indicator of an add-on; shown only below activity and marks (SPEC_ENG_ACTORINDICATOR). */
-    indicate(actorId: string, icon: vscode.ThemeIcon): vscode.Disposable {
-        return this._stack(this._indicators, actorId, icon);
+    indicate(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable {
+        return this._stack(this._indicators, actorId, icon, priority);
     }
 
     private _stack(
-        store: Map<string, { icon: vscode.ThemeIcon }[]>, actorId: string, icon: vscode.ThemeIcon,
+        store: Map<string, { icon: vscode.ThemeIcon; priority: number }[]>,
+        actorId: string,
+        icon: vscode.ThemeIcon,
+        priority?: number,
     ): vscode.Disposable {
-        const entry = { icon };
+        const entry = { icon, priority: typeof priority === 'number' && Number.isFinite(priority) ? priority : 0 };
         store.set(actorId, [...(store.get(actorId) ?? []), entry]);
         this.refresh();
         let disposed = false;
@@ -86,19 +90,27 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
         this._onDidChangeTreeData.dispose();
     }
 
+    setSortByPriority(value: boolean): void {
+        if (value === this._sortByPriority) { return; }
+        this._sortByPriority = value;
+        this.refresh();
+    }
+
     async getChildren(element?: ActorTreeNode): Promise<ActorTreeNode[]> {
         if (!element) {
             // Root Actors first, then one group per worktree that has an Actor, in scanner order (SPEC_ACTOR_TREE).
             const actors = this._scanner.actors;
             const groups = [...new Set(actors.filter(a => a.worktree !== undefined).map(a => a.worktree!))];
             return [
-                ...actors.filter(a => a.worktree === undefined).map(a => ({ kind: 'actor' as const, id: a.id })),
+                ...this._orderedActors(actors.filter(a => a.worktree === undefined)).map(a => ({ kind: 'actor' as const, id: a.id })),
                 ...groups.map(worktree => ({ kind: 'actorGroup' as const, worktree })),
             ];
         }
         if (element.kind === 'actorGroup') {
-            return this._scanner.actors.filter(a => a.worktree === element.worktree).map(a => ({ kind: 'actor' as const, id: a.id }));
+            return this._orderedActors(this._scanner.actors.filter(a => a.worktree === element.worktree))
+                .map(a => ({ kind: 'actor' as const, id: a.id }));
         }
+
         if (element.kind === 'actor') {
             const actor = this._scanner.getActor(element.id);
             if (!actor) { return []; }
@@ -121,6 +133,32 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
             return listFolder(element.folderPath);
         }
         return [];
+    }
+
+    private _orderedActors(actors: ActorEntry[]): ActorEntry[] {
+        return this._sortByPriority
+            ? [...actors].sort((a, b) => {
+                const left = this._sortKey(a.id);
+                const right = this._sortKey(b.id);
+                return left.tier - right.tier
+                    ? right.tier - left.tier
+                    : left.priority - right.priority
+                        ? right.priority - left.priority
+                        : a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+            })
+            : actors;
+    }
+
+    private _sortKey(actorId: string): { tier: number; priority: number } {
+        const state = this._activity.state(actorId);
+        if (state === 'error') { return { tier: 5, priority: 0 }; }
+        if (state === 'waiting') { return { tier: 4, priority: 0 }; }
+        if (state === 'working') { return { tier: 3, priority: 0 }; }
+        const mark = this._marks.get(actorId)?.at(-1);
+        if (mark) { return { tier: 2, priority: mark.priority }; }
+        const indicator = this._indicators.get(actorId)?.at(-1);
+        if (indicator) { return { tier: 1, priority: indicator.priority }; }
+        return { tier: 0, priority: 0 };
     }
 
     private async _actorChildren(actor: ActorEntry): Promise<ActorFileCategoryNode[]> {

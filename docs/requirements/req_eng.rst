@@ -166,9 +166,12 @@ Engine Requirements
 
    **Acceptance Criteria:**
 
-   * AC-1: ``markActor(actorId, icon)`` SHALL be on the API surface and return a
-     ``vscode.Disposable``; ``actorId`` is ``JarvisActor.id`` and ``icon`` a
-     ``vscode.ThemeIcon``
+   * AC-1: ``markActor(actorId, icon, priority?)`` SHALL be on the API surface
+     and return a ``vscode.Disposable``; ``actorId`` is ``JarvisActor.id``,
+     ``icon`` is a ``vscode.ThemeIcon``, and ``priority`` is an optional finite
+     number (default ``0`` when omitted or non-finite) used to rank marks
+     against each other when priority sorting is active (``REQ_ACTOR_TREE``
+     AC-14, higher number first)
    * AC-2: While a mark is set and the Actor is Idle (``REQ_COM_STATE``), the Actor's node
      SHALL show the icon in place of its normal icon, taking precedence over every indicator
      (``REQ_ENG_ACTORINDICATOR``). An activity state other than Idle takes precedence over the
@@ -199,8 +202,12 @@ Engine Requirements
 
    **Acceptance Criteria:**
 
-   * AC-1: ``indicateActor(actorId, icon)`` SHALL be on the API surface and return a
-     ``vscode.Disposable``; ``actorId`` is ``JarvisActor.id`` and ``icon`` a ``vscode.ThemeIcon``.
+   * AC-1: ``indicateActor(actorId, icon, priority?)`` SHALL be on the API
+     surface and return a ``vscode.Disposable``; ``actorId`` is
+     ``JarvisActor.id``, ``icon`` is a ``vscode.ThemeIcon``, and ``priority``
+     is an optional finite number (default ``0`` when omitted or non-finite)
+     used to rank indicators against each other when priority sorting is active
+     (``REQ_ACTOR_TREE`` AC-14, higher number first).
    * AC-2: While an indicator is set, the Actor is Idle (``REQ_COM_STATE``) and no mark is set,
      the node SHALL show the indicator icon in place of its normal icon. An activity state other
      than Idle and any mark take precedence over the indicator. Indicators on the same Actor are

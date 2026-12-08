@@ -924,8 +924,9 @@ PIM Design Specifications
    6. Reconcile. For each candidate Actor whose name equals an entry's ``name``, the desired kind is
       ``flag`` when ``flagged`` is true, otherwise ``mail`` when ``unread > 0``, otherwise none.
       Per Actor: keep the held indicator when its kind equals the desired kind; otherwise dispose it
-      and, when a kind is desired, create one with ``api.indicateActor(id, icon)``
-      (``new ThemeIcon('flag')`` or ``new ThemeIcon('mail')``). Dispose the indicators of Actors
+      and, when a kind is desired, create one with ``api.indicateActor(id, icon, priority)``
+      (``new ThemeIcon('flag')`` with priority ``2``, or ``new ThemeIcon('mail')`` with priority
+      ``1``). Dispose the indicators of Actors
       with no desired kind. An unchanged read therefore sets and disposes nothing, and the tree
       is not refreshed (``REQ_ACTOR_MAIL`` AC-5). When the read had entries with
       ``checked: false``, write one ``log.warn`` line for the read.
@@ -968,3 +969,5 @@ PIM Design Specifications
      the activation read of AC-3 happens without any view being opened (``REQ_ACTOR_MAIL`` AC-19).
    * AC-14: The flag lookup of a folder uses the table filter ``[FlagStatus] >= 2``; a folder with
      an item of that status counts as flagged.
+   * AC-15: ``ActorMailStatus`` passes priority ``2`` for ``flag`` and priority ``1`` for ``mail``
+     when calling ``api.indicateActor`` (``REQ_ACTOR_MAIL`` AC-20).

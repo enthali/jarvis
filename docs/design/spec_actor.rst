@@ -284,11 +284,32 @@ Actor Design Specifications
           | ActorNode | ActorGroupNode
           | ActorFileCategoryNode | ActorFileNode | ActorFileFolderNode;
 
-   **Root level and groups:** ``getChildren(undefined)`` returns an ``ActorNode``
-   for each entry of ``scanner.actors`` without ``worktree``, then one
-   ``ActorGroupNode`` for each distinct ``worktree`` value, in the order of the
-   scanner. ``getChildren(group)`` returns the ``ActorNode`` of each entry whose
-   ``worktree`` equals the group's. A group node is a ``TreeItem`` with label
+   **Root level, groups and sorting:** ``ActorTreeProvider`` holds a
+   session-only ``_sortByPriority: boolean = false`` (never persisted).
+   ``setSortByPriority(value: boolean)`` is an idempotent no-op when
+   ``value === this._sortByPriority`` and otherwise updates the flag and calls
+   ``refresh()``.
+
+   * **Mode 1 (default, ``_sortByPriority === false``):** ``getChildren(undefined)``
+     returns an ``ActorNode`` for each entry of ``scanner.actors`` without
+     ``worktree``, then one ``ActorGroupNode`` for each distinct ``worktree``
+     value, in the alphabetical order of the scanner. ``getChildren(group)``
+     returns the ``ActorNode`` of each entry whose ``worktree`` equals the
+     group's in scanner order.
+   * **Mode 2 (``_sortByPriority === true``):** root Actors (before the
+     ``ActorGroupNode`` list, which keeps scanner order) and the Actors inside
+     each worktree group are sorted by a two-level comparator:
+
+     1. **Primary key — icon/status tier (descending):** ``error`` (5) >
+        ``waiting`` (4) > ``working`` (3) > ``mark`` (2, with sub-priority =
+        active mark's ``priority`` descending) > ``indicator`` (1, with
+        sub-priority = active indicator's ``priority`` descending) > ``idle`` (0).
+        The active mark/indicator is the most recently added entry still set
+        (the same entry rendered as ``iconPath``).
+     2. **Secondary key — alphabetical (ascending):**
+        ``a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })``.
+
+   A group node is a ``TreeItem`` with label
    ``@${group.worktree}`` (for example ``@Lab``, ``REQ_ACTOR_WORKTREE`` AC-3),
    ``collapsibleState = Collapsed``, ``contextValue``
    ``jarvisActorGroup`` and no ``command``; ``package.json`` contributes no menu
@@ -337,10 +358,23 @@ Actor Design Specifications
    * ``contributes.views.jarvis-explorer``: ``{ "id": "jarvisActors", "name": "Actors" }``
      (the runtime title replaces the name once a workspace is open).
    * ``contributes.menus.view/title`` for ``view == jarvisActors``:
-     ``jarvis.newActor`` (``$(add)``, ``navigation@1``) and ``jarvis.rescan``
-     (``$(refresh)``, ``navigation@2``).
+
+     * ``jarvis.newActor`` (``$(add)``, ``navigation@1``),
+     * ``jarvis.rescan`` (``$(refresh)``, ``navigation@2``),
+     * ``jarvis.sortActorsByPriorityOn`` (title ``"Sort Actors by Priority"``,
+       icon ``$(sort-precedence)``, ``navigation@3``,
+       ``when: "view == jarvisActors && !jarvis.actors.sortByPriority"``),
+     * ``jarvis.sortActorsByPriorityOff`` (title ``"Sort Actors Alphabetically"``,
+       icon ``$(case-sensitive)``, ``navigation@3``,
+       ``when: "view == jarvisActors && jarvis.actors.sortByPriority"``).
+
    * ``contributes.commands``: ``jarvis.rescan`` (title "Jarvis: Rescan",
-     icon ``$(refresh)``), hidden from the Command Palette.
+     icon ``$(refresh)``), ``jarvis.sortActorsByPriorityOn``, and
+     ``jarvis.sortActorsByPriorityOff``, all hidden from the Command Palette
+     (``"when": "false"``).
+   * Context key ``jarvis.actors.sortByPriority`` (boolean) is initialized to
+     ``false`` at extension activation and updated by the two toggle commands
+     via ``setContext`` (session-only; never persisted).
 
    **Acceptance Criteria:**
 
@@ -348,9 +382,10 @@ Actor Design Specifications
      ``contextValue`` ``jarvisActor``, ``collapsibleState = Collapsed`` and
      the click command ``jarvis.openActorSession``.
    * AC-2: The view title is ``<first workspace folder name> Actors``.
-   * AC-3: The title bar shows ``$(add)``, ``$(refresh)`` and VS Code's
-     Collapse All; Collapse All is provided by ``showCollapseAll`` and needs
-     no command of its own.
+   * AC-3: The title bar shows ``$(add)``, ``$(refresh)``, the single
+     mutually exclusive sort-mode toggle (``jarvis.sortActorsByPriorityOn`` /
+     ``jarvis.sortActorsByPriorityOff``), and VS Code's Collapse All; Collapse
+     All is provided by ``showCollapseAll`` and needs no command of its own.
    * AC-4: The provider renders, at the root level, Actor nodes and one group
      node per worktree that has an Actor, and no category or filter nodes. A
      group node has no click command and no menu.
@@ -360,6 +395,13 @@ Actor Design Specifications
      other than Idle (``REQ_COM_STATE``), the most recent mark (``SPEC_ENG_ACTORMARK``), the
      most recent indicator (``SPEC_ENG_ACTORINDICATOR``). Without any of them the node has no
      icon (``REQ_ACTOR_MAIL`` AC-6).
+   * AC-7: ``setSortByPriority(true)`` sorts root Actors and each worktree
+     group's Actors by ``error`` > ``waiting`` > ``working`` > ``mark`` (higher
+     ``priority`` first) > ``indicator`` (higher ``priority`` first) > ``idle``,
+     with case-insensitive alphabetical tie-breaking, keeping root Actors above
+     worktree groups; ``setSortByPriority(false)`` restores alphabetical order.
+     The toggle state is session-only (defaults to ``false`` on activation,
+     never persisted).
 
 
 .. spec:: Actor File Children

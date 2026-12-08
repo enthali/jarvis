@@ -119,8 +119,12 @@ Actor User Stories
      the node is not shown.
    * AC-9: This tree introduces no new setting; the existing
      ``jarvis.actors.folder`` is reused, with its default ``.jarvis/actors/``.
-   * AC-10: Actors are sorted alphabetically by their displayed name,
-     case-insensitive.
+   * AC-10: Actors are sorted alphabetically by their displayed name
+     (case-insensitive) by default, and I can switch for the current session
+     to priority-first ordering (urgent status and add-on signals before
+     idle Actors, then alphabetically within the same priority) within the
+     root list and within each worktree group; the order returns to
+     alphabetical in a new session.
    * AC-11: A refresh button in the ACTORS title bar triggers
      ``jarvis.rescan``, so I can force an immediate rescan (e.g. while
      testing) instead of waiting for the periodic one.

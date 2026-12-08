@@ -124,6 +124,8 @@
       { "command": "jarvis.refreshHeartbeat", "title": "Jarvis: Refresh Heartbeat", "icon": "$(refresh)" },
       { "command": "jarvis.filterMessagesPendingOn", "title": "Show Only Pending Messages", "icon": "$(filter)" },
       { "command": "jarvis.filterMessagesPendingOff", "title": "Show All Actors", "icon": "$(filter-filled)" },
+      { "command": "jarvis.sortActorsByPriorityOn", "title": "Sort Actors by Priority", "icon": "$(sort-precedence)" },
+      { "command": "jarvis.sortActorsByPriorityOff", "title": "Sort Actors Alphabetically", "icon": "$(case-sensitive)" },
       { "command": "jarvis.forceReleaseResource", "title": "Force Release", "icon": "$(unlock)" },
       { "command": "jarvis.removeResourceWaiter", "title": "Remove from Queue", "icon": "$(trash)" },
       { "command": "jarvis.revealInExplorer", "title": "Reveal in Explorer" },
@@ -150,6 +152,8 @@
         { "command": "jarvis.refreshHeartbeat", "when": "false" },
         { "command": "jarvis.filterMessagesPendingOn", "when": "false" },
         { "command": "jarvis.filterMessagesPendingOff", "when": "false" },
+        { "command": "jarvis.sortActorsByPriorityOn", "when": "false" },
+        { "command": "jarvis.sortActorsByPriorityOff", "when": "false" },
         { "command": "jarvis.forceReleaseResource", "when": "false" },
         { "command": "jarvis.removeResourceWaiter", "when": "false" },
         { "command": "jarvis.revealInExplorer", "when": "false" },
@@ -170,6 +174,8 @@
       "view/title": [
         { "command": "jarvis.newActor", "when": "view == jarvisActors", "group": "navigation@1" },
         { "command": "jarvis.rescan", "when": "view == jarvisActors", "group": "navigation@2" },
+        { "command": "jarvis.sortActorsByPriorityOn", "when": "view == jarvisActors && !jarvis.actors.sortByPriority", "group": "navigation@3" },
+        { "command": "jarvis.sortActorsByPriorityOff", "when": "view == jarvisActors && jarvis.actors.sortByPriority", "group": "navigation@3" },
         { "command": "jarvis.refreshHeartbeat", "when": "view == jarvisHeartbeat", "group": "navigation@1" },
         { "command": "jarvis.filterMessagesPendingOn", "when": "view == jarvisMessages && !jarvis.messages.filterPending", "group": "navigation@1" },
         { "command": "jarvis.filterMessagesPendingOff", "when": "view == jarvisMessages && jarvis.messages.filterPending", "group": "navigation@1" }

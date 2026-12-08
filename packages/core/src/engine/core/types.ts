@@ -73,14 +73,14 @@ export interface JarvisCoreApi {
      * set is shown, and disposing a mark restores the one beneath it. Additive: add-ons
      * check that the member exists before calling it.
      */
-    markActor(actorId: string, icon: vscode.ThemeIcon): vscode.Disposable;
+    markActor(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable;
 
     /**
      * Show a status icon on one Actor node until the returned Disposable is disposed
      * (SPEC_ENG_ACTORINDICATOR). Weaker than the activity state and than marks. Additive:
      * add-ons check that the member exists before calling it.
      */
-    indicateActor(actorId: string, icon: vscode.ThemeIcon): vscode.Disposable;
+    indicateActor(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable;
 
     /** Fires after every completed Actor scan, changed or not (SPEC_ENG_ACTORINDICATOR). Additive. */
     readonly onDidScanActors: vscode.Event<void>;

@@ -55,6 +55,8 @@ In GitHub Codespaces, the User exercised an installed discovery prototype, and A
 
 In the editor window, activity icons come from the Agent Host: red cross for Error, blue question mark for Waiting, spinner for Working, none for Idle. Activity takes priority over the recording mark, then the follow-up flag and unread-mail icons that Jarvis PIM adds.
 
+Actors in the ACTORS view sort alphabetically by default. The **Sort Actors by Priority** / **Sort Actors Alphabetically** toggle in the ACTORS title bar switches for the current session to priority-first sorting (Error, Waiting, Working, marks, indicators, Idle, then alphabetical on ties) within root Actors and each worktree group, resetting to alphabetical on restart.
+
 ## Agents Window and Known Limits
 
 The User observed Actor chats, messaging and the Kanban board working in the Windows Sandbox on 2026-11-03. Flow (message view and log) cannot be opened there yet. Jarvis features offered through the status bar or a tree do not work there: ACTORS activity/mail markers, the PIM mail notification in the tree, and Recorder, which has no UI that can be triggered there. Tree markers, Flow, PIM and Recorder support there is on the roadmap; there is no plan yet.

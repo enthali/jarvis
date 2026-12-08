@@ -176,8 +176,8 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
 
     actorTreeProvider = new ActorTreeProvider(actorScanner, activity);
     const treeProvider = actorTreeProvider;
-    engine.setMarker((id, icon) => treeProvider.mark(id, icon));
-    engine.setIndicator((id, icon) => treeProvider.indicate(id, icon));
+    engine.setMarker((id, icon, priority) => treeProvider.mark(id, icon, priority));
+    engine.setIndicator((id, icon, priority) => treeProvider.indicate(id, icon, priority));
     // Jarvis AHP client and its message path (SPEC_COM_CLIENTMODULE, SPEC_COM_TOOLS, SPEC_COM_INBOX).
     // start() returns at once, the client never blocks activation.
     const startupTextFor = (actor: { name: string; folder: string; worktree?: string }): string => {
@@ -864,6 +864,16 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         messageProvider.setFilterPending(false);
         void vscode.commands.executeCommand('setContext', 'jarvis.messages.filterPending', false);
     });
+    const sortActorsByPriorityOnCommand = vscode.commands.registerCommand('jarvis.sortActorsByPriorityOn', () => {
+        treeProvider.setSortByPriority(true);
+        void vscode.commands.executeCommand('setContext', 'jarvis.actors.sortByPriority', true);
+    });
+    const sortActorsByPriorityOffCommand = vscode.commands.registerCommand('jarvis.sortActorsByPriorityOff', () => {
+        treeProvider.setSortByPriority(false);
+        void vscode.commands.executeCommand('setContext', 'jarvis.actors.sortByPriority', false);
+    });
+    void vscode.commands.executeCommand('setContext', 'jarvis.actors.sortByPriority', false);
+    context.subscriptions.push(sortActorsByPriorityOnCommand, sortActorsByPriorityOffCommand);
     void vscode.commands.executeCommand('setContext', 'jarvis.messages.filterPending', false);
     const forceReleaseResourceCommand = vscode.commands.registerCommand(
         'jarvis.forceReleaseResource',
