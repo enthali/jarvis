@@ -1,6 +1,6 @@
 # Change Contract: messages-tree-show-sender
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager@<br>
 **Assigned crew:** Crew2<br>
@@ -61,7 +61,7 @@ Eliminates confusion when an Actor receives a cross-workspace message from a sam
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved (User 2026-12-08) | approved |
 | Contract release | yes | User | User approved Contract release (2026-12-08 19:20 CET) | approved |
-| Version control | yes | Project Manager | Local branch `feature/messages-tree-show-sender`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/messages-tree-show-sender`; squash-integrated into `development` at `8a10abe9`; the branch is retained | complete |
 | Product specification | yes | Architect | `US_MSG_TREE` AC-6, `REQ_MSG_EXPLORER` AC-3, and `SPEC_MSG_TREEPROVIDER` (`getChildren`/`getTreeItem`/AC-6) updated; strict Sphinx (`-W --keep-going -E`) and 3 spec vitest suites (28/28) pass | done |
 | Infrastructure impact | yes | Admin | Confirmed no infrastructure changes required (`packages/core` manifest/bundle/`.vscodeignore`, `core-gh` shim, `.vscode/tasks.json`, `eslint.config.js`, `.github/workflows/{release,docs}.yml`, and `.gitignore` unaffected; `Crew2` build, bundle, lint, and baseline tests verified clean) | complete |
 | Documentation impact | yes | Technical Writer | Updated `docs/user guides/core.md` at `7e3d552e` and aligned empty/whitespace-only `unknown` fallback at `9c02c340`; `docs/build.ps1 -Clean` passed | done |
@@ -69,7 +69,7 @@ Eliminates confusion when an Actor receives a cross-workspace message from a sam
 | Test design | yes | Tester | Requirement-level tests and validation procedures trace to the changed specification | done (see Test Design) |
 | Quality review and test execution | yes | Quality | `proceed` at `cf90de42`: approved fallback matches the real reader and renderer; 1,268 tests, strict docs and Windows EDH pass; prior compilation and six-VSIX evidence still applies | proceed |
 | User validation | yes | User | User explicitly accepted the presented sender-display journey on 2026-12-08; see User Validation | accepted |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Squash-integrated into `development` at `8a10abe9`; statistics in `.syspilot/stats/messages-tree-show-sender-stat.md` | complete |
 
 ## Resources
 
@@ -212,7 +212,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending
+**Status:** complete
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `messages-tree-show-sender`, and integrates `feature/messages-tree-show-sender`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/messages-tree-show-sender` into `development`.
@@ -220,14 +220,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew2 status --short` is empty and `git -C Crew2 checkout --detach development` succeeds (keeping `Crew2` held and escalating if either check fails) before releasing `development` and `Crew2`, so another Contract never touches `development` or `Crew2` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew2` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew2` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew2` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew2` are released.
 
-**Final outcome:** pending
+**Final outcome:** Each message in the Messages tree shows its sender first (including cross-workspace qualifiers such as `Project Manager:syspilot`), with `unknown` for an empty or whitespace-only sender, a truncated preview and a full tooltip. Inbox files without a `sender` field stay rejected (`REQ_MSG_QUEUE` AC-1 unchanged). Squash-integrated into `development` at `8a10abe9`; not released.
