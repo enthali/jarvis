@@ -1,6 +1,6 @@
 # Process Change Contract: resource-mutex
 
-**Status:** accepted<br>
+**Status:** closed<br>
 **Process owner:** Admin<br>
 **Current responsibility:** Project Manager@<br>
 **Assigned crew:** Crew1<br>
@@ -37,6 +37,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 | 2026-12-08 | 10:55 | Project Manager | Admin@Crew1 | User feedback to Quality (workflow text stays tool-neutral) reconciled in Scope and Observable outcome: the criterion "each lock step names the tool" is replaced by "no workflow text names a concrete tool call". Remove tool calls from Process Change workflow text in the three templates and actor docs, keep holders, order, slug checks and wake-up/deferral rules; Quality re-reviews after. |
 | 2026-12-08 | 10:58 | Admin@Crew1 | Quality@Crew1 | Reworked `change.md`, `process-change.md`, `release.md`, and the four actor docs (`eac1acbc`) to remove all concrete tool calls while preserving every holder, acquisition/release order, Contract-slug check, actor-keyed deferral and cross-actor wake-up guard, and clean-tree + detach release check; verified zero concrete tool-call matches, strict Sphinx `0` warnings, and `git diff --check`. Handing to `Quality@Crew1` for re-review and `User Validation`. |
 | 2026-12-08 | 11:08 | Quality@Crew1 | Project Manager@ | Independently verified the tool-neutral workflows and recorded direct User acceptance of `c501bb47`. Integration, closure, and the live cutover remain pending. |
+| 2026-12-08 | 11:20 | Project Manager | Project Manager | Integrated as `11f1e25b` on `development`, statistics recorded, Contract closed. Legacy cutover pending Admin message. |
 
 ## Intent And Outcome
 
@@ -79,10 +80,10 @@ Design decisions:
 
 ## Version Control
 
-**Status:** pending<br>
+**Status:** integrated<br>
 **Integration target:** `development`<br>
 **Working branch:** `feature/process-change-resource-mutex`<br>
-**Integration evidence:** pending
+**Integration evidence:** Squash commit `11f1e25b` on `development` (Fast Path; `development` advanced only in `.gitignore` and the workspace file).
 
 ## Changed Process Documents
 
@@ -145,19 +146,19 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending
+**Status:** complete
 
 `Project Manager@` freezes new Contract dispatch during cutover until every active `.syspilot/resources.md` holder/waiter is drained, and `Admin@` declares the eight resources (`Crew1`, `Crew2`, `development`, `main`, `release-slot`, `hw-outlook-com`, `hw-win-sandbox`, `hw-edh`) with `jarvis_createResource` at the start of closure. `Project Manager@` acquires `development` (`REQUEST development FOR process-change-resource-mutex` from `Admin@`), integrates `feature/process-change-resource-mutex` via the Fast Path or Re-Integration Path (keeping `development` held while `Crew1` merges `development`, re-runs applicable checks, and `Quality@Crew1` performs a delta-check when `development` advanced with overlapping changes), runs `syspilot.contract-statistics`, completes the checklist below, sets header Status `closed` and Closure Status `complete`, and commits that closed Contract state on `development` while still holding `GRANTED development`. Only after the closure commit exists on `development` and `Crew1` is verified clean (`git -C Crew1 status --short` empty) and detached onto `development` does `Project Manager@` send `RELEASE development`, `RELEASE Crew1`, and `UNREGISTER feature/process-change-resource-mutex` to `Admin@`, after which `Admin@` verifies that no legacy holder, waiter or branch registration remains and all eight declarations are present, retires `.syspilot/resources.md` and reports the result to `Project Manager@` by message, with no write to the closed Contract; `Project Manager@` resumes dispatch onto the Resource Mutex tools on that message, and no new resource is acquired before it.
 
-- [ ] Intent is approved and Contract release is approved.
-- [ ] Every included changed document has completion evidence.
-- [ ] Affected process-owner and described-actor consultations are recorded and addressed.
-- [ ] Quality recorded the peer sets, reading evidence, findings, and all four limits.
-- [ ] Quality's current judgment is `proceed` and Open Findings contains `None`.
-- [ ] The User accepted the observable outcome, or explicit User delegation is recorded in the artifact row.
-- [ ] Every included row is terminal and the current blocker is `none`.
-- [ ] The integration commit on `development` is recorded.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed` and the final Contract state and owned artifacts are committed together on `development` before `RELEASE development`, `RELEASE Crew1`, and `UNREGISTER feature/process-change-resource-mutex` are sent.
+- [x] Intent is approved and Contract release is approved.
+- [x] Every included changed document has completion evidence.
+- [x] Affected process-owner and described-actor consultations are recorded and addressed.
+- [x] Quality recorded the peer sets, reading evidence, findings, and all four limits.
+- [x] Quality's current judgment is `proceed` and Open Findings contains `None`.
+- [x] The User accepted the observable outcome, or explicit User delegation is recorded in the artifact row.
+- [x] Every included row is terminal and the current blocker is `none`.
+- [x] The integration commit on `development` is recorded.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed` and the final Contract state and owned artifacts are committed together on `development` before `RELEASE development`, `RELEASE Crew1`, and `UNREGISTER feature/process-change-resource-mutex` are sent.
 
-**Final outcome:** pending
+**Final outcome:** Integrated into `development` by squash (Fast Path, no overlap) as `11f1e25b`. The eight process documents use the Jarvis Resource Mutex, tool-neutral workflows and per-template Resources tables; the semaphore instruction is removed. Cutover of the legacy semaphore follows by `Admin@` message to `Project Manager@`; stale `.gitignore` lines 9 and 30 go to K91. Statistics: `.syspilot/stats/process-change-resource-mutex-stat.md`.
