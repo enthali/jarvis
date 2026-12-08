@@ -41,6 +41,9 @@ Configuration User Stories
      Messages is also enabled).
    * AC-4: A boolean setting ``jarvis.mcp.enabled`` (default: ``false``) enables or
      disables the MCP server. When disabled, the embedded MCP server does not start.
+   * AC-5: Resource coordination is enabled by default and can be disabled so
+     that its views, actions, and guidance are neither shown nor kept in the
+     workspace.
    * When a feature is disabled, none of that feature's tree views, commands, tools,
      or timers are registered during extension activation.
    * Changing a toggle requires "Developer: Reload Window" to take effect (hot toggling

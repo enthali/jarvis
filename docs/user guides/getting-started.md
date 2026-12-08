@@ -48,7 +48,7 @@ The MCP server is disabled by default, including after an upgrade when no explic
 
 ### Updating with Actor instructions on by default
 
-`jarvis.actor.autoProvision` now defaults to `true`. On the first activation after upgrade, a workspace with no explicit setting receives the four bundled files `jarvis-actor.kernel.instructions.md`, `jarvis-actor.memory.instructions.md`, `jarvis-actor.authoring.instructions.md`, and `jarvis-actor.resources.instructions.md` in `.github/instructions/`. An explicit `false` stays an opt-out, and Jarvis then removes the files it provisioned.
+`jarvis.actor.autoProvision` now defaults to `true`. On the first activation after upgrade, a workspace with no explicit setting receives the four bundled files `jarvis-actor.kernel.instructions.md`, `jarvis-actor.memory.instructions.md`, `jarvis-actor.authoring.instructions.md`, and `jarvis-actor.resources.instructions.md` (while `jarvis.resources.enabled` is `true`) in `.github/instructions/`. An explicit `false` stays an opt-out, and Jarvis then removes the files it provisioned; setting `jarvis.resources.enabled` to `false` omits and removes `jarvis-actor.resources.instructions.md` on its own.
 
 If a workspace still holds the earlier hyphenated copies (`jarvis-actor-kernel.instructions.md` and siblings), both sets apply (`applyTo: "**"`) and the same rules run twice. Jarvis does not delete files it did not write, so remove the hyphenated copies by hand. `.github/instructions/` is git-ignored, so they are unversioned: save any local edits before removing them, because they cannot be recovered afterwards.
 

@@ -29,12 +29,13 @@ Explorer Design Specifications
             "when": "config.jarvis.messages.enabled == true && config.jarvis.reminders.enabled == true" },
           { "id": "jarvisHeartbeat", "name": "Heartbeat",
             "when": "config.jarvis.heartbeat.enabled == true" },
-          { "id": "jarvisResources", "name": "Resources" }
+          { "id": "jarvisResources", "name": "Resources",
+            "when": "config.jarvis.resources.enabled == true" }
         ]
 
      The PIM add-on contributes ``jarvisCategories`` to the same container
-     (``SPEC_PIM_CATVIEW``). The ACTORS and Resources views have no ``when``
-     clause and no feature toggle (``REQ_CFG_TOGGLES``).
+     (``SPEC_PIM_CATVIEW``). The ACTORS view has no ``when`` clause and no
+     feature toggle (``REQ_CFG_TOGGLES``).
 
    **Activation:** the boot order is specified once, in
    ``SPEC_DEV_ACTIVATION``.

@@ -62,3 +62,39 @@ NOT RUN, not PASS.
       Resources view shows ``No resources declared``, and the JSONL log contains
       the acquire, queued, repeated, release/promote, User-action and delete
       operations with their actors and results.
+
+.. ac:: The Resource Mutex surfaces and instructions follow the resources feature toggle across reload
+   :id: AC_RES_FEATURE_TOGGLE_JOURNEY
+   :status: approved
+   :validates: US_CFG_FEATURETOGGLES; US_RES_CATALOG
+
+   **Given** one declared Resource Mutex resource exists, the ``Resources`` view
+   can be opened, the five ``jarvis_*Resource`` tools are available in an Actor
+   chat, and the root and a discovered worktree contain
+   ``jarvis-actor.resources.instructions.md`` and
+   ``jarvis-resources.catalog.instructions.md``
+
+   1. **When** ``jarvis.resources.enabled`` is unset and the window is reloaded
+      **Then** the **Resources** view is visible, all five resource tools are
+      available, both instruction files remain installed in root/worktrees,
+      and the static rule contains the interchangeable-resource multi-queue
+      hint.
+
+   2. **When** the tester sets ``jarvis.resources.enabled`` to ``false`` and
+      reloads the window
+      **Then** the **Resources** view is hidden, all five resource tools are
+      absent from the Actor tool list, and no resource command or watcher
+      remains active.
+
+   3. **When** the tester inspects root and discovered worktree
+      ``.github/instructions/`` and the ignored resource state
+      **Then** both Resources instruction files are removed everywhere while
+      unrelated Actor instructions, ``.jarvis/resources.yaml`` and
+      ``.jarvis/resourcelogs/`` remain.
+
+   4. **When** the tester sets ``jarvis.resources.enabled`` to ``true`` and
+      reloads the window
+      **Then** the **Resources** view and five tools return, the static rule is
+      provisioned again, the generated catalog is rebuilt from the unchanged
+      declared resources, and the holder/queue state from before disablement
+      is still present.

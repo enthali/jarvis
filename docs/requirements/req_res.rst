@@ -8,12 +8,14 @@ Resource Mutex Requirements
    :links: US_RES_MUTEX; US_RES_CATALOG; REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS
 
    **Description:**
-   Jarvis Core SHALL expose five deterministic resource-mutex tools to Actor
-   chat sessions through the AHP tool surface: ``jarvis_acquireResource``,
+   When ``jarvis.resources.enabled`` is ``true`` (default; ``REQ_CFG_TOGGLES``
+   AC-5), Jarvis Core SHALL expose five deterministic resource-mutex tools to
+   Actor chat sessions through the AHP tool surface: ``jarvis_acquireResource``,
    ``jarvis_releaseResource``, ``jarvis_listResources``,
-   ``jarvis_createResource``, and ``jarvis_deleteResource``. Ownership is
-   derived exclusively from the calling Actor's session envelope, never from a
-   tool parameter.
+   ``jarvis_createResource``, and ``jarvis_deleteResource``. When
+   ``jarvis.resources.enabled`` is ``false``, none of these five tools SHALL be
+   published. Ownership is derived exclusively from the calling Actor's session
+   envelope, never from a tool parameter.
 
    **Acceptance Criteria:**
 
@@ -151,25 +153,39 @@ Resource Mutex Requirements
      ``packages/core/assets/instructions/jarvis-actor.resources.instructions.md``
      (``applyTo: "**"``) SHALL be bundled in ``packages/core`` and provisioned
      into root and worktree ``.github/instructions/`` through the existing
-     ``jarvis-actor`` ``provisionModuleAssets`` call; it SHALL NOT be rewritten
-     at runtime.
+     ``jarvis-actor`` ``provisionModuleAssets`` call when both
+     ``jarvis.actor.autoProvision`` and ``jarvis.resources.enabled`` are
+     ``true``; it SHALL NOT be rewritten at runtime, and when
+     ``jarvis.resources.enabled`` is ``false`` it SHALL be excluded so any
+     previously provisioned copy is removed (``REQ_CFG_TOGGLES`` AC-5).
    * AC-2: The static rules instruction SHALL clearly explain the mutex
      principle and workflow: acquiring a declared resource before touching it,
      exclusive ownership, ending the turn cleanly and staying idle on
      ``queued`` (never polling), reading the ``Resource`` wake-up message with
-     ``jarvis_receiveMessage``, and reliably releasing the resource once work
-     is committed or aborted.
+     ``jarvis_receiveMessage``, reliably releasing the resource once work is
+     committed or aborted, and concise guidance for cross-actor pools of
+     interchangeable resources: request pool members one by one and stop as
+     soon as one is acquired; go idle only after every pool member has returned
+     ``queued``; and once a member is granted (immediately or via ``Resource``
+     wake-up, including when multiple members promoted before resumption),
+     retain one held member and call ``jarvis_releaseResource`` on every other
+     requested pool member to clear both leftover queue entries and any
+     additional holds.
    * AC-3: A generated catalog instruction
      ``.github/instructions/jarvis-resources.catalog.instructions.md``
      (``applyTo: "**"``) SHALL list only declared resource names and
      descriptions (sorted alphabetically, with no holder, queue, or timestamp
-     state) and SHALL be rewritten in the workspace root and every existing
-     discovered worktree folder only on ``create`` and ``delete`` (and synced
-     on activation/worktree startup when resources exist; removed when the last
-     resource is deleted; never created when no resources are declared).
-     Catalog publication SHALL execute synchronously within the single-writer
-     store using atomic temp-file replacement so overlapping declarations in
-     the workspace cannot leave a stale catalog on disk.
+     state) and, when ``jarvis.resources.enabled`` is ``true``, SHALL be
+     rewritten in the workspace root and every existing discovered worktree
+     folder only on ``create`` and ``delete`` (and synced on activation/worktree
+     startup when resources exist; removed when the last resource is deleted;
+     never created when no resources are declared). When
+     ``jarvis.resources.enabled`` is ``false``, the catalog instruction SHALL
+     NOT be written and any previously generated copy in root or discovered
+     worktrees SHALL be removed. Catalog publication SHALL execute synchronously
+     within the single-writer store using atomic temp-file replacement so
+     overlapping declarations in the workspace cannot leave a stale catalog on
+     disk.
    * AC-4: Both provisioned and generated instruction filenames SHALL start
      with ``jarvis-`` so the managed ``jarvis-*`` ignore entry keeps them
      outside Git tracking.
@@ -189,10 +205,11 @@ Resource Mutex Requirements
    **Acceptance Criteria:**
 
    * AC-1: The ``jarvisResources`` tree view SHALL appear in
-     ``jarvis-explorer`` with ``showCollapseAll: true`` (``REQ_EXP_TREEVIEW``
-     AC-6) and SHALL display ``No resources declared`` when the catalog is
-     empty, or one root node per declared resource sorted alphabetically with
-     its free or held status.
+     ``jarvis-explorer`` with ``when: "config.jarvis.resources.enabled == true"``
+     (``REQ_CFG_TOGGLES`` AC-5) and ``showCollapseAll: true``
+     (``REQ_EXP_TREEVIEW`` AC-6), and SHALL display ``No resources declared``
+     when the catalog is empty, or one root node per declared resource sorted
+     alphabetically with its free or held status.
    * AC-2: Each held resource node SHALL expand to show the holder (Actor,
      optional reason, acquisition time) and each FIFO waiter in order
      (1-based position, Actor, optional reason, queued time).

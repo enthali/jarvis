@@ -57,7 +57,8 @@ Resource Mutex User Stories
      held nor has waiting Actors.
    * AC-3: Every Actor receives stable guidance explaining when to acquire a
      shared resource, how to stay idle until woken when queued without polling,
-     and when to release it.
+     how to coordinate across a group of interchangeable resources, and when to
+     release it.
    * AC-4: Every Actor sees an up-to-date list of declared resource names and
      descriptions that changes only when resources are created or deleted and
      remains outside version control.

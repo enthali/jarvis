@@ -365,6 +365,9 @@ Modular Delivery Design Specifications
           skillsSourceDir?: string;
           /** Absolute path to the bundled instructions folder. Omit if none. */
           instructionsSourceDir?: string;
+          /** Optional instruction filenames to omit from provisioning (excluded
+           *  entries are removed by orphan cleanup if previously provisioned). */
+          excludeInstructions?: string[];
           /** Default true. False de-provisions — see SPEC_MOD_SKILL_MANIFEST. */
           enabled?: boolean;
       }
@@ -394,8 +397,9 @@ Modular Delivery Design Specifications
    3. If ``enabled === false``, run the de-provision path
       (``SPEC_MOD_SKILL_MANIFEST``) for this target folder and return.
    4. **Enumerate** the bundle: immediate subdirectories of ``skillsSourceDir``
-      and immediate files of ``instructionsSourceDir``. A missing source
-      directory yields an empty list — not an error.
+      and immediate files of ``instructionsSourceDir`` (excluding any filename
+      listed in ``excludeInstructions``). A missing source directory yields an
+      empty list — not an error.
    5. **Validate** each entry's name starts with ``<namespace>.``. On violation,
       log a warning naming the offending entry and exclude it — it is never
       written. This makes the manifest's namespace guarantee structural rather
@@ -513,10 +517,14 @@ Modular Delivery Design Specifications
       const actorRules = vscode.workspace
           .getConfiguration('jarvis.actor')
           .get<boolean>('autoProvision', true);   // default true — REQ_MOD_ACTORRULES AC-3
+      const resourcesEnabled = vscode.workspace
+          .getConfiguration('jarvis')
+          .get<boolean>('resources.enabled', true); // default true — REQ_CFG_TOGGLES AC-5
       void provisionModuleAssets(context, {
           namespace: 'jarvis-actor',
           instructionsSourceDir: context.asAbsolutePath('assets/instructions'),
           enabled: actorRules,
+          ...(resourcesEnabled ? {} : { excludeInstructions: ['jarvis-actor.resources.instructions.md'] }),
       });
 
    Core calls the helper directly rather than through ``JarvisCoreApi`` — it

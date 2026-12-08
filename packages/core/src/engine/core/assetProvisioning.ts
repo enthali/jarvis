@@ -173,6 +173,7 @@ async function provisionTarget(
     // -- Instructions (files) --
     const instrEntries = config.instructionsSourceDir ? listFiles(config.instructionsSourceDir) : [];
     for (const name of instrEntries) {
+        if (config.excludeInstructions?.includes(name)) { continue; }
         if (!name.startsWith(prefix)) {
             log?.warn(`[AssetProvisioning] Skipping instruction "${name}" — does not start with "${prefix}".`);
             continue;

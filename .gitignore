@@ -6,7 +6,6 @@
 .github/instructions/*
 # Project-owned process instructions (Admin)
 !.github/instructions/contract-handling.instructions.md
-!.github/instructions/semaphore.instructions.md
 
 # Actor agent bindings — Jarvis writes them from the actors folder at runtime
 .github/agents/*
@@ -27,9 +26,8 @@ out/
 # docs build artifacts
 docs/_build/
 
-# Contract statistics records (syspilot.contract-statistics) and live resource semaphore state
+# Contract statistics records (syspilot.contract-statistics)
 .syspilot/stats/
-.syspilot/resources.md
 
 # BEGIN JARVIS MANAGED (see jarvis.gitignore.autoManage)
 .jarvis/logs/

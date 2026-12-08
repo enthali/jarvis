@@ -288,26 +288,34 @@ export class ResourceStore {
                 '',
             ].join('\n');
         for (const folder of new Set(targetFolders)) {
-                const instructionsDir = path.join(folder, '.github', 'instructions');
-                const catalog = path.join(instructionsDir, 'jarvis-resources.catalog.instructions.md');
-                if (!content) {
-                    try { fs.unlinkSync(catalog); } catch (err) { if ((err as NodeJS.ErrnoException).code !== 'ENOENT') { throw err; } }
-                    continue;
-                }
-                fs.mkdirSync(instructionsDir, { recursive: true });
-                try {
-                    if (fs.readFileSync(catalog, 'utf8') === content) { continue; }
-                } catch (err) {
-                    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') { throw err; }
-                }
-                const tmp = path.join(instructionsDir, `.jarvis-resources.catalog.${process.pid}.${randomUUID()}.tmp`);
-                fs.writeFileSync(tmp, content);
-                try {
-                    fs.renameSync(tmp, catalog);
-                } catch (err) {
-                    try { fs.unlinkSync(tmp); } catch { /* already gone */ }
-                    throw err;
-                }
+            const instructionsDir = path.join(folder, '.github', 'instructions');
+            const catalog = path.join(instructionsDir, 'jarvis-resources.catalog.instructions.md');
+            if (!content) {
+                try { fs.unlinkSync(catalog); } catch (err) { if ((err as NodeJS.ErrnoException).code !== 'ENOENT') { throw err; } }
+                continue;
+            }
+            fs.mkdirSync(instructionsDir, { recursive: true });
+            try {
+                if (fs.readFileSync(catalog, 'utf8') === content) { continue; }
+            } catch (err) {
+                if ((err as NodeJS.ErrnoException).code !== 'ENOENT') { throw err; }
+            }
+            const tmp = path.join(instructionsDir, `.jarvis-resources.catalog.${process.pid}.${randomUUID()}.tmp`);
+            fs.writeFileSync(tmp, content);
+            try {
+                fs.renameSync(tmp, catalog);
+            } catch (err) {
+                try { fs.unlinkSync(tmp); } catch { /* already gone */ }
+                throw err;
+            }
+        }
+    }
+
+    removeResourceCatalog(targetFolders: string[]): void {
+        for (const folder of new Set(targetFolders)) {
+            const catalog = path.join(folder, '.github', 'instructions', 'jarvis-resources.catalog.instructions.md');
+            try { fs.unlinkSync(catalog); }
+            catch (err) { if ((err as NodeJS.ErrnoException).code !== 'ENOENT') { throw err; } }
         }
     }
 

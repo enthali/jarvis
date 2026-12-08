@@ -97,7 +97,7 @@ describe('REQ_CFG_HOOKCLEANUP AC-6 / SPEC_CFG_HOOKCLEANUP AC-5: no hook function
         expect(raw).not.toContain('touchedFiles');
         expect(raw).not.toMatch(/Touched/);
         const titles = corePackageJson.contributes.configuration.map((g: { title: string }) => g.title);
-        expect(titles).toEqual(['Actors', 'Messages', 'Prompt Templates', 'Heartbeat', 'Reminders', 'Gitignore', 'Updates']);
+        expect(titles).toEqual(['Actors', 'Messages', 'Prompt Templates', 'Heartbeat', 'Reminders', 'Resources', 'Gitignore', 'Updates']);
     });
 
     it('the source folder of the hook engine is gone and extension.ts starts no listener', () => {

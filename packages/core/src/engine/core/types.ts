@@ -32,6 +32,8 @@ export interface ModuleAssetConfig {
     skillsSourceDir?: string;
     /** Absolute path to the bundled instructions folder. Omit if none. */
     instructionsSourceDir?: string;
+    /** Instruction filenames to omit and remove from previously provisioned manifests. */
+    excludeInstructions?: string[];
     /** Default true. False de-provisions — see SPEC_MOD_SKILL_MANIFEST. */
     enabled?: boolean;
 }

@@ -58,6 +58,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         return configPaths.getMessagesDir() ?? '';
     }
     const messagesLogging = (): boolean => vscode.workspace.getConfiguration('jarvis').get<boolean>('messages.logging', true);
+    const resourcesEnabled = cfg.get<boolean>('resources.enabled', true);
 
     let actorScanner: ActorScanner;
     const messageProvider = new MessageTreeProvider(
@@ -73,7 +74,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     setAssetProvisioningLogger(log);
     setActorAgentLogger(log);
     void registerJarvisYamlSchemaContributor(context.extensionUri, log);
-    const resourceStore = new ResourceStore({
+    const resourceStore = resourcesEnabled ? new ResourceStore({
         statePath: configPaths.getResourcesPath() ?? '',
         logsDir: configPaths.getResourceLogsDir() ?? '',
         log: line => log.info(line),
@@ -92,11 +93,11 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             );
             messageProvider.reload();
         },
-    });
-    const resourceProvider = new ResourceTreeProvider(resourceStore);
-    context.subscriptions.push(resourceProvider);
+    }) : undefined;
+    const resourceProvider = resourceStore ? new ResourceTreeProvider(resourceStore) : undefined;
+    if (resourceProvider) { context.subscriptions.push(resourceProvider); }
     try {
-        resourceStore.flushPendingWakeups();
+        resourceStore?.flushPendingWakeups();
     } catch (err) {
         log.warn(`[RES] pending wake-up recovery deferred: ${err instanceof Error ? err.message : err}`);
     }
@@ -157,9 +158,17 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             : [];
     };
     const syncResourceCatalog = (): void => {
+        if (!resourceStore) {
+            resourceStoreCleanup?.removeResourceCatalog(resourceCatalogFolders());
+            return;
+        }
         if (resourceStore.names().length === 0 && !fs.existsSync(configPaths.getResourcesPath() ?? '')) { return; }
         resourceStore.syncResourceCatalog(resourceCatalogFolders());
     };
+    const resourceStoreCleanup = resourcesEnabled ? undefined : new ResourceStore({
+        statePath: configPaths.getResourcesPath() ?? '',
+        logsDir: configPaths.getResourceLogsDir() ?? '',
+    });
     const engine = new JarvisEngine(actorScanner);
     context.subscriptions.push({ dispose: () => engine.dispose() });
     engine.setMessaging(resolveMessagesPath, () => messageProvider.reload());
@@ -170,6 +179,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         namespace: 'jarvis-actor',
         instructionsSourceDir: context.asAbsolutePath('assets/instructions'),
         enabled: actorProvisionEnabled,
+        excludeInstructions: resourcesEnabled ? [] : ['jarvis-actor.resources.instructions.md'],
     });
 
     const activity = new ActorActivity(() => actorScanner.actors.map(actor => ({ id: actor.id, name: actor.name, workingFolder: workingFolderOf(actor) })), () => actorTreeProvider?.refresh());
@@ -268,13 +278,13 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
                     changed: () => messageProvider.reload(),
                     log: text => log.info(`[MSG] ${text}`),
                     workspaces: crossWorkspace,
-                }), ...createResourceTools({
+                }), ...(resourceStore ? createResourceTools({
                     scanner: actorScanner,
                     store: resourceStore,
                     messagesChanged: () => messageProvider.reload(),
-                    resourcesChanged: () => resourceProvider.reload(),
+                    resourcesChanged: () => resourceProvider!.reload(),
                     syncCatalog: syncResourceCatalog,
-                })],
+                }) : [])],
             } : undefined,
         });
         context.subscriptions.push(
@@ -354,16 +364,18 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         actorsView.title = `${firstFolder.name} Actors`;
     }
     context.subscriptions.push(actorsView, actorTreeProvider);
-    const resourcesView = vscode.window.createTreeView('jarvisResources', { treeDataProvider: resourceProvider, showCollapseAll: true });
-    context.subscriptions.push(resourcesView);
+    const resourcesView = resourceProvider
+        ? vscode.window.createTreeView('jarvisResources', { treeDataProvider: resourceProvider, showCollapseAll: true })
+        : undefined;
+    if (resourcesView) { context.subscriptions.push(resourcesView); }
     const resourcesPath = configPaths.getResourcesPath();
-    if (resourcesPath) {
+    if (resourceProvider && resourcesPath) {
         const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(path.dirname(resourcesPath), path.basename(resourcesPath)));
         context.subscriptions.push(
             watcher,
-            watcher.onDidCreate(() => resourceProvider.reload()),
-            watcher.onDidChange(() => resourceProvider.reload()),
-            watcher.onDidDelete(() => resourceProvider.reload()),
+            watcher.onDidCreate(() => resourceProvider!.reload()),
+            watcher.onDidChange(() => resourceProvider!.reload()),
+            watcher.onDidDelete(() => resourceProvider!.reload()),
         );
     }
 
@@ -875,28 +887,28 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     void vscode.commands.executeCommand('setContext', 'jarvis.actors.sortByPriority', false);
     context.subscriptions.push(sortActorsByPriorityOnCommand, sortActorsByPriorityOffCommand);
     void vscode.commands.executeCommand('setContext', 'jarvis.messages.filterPending', false);
-    const forceReleaseResourceCommand = vscode.commands.registerCommand(
+    const forceReleaseResourceCommand = resourcesEnabled ? vscode.commands.registerCommand(
         'jarvis.forceReleaseResource',
         (node?: ResourceTreeNode) => {
             if (node?.kind !== 'resource') { return; }
             try {
-                const result = resourceStore.forceRelease('User', node.name);
+                const result = resourceStore!.forceRelease('User', node.name);
                 if (result.wakeUpsDelivered) { messageProvider.reload(); }
             } catch (err) {
                 void vscode.window.showWarningMessage(`Jarvis: Could not force-release "${node.name}": ${err instanceof Error ? err.message : err}`);
             } finally {
-                resourceProvider.reload();
+                resourceProvider!.reload();
             }
         },
-    );
-    const removeResourceWaiterCommand = vscode.commands.registerCommand(
+    ) : undefined;
+    const removeResourceWaiterCommand = resourcesEnabled ? vscode.commands.registerCommand(
         'jarvis.removeResourceWaiter',
         (node?: ResourceTreeNode) => {
             if (node?.kind !== 'waiter') { return; }
-            resourceStore.removeFromQueue('User', node.resource, node.actor);
-            resourceProvider.reload();
+            resourceStore!.removeFromQueue('User', node.resource, node.actor);
+            resourceProvider!.reload();
         },
-    );
+    ) : undefined;
 
     // cancelReminder tree command
     const cancelReminderCommand = vscode.commands.registerCommand('jarvis.cancelReminder', (node?: ReminderNode) => {
@@ -977,8 +989,8 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         resumeDeliveryCommand,
         filterMessagesPendingOnCommand,
         filterMessagesPendingOffCommand,
-        forceReleaseResourceCommand,
-        removeResourceWaiterCommand,
+        ...(forceReleaseResourceCommand ? [forceReleaseResourceCommand] : []),
+        ...(removeResourceWaiterCommand ? [removeResourceWaiterCommand] : []),
         { dispose: () => clearInterval(pollInterval) },
         vscode.workspace.onDidChangeConfiguration(e => {
             if (e.affectsConfiguration('jarvis.scanInterval')) { syncScannerTimer(); }
