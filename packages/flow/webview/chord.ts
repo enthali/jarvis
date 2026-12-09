@@ -5,6 +5,7 @@
 
 import * as d3 from 'd3';
 import type { FlowData, FlowEdge, FlowMessageEntry } from '../src/types';
+import { computeChordLayout, LABEL_GAP } from './chordLayout';
 
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
 
@@ -19,7 +20,7 @@ type LensHandle =
 
 interface LensState {
     start: LensHandle;
-    end: LensHandle; // end is always 'anchored' — never 'live'
+    end: Extract<LensHandle, { mode: 'anchored' }>; // end is always anchored — never live
 }
 
 const FADE_FLOOR = 0.05; // SPEC_FLOW_CHORDRENDER AC-4, was 0.15
@@ -205,6 +206,39 @@ function escapeHtml(text: string): string {
     return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+let textMeasureContext: CanvasRenderingContext2D | undefined;
+let textMeasureProbe: SVGTextElement | undefined;
+function measureLabel(text: string): number {
+    if (textMeasureProbe === undefined && typeof document.createElementNS === 'function') {
+        const probe = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        probe.setAttribute('font-size', '11px');
+        probe.setAttribute('visibility', 'hidden');
+        svgEl.appendChild(probe);
+        textMeasureProbe = probe;
+    }
+    if (textMeasureProbe) {
+        if (textMeasureProbe.parentNode !== svgEl) { svgEl.appendChild(textMeasureProbe); }
+        textMeasureProbe.textContent = text;
+        const computedLength = textMeasureProbe.getComputedTextLength?.() ?? 0;
+        const bboxWidth = textMeasureProbe.getBBox?.().width ?? 0;
+        if (computedLength > 0 || bboxWidth > 0) {
+            return Math.max(computedLength, bboxWidth);
+        }
+    }
+
+    const svgStyle = getComputedStyle(svgEl);
+    if (textMeasureContext === undefined && typeof document.createElement === 'function') {
+        textMeasureContext = document.createElement('canvas').getContext('2d') ?? undefined;
+    }
+    if (textMeasureContext) {
+        textMeasureContext.font = `${svgStyle.fontStyle || 'normal'} ${svgStyle.fontWeight || '400'} 11px ${svgStyle.fontFamily || 'sans-serif'}`;
+        const metrics = textMeasureContext.measureText(text);
+        const extent = (metrics.actualBoundingBoxLeft || 0) + (metrics.actualBoundingBoxRight || 0);
+        return Math.max(metrics.width, extent);
+    }
+    return text.length * 6.6;
+}
+
 function updateLensUI(): void {
     const { startRank, endRank } = currentWindow(currentData.entries, lensState);
     const total = currentData.entries.length;
@@ -247,15 +281,23 @@ function render(): void {
 
     const width = (svgEl.clientWidth || 600);
     const height = (svgEl.clientHeight || 500);
-    const outerRadius = Math.min(width, height) * 0.5 - 60;
-    const innerRadius = outerRadius - 20;
+    const chord = d3.chord().padAngle(0.05).sortSubgroups(d3.descending)(matrix);
+    const layout = computeChordLayout({
+        width,
+        height,
+        labels: nodes.map((text, i) => ({
+            text,
+            angle: (chord.groups[i].startAngle + chord.groups[i].endAngle) / 2,
+        })),
+        measureText: measureLabel,
+    });
+    const { outerRadius, innerRadius } = layout;
 
     const g = svg
         .attr('viewBox', `0 0 ${width} ${height}`)
         .append('g')
         .attr('transform', `translate(${width / 2},${height / 2})`);
 
-    const chord = d3.chord().padAngle(0.05).sortSubgroups(d3.descending)(matrix);
     const arcGen = d3.arc<d3.ChordGroup>().innerRadius(innerRadius).outerRadius(outerRadius);
     const ribbonGen = d3.ribbon<unknown, d3.Chord>().radius(innerRadius);
     const colors = themeColors(n);
@@ -340,10 +382,10 @@ function render(): void {
         .attr('transform', (d: d3.ChordGroup) => {
             const angle = (d.startAngle + d.endAngle) / 2;
             const flip = angle > Math.PI;
-            return `rotate(${(angle * 180 / Math.PI) - 90}) translate(${outerRadius + 8}) ${flip ? 'rotate(180)' : ''}`;
+            return `rotate(${(angle * 180 / Math.PI) - 90}) translate(${outerRadius + LABEL_GAP}) ${flip ? 'rotate(180)' : ''}`;
         })
         .attr('text-anchor', (d: d3.ChordGroup) => ((d.startAngle + d.endAngle) / 2 > Math.PI ? 'end' : 'start'))
-        .text(d => nodes[d.index])
+        .text(d => layout.labels[d.index].text)
         .attr('fill', 'var(--vscode-editor-foreground, #ccc)')
         .style('font-size', '11px');
 }
@@ -422,4 +464,8 @@ window.addEventListener('message', (event: MessageEvent) => {
         }
         render();
     }
+});
+
+window.addEventListener('resize', () => {
+    if (currentData.entries.length > 0) { render(); }
 });

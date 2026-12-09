@@ -233,6 +233,50 @@ Message Flow Visualization Design Specifications
    shows the timestamp of the entry at that handle's current position
    (``REQ_FLOW_TIMELENS`` AC-7; see ``SPEC_FLOW_TIMELENS``).
 
+   **Dynamic outer radius & radial label fitting (``REQ_FLOW_CHORDVIEW`` AC-7):**
+   Pure, DOM-free helper ``packages/flow/webview/chordLayout.ts`` (bundled into
+   ``out/webview/chord.js`` by esbuild and directly unit-testable in Vitest)
+   exports ``computeChordLayout({ width, height, labels, measureText, options? })``
+   returning ``{ outerRadius, innerRadius, labels: Array<{ text, fullText, truncated }> }``.
+   ``chord.ts`` runs ``d3.chord()`` first so each group's exact mid-angle
+   ``angle = (d.startAngle + d.endAngle) / 2`` is known before computing radii:
+
+   * Layout constants: ``LABEL_GAP = 8``, ``EDGE_PADDING = 8``,
+     ``LABEL_HALF_HEIGHT = 7``, ``RING_THICKNESS = 20``, ``MIN_RADIUS = 60``.
+   * With ``halfW = Math.max(0, width / 2 - EDGE_PADDING)``,
+     ``halfH = Math.max(0, height / 2 - EDGE_PADDING)``,
+     ``maxRadius = Math.max(0, Math.min(halfW, halfH) - LABEL_GAP)``, and
+     ``minRadius = Math.min(MIN_RADIUS, maxRadius)``: for each label at
+     mid-angle ``θ`` with measured width ``w``, the angle-aware radius caps
+     along X and Y are
+     ``(|sin θ| > 1e-6 ? (halfW - LABEL_HALF_HEIGHT * |cos θ|) / |sin θ| - LABEL_GAP - w : Infinity)``
+     and
+     ``(|cos θ| > 1e-6 ? (halfH - LABEL_HALF_HEIGHT * |sin θ|) / |cos θ| - LABEL_GAP - w : Infinity)``.
+     ``outerRadius`` is ``Math.max(minRadius, Math.min(maxRadius, min_i(min(rMaxX, rMaxY))))``
+     and ``innerRadius`` is ``Math.max(0, outerRadius - Math.min(RING_THICKNESS, outerRadius * 0.4))``.
+   * At the chosen ``outerRadius``, each label's available radial space is
+     ``avail = Math.max(0, Math.min(availX, availY))`` computed from the same
+     angle-aware X/Y bounds minus ``(outerRadius + LABEL_GAP)``. When
+     ``measureText(fullText) > avail``, the label is truncated on **grapheme
+     cluster boundaries** using
+     ``new Intl.Segmenter(undefined, { granularity: 'grapheme' })`` (so
+     surrogate pairs and combining sequences are never split) to the longest
+     cluster prefix ``p`` with ``measureText(p + '…') <= avail`` (rendered as
+     ``p + '\u2026'``, or ``''`` if even ``'…'`` does not fit) with
+     ``truncated: true``.
+   * In the webview, ``chord.ts`` measures each label against the **same
+     computed font and extents** that the SVG ``<text>`` labels actually render:
+     preferring SVG ``<text>`` measurement inside the target SVG at
+     ``font-size: 11px`` (taking ``Math.max(getComputedTextLength(), getBBox().width)``
+     so inherited ``--vscode-font-family`` and glyph overhangs are included),
+     falling back to a Canvas 2D context configured with the SVG element's
+     resolved ``fontStyle``, ``fontWeight``, and ``fontFamily`` at ``11px``
+     (taking ``Math.max(width, actualBoundingBoxLeft + actualBoundingBoxRight)``),
+     and finally ``text.length * 6.6`` in non-browser/fake-DOM test
+     environments. ``chord.ts`` re-renders on ``window`` ``resize`` events when
+     data is loaded, and always displays the full untruncated
+     ``nodes[d.index]`` in the node arc tooltip.
+
    **Acceptance Criteria:**
 
    * AC-1: Node arcs and edge ribbons render from the lens-windowed subset
@@ -251,6 +295,17 @@ Message Flow Visualization Design Specifications
    * AC-5: A node arc and an edge ribbon each show a tooltip on hover; both
      show the message count, the time range and a sample of at most 80
      characters of the newest message text (``REQ_FLOW_CHORDVIEW`` AC-4).
+   * AC-6: ``computeChordLayout`` computes ``outerRadius`` from measured label
+     widths and each group's mid-angle without a hardcoded ``60px`` outer
+     margin, enforces the ``MIN_RADIUS`` (``60px``, clamped to viewport) floor,
+     and truncates overflowing labels on grapheme cluster boundaries with
+     ``'…'`` (``\u2026``) — never splitting surrogate pairs or combining
+     sequences — while reporting ``fullText`` and ``truncated``.
+   * AC-7: ``chord.ts`` measures labels using the rendered SVG font and
+     extents (inheriting the webview font family), uses ``computeChordLayout``
+     during ``render()`` and on ``window`` ``resize`` events, renders the
+     returned label text, and preserves the full untruncated actor name in the
+     node arc tooltip (``REQ_FLOW_CHORDVIEW`` AC-4, AC-7).
 
 
 .. spec:: Time Lens (Rank Derivation, Live-Tracking & Anchoring)

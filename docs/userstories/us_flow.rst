@@ -44,6 +44,10 @@ Message Flow Visualization User Stories
    * AC-8: The user can expand how much message history is loaded (beyond
      the default cap) via an in-diagram control, without leaving the
      diagram or losing their current lens position.
+   * AC-9: Actor labels around the diagram fit without being cut off at the
+     pane edges whenever space permits; in a narrow pane where full labels
+     would make the diagram too small to read, labels shorten cleanly with an
+     ellipsis while hovering the actor still shows its full name.
 
 
 .. story:: Message Log Viewer

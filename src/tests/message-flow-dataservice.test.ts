@@ -93,4 +93,11 @@ describe('SPEC_FLOW_DATASERVICE: loadFlowData', () => {
         expect(result.nodes).toEqual(expect.arrayContaining(['Dev Engineer', 'Change Manager']));
         expect(result.edges.length).toBeGreaterThan(0);
     });
+
+    it('long-label archive fixture preserves the qualified actor for the live Flow journey', () => {
+        const fixturePath = path.resolve(__dirname, '../../testdata/messages/message-log-flow-long-label');
+        const result = loadFlowData(fixturePath);
+        expect(result.nodes.sort()).toEqual(['Project Manager:syspilot', 'TestTarget']);
+        expect(result.edges).toHaveLength(2);
+    });
 });

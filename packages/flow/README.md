@@ -5,7 +5,7 @@ An interactive D3 chord-diagram visualization of inter-agent message traffic, pl
 ## Features
 
 - Open the diagram via the icon button on the Messages tree-view title bar, or **Jarvis: Open Message Flow** in the Command Palette
-- Nodes are sessions/actors, edges are message counts between them
+- Nodes are sessions/actors, edges are message counts between them; the diagram scales its ring to fit long labels when space permits and shortens labels with `…` in narrow panes (the hover tooltip still shows the full name)
 - **Time lens**: a two-handle range slider indexed by message rank (newest = rank 1) narrows the diagram to a window of messages. The handles never cross and can be moved with mouse or keyboard. Dragging a handle shows a tooltip with the message's timestamp. Leaving the start handle at rank 1 keeps the view live-tracking new messages; moving it anchors the window to a specific message instead
 - **+30** button loads another 30 older messages from the archive (30 → 60 → 90 → ...) so the lens can reach further back; the larger load is not kept when the diagram is closed
 - Hover an edge or a node for message count, time range, and a shortened sample of the message text

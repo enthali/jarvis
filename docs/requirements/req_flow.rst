@@ -108,6 +108,15 @@ Message Flow Visualization Requirements
    * AC-6: The D3 library SHALL be bundled into the webview script at build
      time, so that it ships inside the extension package — the webview's
      Content-Security-Policy does not permit fetching it from a CDN.
+   * AC-7: The diagram SHALL size its outer radius dynamically from the
+     measured widths and radial angles of the rendered node labels so full
+     labels fit inside the SVG ``viewBox`` whenever the viewport permits,
+     bounded below by a minimum radius floor so the chord ring remains
+     readable in narrow panes. When a label still cannot fit at the minimum
+     radius floor, it SHALL be truncated cleanly at character boundaries with
+     an ellipsis (``…``) to the available radial space while the node hover
+     tooltip (AC-4) SHALL continue to display the full, untruncated actor
+     name. Resizing the webview pane SHALL recompute the layout.
 
 
 .. req:: Time Lens (Rank-Based Message Window)
