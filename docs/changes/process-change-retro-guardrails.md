@@ -1,6 +1,6 @@
 # Process Change Contract: process-change-retro-guardrails
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Admin<br>
 **Current responsibility:** Project Manager@<br>
 **Assigned crew:** Crew2<br>
@@ -53,11 +53,11 @@ The handing-over actor appends one line as the last act before handing over, in 
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, scope, and observable outcome approved (User 2026-12-08 23:37 CET) | approved |
 | Contract release | yes | User | Explicit authorization to start artifact work in unattended mode (User 2026-12-08 23:37 CET) | approved |
-| Version control | yes | Project Manager | Local branch `feature/process-change-retro-guardrails` squash-integrated into `development` at closure and commit recorded | pending |
+| Version control | yes | Project Manager | Local branch `feature/process-change-retro-guardrails` squash-integrated into `development` at closure and commit recorded | complete |
 | Changed process documents | yes | Admin | Included documents, rationale, applicable checks, and affected process-owner and described-actor consultations are linked | complete |
 | Quality review | yes | Quality | `proceed` at `44e1cd2b`: post-edit test sequencing confirmed; strict Sphinx and 77/77 affected tests pass; no open findings | proceed |
 | User validation | yes | User | User approved the reviewed Retro Guardrails outcome directly in chat on 2026-12-09 at 22:49 CET | accepted |
-| Closure | yes | Project Manager | Closure checklist satisfied | pending |
+| Closure | yes | Project Manager | Closure checklist satisfied | complete |
 
 ## Resources
 
@@ -70,10 +70,10 @@ Shared resources follow Jarvis Core's `jarvis-actor.resources.instructions.md` a
 
 ## Version Control
 
-**Status:** pending<br>
+**Status:** complete<br>
 **Integration target:** `development`<br>
 **Working branch:** `feature/process-change-retro-guardrails`<br>
-**Integration evidence:** pending
+**Integration evidence:** squash commit `1dbaa4fc` on `development`; `development` merged into the branch first (K94 only, no file overlap), strict Sphinx exit 0 and 77/77 affected tests re-run on the merged tree.
 
 ## Changed Process Documents
 
@@ -131,19 +131,19 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending
+**Status:** complete
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `process-change-retro-guardrails`, integrates `feature/process-change-retro-guardrails` via the Fast Path or Re-Integration Path (keeping `development` held while `Crew2` merges `development`, re-runs applicable checks, and `Quality@Crew2` performs a delta-check when `development` advanced with overlapping changes), runs `syspilot.contract-statistics`, completes the checklist below, sets header Status `closed` and Closure Status `complete`, and commits that closed Contract state on `development` while still holding `development`. Only after the closure commit exists on `development` does `Project Manager@` verify `git -C Crew2 status --short` is empty and `git -C Crew2 checkout --detach development` succeeds (keeping `Crew2` held and escalating if either check fails) before releasing `development` and `Crew2` (and triggering the two-stage crew Retro when more than one crew is active), so another Contract never touches `development` or `Crew2` before closure is committed and the crew worktree is clean.
 
-- [ ] Intent is approved and Contract release is approved.
-- [ ] Every included changed document has completion evidence.
-- [ ] Affected process-owner and described-actor consultations are recorded and addressed.
-- [ ] Quality recorded the peer sets, reading evidence, findings, and all four limits.
-- [ ] Quality's current judgment is `proceed` and Open Findings contains `None`.
-- [ ] The User accepted the observable outcome, or explicit User delegation is recorded in the artifact row.
-- [ ] Every included row is terminal and the current blocker is `none`.
-- [ ] The integration commit on `development` is recorded.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, the final Contract state and owned artifacts are committed together on `development`, and `Crew2` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew2` are released.
+- [x] Intent is approved and Contract release is approved.
+- [x] Every included changed document has completion evidence.
+- [x] Affected process-owner and described-actor consultations are recorded and addressed.
+- [x] Quality recorded the peer sets, reading evidence, findings, and all four limits.
+- [x] Quality's current judgment is `proceed` and Open Findings contains `None`.
+- [x] The User accepted the observable outcome, or explicit User delegation is recorded in the artifact row.
+- [x] Every included row is terminal and the current blocker is `none`.
+- [x] The integration commit on `development` is recorded.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, the final Contract state and owned artifacts are committed together on `development`, and `Crew2` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew2` are released.
 
-**Final outcome:** pending
+**Final outcome:** The four Retro guardrails are in the process documents: validation-gate direct link by default, inherited-failure verification against the branch base, post-edit test sweep for Process Changes, and crew actors never acquiring `CrewN`, `development` or `release-slot`. User accepted directly. Integrated as `1dbaa4fc`; unreleased.
