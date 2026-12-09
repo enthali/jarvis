@@ -22,7 +22,7 @@ Multiple Changes, Process Changes, and a Release may run concurrently in separat
 
 Artifact work starts once the User sets the `Contract release` gate to `approved`. Responsibility is held by exactly one actor at a time. Inside a crew, teammates address each other by bare `<Role>` and root actors as `Project Manager@` and `Admin@`. Before handing on, the responsible actor commits its artifacts and the current Contract state together, names the next owner in the Contract, and then notifies that owner. From then on it changes only its own memory.
 
-A change runs until its tests pass: `Quality@CrewN` executes the tests (acquiring and releasing any required host test environment declared in the Contract's `Resources` table with `<change>` as the hold reason), every failing test becomes a row in `Open Findings`, responsibility goes to the owner of the affected artifact, and `Quality@CrewN` executes the affected tests again once the owner hands back. When `Quality@CrewN` reaches `proceed` (`Open Findings` is `None`), it ensures every host test-environment resource it acquired is released, presents the verified outcome directly to the User while opening the Contract in the User's editor, records the User's validation decision in `User Validation`, and hands responsibility to `Project Manager@` for integration and closure (or to the affected crew artifact owner if the User requests changes).
+A change runs until its tests pass: `Quality@CrewN` executes the tests (acquiring and releasing any required host test environment declared in the Contract's `Resources` table with `<change>` as the hold reason); every failing test caused by the change (or whose failure prevents verifying the changed behavior) becomes a row in `Open Findings`, responsibility goes to the owner of the affected artifact, and `Quality@CrewN` executes the affected tests again once the owner hands back. When a test failure appears unrelated to the change, `Quality@CrewN` verifies whether the identical failure reproduces on the actual original branch base (`<first-branch-commit>^`), records confirmed inherited baseline failures (base commit SHA, command, and matching failure) separately in `Test Execution`, and notifies `Project Manager@` for recorded scope and remediation disposition rather than routing them as Change regressions. When `Quality@CrewN` reaches `proceed` (`Open Findings` is `None`), it ensures every host test-environment resource it acquired is released, presents the verified outcome directly to the User with a direct link to the concrete Contract's `User Validation` section (opening or focusing the Contract in the User's editor only on User request), records the User's validation decision in `User Validation`, and hands responsibility to `Project Manager@` for integration and closure (or to the affected crew artifact owner if the User requests changes).
 
 ## Ontology Binding
 
@@ -124,7 +124,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 
 ## Resources
 
-Shared resources follow Jarvis Core's `jarvis-actor.resources.instructions.md` and generated `jarvis-resources.catalog.instructions.md` (with runtime state in `.jarvis/resources.yaml`, maintained by `Admin@`). Every resource acquisition records `<change>` as the hold reason, and only the calling holder releases a resource. Crew actors never acquire `development`. Tailor any host test-environment row below to `not applicable: {reason}` when the change does not run against that environment.
+Shared resources follow Jarvis Core's `jarvis-actor.resources.instructions.md` and generated `jarvis-resources.catalog.instructions.md` (with runtime state in `.jarvis/resources.yaml`, maintained by `Admin@`). Every resource acquisition records `<change>` as the hold reason, and only the calling holder releases a resource. Crew actors never acquire their own `CrewN` resource, `development`, or `release-slot`: `Project Manager@` owns those reservations (holding `CrewN` across the entire Contract, `release-slot` across a Release, and `development` during its declared integration/closure phases), and because holds and queues are keyed by actor, a crew actor acquiring `CrewN` queues behind `Project Manager@`'s hold and self-deadlocks; crew actors acquire only declared host test environments below (and `Admin@CrewN` acquires `main` only during Release `Publication`). Tailor any host test-environment row below to `not applicable: {reason}` when the change does not run against that environment.
 
 | Resource | Holder | Lifecycle |
 |---|---|---|
@@ -206,15 +206,19 @@ Impact query: {start IDs; direction; depth}
 
 Quality executes the tests the change affects (acquiring any required host test environment declared in `Resources` for `<change>`, verifying in live resource state on any `Resource` wake-up that the active hold belongs to `Quality@CrewN` and `<change>`, and releasing it immediately after the run, always before handoff, `User Validation`, or integration), and reviews the Developer's unit tests for whether they exercise the specified behaviour of their unit. When the change touches packages, manifests, READMEs or build files, Quality builds all six VSIX from a clean tree (`npm ci`, `npm run compile`, `node packages/core/build.js --minify`, then `vsce package --no-dependencies` per package: core, pim, recorder, mcp, flow, kanban; `--allow-missing-repository` only if a manifest lacks `repository`), checks the contents, and records it as its own row.
 
+When a test failure appears unrelated to the change, Quality re-runs that same test with equivalent inputs and environment on the actual original branch base (`<first-branch-commit>^`, not the moving `development` tip) to verify whether the identical failure already existed at branch cut:
+- **Unconfirmed or verification-masking failure:** Remains blocking in `Open Findings` and routes to the affected crew artifact owner (or escalates to `Project Manager@` when blocked outside crew scope).
+- **Confirmed inherited baseline failure (does not mask verification of changed behavior):** Recorded separately from Change regressions in the table below with the base commit SHA, command, and matching failure, and surfaced to `Project Manager@` for recorded scope and remediation disposition rather than routed to a crew artifact owner.
+
 | Test or run | Command and commit | Result |
 |---|---|---|
-| {test ID or suite} | {command @ sha} | pass / fail: {failing test} |
+| {test ID or suite} | {command @ sha} | pass / fail: {failing test, or confirmed inherited baseline failure @ base sha} |
 
 When `Quality@CrewN` reaches `proceed` (`Open Findings` is `None`), it ensures every host test-environment resource it acquired is released and proceeds directly to `User Validation` on `feature/<change>`.
 
 ## Open Findings
 
-Keep this table synchronized with currently open findings, including every failing test. For each finding, Quality transfers current responsibility to the owner of the affected artifact. When Quality confirms the required outcome, remove the row. At closure this table contains `None`.
+Keep this table synchronized with currently open findings, including every failing test caused by the change, unconfirmed against the original branch base, or preventing verification of its changed behavior (see `Test Execution`; confirmed inherited baseline failures that do not mask verification are recorded there and referred to `Project Manager@` for disposition). For each finding, Quality transfers current responsibility to the owner of the affected artifact. When Quality confirms the required outcome, remove the row. At closure this table contains `None`.
 
 | Artifact | Current finding | Required outcome |
 |---|---|---|
@@ -225,7 +229,7 @@ Keep this table synchronized with currently open findings, including every faili
 **Recorded by:** Quality<br>
 **Status:** pending | accepted | changes requested | not applicable
 
-After `Quality@CrewN` records `proceed`, `Quality@CrewN` presents the observable outcome directly to the User, and in that same step opens the Contract in the User's editor. The User executes the validation procedures and communicates the decision directly to `Quality@CrewN`, who records it here. If the User accepts, `Quality@CrewN` transfers responsibility to `Project Manager@` for integration and closure. If the User requests changes, `Quality@CrewN` transfers responsibility to the crew artifact owner who can produce the required outcome.
+After `Quality@CrewN` records `proceed`, `Quality@CrewN` presents the observable outcome directly to the User with a direct link to this concrete Contract's `User Validation` section (opening or focusing the Contract in the User's editor only on User request, so gate presentation neither redirects active User typing nor leaves a stale editor buffer open). The User executes the validation procedures and communicates the decision directly to `Quality@CrewN`, who records it here. If the User accepts, `Quality@CrewN` transfers responsibility to `Project Manager@` for integration and closure. If the User requests changes, `Quality@CrewN` transfers responsibility to the crew artifact owner who can produce the required outcome.
 
 Set this artifact to `not applicable` only when the User explicitly delegates validation of the finished outcome and that delegation is recorded in its artifact row. Operation mode does not delegate validation. In unattended mode, keep it `pending` until the User returns; Current responsibility stays with the User from Quality's `proceed` until the decision is recorded.
 
