@@ -1,6 +1,6 @@
 # Change Contract: flow-chord-dynamic-radius
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
 **Assigned crew:** Crew1<br>
@@ -69,7 +69,7 @@ Prevents long radial actor labels (such as cross-workspace names like `Project M
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved (User 2026-12-08) | approved |
 | Contract release | yes | User | User authorized starting K94 in unattended mode including Contract release (2026-12-08 23:37 CET) | approved |
-| Version control | yes | Project Manager | Local branch `feature/flow-chord-dynamic-radius`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/flow-chord-dynamic-radius`; squash-integrated into `development` at closure; the branch is retained | complete |
 | Product specification | yes | Architect | `US_FLOW_CHORDVIEW` (AC-9), `REQ_FLOW_CHORDVIEW` (AC-7), `SPEC_FLOW_CHORDRENDER` (AC-6, AC-7) updated; strict Sphinx (0 warnings) and 28/28 spec tests pass | complete |
 | Infrastructure impact | yes | Admin | Confirmed directly against `packages/flow/{package.json,build.js,webview-build.js,.vscodeignore,tsconfig.json,webview/tsconfig.json}`, `.gitignore`, and `.github/workflows/{release,docs}.yml`: no infrastructure file changes required (`tsc -p packages/flow/webview`, `npm --workspace packages/flow run bundle`, `npx vsce ls --no-dependencies`, and 14/14 Flow chord tests verified) | complete |
 | Documentation impact | yes | Technical Writer | Updated `docs/user guides/flow.md` and `packages/flow/README.md`; `docs/build.ps1 -Clean` passed (0 warnings) | complete |
@@ -77,7 +77,7 @@ Prevents long radial actor labels (such as cross-workspace names like `Project M
 | Test design | yes | Tester | Pure angle-aware layout, webview tooltip/resize integration and `AC_FLOW_VIEW_JOURNEY` step 5 trace the changed Flow story/requirements/spec; 22 focused and 28 spec tests pass, and the label-width mutation is caught | complete |
 | Quality review and test execution | yes | Quality | `proceed`: label bounds and graphemes verified, both fixture conversions pass through the production reader, no open findings | proceed |
 | User validation | yes | User | User accepted the changed Flow label behavior after trying it in the isolated Extension Development Host on 2026-12-09 | accepted |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | complete |
 
 ## Resources
 
@@ -273,7 +273,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending
+**Status:** complete
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `flow-chord-dynamic-radius`, and integrates `feature/flow-chord-dynamic-radius`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/flow-chord-dynamic-radius` into `development`.
@@ -281,14 +281,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew1 status --short` is empty and `git -C Crew1 checkout --detach development` succeeds (keeping `Crew1` held and escalating if either check fails) before releasing `development` and `Crew1`, so another Contract never touches `development` or `Crew1` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
 
-**Final outcome:** pending
+**Final outcome:** Flow chord ring radius now follows measured label widths with a 60 px floor, grapheme-safe ellipsis truncation, full name in tooltip and resize re-render. Accepted by the User after trying it in an isolated EDH (no full journey claim). Squash-integrated into `development` as `14fa05eb`; statistics in `.syspilot/stats/flow-chord-dynamic-radius-stat.md` (window overlaps other crews' sessions). Unattended layout constants (`MIN_RADIUS = 60` etc.) were accepted with the validation.
