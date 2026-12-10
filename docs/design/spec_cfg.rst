@@ -148,6 +148,16 @@ Configuration Design Specifications
           }
         },
         {
+          "title": "Resources",
+          "properties": {
+            "jarvis.resources.enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Enable the Resource Mutex feature. When false, no Resources tree view, commands, tools, or always-on resource instructions are registered or kept."
+            }
+          }
+        },
+        {
           "title": "Gitignore",
           "properties": {
             "jarvis.gitignore.autoManage": {

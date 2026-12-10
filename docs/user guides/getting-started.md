@@ -40,7 +40,7 @@ With `jarvis.actor.autoProvision` enabled (the default), provisioning refreshes 
 
 ### Updating from a hook-based version
 
-Jarvis no longer uses agent hooks or requires an external `node` command for Actor tool calls. The hook-based **Recently Touched Files** category and its diff/remove/cleanup actions are removed without replacement; Actor activity still comes from the Agent Host.
+Jarvis no longer uses agent hooks or requires an external `node` command for Actor tool calls. The hook-based **Recently Touched Files** category and its diff/remove/cleanup actions were removed in 0.32.0; recent-file browsing now reads Agent Host session history under each Actor's **Touched** and per-day nodes (see the [Core guide](core.md)), and Actor activity still comes from the Agent Host.
 
 On activation, Jarvis cleans up its five known legacy files in `.github/hooks/` of the first workspace folder without an opt-in. Automatic cleanup covers only that folder and can fail. If any remain in a project, including another workspace folder, remove only `jarvis-hooks.json`, `jarvis-bridge.mjs`, `jarvis-port`, `bridge.mjs`, and `port` by hand from that project's `.github/hooks/`; keep the directory and all other files. Removal failures are logged and retried on the next activation. The old `.jarvis/state/touched-files/` data is retained but no longer used. Existing `jarvis.hooks.autoInstall` and `jarvis.touchedFiles.windowDays` settings have no effect. See the [Core guide](core.md) for the cleanup details.
 
