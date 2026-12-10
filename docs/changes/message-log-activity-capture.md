@@ -1,8 +1,8 @@
 # Change Contract: message-log-activity-capture
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
-**Current responsibility:** Project Manager@<br>
+**Current responsibility:** none<br>
 **Assigned crew:** Crew1<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-10<br>
@@ -36,6 +36,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 | 2026-12-10 | 14:21 | Developer@Crew1 | Quality@Crew1 | Implemented both fallback edges: logging-off legacy batch consumption now writes an inbox ownership marker before unlink, and `archiveMessage` rethrows every non-`EEXIST` hard-link failure after temp cleanup without creating a final file. Focused 86/86, full 1,310 pass / 3 skips, lint 0 errors, strict Sphinx, all compiles and six VSIXs pass. |
 | 2026-12-10 | 14:23 | Quality@Crew1 | User | Closed F1/F2 after reproducing the previous cases on the corrected revision. Full regression, lint, compiles, strict Sphinx and six VSIXs pass. Quality judgment is `proceed`; User Validation has not been run. |
 | 2026-12-10 | 19:12 | User (recorded by Quality@Crew1) | Project Manager@ | User accepted the outcome and shared the Message Flow diagram. Full execution of the acceptance procedure was not established. Integration and closure remain with Project Manager. |
+| 2026-12-10 | 19:15 | Project Manager@ | none | Integrated (Fast Path, `0b84c499`), statistics run, Contract closed; Crew1 and development released. |
 
 ## Intent And Outcome
 
@@ -87,7 +88,7 @@ Gives the User complete visibility into who communicated with which Actor, when,
 | Test design | yes | Tester | Defaults, live per-source gating, prompt privacy/filtering, idempotent archive identity, non-disruptive source behavior and Flow rendering trace to requirement-level tests and the expanded `AC_MSGLOG_JOURNEY`; focused tests pass | complete |
 | Quality review and test execution | yes | Quality | `proceed` at `3fafdfcd`; F1/F2 verified, F3 closed on procedure review, no open findings | complete |
 | User validation | yes | User | User explicitly approved the outcome presented at `0e70025d` and shared Message Flow evidence; full procedure execution was not established | accepted |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | complete |
 
 ## Resources
 
@@ -266,7 +267,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending
+**Status:** closed
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `message-log-activity-capture`, and integrates `feature/message-log-activity-capture`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/message-log-activity-capture` into `development`.
@@ -274,14 +275,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew1 status --short` is empty and `git -C Crew1 checkout --detach development` succeeds (keeping `Crew1` held and escalating if either check fails) before releasing `development` and `Crew1`, so another Contract never touches `development` or `Crew1` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** Accepted by the User (2026-12-10 19:11 CET). Squash-integrated into `development` as `0b84c499` (Fast Path; `development` had only moved by the removal of nine archived v0.40.0 Contracts); compile and 1,310 tests pass (3 platform skips). Statistics: `.syspilot/stats/message-log-activity-capture-stat.md`.
