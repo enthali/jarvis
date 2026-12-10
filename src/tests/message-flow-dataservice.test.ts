@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { loadFlowData } from '../../packages/flow/src/dataService';
+import { archiveMessage } from '../../packages/core/src/engine/sessions/messageQueue';
 
 function tmpLogPath(): string {
     return fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-flow-test-'));
@@ -44,6 +45,47 @@ describe('SPEC_FLOW_DATASERVICE: loadFlowData', () => {
             { destination: 'B', sender: 'A', text: 'hello', timestamp: '2026-01-01T00:00:00.000Z' },
         ]);
         expect(loadFlowData(logPath).entries[0].text).toBe('hello');
+    });
+
+    it('activity sources and metadata-only User prompts remain valid archive entries', () => {
+        const logPath = tmpLogPath();
+        writeArchive(logPath, [
+            { destination: 'Architect', sender: 'Reminder', text: 'Review', timestamp: '2026-01-01T00:00:00.000Z' },
+            { destination: 'Architect', sender: 'Heartbeat', text: '[Check] Review', timestamp: '2026-01-01T00:00:01.000Z' },
+            { destination: 'Architect', sender: 'User', text: '', timestamp: '2026-01-01T00:00:02.000Z' },
+        ]);
+        const result = loadFlowData(logPath);
+        expect(result.nodes).toEqual(expect.arrayContaining(['Architect', 'Reminder', 'Heartbeat', 'User']));
+        expect(result.entries.find(entry => entry.sender === 'User')?.text).toBe('');
+    });
+
+    it('dedupeKey preserves the first activity archive entry across differing timestamps', () => {
+        const messagesDir = tmpLogPath();
+        const firstId = archiveMessage(messagesDir, 'Architect', 'Reminder', 'first', '2026-01-01T00:00:00.000Z', 'automation:one');
+        const id = archiveMessage(messagesDir, 'Architect', 'Reminder', 'updated', '2026-01-01T00:01:00.000Z', 'automation:one');
+        const files = fs.readdirSync(path.join(messagesDir, 'archive'));
+        expect(id).toBe(firstId);
+        expect(files).toEqual([firstId]);
+        expect(JSON.parse(fs.readFileSync(path.join(messagesDir, 'archive', id), 'utf8')).text).toBe('first');
+    });
+
+    it('orders deterministic activity filenames by persisted timestamp and then filename', () => {
+        const logPath = tmpLogPath();
+        fs.writeFileSync(path.join(logPath, 'act-ffff.json'), JSON.stringify({
+            destination: 'A', sender: 'B', text: 'later filename', timestamp: '2026-01-01T00:00:00.000Z',
+        }));
+        fs.writeFileSync(path.join(logPath, '000.json'), JSON.stringify({
+            destination: 'A', sender: 'C', text: 'earlier filename', timestamp: '2026-01-01T00:00:00.000Z',
+        }));
+        fs.writeFileSync(path.join(logPath, 'zzz.json'), JSON.stringify({
+            destination: 'A', sender: 'D', text: 'older', timestamp: '2025-12-31T23:59:59.000Z',
+        }));
+
+        expect(loadFlowData(logPath).entries.map(entry => entry.text)).toEqual([
+            'older',
+            'earlier filename',
+            'later filename',
+        ]);
     });
 
     it('AC-3: aggregates by (sender, destination) with count/first/last/sample', () => {

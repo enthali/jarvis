@@ -126,6 +126,11 @@ export class AhpClient {
         return this.path.onToolCallComplete(listener);
     }
 
+    onUserPrompt(listener: (event: import('./messagePath').UserPromptEvent) => void): () => void {
+        if (!this.path) { return () => undefined; }
+        return this.path.onUserPrompt(listener);
+    }
+
     async findActorChat(actorName: string, workingFolder: string): Promise<string | undefined> { return this.needPath().findActorChat(actorName, workingFolder); }
 
     /** Finds the chat of an Actor by its name, or creates it. */

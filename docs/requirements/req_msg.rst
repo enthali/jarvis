@@ -310,6 +310,32 @@ Message Queue Requirements
      create ``archive/``); when ``true``, an outgoing cross-workspace send to
      another workspace SHALL write one entry into the sending workspace's
      ``archive/`` (``REQ_MSG_AUDITLOG`` AC-3)
+   * AC-5: Four additional boolean settings SHALL be declared in the
+     ``Messages`` settings group of ``packages/core/package.json`` to
+     independently control activity capture when ``jarvis.messages.logging`` is
+     ``true``:
+
+     a. ``jarvis.messages.logReminders`` (default ``true``): archive delivered
+        reminders
+     b. ``jarvis.messages.logHeartbeats`` (default ``true``): archive delivered
+        heartbeats
+     c. ``jarvis.messages.logUserPrompts`` (default ``true``): archive user
+        prompts directed at an Actor's chat (metadata only unless
+        ``jarvis.messages.logUserPromptContent`` is ``true``)
+     d. ``jarvis.messages.logUserPromptContent`` (default ``false``): include
+        the user prompt text in archived user-prompt entries
+
+   * AC-6: When ``jarvis.messages.logging`` is ``false``, none of the four
+     activity-capture sources SHALL write to ``archive/`` (nor create
+     ``archive/``). When ``jarvis.messages.logUserPrompts`` is ``false``, no
+     user-prompt entry SHALL be written even if
+     ``jarvis.messages.logUserPromptContent`` is ``true``; when
+     ``logUserPrompts`` is ``true`` and ``logUserPromptContent`` is ``false``,
+     the archived entry SHALL have ``text: ""``; when both are ``true``,
+     ``text`` SHALL contain the user prompt text.
+   * AC-7: All four activity-capture settings SHALL take effect live without
+     window reload, and disabling any of them SHALL NOT alter the scheduling,
+     execution, or delivery of reminders, heartbeats, or user prompts.
 
 
 .. req:: Message Audit Log File
@@ -320,8 +346,9 @@ Message Queue Requirements
 
    **Description:**
    The extension SHALL maintain a persistent archive directory holding one JSON
-   file per delivered, outgoing cross-workspace, or migrated message when
-   logging is enabled.
+   file per delivered inter-actor message, outgoing cross-workspace message,
+   captured activity entry (reminder, heartbeat, or user prompt), or migrated
+   message when logging is enabled.
 
    **Acceptance Criteria:**
 
@@ -330,29 +357,52 @@ Message Queue Requirements
      path resolver (``REQ_CFG_PATHSINGLESOURCE``)
    * AC-2: Each file in ``archive/`` SHALL be a JSON object with the same
      ``QueuedMessage`` shape as ``inbox/`` (``destination``, ``sender``,
-     ``text``, ``timestamp``; ``notified`` is omitted for outgoing entries). For
-     a received message, ``destination`` is a local canonical Actor address; for
-     an outgoing cross-workspace send, ``sender`` is the calling Actor's local
-     canonical address and ``destination`` is the target's qualified
-     cross-workspace address ``<targetCanonicalAddress>:<targetWorkspaceToken>``
-     (``REQ_ACTOR_ADDRESS`` AC-10)
+     ``text``, ``timestamp``; ``notified`` is omitted for outgoing and
+     activity-capture entries). For a received message, ``destination`` is a
+     local canonical Actor address; for an outgoing cross-workspace send,
+     ``sender`` is the calling Actor's local canonical address and
+     ``destination`` is the target's qualified cross-workspace address
+     ``<targetCanonicalAddress>:<targetWorkspaceToken>``
+     (``REQ_ACTOR_ADDRESS`` AC-10). For captured activity entries,
+     ``destination`` SHALL be the target Actor's local canonical address and
+     ``sender`` SHALL be ``"Reminder"`` (with reminder text), ``"Heartbeat"``
+     (with ``"[<title>] <text>"`` when titled, else ``<text>``), or ``"User"``
+     (with ``""`` when ``jarvis.messages.logUserPromptContent`` is ``false``,
+     else the prompt text).
    * AC-3: Receiving a message (when ``jarvis.messages.logging`` is ``true``),
      sending a cross-workspace message to another workspace (when
-     ``jarvis.messages.logging`` is ``true``), and scan-time legacy migration
-     (``REQ_MSG_MIGRATION``) SHALL be the only writers to ``archive/``; deleting
-     a pending message from ``inbox/`` SHALL NOT modify ``archive/``. An
-     outgoing cross-workspace entry SHALL be written only after publishing to
-     the target workspace's ``inbox/`` succeeds (including when the target
-     workspace is offline), with the same ``text`` and ``timestamp`` as the
-     published inbox message. If writing that outgoing entry to the sending
-     workspace's ``archive/`` fails after target publication has succeeded, the
-     send result SHALL still report that the target message was queued
-     (preserving online/offline wording) and separately surface that it could
-     not be archived locally, rather than failing the send. A message addressed
-     to the sender's own workspace via its workspace token is a local message
-     and SHALL NOT be archived on send (it is archived once, on receipt)
+     ``jarvis.messages.logging`` is ``true``), activity capture for enabled
+     sources (when ``jarvis.messages.logging`` is ``true`` and the respective
+     setting from ``REQ_MSG_LOGSETTING`` AC-5 is ``true``), and scan-time
+     legacy migration (``REQ_MSG_MIGRATION``) SHALL be the only writers to
+     ``archive/``; deleting a pending message from ``inbox/`` SHALL NOT modify
+     ``archive/``. An outgoing cross-workspace entry SHALL be written only
+     after publishing to the target workspace's ``inbox/`` succeeds (including
+     when the target workspace is offline), with the same ``text`` and
+     ``timestamp`` as the published inbox message. If writing that outgoing
+     entry to the sending workspace's ``archive/`` fails after target
+     publication has succeeded, the send result SHALL still report that the
+     target message was queued (preserving online/offline wording) and
+     separately surface that it could not be archived locally, rather than
+     failing the send. A message addressed to the sender's own workspace via
+     its workspace token is a local message and SHALL NOT be archived on send
+     (it is archived once, on receipt).
    * AC-4: If ``archive/`` does not exist when the first message is archived, it
      SHALL be created automatically
+   * AC-5: Activity capture SHALL capture both direct and queued external user
+     prompts while NOT duplicating inter-actor messages already archived on
+     receipt (including Jarvis-injected message batches, recovered batches,
+     announcements, and Actor start-up prompts); classification of Jarvis-owned
+     turns SHALL preserve positive evidence of Jarvis ownership through
+     classification (including after inbox consumption and across repeated
+     observation) rather than relying on the mere presence of a queued message
+     ID. Repeated or concurrent observation of the same automation run or chat
+     turn (such as on reconnect or across overlapping writers in multiple
+     windows on the same workspace) SHALL produce strictly one immutable
+     archive file per logical run or turn identity even if observation
+     timestamps differ. Errors writing an activity-capture entry SHALL be
+     caught and logged as warnings without interrupting delivery, automation
+     cleanup or re-arm, or chat execution.
 
 
 .. req:: Scan-Time Legacy Message Store Migration

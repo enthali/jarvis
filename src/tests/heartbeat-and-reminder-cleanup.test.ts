@@ -101,6 +101,19 @@ describe('AHP reminder delivery wording', () => {
         expect(need).toMatch(/SHALL NOT scan or pop/);
     });
 
+    describe('message activity capture settings', () => {
+        it('declares all four live settings with privacy-preserving defaults', () => {
+            const sections = Array.isArray(pkg.contributes.configuration)
+                ? pkg.contributes.configuration
+                : [pkg.contributes.configuration];
+            const properties = Object.assign({}, ...sections.map((section: { properties: object }) => section.properties));
+            expect(properties['jarvis.messages.logReminders']).toMatchObject({ type: 'boolean', default: true });
+            expect(properties['jarvis.messages.logHeartbeats']).toMatchObject({ type: 'boolean', default: true });
+            expect(properties['jarvis.messages.logUserPrompts']).toMatchObject({ type: 'boolean', default: true });
+            expect(properties['jarvis.messages.logUserPromptContent']).toMatchObject({ type: 'boolean', default: false });
+        });
+    });
+
     it('the legacy delivery module is retired', () => {
         expect(() => read('packages/core/src/apps/session/reminderDelivery.ts')).toThrow();
     });

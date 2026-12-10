@@ -21,8 +21,9 @@ import {
 import { isScheduledHeartbeat } from './engine/ahp/automations';
 import { JarvisEngine } from './engine/core/coreApi';
 import type { JarvisCoreApi } from './engine/core/types';
-import { deleteMessage, appendMessage, appendMessageRecord, archiveMessage, consumeMessages, lookupBatchIds, popMessage, readArchive, readDeliveryPaused, pauseDelivery, resumeDelivery, readQueue, markNotified, migrateLegacyMessageStore, setMessageStoreLogger } from './engine/sessions/messageQueue';
+import { deleteMessage, appendMessage, appendMessageRecord, archiveMessage, consumeMessages, hasArchivedBatchId, lookupBatchIds, popMessage, readArchive, readDeliveryPaused, pauseDelivery, resumeDelivery, readQueue, markNotified, migrateLegacyMessageStore, setMessageStoreLogger } from './engine/sessions/messageQueue';
 import { createCancelReminderHandler, createListRemindersHandler, createSetReminderHandler } from './apps/session/reminderRuntime';
+import { archiveCompletedAutomation } from './apps/session/messageActivity';
 import { DEFAULT_INIT_PROMPT } from './engine/sessions/actorStartupPrompt';
 import { checkForUpdates } from './engine/core/updateCheck';
 import { removeLegacyHookFiles } from './engine/core/legacyHookFiles';
@@ -298,7 +299,11 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             automationsWorkspace: ahpWorkspace,
             log: (severity, text) => log[severity](`[AHP] ${text}`),
             messagePath: ahpWorkspace ? {
-                actors: () => actorScanner.actors.map(a => ({ name: a.name, workingFolder: workingFolderOf(a) })),
+                actors: () => actorScanner.actors.map(a => ({
+                    name: a.name,
+                    address: a.address,
+                    workingFolder: workingFolderOf(a),
+                })),
                 deliveryMode: () => vscode.workspace.getConfiguration('jarvis').get<'queued' | 'steering'>('messages.deliveryMode', 'queued'),
                 formatSender: (sender, receiverAddress) => {
                     const receiver = actorScanner.actors.find(actor => actor.address === receiverAddress);
@@ -309,6 +314,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
                     messageProvider.reload();
                 },
                 lookupBatchIds: batchId => lookupBatchIds(resolveMessagesPath(), batchId),
+                hasArchivedBatchId: batchId => hasArchivedBatchId(resolveMessagesPath(), batchId),
                 lookupPendingMessages: (actorName, workingFolder) => {
                     const actor = actorScanner.actors.find(entry =>
                         entry.name === actorName && workingFolder === workingFolderOf(entry));
@@ -339,7 +345,10 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         actorTreeProvider.setAutomations(ahpClient.automations);
         context.subscriptions.push(
             { dispose: () => ahpClient?.dispose() },
-            { dispose: ahpClient.onSessionsChanged(sessions => activity.update(sessions)) },
+            { dispose: ahpClient.onSessionsChanged(sessions => {
+                activity.update(sessions);
+                void ahpClient?.publishTools();
+            }) },
             actorScanner.onDidScan(() => { void ahpClient?.publishTools(); }),
         );
         ahpClient.start();
@@ -348,9 +357,43 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         });
         context.subscriptions.push({
             dispose: ahpClient.automations.onCompleted(entry => {
-                if (entry.kind !== 'reminder') { return; }
-                void ahpClient!.automations.remove(entry.resource)
-                    .catch(error => log.warn(`[MSG] Cannot remove completed reminder ${entry.id}: ${error instanceof Error ? error.message : error}`));
+                const config = vscode.workspace.getConfiguration('jarvis.messages');
+                try {
+                    archiveCompletedAutomation(entry, {
+                        messagesLogging: () => config.get<boolean>('logging', true),
+                        logReminders: () => config.get<boolean>('logReminders', true),
+                        logHeartbeats: () => config.get<boolean>('logHeartbeats', true),
+                        archive: (destination, sender, text, timestamp, dedupeKey) =>
+                            archiveMessage(resolveMessagesPath(), destination, sender, text, timestamp, dedupeKey),
+                    });
+                } catch (error) {
+                    log.warn(`[MSG] Cannot archive completed automation ${entry.id}: ${error instanceof Error ? error.message : error}`);
+                }
+                if (entry.kind === 'reminder') {
+                    void ahpClient!.automations.remove(entry.resource)
+                        .catch(error => log.warn(`[MSG] Cannot remove completed reminder ${entry.id}: ${error instanceof Error ? error.message : error}`));
+                }
+            }),
+        });
+        context.subscriptions.push({
+            dispose: ahpClient.onUserPrompt(event => {
+                const config = vscode.workspace.getConfiguration('jarvis.messages');
+                if (!config.get<boolean>('logging', true)
+                    || !config.get<boolean>('logUserPrompts', true)) {
+                    return;
+                }
+                try {
+                    archiveMessage(
+                        resolveMessagesPath(),
+                        event.actor,
+                        'User',
+                        config.get<boolean>('logUserPromptContent', false) ? event.text : '',
+                        event.timestamp,
+                        event.turnId ? `turn:${event.chat}:${event.turnId}` : undefined
+                    );
+                } catch (error) {
+                    log.warn(`[MSG] Cannot archive User prompt: ${error instanceof Error ? error.message : error}`);
+                }
             }),
         });
     } else {

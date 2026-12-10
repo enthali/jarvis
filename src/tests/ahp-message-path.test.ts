@@ -215,6 +215,7 @@ async function connected(host: RichHost, over: {
     formatSender?: (sender: string, receiverAddress: string) => string;
     onBatchConsumed?: (ids: string[]) => void;
     lookupPendingMessages?: (actorName: string, workingFolder: string) => DeliveryMessage[];
+    onUserPrompt?: (event: import('../../packages/core/src/engine/ahp/messagePath').UserPromptEvent) => void;
 } = {}) {
     const lines: string[] = [];
     const calls: Call[] = [];
@@ -224,7 +225,7 @@ async function connected(host: RichHost, over: {
         isPidAlive: () => true,
         retryBaseDelayMs: 20, retryMaxDelayMs: 60, connectTimeoutMs: 1500, requestTimeoutMs: 1500,
         messagePath: {
-            actors: () => (over.actors ?? ['Developer', 'Architect']).map(name => ({ name, workingFolder: WORKSPACE })),
+            actors: () => (over.actors ?? ['Developer', 'Architect']).map(name => ({ name, address: name, workingFolder: WORKSPACE })),
             tools: over.tools ?? makeTools(calls),
             agentWaitCreateMs: over.agentWaitCreateMs ?? 300,
             agentWaitExistingMs: over.agentWaitExistingMs ?? 100,
@@ -233,6 +234,7 @@ async function connected(host: RichHost, over: {
             formatSender: over.formatSender,
             onBatchConsumed: over.onBatchConsumed,
             lookupPendingMessages: over.lookupPendingMessages,
+            onUserPrompt: over.onUserPrompt,
         },
     });
     cleanups.push(() => client.dispose());
@@ -256,6 +258,138 @@ describe('SPEC_COM_BINDING: working folders', () => {
 });
 
 describe('SPEC_COM_BINDING: finding the chat of an Actor (REQ_COM_CHATNAME AC-2, AC-3)', () => {
+    it('emits direct and queued external User turns but excludes positively owned Jarvis and automation turns', async () => {
+        const prompts: import('../../packages/core/src/engine/ahp/messagePath').UserPromptEvent[] = [];
+        let recoveredBatchIds = ['message.json'];
+        const path = new MessagePath({
+            actors: () => [{ name: 'Developer', address: 'Developer', workingFolder: WORKSPACE }],
+            tools: [],
+            onUserPrompt: event => prompts.push(event),
+            lookupBatchIds: id => id === 'queued-jarvis-batch' ? recoveredBatchIds : [],
+            hasArchivedBatchId: id => id === 'queued-jarvis-archived',
+            onBatchConsumed: () => { recoveredBatchIds = []; },
+        }, () => {});
+        (path as any).tracked.set('copilotcli:/session', {
+            title: 'Developer',
+            workingFolder: WORKSPACE,
+            chats: new Set(['agent-host-session://chat']),
+            defaultChat: 'agent-host-session://chat',
+        });
+        (path as any).chatToSession.set('agent-host-session://chat', 'copilotcli:/session');
+        path.attach({ clientId: 'client', request: async () => ({}), dispatch: () => 1 });
+
+        path.handleNotification('action', { channel: 'agent-host-session://chat', action: {
+            type: 'chat/turnStarted',
+            turnId: 'turn-user',
+            startedAt: '2026-12-10T12:00:00.000Z',
+            message: { text: 'Please inspect this', origin: { kind: 'user' } },
+        } });
+        path.handleNotification('action', { channel: 'agent-host-session://chat', action: {
+            type: 'chat/turnStarted',
+            turnId: 'turn-user-queued',
+            queuedMessageId: 'queued-user',
+            startedAt: '2026-12-10T12:00:30.000Z',
+            message: { text: 'Please inspect this queued prompt', origin: { kind: 'user' } },
+        } });
+        path.handleNotification('action', { channel: 'agent-host-session://chat', action: {
+            type: 'chat/turnStarted',
+            turnId: 'turn-auto',
+            startedAt: '2026-12-10T12:01:00.000Z',
+            message: { text: '[Jarvis Heartbeat] Check', origin: { kind: 'automation' } },
+        } });
+        (path as any).jarvisQueuedIds.add('queued-jarvis');
+        path.handleNotification('action', { channel: 'agent-host-session://chat', action: {
+            type: 'chat/turnStarted',
+            turnId: 'turn-jarvis',
+            queuedMessageId: 'queued-jarvis',
+            startedAt: '2026-12-10T12:02:00.000Z',
+            message: { text: 'You are the Actor "Developer".', origin: { kind: 'user' } },
+        } });
+        path.handleNotification('action', { channel: 'agent-host-session://chat', action: {
+            type: 'chat/turnStarted',
+            turnId: 'turn-jarvis-batch',
+            queuedMessageId: 'queued-jarvis-batch',
+            startedAt: '2026-12-10T12:03:00.000Z',
+            message: { text: 'Jarvis delivered this batch.', origin: { kind: 'user' } },
+        } });
+        path.handleNotification('action', { channel: 'agent-host-session://chat', action: {
+            type: 'chat/turnStarted',
+            turnId: 'turn-jarvis-prefix',
+            startedAt: '2026-12-10T12:04:00.000Z',
+            message: { text: '[Jarvis Message Service] Announcement', origin: { kind: 'user' } },
+        } });
+        path.handleNotification('action', { channel: 'agent-host-session://chat', action: {
+            type: 'chat/turnStarted',
+            turnId: 'turn-jarvis-archived',
+            queuedMessageId: 'queued-jarvis-archived',
+            startedAt: '2026-12-10T12:05:00.000Z',
+            message: { text: 'Already archived in another window.', origin: { kind: 'user' } },
+        } });
+
+        expect(prompts).toEqual([
+            {
+                actor: 'Developer',
+                text: 'Please inspect this',
+                timestamp: '2026-12-10T12:00:00.000Z',
+                chat: 'agent-host-session://chat',
+                turnId: 'turn-user',
+            },
+            {
+                actor: 'Developer',
+                text: 'Please inspect this queued prompt',
+                timestamp: '2026-12-10T12:00:30.000Z',
+                chat: 'agent-host-session://chat',
+                turnId: 'turn-user-queued',
+            },
+        ]);
+        expect((path as any).jarvisQueuedIds.has('queued-jarvis-batch')).toBe(true);
+        expect(prompts).toHaveLength(2);
+    });
+
+    it('retains recovered batch ownership when snapshot reconciliation consumes the inbox before a repeated turn', () => {
+        const prompts: import('../../packages/core/src/engine/ahp/messagePath').UserPromptEvent[] = [];
+        const path = new MessagePath({
+            actors: () => [{ name: 'Developer', address: 'Developer', workingFolder: WORKSPACE }],
+            tools: [],
+            onUserPrompt: event => prompts.push(event),
+        }, () => {});
+        (path as any).tracked.set('copilotcli:/session', {
+            title: 'Developer',
+            workingFolder: WORKSPACE,
+            chats: new Set(['agent-host-session://chat']),
+            defaultChat: 'agent-host-session://chat',
+        });
+        (path as any).chatToSession.set('agent-host-session://chat', 'copilotcli:/session');
+        path.attach({ clientId: 'client', request: async () => ({}), dispatch: () => 1 });
+        const text = '[Jarvis Message | from: Architect | 2026-12-10T12:00:00Z]\nRecovered';
+
+        (path as any).reconcileStartedMessages(
+            'agent-host-session://chat',
+            { activeTurn: { message: { text } } },
+            [{
+                id: 'recovered.json',
+                batchId: 'recovered-batch',
+                destination: 'Developer',
+                sender: 'Architect',
+                text: 'Recovered',
+                timestamp: '2026-12-10T12:00:00Z',
+            }],
+        );
+        path.handleNotification('action', {
+            channel: 'agent-host-session://chat',
+            action: {
+                type: 'chat/turnStarted',
+                queuedMessageId: 'recovered-batch',
+                turnId: 'repeated-turn',
+                startedAt: '2026-12-10T12:00:01.000Z',
+                message: { text, origin: { kind: 'user' } },
+            },
+        });
+
+        expect(prompts).toEqual([]);
+        expect((path as any).jarvisQueuedIds.has('recovered-batch')).toBe(true);
+    });
+
     it('finds the chat by Actor name in the folder of the window and creates nothing', async () => {
         const host = await new RichHost().start();
         const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
@@ -389,6 +523,7 @@ describe('SPEC_COM_BINDING: creating the chat (REQ_COM_CHATNAME AC-1, REQ_COM_NO
         const startup = host.ofType('chat/pendingMessageSet')[0];
         expect(startup.action.kind).toBe('queued');
         expect(startup.action.message.text).toBe('You are the Actor "Developer". Read your memory.');
+        expect(startup.action.id).toMatch(/^jarvis:/);
         expect(startup.action.message.agent).toEqual({ uri: AGENT_URI('Developer') });
         expect(startup.action.message.origin).toEqual({ kind: 'user' });
         expect(host.ofType('session/titleChanged')[0].action.title).toBe('Developer');

@@ -3,13 +3,25 @@
  * VS Code windows are) publish, receive, mark and migrate against one folder (REQ_MSG_QUEUE AC-2..AC-7,
  * REQ_MSG_LOGSETTING AC-2/AC-3, REQ_MSG_MIGRATION AC-1..AC-4). Real files, no mocks of the store.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as esbuild from 'esbuild';
-import { appendMessage, migrateLegacyMessageStore, popMessage, readArchive, readQueue } from '../../packages/core/src/engine/sessions/messageQueue';
+import { appendMessage, archiveMessage, consumeMessages, hasArchivedBatchId, markNotified, migrateLegacyMessageStore, popMessage, readArchive, readQueue } from '../../packages/core/src/engine/sessions/messageQueue';
+
+const linkFault = vi.hoisted(() => ({ error: undefined as NodeJS.ErrnoException | undefined }));
+vi.mock('fs', async importOriginal => {
+    const actual = await importOriginal<typeof import('fs')>();
+    return {
+        ...actual,
+        linkSync: (...args: Parameters<typeof actual.linkSync>) => {
+            if (linkFault.error) { throw linkFault.error; }
+            return actual.linkSync(...args);
+        },
+    };
+});
 
 const root = path.resolve(__dirname, '../..');
 const bases: string[] = [];
@@ -35,6 +47,8 @@ if (cfg.mode === 'append') {
     for (let r = 0; r < cfg.rounds; r++) { q.markNotified(cfg.dir, q.readQueue(cfg.dir).map(m => m.id)); }
 } else if (cfg.mode === 'read') {
     out.queue = q.readQueue(cfg.dir).map(m => m.id);
+} else if (cfg.mode === 'archive') {
+    out.ids = [q.archiveMessage(cfg.dir, cfg.dest, cfg.sender, cfg.text, cfg.timestamp, cfg.dedupeKey)];
 }
 process.stdout.write(JSON.stringify(out));
 `;
@@ -52,7 +66,10 @@ beforeAll(async () => {
     });
 }, 60_000);
 afterAll(() => { fs.rmSync(workerDir, { recursive: true, force: true }); });
-afterEach(() => { for (const b of bases.splice(0)) { fs.rmSync(b, { recursive: true, force: true }); } });
+afterEach(() => {
+    linkFault.error = undefined;
+    for (const b of bases.splice(0)) { fs.rmSync(b, { recursive: true, force: true }); }
+});
 
 const makeDir = (): string => {
     const base = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-store-'));
@@ -81,6 +98,63 @@ const isMessage = (dir: string, sub: string, file: string): boolean => {
 };
 
 describe('REQ_MSG_QUEUE AC-2/AC-3: concurrent senders in several processes', () => {
+    it('publishes one immutable activity entry for concurrent observations with different fallback timestamps', async () => {
+        const dir = makeDir();
+        const results = await race([0, 1, 2, 3, 4, 5].map(p => ({
+            mode: 'archive',
+            dir,
+            dest: 'Developer',
+            sender: 'Reminder',
+            text: `observation-${p}`,
+            timestamp: `2026-12-10T12:00:0${p}.000Z`,
+            dedupeKey: 'automation:one',
+        })));
+        const files = archive(dir);
+        expect(files).toHaveLength(1);
+        expect(new Set(results.flatMap(result => result.ids!))).toEqual(new Set(files));
+        expect(fs.readdirSync(path.join(dir, 'archive')).filter(name => name.includes('.claim'))).toEqual([]);
+    }, 60_000);
+
+    it('finds a Jarvis batch after another window archives its inbox entry', () => {
+        const dir = makeDir();
+        const id = appendMessage(dir, 'Developer', 'Architect', 'review', '2026-12-10T12:00:00.000Z');
+        markNotified(dir, [id], 'legacy-batch');
+        expect(hasArchivedBatchId(dir, 'legacy-batch')).toBe(false);
+
+        popMessage(dir, 'Developer', true);
+
+        expect(hasArchivedBatchId(dir, 'legacy-batch')).toBe(true);
+    });
+
+    it('persists legacy Jarvis batch ownership when logging-off consumption unlinks the inbox entry', () => {
+        const dir = makeDir();
+        const id = appendMessage(dir, 'Developer', 'Architect', 'review', '2026-12-10T12:00:00.000Z');
+        markNotified(dir, [id], 'legacy-unlogged-batch');
+
+        expect(consumeMessages(dir, [id], false)).toEqual([id]);
+
+        expect(hasArchivedBatchId(dir, 'legacy-unlogged-batch')).toBe(true);
+        expect(fs.existsSync(path.join(dir, 'archive'))).toBe(false);
+        expect(fs.readdirSync(path.join(dir, 'inbox')).some(name => name.startsWith('.jarvis-batch-'))).toBe(true);
+    });
+
+    it('rethrows hard-link failures without exposing final or temp activity files', () => {
+        const dir = makeDir();
+        const failure = Object.assign(new Error('hard links unavailable'), { code: 'EPERM' });
+        linkFault.error = failure;
+
+        expect(() => archiveMessage(
+            dir,
+            'Developer',
+            'Reminder',
+            'review',
+            '2026-12-10T12:00:00.000Z',
+            'automation:unsupported',
+        )).toThrow(failure);
+        expect(archive(dir)).toEqual([]);
+        expect(fs.readdirSync(path.join(dir, 'archive')).some(name => name.endsWith('.tmp'))).toBe(false);
+    });
+
     it('never share a file name, never leave a tmp file and never publish a partial file', async () => {
         const dir = makeDir();
         const results = await race([0, 1, 2, 3, 4, 5].map(p => ({ mode: 'append', dir, n: 25, dest: 'Dev', sender: `S${p}`, prefix: `p${p}-` })));

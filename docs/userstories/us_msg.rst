@@ -46,21 +46,33 @@ Messaging User Stories
    :links: US_COM_SEND
 
    **As a** Jarvis User,
-   **I want** an optional append-only audit log of all queued messages,
-   **so that** I can review the full history of messages sent through Jarvis
-   even after they have been consumed or deleted from the active queue.
+   **I want** a persistent archive of delivered inter-actor messages, outgoing
+   cross-workspace messages, reminders, heartbeats, and user prompts directed
+   at Actors, with independent controls over what is recorded,
+   **so that** I can review the full communication history across Actors and
+   channels while keeping personal prompt text opt-in.
 
    **Acceptance Criteria:**
 
-   * AC-1: When message logging is enabled via a setting, every message appended
-     to the queue is also written to a persistent audit log file
-   * AC-2: The audit log is never modified or truncated by read or delete
-     operations — it grows monotonically
-   * AC-3: The audit log is stored with the other message state, so it can be
+   * AC-1: Message archiving is enabled by default; when enabled, delivered
+     inter-actor messages and outgoing cross-workspace messages are recorded in
+     the persistent message archive, while deleting an undelivered pending
+     message does not create an archive entry
+   * AC-2: Recorded archive entries are never modified or truncated by read,
+     receive, or delete operations — the archive grows monotonically until
+     cleared by the User
+   * AC-3: The archive is stored with the other message state, so it can be
      found, backed up, or cleared together with it
      (``US_CFG_RUNTIMELAYOUT``). Its exact location is owned by
      ``US_CFG_FIXEDPATHS``, not by this story
-   * AC-4: Message logging is disabled by default (opt-in)
+   * AC-4: When message archiving is enabled, recording of delivered reminders,
+     delivered heartbeats, and user prompts directed at an Actor can each be
+     controlled independently (all on by default); user prompts are recorded
+     with metadata only by default, and including user prompt text is
+     separately opt-in (off by default)
+   * AC-5: Turning message archiving off stops recording all sources
+     (inter-actor messages, cross-workspace sends, reminders, heartbeats, and
+     user prompts) without affecting delivery or execution
 
 
 .. story:: Predictable Editor-Group Placement with Focus Restore

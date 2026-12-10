@@ -580,7 +580,27 @@ Message Queue Design Specifications
       "jarvis.messages.logging": {
         "type": "boolean",
         "default": true,
-        "description": "When enabled, received messages and outgoing cross-workspace messages are archived in .jarvis/messages/archive/ (used by Message Flow and Log Viewer)."
+        "description": "When enabled, received messages, outgoing cross-workspace messages, and enabled activity sources are archived in .jarvis/messages/archive/ (used by Message Flow and Log Viewer)."
+      },
+      "jarvis.messages.logReminders": {
+        "type": "boolean",
+        "default": true,
+        "description": "When message logging is enabled, archive delivered Reminders in .jarvis/messages/archive/."
+      },
+      "jarvis.messages.logHeartbeats": {
+        "type": "boolean",
+        "default": true,
+        "description": "When message logging is enabled, archive delivered Heartbeats in .jarvis/messages/archive/."
+      },
+      "jarvis.messages.logUserPrompts": {
+        "type": "boolean",
+        "default": true,
+        "description": "When message logging is enabled, archive User prompts sent to an Actor's chat in .jarvis/messages/archive/ (metadata only unless jarvis.messages.logUserPromptContent is enabled)."
+      },
+      "jarvis.messages.logUserPromptContent": {
+        "type": "boolean",
+        "default": false,
+        "description": "Include prompt text when archiving User prompts (jarvis.messages.logUserPrompts). When false, User prompt entries are archived with empty text."
       }
 
 
@@ -616,6 +636,127 @@ Message Queue Design Specifications
    target workspace is the sending workspace itself (``target.entry.id === self.id``),
    or when publishing to the target ``inbox/`` fails, nothing is written to
    ``archive/``.
+
+   **Idempotent activity-capture archival (``archiveMessage``):**
+   ``archiveMessage(messagesDir, destination, sender, text, timestamp?, dedupeKey?)``
+   in ``packages/core/src/engine/sessions/messageQueue.ts`` accepts an optional
+   ``dedupeKey?: string``. When ``dedupeKey`` is provided, compute
+   ``hash = sha256(dedupeKey).slice(0, 16)`` and the single deterministic
+   immutable filename ``act-${hash}.json`` (independent of observation
+   timestamp):
+
+   1. Fast path: if ``archive/act-${hash}.json`` already exists, return
+      ``act-${hash}.json`` without writing.
+   2. Otherwise, ensure ``archive/`` exists, write the complete JSON payload to
+      a hidden temp file ``.act-${hash}.${pid}.${uuid}.tmp`` in ``archive/``,
+      and publish it into ``archive/act-${hash}.json`` via
+      ``fs.linkSync(tmpPath, finalPath)`` (atomic exclusive hard-link on POSIX
+      and Windows NTFS), unlinking ``tmpPath`` in ``finally``.
+   3. If ``fs.linkSync`` fails with ``EEXIST``, another overlapping writer
+      already published the complete immutable record; leave it untouched and
+      return ``act-${hash}.json``.
+   4. If ``fs.linkSync`` fails with any other error (such as ``ENOSYS``,
+      ``EPERM``, or ``EXDEV`` on an unsupported filesystem), do **not** fall
+      back to non-atomic creation of ``finalPath``; clean up ``tmpPath`` in
+      ``finally`` and rethrow the error so no incomplete file is ever exposed
+      at ``finalPath`` (the activity-capture caller catches and logs a warning
+      per ``REQ_MSG_AUDITLOG`` AC-5).
+
+   Because there is no removable ``.claim`` file, no stale-claim takeover, and
+   no non-atomic fallback, any number of overlapping writers with differing
+   fallback timestamps cannot create a second file, overwrite the first winner,
+   or expose an incomplete final file. ``readArchive`` in ``messageQueue.ts``
+   (and ``readMessageLog`` in ``SPEC_FLOW_DATASERVICE``) sorts valid archive
+   entries ascending by ``(timestamp, filename)`` so ``act-${hash}.json``
+   entries interleave chronologically with timestamp-prefixed entries.
+
+   **Reminders and Heartbeats capture (``ahpClient.automations.onCompleted``):**
+   In ``packages/core/src/extension.ts``, on ``ahpClient.automations.onCompleted(entry)``
+   (which already filters to workspace-owned entries and excludes
+   ``jarvis.tombstone === true``):
+
+   * When ``entry.kind === 'reminder'``, ``jarvis.messages.logging === true``,
+     and ``jarvis.messages.logReminders === true``, call
+     ``archiveMessage(messagesDir, entry.actor, 'Reminder', entry.text, entry.lastRunCompletedAt ?? entry.runAt ?? new Date().toISOString(), `automation:${entry.resource}`)``.
+   * When ``entry.kind === 'heartbeat'``, ``jarvis.messages.logging === true``,
+     and ``jarvis.messages.logHeartbeats === true``, call
+     ``archiveMessage(messagesDir, entry.actor, 'Heartbeat', entry.title ? `[${entry.title}] ${entry.text}` : entry.text, entry.lastRunCompletedAt ?? entry.runAt ?? new Date().toISOString(), `automation:${entry.resource}`)``.
+   * Wrap both calls in ``try/catch`` and log warnings on failure so reminder
+     cleanup and heartbeat self-rearm are never disrupted.
+
+   **User prompt capture (``MessagePath`` ``chat/turnStarted`` → ``AhpClient.onUserPrompt``):**
+   Verified against installed VS Code ``1.150.0`` (``agentHostMain.js``): every
+   chat turn emits ``chat/turnStarted`` with ``{ turnId, startedAt, queuedMessageId?, message: { text, origin?: { kind } } }``.
+   The Host sets ``queuedMessageId`` for **both** Jarvis-injected messages and
+   genuine external queued User messages. Positive Jarvis ownership is
+   established independently of subscriber order across multiple windows and
+   restarts:
+
+   * Every ``chat/pendingMessageSet`` dispatched by Jarvis (``createChat``
+     startup prompts, ``deliverAnnouncement``, and ``deliverMessages`` in both
+     ``queued`` and ``steering`` modes) assigns an ``id`` prefixed with
+     ``jarvis:`` (``jarvis:${randomUUID()}``) and records it in
+     ``jarvisQueuedIds: Set<string>``.
+   * During ``chat/turnStarted`` batch handling, whenever ``a.queuedMessageId``
+     matches an active ``pendingBatches`` entry or a non-empty
+     ``lookupBatchIds?.(a.queuedMessageId)`` recovery result (and during
+     ``reconcilePendingBatches`` when a recovered ``message.batchId`` is
+     consumed), ``MessagePath`` records ``a.queuedMessageId`` in
+     ``jarvisQueuedIds`` **before** calling ``consumeBatch`` and **before**
+     running ``captureUserPrompt``.
+   * For non-prefixed/legacy Jarvis batches already retired from ``inbox/`` by
+     another window before this subscriber receives ``chat/turnStarted``:
+
+     * When ``consumeMessages`` retires a message with ``archive === false``
+       (master logging off) whose persisted ``batchId`` does not start with
+       ``jarvis:``, it creates a hidden marker file
+       ``inbox/.jarvis-batch-${sha256(batchId).slice(0, 16)}`` (dot-prefixed so
+       queue scans ignore it; never touching or creating ``archive/``)
+       **before** unlinking the inbox file.
+     * ``MessagePath`` accepts an optional
+       ``hasArchivedBatchId?: (batchId: string) => boolean`` callback (wired in
+       ``extension.ts`` to ``hasArchivedBatchId(resolveMessagesPath(), batchId)``
+       in ``messageQueue.ts``), which returns ``true`` when either
+       ``inbox/.jarvis-batch-${sha256(batchId).slice(0, 16)}`` exists or any
+       archived entry in ``archive/`` carries ``batchId``. Because the marker
+       is created before unlinking and ``archive/`` is moved atomically on
+       ``archive === true``, there is no window in which a second subscriber
+       can lose ownership evidence for a retired legacy batch, regardless of
+       each window's ``jarvis.messages.logging`` setting.
+
+   ``MessagePath`` exposes
+   ``onUserPrompt(listener: (event: UserPromptEvent) => void): () => void``
+   (forwarded by ``AhpClient.onUserPrompt``), where
+   ``UserPromptEvent = { actor: string; text: string; timestamp: string; chat: string; turnId: string }``.
+   On ``chat/turnStarted`` for a subscribed chat channel:
+
+   1. Require ``a.message?.origin?.kind === 'user'`` or ``undefined`` (excludes
+      ``'automation'``, ``'agent'``, ``'tool'``, ``'systemNotification'``).
+   2. Skip Jarvis-owned turns using positive evidence of Jarvis ownership only:
+      if ``typeof a.queuedMessageId === 'string'`` and
+      (``a.queuedMessageId.startsWith('jarvis:')`` or
+      ``jarvisQueuedIds.has(a.queuedMessageId)`` or
+      ``lookupBatchIds?.(a.queuedMessageId)`` is non-empty or
+      ``hasArchivedBatchId?.(a.queuedMessageId) === true``), return; also skip
+      if ``text`` starts with ``[Jarvis Message Service]`` (pre-restart queued
+      announcement fallback). Do **not** consult ``consumedBatchIds`` for prompt
+      classification, because ``chat/turnStarted`` records every
+      ``queuedMessageId`` (including genuine external queued User turns) in
+      ``consumedBatchIds``. Both direct (no ``queuedMessageId``) and queued
+      (external ``queuedMessageId``) User turns are therefore captured
+      identically across all subscribers.
+   3. Resolve ``channel`` → ``session`` (``chatToSession``) → ``tracked.get(session)``
+      (``title``, ``workingFolder``) → matching workspace Actor's canonical
+      ``address`` via ``options.actors()``. Skip when no workspace Actor matches.
+   4. Emit ``{ actor, text, timestamp: a.startedAt ?? new Date().toISOString(), chat: channel, turnId: a.turnId ?? '' }``.
+
+   ``extension.ts`` also invokes ``ahpClient.publishTools()`` when
+   ``ahpClient.onSessionsChanged`` reports sessions not yet tracked so newly
+   opened Actor chats are subscribed promptly. Its ``ahpClient.onUserPrompt``
+   listener checks ``jarvis.messages.logging === true && jarvis.messages.logUserPrompts === true``
+   live and calls
+   ``archiveMessage(messagesDir, ev.actor, 'User', logUserPromptContent ? ev.text : '', ev.timestamp, ev.turnId ? `turn:${ev.chat}:${ev.turnId}` : undefined)``
+   inside ``try/catch``.
 
 
 .. spec:: Scan-Time Legacy Message Store Migration

@@ -36,7 +36,7 @@ export interface AhpToolSpec {
 
 export interface MessagePathOptions {
     /** The Actors of the workspace, with the working folder of each; the evaluation of the actor.yaml files (SPEC_COM_BINDING). */
-    actors: () => { name: string; workingFolder: string }[];
+    actors: () => { name: string; address?: string; workingFolder: string }[];
     tools: AhpToolSpec[];
     provider?: string;
     /** How long to wait for the host to list the agent of an Actor in a session it has just created. */
@@ -52,7 +52,17 @@ export interface MessagePathOptions {
     /** Consumes inbox IDs after the host starts the matching queued turn or accepts steering. */
     onBatchConsumed?: (messageIds: string[]) => void;
     lookupBatchIds?: (batchId: string) => string[];
+    hasArchivedBatchId?: (batchId: string) => boolean;
     lookupPendingMessages?: (actorName: string, workingFolder: string) => DeliveryMessage[];
+    onUserPrompt?: (event: UserPromptEvent) => void;
+}
+
+export interface UserPromptEvent {
+    actor: string;
+    text: string;
+    timestamp: string;
+    chat: string;
+    turnId: string;
 }
 
 export interface DeliveryMessage {
@@ -131,8 +141,10 @@ export class MessagePath {
     private readonly subscribes = new Map<string, Promise<unknown>>();
     private readonly publishing = new Map<string, Promise<void>>();
     private readonly announcedIds = new Map<string, Set<string>>();
+    private readonly jarvisQueuedIds = new Set<string>();
     private readonly toolsByName: Map<string, AhpToolSpec>;
     private readonly toolCallCompleteListeners = new Set<(chat: string) => void>();
+    private readonly userPromptListeners = new Set<(event: UserPromptEvent) => void>();
     private sessionKeysLogged = false;
 
     constructor(private readonly options: MessagePathOptions, private readonly log: AhpLog) {
@@ -199,6 +211,11 @@ export class MessagePath {
     onToolCallComplete(listener: (chat: string) => void): () => void {
         this.toolCallCompleteListeners.add(listener);
         return () => this.toolCallCompleteListeners.delete(listener);
+    }
+
+    onUserPrompt(listener: (event: UserPromptEvent) => void): () => void {
+        this.userPromptListeners.add(listener);
+        return () => this.userPromptListeners.delete(listener);
     }
 
     /** The chat that carries the name of the Actor and its working folder; the one modified last when several do (titles are not unique). An archived chat is used only when no other carries the name, and is restored first. */
@@ -303,7 +320,7 @@ export class MessagePath {
         if (batchMessages.length === 0) { return { ...chat, batchId: '', messageIds: [] }; }
         const text = formatDeliveryBatch(batchMessages, sender => this.options.formatSender?.(sender, req.address) ?? sender);
         if (kind === 'steering') {
-            const batchId = randomUUID();
+            const batchId = `jarvis:${randomUUID()}`;
             await this.queueMessages(chatChannel, text, agent, req.name, 'steering', batchId, true);
             this.consumeBatch(batchMessages.map(message => message.id));
             return { ...chat, batchId, messageIds: batchMessages.map(message => message.id) };
@@ -324,7 +341,7 @@ export class MessagePath {
                 batchId = restart.id as string;
                 isExtension = true;
             } else {
-                batchId = randomUUID();
+                batchId = `jarvis:${randomUUID()}`;
                 selected = messages.filter(message => !this.consumedMessageIds.has(message.id));
             }
         }
@@ -413,7 +430,8 @@ export class MessagePath {
             this.log('warn', `the Agent Host lists no agent for Actor "${actorName}"; the text goes to ${session} without an agent. The agent file needs a description in its front matter.`);
         }
 
-        const id = randomUUID();
+        const id = `jarvis:${randomUUID()}`;
+        this.jarvisQueuedIds.add(id);
         await this.send(chat, {
             type: 'chat/pendingMessageSet',
             kind,
@@ -435,6 +453,7 @@ export class MessagePath {
         isExtension = false,
         batch?: PendingBatch,
     ): Promise<void> {
+        this.jarvisQueuedIds.add(id);
         if (!agent) {
             this.log('warn', `the Agent Host lists no agent for Actor "${actorName}"; the text goes to ${chat} without an agent. The agent file needs a description in its front matter.`);
         }
@@ -630,6 +649,9 @@ export class MessagePath {
                             ? batch.committedIds
                             : batch.inFlight && !batch.inFlight.isExtension ? batch.inFlight.candidateIds : []
                         : recovered ?? [];
+                    if ((batch && a.queuedMessageId === batch.batchId) || consume.length > 0) {
+                        this.jarvisQueuedIds.add(a.queuedMessageId);
+                    }
                     if (batch && a.queuedMessageId === batch.batchId) {
                         if (batch.inFlight?.isExtension) { batch.inFlight.supersededByStart = true; }
                         this.pendingBatches.delete(channel);
@@ -639,6 +661,7 @@ export class MessagePath {
                         this.consumeBatch(consume);
                     }
                 }
+                this.captureUserPrompt(channel, a);
                 break;
             }
             case 'session/titleChanged': {
@@ -693,6 +716,41 @@ export class MessagePath {
         }
     }
 
+    private captureUserPrompt(chat: string, action: Record<string, any>): void {
+        const originKind = action.message?.origin?.kind;
+        if (originKind !== undefined && originKind !== 'user') { return; }
+        if (typeof action.queuedMessageId === 'string'
+            && (action.queuedMessageId.startsWith('jarvis:')
+                || this.jarvisQueuedIds.has(action.queuedMessageId)
+                || (this.options.lookupBatchIds?.(action.queuedMessageId) ?? []).length > 0
+                || this.options.hasArchivedBatchId?.(action.queuedMessageId) === true)) {
+            return;
+        }
+        const text = typeof action.message?.text === 'string' ? action.message.text : '';
+        if (text.startsWith('[Jarvis Message Service]')) { return; }
+        const session = this.chatToSession.get(chat);
+        const tracked = session ? this.tracked.get(session) : undefined;
+        if (!tracked) { return; }
+        const matches = this.options.actors().filter(candidate =>
+            candidate.name === tracked.title
+        );
+        const actor = matches.length === 1
+            ? matches[0]
+            : matches.find(candidate => candidate.workingFolder === tracked.workingFolder);
+        if (!actor) { return; }
+        const event: UserPromptEvent = {
+            actor: actor.address ?? actor.name,
+            text,
+            timestamp: typeof action.startedAt === 'string' ? action.startedAt : new Date().toISOString(),
+            chat,
+            turnId: typeof action.turnId === 'string' ? action.turnId : '',
+        };
+        this.options.onUserPrompt?.(event);
+        for (const listener of this.userPromptListeners) {
+            try { listener(event); } catch { /* one subscriber must not block capture */ }
+        }
+    }
+
     private consumeBatch(messageIds: string[]): void {
         try { this.options.onBatchConsumed?.(messageIds); }
         catch (err) { this.log('warn', `cannot consume delivered message batch: ${err instanceof Error ? err.message : err}`); }
@@ -734,6 +792,7 @@ export class MessagePath {
                 }
             });
             if (!found) { continue; }
+            this.jarvisQueuedIds.add(message.batchId);
             this.consumedBatchIds.add(message.batchId);
             this.consumedMessageIds.add(message.id);
             this.pendingBatches.delete(chatChannel);

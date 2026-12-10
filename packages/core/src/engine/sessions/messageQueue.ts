@@ -76,12 +76,53 @@ function release(inbox: string, id: string): void {
 function inboxDir(messagesDir: string): string { return path.join(messagesDir, 'inbox'); }
 function archiveDir(messagesDir: string): string { return path.join(messagesDir, 'archive'); }
 
+function activityHash(dedupeKey: string): string {
+    return crypto.createHash('sha256').update(dedupeKey).digest('hex').slice(0, 16);
+}
+
+function publishActivity(
+    dir: string,
+    destination: string,
+    sender: string,
+    text: string,
+    timestamp: string,
+    dedupeKey: string
+): string {
+    fs.mkdirSync(dir, { recursive: true });
+    const hash = activityHash(dedupeKey);
+    const filename = `act-${hash}.json`;
+    const finalPath = path.join(dir, filename);
+    if (fs.existsSync(finalPath)) { return filename; }
+    const tmp = path.join(dir, `.${filename}.${process.pid}.${crypto.randomUUID()}.tmp`);
+    const message: QueuedMessage = { destination, sender, text, timestamp };
+    try {
+        fs.writeFileSync(tmp, JSON.stringify(message, null, 2));
+        try {
+            fs.linkSync(tmp, finalPath);
+        } catch (err) {
+            const code = (err as NodeJS.ErrnoException).code;
+            if (code === 'EEXIST') { return filename; }
+            throw err;
+        }
+        return filename;
+    } finally {
+        try { fs.unlinkSync(tmp); } catch (err) {
+            if (!isEnoent(err)) { throw err; }
+        }
+    }
+}
+
 /** Atomic publication: a hidden tmp file, then a rename into place. */
 function publish(dir: string, filename: string, content: string): void {
     fs.mkdirSync(dir, { recursive: true });
-    const tmp = path.join(dir, `.${filename}.tmp`);
-    fs.writeFileSync(tmp, content);
-    fs.renameSync(tmp, path.join(dir, filename));
+    const tmp = path.join(dir, `.${filename}.${process.pid}.${crypto.randomUUID()}.tmp`);
+    try {
+        fs.writeFileSync(tmp, content);
+        fs.renameSync(tmp, path.join(dir, filename));
+    } catch (error) {
+        fs.rmSync(tmp, { force: true });
+        throw error;
+    }
 }
 
 function isMessageFile(entry: fs.Dirent): boolean {
@@ -258,8 +299,18 @@ export function readQueue(messagesDir: string): StoredMessage[] {
 }
 
 /** Publishes one message atomically and returns its stored representation. */
-function publishMessage(dir: string, destination: string, sender: string, text: string, timestamp: string, resourceWakeUpId?: string): StoredMessage {
-    const id = `${timestampSafe(timestamp)}-${crypto.randomUUID()}.json`;
+function publishMessage(
+    dir: string,
+    destination: string,
+    sender: string,
+    text: string,
+    timestamp: string,
+    resourceWakeUpId?: string,
+    dedupeKey?: string
+): StoredMessage {
+    const id = dedupeKey
+        ? `act-${activityHash(dedupeKey)}.json`
+        : `${timestampSafe(timestamp)}-${crypto.randomUUID()}.json`;
     const message: QueuedMessage = { destination, sender, text, timestamp };
     if (resourceWakeUpId) { message.resourceWakeUpId = resourceWakeUpId; }
     publish(dir, id, JSON.stringify(message, null, 2));
@@ -279,9 +330,18 @@ export function appendMessageRecord(messagesDir: string, destination: string, se
 }
 
 /** Publishes one already-sent or received message atomically into archive/. */
-export function archiveMessage(messagesDir: string, destination: string, sender: string, text: string, timestamp: string = nextTimestamp()): string {
+export function archiveMessage(
+    messagesDir: string,
+    destination: string,
+    sender: string,
+    text: string,
+    timestamp: string = nextTimestamp(),
+    dedupeKey?: string
+): string {
     if (!messagesDir) { return ''; }
-    return publishMessage(archiveDir(messagesDir), destination, sender, text, timestamp).id;
+    const dir = archiveDir(messagesDir);
+    if (dedupeKey) { return publishActivity(dir, destination, sender, text, timestamp, dedupeKey); }
+    return publishMessage(dir, destination, sender, text, timestamp, undefined, dedupeKey).id;
 }
 
 /** Receives the oldest message of a destination: claimed through an exclusive marker, then moved to archive/ (or unlinked), so a concurrent receive can win it at most once. */
@@ -336,6 +396,10 @@ export function consumeMessages(messagesDir: string, ids: readonly string[], arc
                 fs.mkdirSync(archiveDir(messagesDir), { recursive: true });
                 fs.renameSync(path.join(inbox, id), path.join(archiveDir(messagesDir), id));
             } else {
+                if (stored.batchId && !stored.batchId.startsWith('jarvis:')) {
+                    const hash = crypto.createHash('sha256').update(stored.batchId).digest('hex').slice(0, 16);
+                    fs.writeFileSync(path.join(inbox, `.jarvis-batch-${hash}`), '');
+                }
                 fs.unlinkSync(path.join(inbox, id));
             }
             consumed.push(id);
@@ -389,6 +453,14 @@ export function lookupBatchIds(messagesDir: string, batchId: string): string[] {
         .map(message => message.id);
 }
 
+/** Returns whether an archived inbox message was durably committed to the batch. */
+export function hasArchivedBatchId(messagesDir: string, batchId: string): boolean {
+    if (!messagesDir || !batchId) { return false; }
+    const hash = crypto.createHash('sha256').update(batchId).digest('hex').slice(0, 16);
+    if (fs.existsSync(path.join(inboxDir(messagesDir), `.jarvis-batch-${hash}`))) { return true; }
+    return scanDir(archiveDir(messagesDir)).some(message => message.batchId === batchId);
+}
+
 /** Deletes one pending message by id; archive/ is never touched. */
 export function deleteMessage(messagesDir: string, id: string): void {
     if (!messagesDir) { return; }
@@ -411,5 +483,6 @@ export function deleteByDestination(messagesDir: string, destination: string): v
 export function readArchive(messagesDir: string): StoredMessage[] {
     if (!messagesDir) { return []; }
     migrateLegacyMessageStore(messagesDir);
-    return scanDir(archiveDir(messagesDir));
+    return scanDir(archiveDir(messagesDir))
+        .sort((left, right) => left.timestamp.localeCompare(right.timestamp) || left.id.localeCompare(right.id));
 }

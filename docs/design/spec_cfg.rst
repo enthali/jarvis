@@ -75,7 +75,27 @@ Configuration Design Specifications
             "jarvis.messages.logging": {
               "type": "boolean",
               "default": true,
-              "description": "When enabled, every queued message is also appended to the audit log at .jarvis/messages/log.json (append-only)."
+              "description": "When enabled, received messages, outgoing cross-workspace messages, and enabled activity sources are archived in .jarvis/messages/archive/ (used by Message Flow and Log Viewer)."
+            },
+            "jarvis.messages.logReminders": {
+              "type": "boolean",
+              "default": true,
+              "description": "When message logging is enabled, archive delivered Reminders in .jarvis/messages/archive/."
+            },
+            "jarvis.messages.logHeartbeats": {
+              "type": "boolean",
+              "default": true,
+              "description": "When message logging is enabled, archive delivered Heartbeats in .jarvis/messages/archive/."
+            },
+            "jarvis.messages.logUserPrompts": {
+              "type": "boolean",
+              "default": true,
+              "description": "When message logging is enabled, archive User prompts sent to an Actor's chat in .jarvis/messages/archive/ (metadata only unless jarvis.messages.logUserPromptContent is enabled)."
+            },
+            "jarvis.messages.logUserPromptContent": {
+              "type": "boolean",
+              "default": false,
+              "description": "Include prompt text when archiving User prompts (jarvis.messages.logUserPrompts). When false, User prompt entries are archived with empty text."
             }
           }
         },

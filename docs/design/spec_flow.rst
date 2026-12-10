@@ -12,7 +12,9 @@ Message Flow Visualization Design Specifications
    message, ``SPEC_MSG_AUDITLOG``) and aggregates it into the node/edge
    shape the renderer consumes. Read-only — never writes to or removes files in
    ``archive/``. Scans ignore hidden dotfiles (``.tmp``) and skip malformed JSON
-   files gracefully; valid entries are ordered ascending by filename/timestamp.
+   files gracefully; valid entries are ordered ascending by ``timestamp``
+   (tie-broken by filename) so both timestamp-prefixed and deterministic
+   ``act-<sha256>.json`` activity entries interleave chronologically.
    No permanent dual-read of legacy JSON arrays (``REQ_MSG_MIGRATION`` AC-5).
 
    ``loadFlowData`` takes an explicit ``cap`` parameter
@@ -532,7 +534,11 @@ Message Flow Visualization Design Specifications
    returns ``[]`` on a missing/unparseable file — the empty-state handling
    (``REQ_FLOW_LOGVIEWER`` AC-4) is therefore already satisfied by reuse,
    no new tolerant-parse logic is needed. The webview shows
-   "No messages logged yet." for an empty list.
+   "No messages logged yet." for an empty list. For metadata-only entries whose
+   ``text`` is ``""`` (such as archived User prompts when
+   ``jarvis.messages.logUserPromptContent`` is ``false``), the card renders a
+   muted italic ``(content not logged)`` placeholder and omits the Requeue
+   button (there is no text payload to requeue).
 
    **Panel registration (``extension.ts`` — mirrors ``makeOpenMessageFlow``'s
    structure):**

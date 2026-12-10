@@ -1,6 +1,6 @@
 # Jarvis Message Flow
 
-An interactive D3 chord-diagram visualization of inter-agent message traffic, plus a message log viewer. Both are sourced from the Jarvis message archive, `.jarvis/messages/archive/`, which holds one file per archived message (received messages plus outgoing cross-workspace sends; the diagram loads the most recent 30 entries by default, expandable via the **+30** button).
+An interactive D3 chord-diagram visualization of inter-agent message traffic, plus a message log viewer. Both are sourced from the Jarvis message archive, `.jarvis/messages/archive/`, which holds one file per archived message (delivered messages, outgoing cross-workspace sends, and—when enabled in Jarvis Core—delivered Reminders, Heartbeats, and User prompts; the diagram loads the most recent 30 entries by default, expandable via the **+30** button).
 
 ## Features
 
@@ -9,7 +9,7 @@ An interactive D3 chord-diagram visualization of inter-agent message traffic, pl
 - **Time lens**: a two-handle range slider indexed by message rank (newest = rank 1) narrows the diagram to a window of messages. The handles never cross and can be moved with mouse or keyboard. Dragging a handle shows a tooltip with the message's timestamp. Leaving the start handle at rank 1 keeps the view live-tracking new messages; moving it anchors the window to a specific message instead
 - **+30** button loads another 30 older messages from the archive (30 → 60 → 90 → ...) so the lens can reach further back; the larger load is not kept when the diagram is closed
 - Hover an edge or a node for message count, time range, and a shortened sample of the message text
-- **Message log viewer** (**Jarvis: Open Message Log**, or the icon button next to the diagram button on the Messages title bar): every archived message, newest first, refreshing while scrolled to the top. **Requeue** on an entry copies that message back into the inbox for its original recipient (same sender and timestamp, archive unchanged) and shows a notification on success or failure; entries addressed to another workspace omit **Requeue**
+- **Message log viewer** (**Jarvis: Open Message Log**, or the icon button next to the diagram button on the Messages title bar): every archived message, newest first, refreshing while scrolled to the top. Metadata-only entries (such as User prompts while `jarvis.messages.logUserPromptContent` is `false`) show `(content not logged)` and omit **Requeue**. **Requeue** on an entry copies that message back into the inbox for its original recipient (same sender and timestamp, archive unchanged) and shows a notification on success or failure; entries addressed to another workspace omit **Requeue**
 - Click an Actor node to open its existing Agent Host chat; this does not create a missing chat (open the Actor from ACTORS for that)
 
 The diagram opens as an editor tab in the same fixed column used for entity docs (`context.md`, YAML config, agent files) — if you only have 2 editor columns open, the diagram and entity docs share that second column until you open a third.

@@ -123,11 +123,14 @@ describe('SPEC_FLOW_REQUEUE: requeueToInbox', () => {
         listeners.message({ data: { type: 'logData', payload: [
             { destination: 'Remote:workspace', sender: 'Lead', text: 'outgoing', timestamp: '2026-01-01T00:00:00.000Z' },
             { destination: 'Local', sender: 'Remote:workspace', text: 'incoming', timestamp: '2026-01-01T00:00:01.000Z' },
+            { destination: 'Local', sender: 'User', text: '', timestamp: '2026-01-01T00:00:02.000Z' },
         ] } } as MessageEvent);
         const rendered = buttons();
 
         expect(rendered.map(button => button.dataset.index)).toEqual(['1']);
         rendered[0].click();
         expect(posted).toContainEqual({ type: 'requeue', entry: expect.objectContaining({ destination: 'Local' }) });
+        expect(list.innerHTML).toContain('(content not logged)');
+        expect(rendered.map(button => button.dataset.index)).not.toContain('2');
     });
 });

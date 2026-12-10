@@ -66,8 +66,8 @@ function render(): void {
           <span><strong>${escapeHtml(e.sender)}</strong> &rarr; <strong>${escapeHtml(e.destination)}</strong></span>
           <span style="margin-left:auto;">${escapeHtml(formatTimestamp(e.timestamp))}</span>
         </div>
-        <div style="white-space:pre-wrap;word-wrap:break-word;font-size:13px;">${escapeHtml(e.text)}</div>
-        ${e.destination.includes(':') ? '' : `<div style="margin-top:8px;text-align:right;">
+        <div style="white-space:pre-wrap;word-wrap:break-word;font-size:13px;${e.text ? '' : 'font-style:italic;color:var(--vscode-descriptionForeground);'}">${e.text ? escapeHtml(e.text) : '(content not logged)'}</div>
+        ${e.destination.includes(':') || !e.text ? '' : `<div style="margin-top:8px;text-align:right;">
           <button class="requeue-btn" data-index="${i}" style="padding:4px 10px;font-size:11px;
               background:var(--vscode-button-background);color:var(--vscode-button-foreground);
               border:none;border-radius:3px;cursor:pointer;">Requeue</button>
