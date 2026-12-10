@@ -587,6 +587,18 @@ Message Queue Requirements
      ``deliverAt <= now`` and remove them from the file in the same
      synchronous read-modify-write step, so that no due reminder is returned
      twice
+   * AC-7: Writing ``reminders.yaml`` SHALL write the complete serialized YAML
+     to a unique sibling temporary file in the same directory and atomically
+     rename it over ``reminders.yaml``. Concurrent in-process mutations against
+     the same underlying ``reminders.yaml`` file (including symlink or
+     directory-junction aliases) SHALL be serialized via an in-process per-file
+     mutex keyed by canonical real path, and hard-linked targets
+     (``nlink > 1``) as well as dangling or cyclic symbolic links SHALL be
+     rejected explicitly without modifying or replacing the link. If writing or renaming fails, any previous ``reminders.yaml``
+     content SHALL remain intact and the writer SHALL attempt to remove the
+     temporary file; if removal fails for any reason other than ``ENOENT``,
+     the reported error SHALL surface both the original write/rename failure
+     and the temporary-file cleanup failure (including the temporary path).
 
 
 .. req:: Reminder Delivery via Poll Loop

@@ -8,6 +8,7 @@ import type { JarvisCoreApi } from 'jarvis-core';
 import { openKanbanPanel, refreshKanbanPanel } from './kanbanPanel';
 import { KanbanEditorProvider, refreshKanbanEditors, activeKanbanEditorUri } from './kanbanEditorProvider';
 import { BoardData, detailsError, filterValues, selectItems } from './boardQuery';
+import { withPathLock, writeFileAtomic } from './atomicWrite';
 
 // ── Board index ────────────────────────────────────────────────────────
 
@@ -82,6 +83,19 @@ function resolveBoardPath(folder: string, boardName: string | undefined): string
 // lineWidth 0: yaml would otherwise re-fold long scalars at 80 columns.
 function serializeBoard(doc: import('yaml').Document): string {
     return doc.toString({ lineWidth: 0 });
+}
+
+async function lockedBoardTool(
+    boardPath: string,
+    operation: () => Promise<vscode.LanguageModelToolResult>
+): Promise<vscode.LanguageModelToolResult> {
+    try {
+        return await withPathLock(boardPath, operation);
+    } catch (error) {
+        return new vscode.LanguageModelToolResult([
+            new vscode.LanguageModelTextPart(JSON.stringify({ error: `board operation failed: ${error}` })),
+        ]);
+    }
 }
 
 // ── Skeleton board template ────────────────────────────────────────────
@@ -390,15 +404,17 @@ export function activate(context: vscode.ExtensionContext): void {
             if (nameInput === undefined) { return; } // cancelled
 
             const boardPath = resolveBoardPath(ownerFolder, nameInput || undefined);
-            if (fs.existsSync(boardPath)) {
-                vscode.window.showWarningMessage(`Board "${path.basename(boardPath)}" already exists for this entity.`);
-                return;
-            }
+            return withPathLock(boardPath, async () => {
+                if (fs.existsSync(boardPath)) {
+                    vscode.window.showWarningMessage(`Board "${path.basename(boardPath)}" already exists for this entity.`);
+                    return;
+                }
 
-            const title = nameInput ? `${ownerLabel} — ${nameInput}` : ownerLabel;
-            await fs.promises.writeFile(boardPath, skeletonYaml(title));
-            vscode.window.showInformationMessage(`Created "${path.basename(boardPath)}" for "${ownerLabel}".`);
-            rebuildIndex(api);
+                const title = nameInput ? `${ownerLabel} — ${nameInput}` : ownerLabel;
+                await writeFileAtomic(boardPath, skeletonYaml(title));
+                vscode.window.showInformationMessage(`Created "${path.basename(boardPath)}" for "${ownerLabel}".`);
+                rebuildIndex(api);
+            });
         }
     ));
 
@@ -450,23 +466,30 @@ export function activate(context: vscode.ExtensionContext): void {
             }
 
             const boardPath = resolveBoardPath(ownerResult.folder, input.boardName);
-            if (fs.existsSync(boardPath)) {
-                return new vscode.LanguageModelToolResult([
-                    new vscode.LanguageModelTextPart(JSON.stringify({
-                        error: 'board already exists',
-                        path: boardPath,
-                    }))
-                ]);
-            }
+            return lockedBoardTool(boardPath, async () => {
+                if (fs.existsSync(boardPath)) {
+                    return new vscode.LanguageModelToolResult([
+                        new vscode.LanguageModelTextPart(JSON.stringify({
+                            error: 'board already exists',
+                            path: boardPath,
+                        }))
+                    ]);
+                }
 
-            const title = input.boardName || 'Board';
-            await fs.promises.mkdir(path.dirname(boardPath), { recursive: true });
-            await fs.promises.writeFile(boardPath, skeletonYaml(title));
-            rebuildIndex(api);
-            log.info(`[Kanban] created board: ${boardPath}`);
-            return new vscode.LanguageModelToolResult([
-                new vscode.LanguageModelTextPart(JSON.stringify({ path: boardPath }))
-            ]);
+                const title = input.boardName || 'Board';
+                try {
+                    await writeFileAtomic(boardPath, skeletonYaml(title));
+                } catch (error) {
+                    return new vscode.LanguageModelToolResult([
+                        new vscode.LanguageModelTextPart(JSON.stringify({ error: `write failed: ${error}` }))
+                    ]);
+                }
+                rebuildIndex(api);
+                log.info(`[Kanban] created board: ${boardPath}`);
+                return new vscode.LanguageModelToolResult([
+                    new vscode.LanguageModelTextPart(JSON.stringify({ path: boardPath }))
+                ]);
+            });
         }
     ));
 
@@ -587,6 +610,7 @@ export function activate(context: vscode.ExtensionContext): void {
             }
 
             const boardPath = resolveBoardPath(ownerResult.folder, input.boardName);
+            return lockedBoardTool(boardPath, async () => {
             if (!fs.existsSync(boardPath)) {
                 return new vscode.LanguageModelToolResult([
                     new vscode.LanguageModelTextPart(JSON.stringify({ error: 'board not found' }))
@@ -644,7 +668,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
             // 6. Serialize round-trip representation back to file
             try {
-                await fs.promises.writeFile(boardPath, serializeBoard(doc));
+                await writeFileAtomic(boardPath, serializeBoard(doc));
             } catch (e) {
                 return new vscode.LanguageModelToolResult([
                     new vscode.LanguageModelTextPart(JSON.stringify({ error: `failed to write file: ${e}` }))
@@ -657,6 +681,7 @@ export function activate(context: vscode.ExtensionContext): void {
             return new vscode.LanguageModelToolResult([
                 new vscode.LanguageModelTextPart(JSON.stringify({ path: boardPath, updated: true, itemId: input.itemId }))
             ]);
+            });
         }
     ));
 
@@ -677,6 +702,7 @@ export function activate(context: vscode.ExtensionContext): void {
             }
 
             const boardPath = resolveBoardPath(ownerResult.folder, input.boardName);
+            return lockedBoardTool(boardPath, async () => {
             if (!fs.existsSync(boardPath)) {
                 return new vscode.LanguageModelToolResult([
                     new vscode.LanguageModelTextPart(JSON.stringify({ error: 'board not found' }))
@@ -771,7 +797,7 @@ export function activate(context: vscode.ExtensionContext): void {
             // Set nextId
             doc.set('nextId', itemId + 1);
 
-            try { await fs.promises.writeFile(boardPath, serializeBoard(doc)); }
+            try { await writeFileAtomic(boardPath, serializeBoard(doc)); }
             catch (e) { return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify({ error: `write failed: ${e}` }))]); }
 
             log.info(`[Kanban] added item #${itemId} to ${boardPath}`);
@@ -779,6 +805,7 @@ export function activate(context: vscode.ExtensionContext): void {
             return new vscode.LanguageModelToolResult([
                 new vscode.LanguageModelTextPart(JSON.stringify({ path: boardPath, added: true, itemId }))
             ]);
+            });
         }
     ));
 
@@ -796,6 +823,7 @@ export function activate(context: vscode.ExtensionContext): void {
             }
 
             const boardPath = resolveBoardPath(ownerResult.folder, input.boardName);
+            return lockedBoardTool(boardPath, async () => {
             if (!fs.existsSync(boardPath)) {
                 return new vscode.LanguageModelToolResult([
                     new vscode.LanguageModelTextPart(JSON.stringify({ error: 'board not found' }))
@@ -827,7 +855,7 @@ export function activate(context: vscode.ExtensionContext): void {
             const itemsSeq = doc.get('items') as import('yaml').YAMLSeq;
             itemsSeq.delete(itemIndex);
 
-            try { await fs.promises.writeFile(boardPath, serializeBoard(doc)); }
+            try { await writeFileAtomic(boardPath, serializeBoard(doc)); }
             catch (e) { return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify({ error: `write failed: ${e}` }))]); }
 
             log.info(`[Kanban] deleted item #${input.itemId} from ${boardPath}`);
@@ -835,6 +863,7 @@ export function activate(context: vscode.ExtensionContext): void {
             return new vscode.LanguageModelToolResult([
                 new vscode.LanguageModelTextPart(JSON.stringify({ path: boardPath, deleted: true, itemId: input.itemId }))
             ]);
+            });
         }
     ));
 
@@ -924,6 +953,7 @@ export function activate(context: vscode.ExtensionContext): void {
             }
 
             const boardPath = resolveBoardPath(ownerResult.folder, input.boardName);
+            return lockedBoardTool(boardPath, async () => {
             if (!fs.existsSync(boardPath)) {
                 return new vscode.LanguageModelToolResult([
                     new vscode.LanguageModelTextPart(JSON.stringify({ error: 'board not found' }))
@@ -1040,7 +1070,7 @@ export function activate(context: vscode.ExtensionContext): void {
                     return makeError(`Unknown operation "${input.operation}".`);
             }
 
-            try { await fs.promises.writeFile(boardPath, serializeBoard(doc)); }
+            try { await writeFileAtomic(boardPath, serializeBoard(doc)); }
             catch (e) { return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify({ error: `write failed: ${e}` }))]); }
 
             log.info(`[Kanban] ${input.operation} "${input.fieldName}" on ${boardPath}`);
@@ -1048,6 +1078,7 @@ export function activate(context: vscode.ExtensionContext): void {
             return new vscode.LanguageModelToolResult([
                 new vscode.LanguageModelTextPart(JSON.stringify({ path: boardPath, updated: true, operation: input.operation }))
             ]);
+            });
         }
     ));
 

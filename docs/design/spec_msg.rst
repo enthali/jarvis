@@ -929,8 +929,7 @@ Message Queue Design Specifications
       }
 
       function writeReminders(filePath: string, list: Reminder[]): void {
-        fs.mkdirSync(path.dirname(filePath), { recursive: true });
-        fs.writeFileSync(filePath, yaml.dump({ reminders: list }));
+        writeFileAtomicSync(filePath, yaml.dump({ reminders: list }));
       }
 
       function addReminder(
@@ -1000,6 +999,67 @@ Message Queue Design Specifications
    * ``log`` is the shared ``LogOutputChannel`` set via a module-level setter
      ``setRemindersLogger(log)`` called once during ``activate()``; the
      malformed-file warning is skipped when no logger is set
+   * **Atomic writes & per-path mutex (``REQ_MSG_REMINDERS_PERSIST`` AC-7):**
+     Core provides ``packages/core/src/engine/core/atomicWrite.ts`` exporting:
+
+     * ``canonicalPath(filePath: string): string`` — resolves symlinks and
+       Windows directory junctions via ``fs.realpathSync.native`` (resolving
+       the nearest existing ancestor directory and re-attaching remaining
+       segments when the leaf does not yet exist) so aliases pointing to the
+       same physical file share one canonical path; lock keys lowercase the
+       canonical path on ``win32``.
+     * ``withPathLock<T>(filePath: string, fn: () => Promise<T> | T): Promise<T>``
+       — in-process FIFO promise-chain mutex keyed by canonical real path
+       (case-folded on ``win32``); releases the slot in ``finally`` so an error
+       never deadlocks subsequent callers on that file, while distinct files
+       execute concurrently.
+     * ``writeFileAtomicSync(filePath: string, content: string, options?: { replaceFile?: (src: string, dst: string) => void; removeTemp?: (tempPath: string) => void }): void``
+       — checks ``lstatSync`` on ``filePath`` (and on the canonicalized parent
+       plus leaf name) when ``realpathSync.native`` cannot resolve it: if an
+       entry exists there as a symbolic link (dangling or cyclic), rejects
+       explicitly without modifying or replacing the link. Otherwise resolves
+       ``targetPath = canonicalPath(filePath)``, rejects explicitly if
+       ``targetPath`` exists with ``lstatSync(targetPath).nlink > 1`` (so
+       hard-linked files are never silently detached), creates parent
+       directories if needed, writes ``content`` as UTF-8 to a unique sibling
+       temporary file ``.<basename>.<pid>.<uuid>.tmp`` in
+       ``path.dirname(targetPath)``, and atomically renames it over
+       ``targetPath`` (via ``options.replaceFile`` or ``fs.renameSync``). On
+       any write or rename error, removes the temporary file (via
+       ``options.removeTemp`` or ``fs.unlinkSync``): if removal succeeds or
+       fails with ``ENOENT``, rethrows the original error; if removal fails
+       with any other error, throws an ``Error`` whose message names both the
+       original failure and the cleanup failure with ``tempPath`` (and sets
+       ``cause`` to the original error).
+     * ``writeReminders`` delegates to ``writeFileAtomicSync`` while preserving
+       the synchronous public signatures of ``readReminders``,
+       ``writeReminders``, ``addReminder``, ``removeReminder``, and
+       ``popDueReminders`` (``REQ_MSG_REMINDERS_PERSIST`` AC-5, AC-6).
+     * Async reminder mutation entry points (``createSetReminderHandler`` and
+       ``createCancelReminderHandler`` in
+       ``packages/core/src/apps/session/reminderRuntime.ts``, plus an exported
+       ``withRemindersLock`` wrapper in ``reminders.ts`` for any async
+       read-modify-write caller) serialize per-file mutations through
+       ``withPathLock(filePath, ...)``.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``writeReminders`` writes to a unique sibling ``.tmp`` file in the
+     canonical target directory and atomically renames it over
+     ``reminders.yaml``; hard-linked targets (``nlink > 1``) and dangling or
+     cyclic symbolic links are rejected explicitly without modifying or
+     replacing the link. When write or rename fails, existing
+     ``reminders.yaml`` bytes remain intact, the temporary file is removed when
+     permitted, and any non-``ENOENT`` cleanup failure is surfaced alongside
+     the original error and temporary path.
+   * AC-2: Parallel in-process mutations against the same underlying
+     ``reminders.yaml`` file (including symlink/junction aliases, through
+     ``withRemindersLock`` or concurrent reminder tool calls) serialize cleanly
+     without losing updates, and a rejected mutation does not block subsequent
+     calls on the same file.
+   * AC-3: Existing synchronous ``readReminders``, ``writeReminders``,
+     ``addReminder``, ``removeReminder``, and ``popDueReminders`` signatures
+     and behaviour remain intact.
 
 
 .. spec:: Reminder Poll Loop Integration
