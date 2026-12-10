@@ -1,6 +1,6 @@
 # Change Contract: atomic-file-writes
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager@<br>
 **Assigned crew:** Crew1<br>
@@ -30,6 +30,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 | 2026-12-09 | 23:31 | Developer@Crew1 | Quality@Crew1 | Corrected dangling/cyclic link handling in both writers: ancestor walking now lstat-checks unresolved entries and rejects symbolic links; Kanban LM tools convert lock/path rejection to `{ error }` including creation. Compiled WSL probes preserve both dangling and cyclic links. Affected 103 pass / 3 native-symlink skips on Windows; full 1,294 pass / 3 skips, compiles and six VSIXs pass. |
 | 2026-12-09 | 23:34 | Quality@Crew1 | User | Independently verified the final link rejection, ordinary writes and package regressions. Quality records `proceed` with no open findings. Direct User Validation is pending in unattended mode. |
 | 2026-12-10 | 03:39 | Quality@Crew1 | Project Manager@ | Recorded the User's acceptance of the verified K26 outcome. No separate manual run was reported. Integration and closure remain pending. |
+| 2026-12-10 | 03:50 | Project Manager | none | Squash-integrated as 74db51b6; Closure complete; Contract closed. |
 
 ## Intent And Outcome
 
@@ -62,7 +63,7 @@ A test fires parallel read-modify-write updates against one board file and one r
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved (User 2026-12-09) | approved |
 | Contract release | yes | User | User authorization to start the change; User authorized starting K26 in unattended mode including Contract release (2026-12-09 22:52 CET) | approved |
-| Version control | yes | Project Manager | Local branch `feature/atomic-file-writes`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/atomic-file-writes`; squash-integrated into `development` at closure; the branch is retained | merged |
 | Product specification | yes | Architect | `REQ_MSG_REMINDERS_PERSIST` (AC-7), `SPEC_MSG_REMINDERSTORE`, `REQ_KAN_ATOMICWRITE`, and `SPEC_KAN_ATOMICWRITE` updated/added; strict Sphinx (0 warnings) and 28/28 spec tests pass | complete |
 | Infrastructure impact | yes | Admin | Confirmed directly against `packages/core/*`, `packages/kanban/*`, `.gitignore`, and `.github/workflows/{release,docs}.yml`: no dependency, build, packaging, ignore, or CI workflow changes required (`npm run compile:packages`, Core/Kanban `build.js`, `npx vsce ls --no-dependencies`, and 63/63 targeted tests verified) | complete |
 | Documentation impact | yes | Technical Writer | Swept `README.md`, `docs/user guides/`, and `packages/*/README.md`: internal persistence safety only, no user-facing doc changes needed; `docs/build.ps1 -Clean` passed (0 warnings) | not applicable |
@@ -242,7 +243,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending
+**Status:** complete
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `atomic-file-writes`, and integrates `feature/atomic-file-writes`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/atomic-file-writes` into `development`.
@@ -250,14 +251,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew1 status --short` is empty and `git -C Crew1 checkout --detach development` succeeds (keeping `Crew1` held and escalating if either check fails) before releasing `development` and `Crew1`, so another Contract never touches `development` or `Crew1` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** Kanban board writes and `reminders.yaml` writes are serialized per canonical path and written atomically through a `.tmp` rename; unresolved links and cleanup failures are reported instead of hidden. Accepted by the User ("Approved") on the verified Quality evidence, with no separate manual run. Squash-integrated into `development` as `74db51b6`; statistics in `.syspilot/stats/atomic-file-writes-stat.md` (window overlaps other crews' sessions). PM review of the two `USER REVIEW REQUIRED` points: package-local `atomicWrite.ts` helpers and L1/L2 specification placement both follow existing patterns and stay as decided.
