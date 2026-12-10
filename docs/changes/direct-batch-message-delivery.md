@@ -1,6 +1,6 @@
 # Change Contract: direct-batch-message-delivery
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
 **Assigned crew:** Crew2<br>
@@ -47,6 +47,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 | 2026-12-10 | 06:46 | Architect@Crew2 | Quality@Crew2 | Resolved remaining F5 items: fixed `AC_MSG_SEND_JOURNEY` step 4 batch count (`0 → 2`, both delivered in one FIFO batch), aligned `AC_ACTOR_PHASE1_MESSAGE` and `AC_RES_MUTEX_JOURNEY` step 3 to observe direct framed delivery, and added explicit pause precondition for `TestTarget` in `AC_MSGLOG_JOURNEY`; updated Affected Artifacts dispositions; strict Sphinx exit 0, 28/28 spec lint tests. |
 | 2026-12-10 | 06:48 | Quality@Crew2 | User | F1–F5 verified; Quality proceeds. The live two-Actor validation and the User's decision are pending. |
 | 2026-12-10 | 07:31 | Quality@Crew2 | Project Manager | Recorded the User's explicit K98 acceptance after live direct delivery and multi-recipient sending. Integration and closure remain with the PM. |
+| 2026-12-10 | 07:40 | Project Manager | none | Integrated as `750047ae` on `development`; Closure complete; Contract closed. |
 
 ## Intent And Outcome
 
@@ -79,7 +80,7 @@ Tests with the wire shape of the installed host: in-place update of a waiting en
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved (User 2026-12-10) | approved |
 | Contract release | yes | User | User authorization to start the change; User authorized starting the change in unattended mode including Contract release (2026-12-10 05:08 CET) | approved |
-| Version control | yes | Project Manager | Local branch `feature/direct-batch-message-delivery`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/direct-batch-message-delivery`; squash-integrated into `development` at closure; the branch is retained | merged |
 | Product specification | yes | Architect | Updated `US_COM_AUTHORITY`, `US_COM_DELIVERY` (`us_com.rst`), `REQ_COM_NOTIFY`, `REQ_COM_INJECT` (`req_com.rst`), `SPEC_COM_INBOX`, `SPEC_COM_INJECT` (`spec_com.rst`), `SPEC_MSG_QUEUESTORE`, `SPEC_MSG_AUDITLOG` (`spec_msg.rst`), `AC_AUTODELIVERY_JOURNEY` (`ac_autodelivery.rst`), `AC_MSG_SEND_JOURNEY`, `AC_MSG_CHAT_JOURNEY` (`ac_msgqueue.rst`), `AC_ACTOR_PHASE1_MESSAGE` (`ac_actor_phase1.rst`), `AC_MSGLOG_JOURNEY` (`ac_messagelogging.rst`), `AC_RES_MUTEX_JOURNEY` (`ac_resources.rst`); strict Sphinx exit 0, 28/28 spec lint tests | approved |
 | Infrastructure impact | yes | Admin | Confirmed against live `Crew2` infrastructure: no build, `.vscodeignore`, `.gitignore`, `WORKSPACE_PATHS`, or CI workflow changes required; `.github/instructions/jarvis-actor.{kernel,resources}.instructions.md` verified git-ignored runtime-provisioned copies from `packages/core/assets/instructions/`; `npm run compile:packages`, `node packages/core/build.js --minify` (`320.6kb`), K98-scoped ESLint (`0` errors), and `11` baseline Vitest suites (`179/179`) verified; 6-VSIX Quality check and instruction test guards recorded | completed |
 | Documentation impact | yes | Technical Writer | Updated `README.md`, `packages/core/README.md`, `docs/user guides/core.md`, `docs/user guides/flow.md`, and `docs/user guides/getting-started.md` at `ffa54773`; `docs/build.ps1 -Clean` passed | done |
@@ -87,7 +88,7 @@ Tests with the wire shape of the installed host: in-place update of a waiting en
 | Test design | yes | Tester | Requirement-level tests and validation procedures trace to the changed specification | done (see Test Design) |
 | Quality review and test execution | yes | Quality | F1–F4 verified at `9bcbf94b` (1,330 tests passed, 3 skipped; all package builds and six VSIX checks passed). F5 acceptance delta at `956eb88a`: strict Sphinx, 28 spec tests, and semantic review passed; no executable changes | proceed |
 | User validation | yes | User | User explicitly replied `Approved` after live Actor messaging in the Extension Development Host: Session 1 received the reply, multi-recipient sending worked, and delivery felt substantially faster (2026-12-10 07:30 CET). | accepted |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded; squash `750047ae` on `development`, statistics in `.syspilot/stats/direct-batch-message-delivery-stat.md` | complete |
 
 ## Resources
 
@@ -291,7 +292,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending
+**Status:** complete
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `direct-batch-message-delivery`, and integrates `feature/direct-batch-message-delivery`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/direct-batch-message-delivery` into `development`.
@@ -299,14 +300,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew2 status --short` is empty and `git -C Crew2 checkout --detach development` succeeds (keeping `Crew2` held and escalating if either check fails) before releasing `development` and `Crew2`, so another Contract never touches `development` or `Crew2` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew2` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew2` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew2` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew2` are released.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** Accepted by the User (07:30 CET, live two-Actor validation). Squash-merged into `development` as `750047ae`; the feature branch is retained. Actor messages arrive as framed text via `chat/pendingMessageSet`; `jarvis_receiveMessage` stays as a passive legacy tool. The statistics window counts all actors of the repository sessions, so it includes concurrent K96/K97 activity (Architect@Crew1).
