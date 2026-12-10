@@ -12,6 +12,7 @@ import {
     fileUri, folderKey, listAllSessions, modifiedTime, sessionHasFolder, unwrapSnapshot,
     type AhpLog, type HostLink, type SessionSummary,
 } from './protocol';
+import type { JarvisAutomationTarget } from './automations';
 
 export interface ToolCallContext {
     /** Address of the session of the calling chat, taken from the envelope of the tool call, never from the tool input. */
@@ -225,6 +226,24 @@ export class MessagePath {
         const clear = (): void => { if (this.creating.get(req.address) === run) { this.creating.delete(req.address); } };
         run.then(clear, clear);
         return run;
+    }
+
+    async resolveActorTarget(
+        actor: string,
+        session: string,
+        workingFolder: string
+    ): Promise<JarvisAutomationTarget> {
+        const state = await this.snapshot(session);
+        const chat = typeof state.defaultChat === 'string' ? state.defaultChat : undefined;
+        if (!chat) { throw new Error(`session ${session} has no default chat`); }
+        const provider = typeof state.provider === 'string' ? state.provider : session.split(':')[0];
+        return {
+            actor,
+            session,
+            chat,
+            provider,
+            workingDirectories: [fileUri(workingFolder)],
+        };
     }
 
     private async findOrCreate(req: ActorChatRequest): Promise<ActorChat> {

@@ -8,15 +8,21 @@ import * as path from 'path';
 import * as configPaths from './engine/core/configPaths';
 import { MessageTreeProvider, SessionGroupNode, MessageLeafNode } from './apps/session/messageTreeProvider';
 import { RemindersTreeProvider, ReminderNode } from './apps/session/remindersTreeProvider';
-import { activateHeartbeat, HeartbeatScheduler, HeartbeatJob, HeartbeatStep, listAvailableModels, formatModelEntry } from './apps/session/heartbeat';
-import { JobNode } from './apps/session/heartbeatTreeProvider';
+import { listAvailableModels, formatModelEntry } from './engine/core/modelCatalog';
+import { HeartbeatTreeProvider, type JobNode } from './apps/session/heartbeatTreeProvider';
+import {
+    HeartbeatController,
+    createListJobsHandler,
+    createRegisterJobHandler,
+    createRemoveJobHandler,
+    heartbeatName,
+    type HeartbeatOptions,
+} from './apps/session/heartbeatRuntime';
+import { isScheduledHeartbeat } from './engine/ahp/automations';
 import { JarvisEngine } from './engine/core/coreApi';
 import type { JarvisCoreApi } from './engine/core/types';
 import { deleteMessage, appendMessage, appendMessageRecord, archiveMessage, consumeMessages, lookupBatchIds, popMessage, readArchive, readDeliveryPaused, pauseDelivery, resumeDelivery, readQueue, markNotified, migrateLegacyMessageStore, setMessageStoreLogger } from './engine/sessions/messageQueue';
-import { removeReminder, setRemindersLogger } from './apps/session/reminders';
-import { processDueReminders } from './apps/session/reminderDelivery';
-import { createCancelReminderHandler, createListRemindersHandler, createSetReminderHandler, findReminderLine } from './apps/session/reminderRuntime';
-import { getValidDestinations } from './engine/sessions/sessionLookup';
+import { createCancelReminderHandler, createListRemindersHandler, createSetReminderHandler } from './apps/session/reminderRuntime';
 import { DEFAULT_INIT_PROMPT } from './engine/sessions/actorStartupPrompt';
 import { checkForUpdates } from './engine/core/updateCheck';
 import { removeLegacyHookFiles } from './engine/core/legacyHookFiles';
@@ -40,8 +46,6 @@ import { ResourceStore } from './engine/resources/resourceStore';
 import { createResourceTools } from './engine/resources/resourceTools';
 import { ResourceTreeProvider, type ResourceTreeNode } from './apps/session/resourceTreeProvider';
 import * as workspaceRegistry from './engine/core/workspaceRegistry';
-
-import { CronExpressionParser } from 'cron-parser';
 
 let ahpClient: AhpClient | undefined;
 
@@ -69,7 +73,6 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     // Implementation: SPEC_DEV_LOGCHANNEL
     const log = vscode.window.createOutputChannel('Jarvis', { log: true });
     context.subscriptions.push(log);
-    setRemindersLogger(log);
     setIgnoreManagerLogger(log);
     setAssetProvisioningLogger(log);
     setActorAgentLogger(log);
@@ -110,6 +113,10 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     // Hook files of earlier versions (SPEC_CFG_HOOKCLEANUP): removed once per activation, never blocks it.
     const workspaceRoot = configPaths.getWorkspaceRoot();
     if (workspaceRoot) {
+        const legacyReminders = configPaths.getRemindersPath();
+        if (legacyReminders && fs.existsSync(legacyReminders)) {
+            log.warn(`[CFG] ${legacyReminders} is a legacy reminders file; reminders now use Agent Host automations and the file was left unchanged`);
+        }
         removeLegacyHookFiles(workspaceRoot, log).catch(err => log.warn(`[CFG] Removal of old hook files failed: ${err instanceof Error ? err.message : err}`));
     }
 
@@ -184,16 +191,30 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
 
     const activity = new ActorActivity(() => actorScanner.actors.map(actor => ({ id: actor.id, name: actor.name, workingFolder: workingFolderOf(actor) })), () => actorTreeProvider?.refresh());
 
-    actorTreeProvider = new ActorTreeProvider(actorScanner, activity, {
-        readActorChatHistory: async (name, folder) => ahpClient?.readActorChatHistory(name, folder),
-        workingFolder: workingFolderOf,
-        days: () => vscode.workspace.getConfiguration('jarvis.actors').get<number>('recentFilesDays', 7),
-        showTouched: () => vscode.workspace.getConfiguration('jarvis.actors').get<boolean>('recentFilesShowTouched', true),
-        showByDate: () => vscode.workspace.getConfiguration('jarvis.actors').get<boolean>('recentFilesShowByDate', true),
-        hideContext: () => vscode.workspace.getConfiguration('jarvis.actors').get<boolean>('recentFilesHideContext', true),
-        now: () => Date.now(),
-    });
+    actorTreeProvider = new ActorTreeProvider(
+        actorScanner,
+        activity,
+        {
+            readActorChatHistory: async (name, folder) => ahpClient?.readActorChatHistory(name, folder),
+            workingFolder: workingFolderOf,
+            days: () => vscode.workspace.getConfiguration('jarvis.actors').get<number>('recentFilesDays', 7),
+            showTouched: () => vscode.workspace.getConfiguration('jarvis.actors').get<boolean>('recentFilesShowTouched', true),
+            showByDate: () => vscode.workspace.getConfiguration('jarvis.actors').get<boolean>('recentFilesShowByDate', true),
+            hideContext: () => vscode.workspace.getConfiguration('jarvis.actors').get<boolean>('recentFilesHideContext', true),
+            now: () => Date.now(),
+        },
+        {
+            showReminders: () => vscode.workspace.getConfiguration('jarvis.reminders').get<boolean>('showInActorTree', true),
+            showHeartbeats: () => vscode.workspace.getConfiguration('jarvis.heartbeat').get<boolean>('showInActorTree', true),
+        }
+    );
     const treeProvider = actorTreeProvider;
+    context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
+        if (event.affectsConfiguration('jarvis.reminders.showInActorTree')
+            || event.affectsConfiguration('jarvis.heartbeat.showInActorTree')) {
+            treeProvider.refresh();
+        }
+    }));
     engine.setMarker((id, icon, priority) => treeProvider.mark(id, icon, priority));
     engine.setIndicator((id, icon, priority) => treeProvider.indicate(id, icon, priority));
     // Jarvis AHP client and its message path (SPEC_COM_CLIENTMODULE, SPEC_COM_TOOLS, SPEC_COM_INBOX).
@@ -274,6 +295,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             userDataDir,
             fallbackUserDataDirs: desktopRegistryDirs(),
             clientVersion: context.extension.packageJSON.version,
+            automationsWorkspace: ahpWorkspace,
             log: (severity, text) => log[severity](`[AHP] ${text}`),
             messagePath: ahpWorkspace ? {
                 actors: () => actorScanner.actors.map(a => ({ name: a.name, workingFolder: workingFolderOf(a) })),
@@ -314,6 +336,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
                 }) : [])],
             } : undefined,
         });
+        actorTreeProvider.setAutomations(ahpClient.automations);
         context.subscriptions.push(
             { dispose: () => ahpClient?.dispose() },
             { dispose: ahpClient.onSessionsChanged(sessions => activity.update(sessions)) },
@@ -322,6 +345,13 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         ahpClient.start();
         context.subscriptions.push({
             dispose: ahpClient.onToolCallComplete(chat => treeProvider.refreshChat(chat)),
+        });
+        context.subscriptions.push({
+            dispose: ahpClient.automations.onCompleted(entry => {
+                if (entry.kind !== 'reminder') { return; }
+                void ahpClient!.automations.remove(entry.resource)
+                    .catch(error => log.warn(`[MSG] Cannot remove completed reminder ${entry.id}: ${error instanceof Error ? error.message : error}`));
+            }),
         });
     } else {
         log.warn(`[AHP] client not started: cannot derive the user data folder from ${context.globalStorageUri.fsPath}`);
@@ -416,8 +446,9 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         );
     }
 
-    // Heartbeat scheduler — created conditionally inside heartbeat block
-    let scheduler: HeartbeatScheduler | undefined;
+    let heartbeatController: HeartbeatController | undefined;
+    let heartbeatTreeProvider: HeartbeatTreeProvider | undefined;
+    let heartbeatOptions: HeartbeatOptions | undefined;
 
     // Trigger initial scan, then start the scanner-owned rescan timer
     // (SPEC_ACTOR_SCANNER — replaces the old heartbeat-job-based Rescan).
@@ -428,12 +459,73 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     }
     syncScannerTimer();
 
-    // One-time cleanup: remove the legacy heartbeat-job-based Rescan, now
-    // superseded by actorScanner's own timer.
     if (cfg.get<boolean>('heartbeat.enabled', true)) {
-        scheduler = activateHeartbeat(context, messageProvider, resolveMessagesPath, log, actorScanner);
-        engine.setScheduler(scheduler);
-        void scheduler.unregisterJob('Jarvis: Rescan');
+        const legacyHeartbeat = configPaths.getHeartbeatPath();
+        if (legacyHeartbeat && fs.existsSync(legacyHeartbeat)) {
+            log.warn(`[CFG] ${legacyHeartbeat} is a legacy Heartbeat file; Heartbeats now use Agent Host automations and the file was left unchanged`);
+        }
+        if (ahpClient) {
+            heartbeatOptions = {
+                automations: () => ahpClient?.automations,
+                resolveTarget: async actor => ahpClient!.resolveActorTarget(await resolveActorForChat(actor)),
+                defaultIntervalSec: () => Math.max(
+                    10,
+                    vscode.workspace.getConfiguration('jarvis').get<number>('heartbeatInterval', 60)
+                ),
+                info: text => log.info(text),
+                warn: text => log.warn(text),
+            };
+            heartbeatController = new HeartbeatController(heartbeatOptions);
+            heartbeatTreeProvider = new HeartbeatTreeProvider(ahpClient.automations);
+            const heartbeatView = vscode.window.createTreeView('jarvisHeartbeat', {
+                treeDataProvider: heartbeatTreeProvider,
+                showCollapseAll: true,
+            });
+            const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left);
+            const updateStatus = (): void => {
+                const entries = ahpClient!.automations.list({ kind: 'heartbeat' })
+                    .filter(isScheduledHeartbeat)
+                    .filter(entry => entry.enabled)
+                    .sort((left, right) =>
+                        Date.parse(left.nextRunAt ?? left.runAt) - Date.parse(right.nextRunAt ?? right.runAt)
+                    );
+                if (entries.length === 0) { status.hide(); return; }
+                const next = entries[0];
+                const at = new Date(next.nextRunAt ?? next.runAt)
+                    .toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                status.text = `$(clock) ${heartbeatName(next)} ${at}`;
+                status.show();
+            };
+            updateStatus();
+            context.subscriptions.push(
+                heartbeatController,
+                heartbeatTreeProvider,
+                heartbeatView,
+                status,
+                { dispose: ahpClient.automations.onChanged(updateStatus) },
+                vscode.commands.registerCommand('jarvis.runJob', async (node: JobNode | { entry: JobNode['entry'] }) => {
+                    try {
+                        await heartbeatController!.runNow(node.entry);
+                        void vscode.window.showInformationMessage(`Heartbeat '${heartbeatName(node.entry)}' started.`);
+                    } catch (error) {
+                        log.warn(`[Heartbeat] run now failed: ${error instanceof Error ? error.message : error}`);
+                    }
+                }),
+                vscode.commands.registerCommand('jarvis.pauseHeartbeatJob', async (node: JobNode | { entry: JobNode['entry'] }) => {
+                    try { await heartbeatController!.pause(node.entry); }
+                    catch (error) { log.warn(`[Heartbeat] pause failed: ${error instanceof Error ? error.message : error}`); }
+                }),
+                vscode.commands.registerCommand('jarvis.resumeHeartbeatJob', async (node: JobNode | { entry: JobNode['entry'] }) => {
+                    try { await heartbeatController!.resume(node.entry); }
+                    catch (error) { log.warn(`[Heartbeat] resume failed: ${error instanceof Error ? error.message : error}`); }
+                }),
+                vscode.commands.registerCommand('jarvis.cancelHeartbeatJob', async (node: JobNode | { entry: JobNode['entry'] }) => {
+                    try { await heartbeatController!.cancel(node.entry); }
+                    catch (error) { log.warn(`[Heartbeat] cancel failed: ${error instanceof Error ? error.message : error}`); }
+                }),
+                vscode.commands.registerCommand('jarvis.refreshHeartbeat', () => heartbeatTreeProvider?.reload()),
+            );
+        }
     } else {
         log.info('[CFG] Heartbeat feature disabled');
     }
@@ -446,9 +538,12 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         context.subscriptions.push(messageView);
 
         if (cfg.get<boolean>('reminders.enabled', true)) {
-            remindersProvider = new RemindersTreeProvider();
-            const remindersView = vscode.window.createTreeView('jarvisReminders', { treeDataProvider: remindersProvider, showCollapseAll: true });
-            context.subscriptions.push(remindersView);
+            if (ahpClient) {
+                remindersProvider = new RemindersTreeProvider(ahpClient.automations);
+                context.subscriptions.push(remindersProvider);
+                const remindersView = vscode.window.createTreeView('jarvisReminders', { treeDataProvider: remindersProvider, showCollapseAll: true });
+                context.subscriptions.push(remindersView);
+            }
         } else {
             log.info('[CFG] Reminders feature disabled');
         }
@@ -581,36 +676,6 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         }
     );
 
-    // Open heartbeat job command (SPEC_EXP_HEARTBEAT_OPENFILE)
-    const openHeartbeatJobCommand = vscode.commands.registerCommand(
-        'jarvis.openHeartbeatJob',
-        async (node: JobNode) => {
-            const configPath = configPaths.getHeartbeatPath();
-            if (!configPath) {
-                vscode.window.showWarningMessage('Jarvis: No workspace folder; cannot open heartbeat config.');
-                return;
-            }
-            const uri = vscode.Uri.file(configPath);
-            let lineIndex = 0;
-            try {
-                const doc = await vscode.workspace.openTextDocument(uri);
-                const target = `name: ${node.job.name}`;
-                for (let i = 0; i < doc.lineCount; i++) {
-                    if (doc.lineAt(i).text.includes(target)) {
-                        lineIndex = i;
-                        break;
-                    }
-                }
-                const range = new vscode.Range(lineIndex, 0, lineIndex, 0);
-                const editor = await vscode.window.showTextDocument(doc);
-                editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
-                editor.selection = new vscode.Selection(range.start, range.start);
-            } catch {
-                vscode.window.showWarningMessage(`Jarvis: Cannot open heartbeat config: ${configPath}`);
-            }
-        }
-    );
-
     // Open message file command (SPEC_EXP_MESSAGE_OPENFILE)
     const openMessageFileCommand = vscode.commands.registerCommand(
         'jarvis.openMessageFile',
@@ -705,65 +770,25 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
 
     // --- Core LM tools ---
 
-    // Job destination validation helper
-    async function validateJobDestinations(steps: HeartbeatStep[]): Promise<void> {
-        const validNames = getValidDestinations(actorScanner);
-        for (const step of steps) {
-            if (step.type === 'queue' && step.destination) {
-                if (!validNames.includes(step.destination)) {
-                    const sorted = [...validNames].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
-                    const listStr = sorted.length > 0 ? sorted.join(', ') : '(none)';
-                    throw new Error(`Destination session "${step.destination}" does not exist.\nValid destinations: ${listStr}`);
-                }
-            }
-        }
-    }
-
-    // registerJob
-    const registerJobTool = engine.registerTool('jarvis_registerJob',
-        'Registers (or updates) a heartbeat job with the given name, cron schedule, and steps.',
-        async (options: vscode.LanguageModelToolInvocationOptions<any>, _token: vscode.CancellationToken) => {
-            const { name, schedule, steps } = options.input;
-            await validateJobDestinations(steps);
-            const job: HeartbeatJob = { name, schedule, steps };
-            await scheduler!.registerJob(job);
-            log.info(`[Heartbeat] registerJob: name="${name}", schedule="${schedule}"`);
-            return new vscode.LanguageModelToolResult([
-                new vscode.LanguageModelTextPart(`Job '${name}' registered with schedule '${schedule}'`)
-            ]);
-        }
+    const heartbeatToolOptions = heartbeatOptions ?? {
+        automations: () => undefined,
+        resolveTarget: async (actor: string) => { throw new Error(`Actor not available while Heartbeats are disabled: ${actor}`); },
+        defaultIntervalSec: () => 60,
+    };
+    const registerJobTool = engine.registerTool(
+        'jarvis_registerJob',
+        'Registers or updates an Actor Heartbeat.',
+        createRegisterJobHandler(heartbeatToolOptions)
     );
-
-    // unregisterJob
-    const unregisterJobTool = engine.registerTool('jarvis_unregisterJob',
-        'Removes a heartbeat job by name.',
-        async (options: vscode.LanguageModelToolInvocationOptions<any>, _token: vscode.CancellationToken) => {
-            const { name } = options.input;
-            const existed = scheduler!.currentJobs.some(j => j.name === name);
-            await scheduler!.unregisterJob(name);
-            log.info(`[Heartbeat] unregisterJob: name="${name}", existed=${existed}`);
-            const text = existed ? `Job '${name}' unregistered` : `Job '${name}' not found`;
-            return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(text)]);
-        }
+    const removeJobTool = engine.registerTool(
+        'jarvis_removeJob',
+        'Removes an Actor Heartbeat by name or id.',
+        createRemoveJobHandler(heartbeatToolOptions, heartbeatController)
     );
-
-    // listJobs
-    function jobDescriptor(job: HeartbeatJob): { name: string; schedule: string; enabled: boolean; nextFire: string | null } {
-        const enabled = job.enabled !== false;
-        let nextFire: string | null = null;
-        if (enabled && job.schedule !== 'manual') {
-            try { nextFire = CronExpressionParser.parse(job.schedule).next().toDate().toISOString(); } catch { nextFire = null; }
-        }
-        return { name: job.name, schedule: job.schedule, enabled, nextFire };
-    }
-
-    const listJobsTool = engine.registerTool('jarvis_listJobs',
-        'Returns all registered heartbeat jobs.',
-        async (_options: vscode.LanguageModelToolInvocationOptions<any>, _token: vscode.CancellationToken) => {
-            const jobs = scheduler!.currentJobs.map(j => jobDescriptor(j));
-            log.info(`[Heartbeat] listJobs: ${jobs.length} job(s)`);
-            return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify(jobs))]);
-        }
+    const listJobsTool = engine.registerTool(
+        'jarvis_listJobs',
+        'Returns all Actor Heartbeats.',
+        createListJobsHandler(heartbeatToolOptions)
     );
 
     // listModels (SPEC_AUT_LISTMODELS): one list for the user (command) and for Actors (tool)
@@ -790,8 +815,8 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     });
 
     const reminderToolDependencies = {
-        remindersPath: () => configPaths.getRemindersPath() ?? '',
-        reload: () => remindersProvider?.reload(),
+        automations: () => ahpClient?.automations,
+        resolveTarget: async (session: string) => ahpClient!.resolveActorTarget(await resolveActorForChat(session)),
         info: (message: string) => log.info(message),
         now: () => new Date(),
     };
@@ -954,30 +979,15 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     ) : undefined;
 
     // cancelReminder tree command
-    const cancelReminderCommand = vscode.commands.registerCommand('jarvis.cancelReminder', (node?: ReminderNode) => {
-        if (!node || node.kind !== 'reminder') { return; }
-        removeReminder(configPaths.getRemindersPath() ?? '', node.reminder.id);
-        log.info(`[MSG] cancelReminder(tree): id="${node.reminder.id}"`);
-        remindersProvider?.reload();
-    });
-
-    // Open reminder file command
-    const openReminderFileCommand = vscode.commands.registerCommand('jarvis.openReminderFile', async (node: ReminderNode) => {
-        const remindersPath = configPaths.getRemindersPath() ?? '';
-        if (!fs.existsSync(remindersPath)) { vscode.window.showWarningMessage(`Jarvis: Cannot open reminders file: ${remindersPath}`); return; }
-        const uri = vscode.Uri.file(remindersPath);
-        let lineIndex = 0;
+    const cancelReminderCommand = vscode.commands.registerCommand('jarvis.cancelReminder', async (node?: ReminderNode | { kind: 'actorAutomationItem'; entry: { id: string } }) => {
+        if (!node || (node.kind !== 'reminder' && node.kind !== 'actorAutomationItem')) { return; }
         try {
-            const doc = await vscode.workspace.openTextDocument(uri);
-            lineIndex = findReminderLine(
-                Array.from({ length: doc.lineCount }, (_, index) => doc.lineAt(index).text),
-                node.reminder.id
-            );
-            const range = new vscode.Range(lineIndex, 0, lineIndex, 0);
-            const editor = await vscode.window.showTextDocument(doc);
-            editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
-            editor.selection = new vscode.Selection(range.start, range.start);
-        } catch { vscode.window.showWarningMessage(`Jarvis: Cannot open reminders file: ${remindersPath}`); }
+            const id = node.kind === 'reminder' ? node.reminder.id : node.entry.id;
+            const removed = await ahpClient?.automations.remove(id);
+            log.info(`[MSG] cancelReminder(tree): id="${id}", removed=${removed}`);
+        } catch (error) {
+            log.warn(`[MSG] cancelReminder(tree) failed: ${error instanceof Error ? error.message : error}`);
+        }
     });
 
 
@@ -988,16 +998,6 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             void announcer.runAuto();
         }
 
-        // Reminder delivery (SPEC_MSG_REMINDERSLOOP)
-        processDueReminders({
-            remindersPath: configPaths.getRemindersPath() ?? '',
-            messagesPath,
-            now: new Date(),
-            reloadReminders: () => remindersProvider?.reload(),
-            reloadMessages: () => messageProvider.reload(),
-            info: message => log.info(message),
-            warn: message => log.warn(message),
-        });
     }, 5000);
 
     context.subscriptions.push(
@@ -1009,7 +1009,6 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         sendMessagesCommand,
         openMessageActorChatCommand,
         deleteMessageCommand,
-        openHeartbeatJobCommand,
         openMessageFileCommand,
         openActorFileCommand,
         copyPathCommand,
@@ -1020,7 +1019,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         showReleaseNotesCommand,
         ...(createActorTool ? [createActorTool] : []),
         registerJobTool,
-        unregisterJobTool,
+        removeJobTool,
         listJobsTool,
         listModelsTool,
         listModelsCommand,
@@ -1028,7 +1027,6 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         listRemindersTool,
         cancelReminderTool,
         cancelReminderCommand,
-        openReminderFileCommand,
         pauseDeliveryCommand,
         resumeDeliveryCommand,
         filterMessagesPendingOnCommand,

@@ -37,6 +37,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }
 
     // The earlier recorder left a persistent heartbeat job behind (SPEC_REC_SETTINGS).
+    // Keep the v2 cleanup call: Core makes unregisterJob an intentional no-op after retiring local Heartbeats.
     void Promise.resolve(api.unregisterJob(LEGACY_JOB)).catch(err => log.warn(`[Recorder] legacy job cleanup failed: ${err}`));
 
     const manifest = JSON.parse(fs.readFileSync(path.join(context.extensionPath, 'resources', 'components.json'), 'utf8')) as ComponentManifest;

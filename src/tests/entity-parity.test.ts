@@ -12,8 +12,7 @@
 import { describe, it, expect } from 'vitest';
 
 // --- T-51: Shared resolver code identity -----------------------------------
-// Both extension.ts and heartbeat.ts must reference the SAME getValidDestinations
-// from sessionLookup.ts. We verify the export exists and is a function.
+// Reminder and Heartbeat tools both depend on the same resolveActorTarget callback.
 describe('T-51: shared resolver code identity', () => {
     it('getValidDestinations is exported from sessionLookup and is a function', async () => {
         // We can't import the real module (it depends on vscode at import time),
@@ -28,16 +27,12 @@ describe('T-51: shared resolver code identity', () => {
         expect(content).toContain('getValidDestinations');
     });
 
-    it('extension.ts and heartbeat.ts both import getValidDestinations from sessionLookup', async () => {
+    it('extension.ts wires one resolver for both reminder and heartbeat tools', async () => {
         const fs = await import('fs');
         const path = await import('path');
         const coreSrcDir = path.resolve(__dirname, '..', '..', 'packages', 'core', 'src');
-
         const extensionSrc = fs.readFileSync(path.join(coreSrcDir, 'extension.ts'), 'utf-8');
-        const heartbeatSrc = fs.readFileSync(path.join(coreSrcDir, 'apps', 'session', 'heartbeat.ts'), 'utf-8');
-
-        // Both must import getValidDestinations from the same module
-        expect(extensionSrc).toMatch(/import\s*\{[^}]*getValidDestinations[^}]*\}\s*from\s*['"]\.\/engine\/sessions\/sessionLookup['"]/);
-        expect(heartbeatSrc).toMatch(/import\s*\{[^}]*getValidDestinations[^}]*\}\s*from\s*['"]\.\.\/\.\.\/engine\/sessions\/sessionLookup['"]/);
+        const expected = 'ahpClient!.resolveActorTarget(await resolveActorForChat(';
+        expect(extensionSrc.split(expected).length - 1).toBe(2);
     });
 });

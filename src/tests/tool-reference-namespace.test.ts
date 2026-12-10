@@ -21,7 +21,7 @@ const EXPECTED: Record<string, Record<string, string>> = {
     core: {
         jarvis_createActor: 'jarvis_core_createActor',
         jarvis_registerJob: 'jarvis_core_registerJob',
-        jarvis_unregisterJob: 'jarvis_core_unregisterJob',
+        jarvis_removeJob: 'jarvis_core_removeJob',
         jarvis_listJobs: 'jarvis_core_listJobs',
         jarvis_listModels: 'jarvis_core_listModels',
         jarvis_setReminder: 'jarvis_core_setReminder',

@@ -571,114 +571,31 @@ Engine Design Specifications
      active indicator's ``priority`` descending.
 
 
-.. spec:: Heartbeat Job Registration API Surface
+.. spec:: Heartbeat Job Registration API Surface (Retired — Legacy Shim)
    :id: SPEC_ENG_HEARTBEAT_JOBAPI
-   :status: approved
+   :status: implemented
    :links: REQ_AUT_JOBREG; REQ_MOD_ADDONS; SPEC_AUT_JOBREG; SPEC_AUT_HEARTBEAT_COMMAND_SOFTSKIP
 
    **Description:**
-   The engine exposes heartbeat job registration on the public ``JarvisCoreApi``
-   so that add-ons can schedule recurring (cron) jobs without knowing the storage
-   path or YAML shape. The implementation delegates directly to the existing
-   ``HeartbeatScheduler.registerJob()`` / ``unregisterJob()`` methods
-   (``SPEC_AUT_JOBREG``) which handle the read-modify-write of
-   ``heartbeat.yaml``, in-memory reload, and tree-view refresh.
+   The legacy YAML-backed ``HeartbeatScheduler`` in ``heartbeat.ts`` is retired
+   in favour of AHP-backed Actor Heartbeats (``SPEC_COM_AUTOMATIONS``,
+   ``SPEC_AUT_SCHEDULERLOOP``). To preserve binary compatibility for
+   ``JarvisCoreApi`` v2 add-ons without importing ``heartbeat.ts``:
 
-   **Semantic — persistent, NOT session-scoped:**
-
-   Unlike ``registerTool`` (runtime, session-scoped, returns a ``Disposable``
-   disposed on deactivation),
-   heartbeat jobs are **persistent**: they live in ``heartbeat.yaml`` and survive
-   reloads, restarts, and uninstalls. Therefore:
-
-   * ``registerJob`` performs an **idempotent upsert** (match by ``job.name``)
-     and returns ``Promise<void>`` — NOT a session ``Disposable``. Deactivation
-     of the calling extension does NOT remove its jobs.
-   * ``unregisterJob`` performs an explicit removal by name.
-   * The intended usage pattern: an add-on syncs on **configuration change**
-     (feature enabled → ``registerJob``; feature disabled → ``unregisterJob``),
-     never on extension lifecycle events.
-   * Safety net: if an add-on is uninstalled and its command-step target is no
-     longer registered, the heartbeat executor soft-skips the step gracefully
-     (``SPEC_AUT_HEARTBEAT_COMMAND_SOFTSKIP``) — no error popup, just a warning
-     in the log.
-
-   **API additions to JarvisCoreApi:**
-
-   .. code-block:: typescript
-
-      // Public types (promoted from internal heartbeat module):
-      export interface HeartbeatStep { /* see SPEC_ENG_API types block */ }
-      export interface HeartbeatJob  { /* see SPEC_ENG_API types block */ }
-
-      // Added to JarvisCoreApi:
-      interface JarvisCoreApi {
-          // ... existing members unchanged ...
-
-          /**
-           * Register or update a heartbeat job (idempotent upsert by name).
-           * Persists to heartbeat.yaml immediately. Reloads the scheduler
-           * and refreshes the Heartbeat tree view.
-           *
-           * This is a PERSISTENT operation — the job survives extension
-           * deactivation and VS Code restarts. Do NOT call this in
-           * activate()/deactivate() — call it on configuration change.
-           *
-           * Delegates to HeartbeatScheduler.registerJob() (SPEC_AUT_JOBREG).
-           */
-          registerJob(job: HeartbeatJob): Promise<void>;
-
-          /**
-           * Remove a heartbeat job by name. No-op if not found.
-           * Persists to heartbeat.yaml immediately.
-           *
-           * Delegates to HeartbeatScheduler.unregisterJob() (SPEC_AUT_JOBREG).
-           */
-          unregisterJob(name: string): Promise<void>;
-
-          /**
-           * Return all currently persisted heartbeat jobs (snapshot).
-           * Includes paused jobs (enabled === false).
-           * Reads HeartbeatScheduler.currentJobs.
-           */
-          listJobs(): HeartbeatJob[];
-      }
-
-   **Implementation delegation:**
-
-   The ``JarvisCoreApi`` implementation (the object returned by ``activate()``)
-   holds a reference to the ``HeartbeatScheduler`` instance and delegates:
-
-   .. code-block:: typescript
-
-      registerJob: (job) => scheduler.registerJob(job),
-      unregisterJob: (name) => scheduler.unregisterJob(name),
-      listJobs: () => scheduler.currentJobs,
-
-   No new logic is introduced — these are thin pass-through methods over the
-   proven ``SPEC_AUT_JOBREG`` persistence layer.
-
-   **Design rationale:**
-
-   * Promotes ``HeartbeatJob`` / ``HeartbeatStep`` to public types so add-ons
-     can construct job definitions without importing engine internals.
-   * ``listJobs()`` is included for coherence (mirrors ``getRegisteredTools()``
-     — if you can register, you can query). It enables an add-on to check
-     whether its job already exists before deciding to sync.
+   * ``registerJob(job)`` rejects with an explicit error explaining that
+     legacy YAML/script heartbeat jobs are retired and callers should use AHP
+     Actor Heartbeats (``jarvis_registerJob``).
+   * ``unregisterJob(name)`` resolves as a no-op (safe for add-on cleanup
+     paths).
+   * ``listJobs()`` returns ``[]``.
+   * The ``HeartbeatJob`` / ``HeartbeatStep`` type definitions live in
+     ``packages/core/src/engine/core/coreApi.ts`` (no ``heartbeat.ts`` import).
+   * ``packages/recorder/src/extension.ts`` drops its dead legacy
+     ``api.unregisterJob(LEGACY_JOB)`` call.
 
    **Acceptance Criteria:**
 
-   * AC-1: ``registerJob(job)`` persists the job to ``heartbeat.yaml`` via
-     ``HeartbeatScheduler.registerJob()`` — idempotent upsert by name.
-   * AC-2: ``unregisterJob(name)`` removes the job from ``heartbeat.yaml`` via
-     ``HeartbeatScheduler.unregisterJob()`` — no-op if not found.
-   * AC-3: ``listJobs()`` returns the scheduler's ``currentJobs`` array
-     (all persisted jobs including paused ones).
-   * AC-4: Neither ``registerJob`` nor ``unregisterJob`` returns a
-     ``Disposable`` — the jobs are persistent across extension lifecycle.
-   * AC-5: The existing ``HeartbeatScheduler`` persistence semantics
-     (``SPEC_AUT_JOBREG``) are unchanged — the API is a thin delegation.
-   * AC-6: An orphaned job whose command step targets an unregistered command
-     degrades gracefully via ``SPEC_AUT_HEARTBEAT_COMMAND_SOFTSKIP``.
-   * AC-7: ``HeartbeatJob`` and ``HeartbeatStep`` are exported as public types
-     from the ``JarvisCoreApi`` contract surface.
+   * AC-1: ``JarvisCoreApi`` v2 retains ``registerJob``, ``unregisterJob``, and
+     ``listJobs`` without importing ``heartbeat.ts``.
+   * AC-2: ``registerJob`` rejects explicitly; ``unregisterJob`` is a no-op;
+     ``listJobs`` returns ``[]``.

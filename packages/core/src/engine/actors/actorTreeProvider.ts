@@ -10,6 +10,7 @@ import {
     buildFileTree, extractRecentFileTouches, groupRecentFilesByDay, groupRecentFilesFlat,
     type RecentFileEntry, type RecentFileLeaf, type RecentFolderNode,
 } from '../ahp/recentFiles';
+import { isScheduledHeartbeat, type AhpAutomationsPort, type JarvisAutomationEntry } from '../ahp/automations';
 
 export interface ActorNode {
     kind: 'actor';
@@ -58,6 +59,18 @@ export interface ActorRecentFileNode {
     includeDate: boolean;
 }
 
+export interface ActorAutomationsNode {
+    kind: 'actorAutomations';
+    actorId: string;
+    actorAddress: string;
+    entries: JarvisAutomationEntry[];
+}
+
+export interface ActorAutomationItemNode {
+    kind: 'actorAutomationItem';
+    entry: JarvisAutomationEntry;
+}
+
 type ActorRecentContentNode = ActorRecentFolderNode | ActorRecentFileNode;
 
 export type ActorTreeNode =
@@ -68,7 +81,9 @@ export type ActorTreeNode =
     | ActorFileFolderNode
     | ActorRecentTouchedNode
     | ActorRecentDayNode
-    | ActorRecentContentNode;
+    | ActorRecentContentNode
+    | ActorAutomationsNode
+    | ActorAutomationItemNode;
 
 export interface ActivityLike {
     state(id: string): ActorActivityState;
@@ -96,12 +111,28 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
     private readonly _expandedActors = new Set<string>();
     private readonly _actorChats = new Map<string, string>();
     private readonly _actorNodes = new Map<string, ActorNode>();
+    private _automations?: AhpAutomationsPort;
+    private _stopAutomationsChanged?: () => void;
 
     constructor(
         private readonly _scanner: ActorScanner,
         private readonly _activity: ActivityLike,
         private readonly _recent?: RecentFilesDeps,
+        private readonly _automationVisibility: {
+            showReminders: () => boolean;
+            showHeartbeats: () => boolean;
+        } = {
+            showReminders: () => true,
+            showHeartbeats: () => true,
+        },
     ) {}
+
+    setAutomations(automations: AhpAutomationsPort): void {
+        this._stopAutomationsChanged?.();
+        this._automations = automations;
+        this._stopAutomationsChanged = automations.onChanged(() => this.refresh());
+        this.refresh();
+    }
 
     refresh(): void {
         this._onDidChangeTreeData.fire(undefined);
@@ -140,6 +171,7 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
     }
 
     dispose(): void {
+        this._stopAutomationsChanged?.();
         this._onDidChangeTreeData.dispose();
     }
 
@@ -218,6 +250,9 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
         if (element.kind === 'actorRecentTouched' || element.kind === 'actorRecentDay' || element.kind === 'actorRecentFolder') {
             return element.children;
         }
+        if (element.kind === 'actorAutomations') {
+            return element.entries.map(entry => ({ kind: 'actorAutomationItem' as const, entry }));
+        }
         return [];
     }
 
@@ -254,6 +289,14 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
             categories.push({ kind: 'actorFileCategory', category: 'agent', actorId: actor.id, actorName: actor.name, actorFolder: actor.folder });
         }
         categories.push({ kind: 'actorFileCategory', category: 'context', actorId: actor.id, actorName: actor.name, actorFolder: actor.folder });
+        const actorAddress = actor.address ?? actor.name;
+        const entries = (this._automations?.list({ actor: actorAddress }) ?? [])
+            .filter(entry => entry.kind === 'reminder'
+                ? this._automationVisibility.showReminders()
+                : isScheduledHeartbeat(entry) && this._automationVisibility.showHeartbeats());
+        if (entries.length > 0) {
+            categories.push({ kind: 'actorAutomations', actorId: actor.id, actorAddress, entries });
+        }
         categories.push(...await this._recentNodes(actor));
         return categories;
     }
@@ -387,12 +430,53 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
             item.tooltip = [element.filePath, ...details].join('\n');
             return item;
         }
+        if (element.kind === 'actorAutomations') {
+            const item = new vscode.TreeItem('Automations', vscode.TreeItemCollapsibleState.Collapsed);
+            item.description = String(element.entries.length);
+            item.iconPath = new vscode.ThemeIcon('clock');
+            item.contextValue = 'jarvisActorAutomations';
+            return item;
+        }
+        if (element.kind === 'actorAutomationItem') {
+            const entry = element.entry;
+            const item = new vscode.TreeItem(
+                entry.kind === 'reminder' ? truncateText(entry.text, 60) : entry.title,
+                vscode.TreeItemCollapsibleState.None,
+            );
+            item.description = formatAutomationTime(entry.nextRunAt ?? entry.runAt, entry.enabled);
+            item.iconPath = new vscode.ThemeIcon(
+                entry.kind === 'reminder' ? 'bell' : entry.enabled ? 'pulse' : 'debug-pause'
+            );
+            item.contextValue = entry.kind === 'reminder'
+                ? 'jarvisReminder'
+                : entry.enabled ? 'heartbeatJob' : 'heartbeatJobPaused';
+            item.command = {
+                command: 'jarvis.openMessageActorChat',
+                title: 'Open Actor chat',
+                arguments: [{ destination: entry.actor }],
+            };
+            return item;
+        }
         // actorFileFolder
         const item = new vscode.TreeItem(element.label, vscode.TreeItemCollapsibleState.Collapsed);
         item.resourceUri = vscode.Uri.file(element.folderPath);
         item.contextValue = 'jarvisActorFileFolder';
         return item;
     }
+
+}
+
+function truncateText(text: string, max: number): string {
+    return text.length > max ? text.slice(0, max - 3) + '...' : text;
+}
+
+function formatAutomationTime(runAt: string, enabled: boolean): string {
+    if (!enabled) { return 'paused'; }
+    const ms = new Date(runAt).getTime() - Date.now();
+    if (!Number.isFinite(ms)) { return runAt; }
+    if (ms < 0) { return 'overdue'; }
+    if (ms < 60_000) { return `in ${Math.round(ms / 1000)}s`; }
+    return `in ${Math.round(ms / 60_000)} min`;
 }
 
 function isTranscriptFile(filePath: string): boolean {

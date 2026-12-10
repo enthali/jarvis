@@ -387,3 +387,101 @@ Actor Communication Requirements
    * AC-7: A click on an Actor in the message-flow diagram behaves as the label
      click of AC-3: it shows the chat when it exists and does nothing when it does
      not (``REQ_FLOW_ACTORCLICK``).
+
+.. req:: Shared AHP Automations Adapter
+   :id: REQ_COM_AUTOMATIONS
+   :status: implemented
+   :priority: optional
+   :links: US_MSG_REMINDERS; US_AUT_HEARTBEAT; REQ_COM_CLIENT; REQ_COM_AGENTHOST
+
+   **Description:**
+   The Jarvis AHP Client SHALL provide one shared adapter for the Agent Host
+   automations catalog (``ahp-automations://``) used by both Reminders and
+   Heartbeats. Both features SHALL schedule, list, remove, and observe
+   automations exclusively through this single interface; a second delivery
+   path, timer loop, or local YAML persistence store for either feature is
+   forbidden.
+
+   **Acceptance Criteria:**
+
+   * AC-1: On connection, the adapter SHALL subscribe to ``ahp-automations://``,
+     parse ``entries``, ``automation/set``, and ``automation/removed`` directly
+     from the Agent Host wire shape (``resource``,
+     ``definition.{title, message, session, enabled, triggers, _meta}``,
+     ``runs[].lifecycle.status``, ``nextRunAt``, ``createdAt``), and expose
+     only Jarvis-tagged entries belonging to this workspace
+     (``definition._meta['jarvis.kind']`` equal to ``'reminder'`` or
+     ``'heartbeat'``, scoped by ``_meta['jarvis.workspace']`` matching the
+     canonical normalized workspace root, or fallback to normalized
+     ``workingDirectories`` when ``jarvis.workspace`` is absent). When a client
+     has no established workspace root (folderless window), it SHALL own zero
+     workspace entries (``list()`` returns ``[]`` and no foreign completions or
+     mutations are processed). Entries from other workspaces and non-Jarvis
+     automations SHALL be ignored so distinct windows sharing one Host never
+     list, replace, update, remove, or re-arm each other's automations.
+   * AC-2: Scheduling an automation SHALL dispatch ``automation/createRequested``
+     on ``ahp-automations://`` with top-level ``{ resource, definition }``
+     (never nested under ``automation``; only inbound ``automation/set``
+     broadcasts wrap the entry under ``automation``), a ``oneTime`` trigger,
+     ``enabled: true``
+     (scheduled chats must be enabled on creation),
+     ``message.origin.kind: 'automation'``,
+     ``_meta['vscode.scheduledChat'].conversation: { session, chat }`` targeting
+     the Actor's existing chat, ``_meta['jarvis.kind']``,
+     ``_meta['jarvis.actor']``, ``_meta['jarvis.id']``,
+     ``_meta['jarvis.workspace']``, and any caller metadata (such as heartbeat
+     name, schedule, and run counter). Message text SHALL carry the kind
+     preamble (``[Jarvis Reminder]`` for reminders, ``[Jarvis Heartbeat]`` for
+     heartbeats, followed by a single space). Updating an existing automation
+     in place (for example Pause/Resume) SHALL dispatch
+     ``automation/updateRequested`` with ``{ resource, changes }`` preserving
+     ``_meta['vscode.scheduledChat']``. ``schedule`` SHALL confirm success via
+     the Host's server-broadcast ``automation/set`` for that ``resource``
+     (which carries no client ``origin``). ``update`` SHALL confirm success
+     only when a non-rejected server-broadcast ``automation/set`` for that
+     ``resource`` actually reflects every requested change (``enabled``,
+     ``triggers`` ``runAt``, and requested ``jarvis.*`` ``_meta`` keys) — an
+     unrelated lifecycle broadcast on the same ``resource`` MUST NOT settle the
+     pending ``update`` waiter before the Host's real acceptance or rejection.
+     Both SHALL update local state from that canonical Host entry; if the Host
+     publishes an action envelope with ``rejectionReason`` matching
+     ``origin.{clientId, clientSeq}`` or fails to confirm before
+     timeout/disconnect, the call SHALL reject with an actionable error, SHALL
+     NOT apply the rejected action to local state, and SHALL NOT leave phantom
+     local state.
+   * AC-3: Removing an automation SHALL dispatch ``automation/removed`` on
+     ``ahp-automations://`` with ``{ resource }``, resolving by ``resource`` or
+     by Jarvis ``id`` within the workspace-scoped catalog, and SHALL confirm
+     success via the Host's non-rejected server-broadcast ``automation/removed``
+     for that ``resource`` (no ``origin``, no ``rejectionReason``). If the Host
+     publishes a ``rejectionReason`` (which carries the original
+     ``automation/removed`` action) or times out, the call SHALL reject and
+     SHALL NOT delete the local catalog entry.
+   * AC-4: The adapter SHALL notify subscribers on catalog changes
+     (``onChanged``) and emit a deduplicated completion notification
+     (``onCompleted``, at most once per ``resource`` per listener per connection)
+     when a workspace-owned entry reports ``runs[].lifecycle.status === 'completed'``
+     — both on live ``automation/set`` notifications AND when recovering
+     already-completed entries present in the initial/reconnect ``subscribe``
+     snapshot. On ``detach()`` / reconnect ``attach()``, the adapter SHALL
+     reset its per-connection completion delivery sets so any completed entry
+     still present in the Host catalog after a failed or interrupted transition
+     is retried on reconnect (while genuinely finished entries were already
+     removed and will not replay). During ``attach()``, the adapter SHALL mark
+     itself available (``isAvailable() === true``) **before** invoking
+     ``onCompleted`` listeners (while buffering completions for listeners that
+     register later), so pre-registered listeners can act immediately without
+     availability errors. For recurring Heartbeat re-arms, the adapter SHALL
+     support a caller-supplied deterministic ``resource`` / ``creationId`` so
+     concurrent windows on the same workspace converge on one single successor
+     automation.
+   * AC-5: When disconnected from the Agent Host or when the host rejects
+     ``subscribe('ahp-automations://')`` (``automation/*`` unsupported), the
+     adapter SHALL mark automations unavailable, log one warning, fail open on
+     reads/views (returning ``[]`` without raising an error dialog), and fail
+     explicitly on writes (``schedule``, ``remove``) with an actionable error
+     message — never falling back to local files or local timers.
+   * AC-6: Both Reminders and Heartbeats SHALL share this one adapter interface
+     (``AhpAutomationsPort``); no second scheduling or delivery path SHALL
+     exist.
+

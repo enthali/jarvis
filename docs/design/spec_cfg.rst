@@ -99,6 +99,16 @@ Configuration Design Specifications
               "default": true,
               "description": "Enable the Heartbeat scheduler. When false, no Heartbeat tree view, scheduler, or tools are registered."
             },
+            "jarvis.heartbeat.showInView": {
+              "type": "boolean",
+              "default": true,
+              "description": "Show the Heartbeat sidebar view. Display only — hiding the view does not disable Heartbeats or affect scheduling or delivery."
+            },
+            "jarvis.heartbeat.showInActorTree": {
+              "type": "boolean",
+              "default": true,
+              "description": "Show Heartbeats under each Actor's Automations node in the Actors tree. Display only — does not disable Heartbeats or affect scheduling or delivery."
+            },
             "jarvis.heartbeatInterval": {
               "type": "number",
               "default": 60,
@@ -114,6 +124,16 @@ Configuration Design Specifications
               "type": "boolean",
               "default": true,
               "description": "Enable the Reminders sub-feature. Only effective when jarvis.messages.enabled is true. When false, no Reminders tree view or tools are registered."
+            },
+            "jarvis.reminders.showInView": {
+              "type": "boolean",
+              "default": true,
+              "description": "Show the Reminders sidebar view. Display only — hiding the view does not disable Reminders or affect scheduling or delivery."
+            },
+            "jarvis.reminders.showInActorTree": {
+              "type": "boolean",
+              "default": true,
+              "description": "Show Reminders under each Actor's Automations node in the Actors tree. Display only — does not disable Reminders or affect scheduling or delivery."
             }
           }
         },
@@ -589,9 +609,9 @@ Configuration Design Specifications
       * - ``jarvisMessages``
         - ``config.jarvis.messages.enabled == true``
       * - ``jarvisReminders``
-        - ``config.jarvis.messages.enabled == true && config.jarvis.reminders.enabled == true``
+        - ``config.jarvis.messages.enabled == true && config.jarvis.reminders.enabled == true && config.jarvis.reminders.showInView == true``
       * - ``jarvisHeartbeat``
-        - ``config.jarvis.heartbeat.enabled == true``
+        - ``config.jarvis.heartbeat.enabled == true && config.jarvis.heartbeat.showInView == true``
       * - ``jarvisResources``
         - ``config.jarvis.resources.enabled == true``
       * - ``jarvisCategories``

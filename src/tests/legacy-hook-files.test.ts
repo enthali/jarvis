@@ -109,7 +109,7 @@ describe('REQ_CFG_HOOKCLEANUP AC-6 / SPEC_CFG_HOOKCLEANUP AC-5: no hook function
 
     it('activate() removes the old files of the first workspace folder without waiting for it', () => {
         expect(extensionSrc).toContain("import { removeLegacyHookFiles } from './engine/core/legacyHookFiles';");
-        expect(extensionSrc).toMatch(/const workspaceRoot = configPaths\.getWorkspaceRoot\(\);\s+if \(workspaceRoot\) \{\s+removeLegacyHookFiles\(workspaceRoot, log\)\.catch\(/);
+        expect(extensionSrc).toMatch(/const workspaceRoot = configPaths\.getWorkspaceRoot\(\);\s+if \(workspaceRoot\) \{[\s\S]*removeLegacyHookFiles\(workspaceRoot, log\)\.catch\(/);
     });
 
     it('no production source of any package writes into .github/hooks or reads hook events', () => {

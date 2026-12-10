@@ -19,8 +19,18 @@ export interface ToolDescriptor {
     description: string;
 }
 
-// Re-export heartbeat types as public engine types (SPEC_ENG_HEARTBEAT_JOBAPI)
-export type { HeartbeatJob, HeartbeatStep } from '../../apps/session/heartbeat';
+/** Retained for JarvisCoreApi v2 binary/type compatibility; the legacy scheduler is retired. */
+export interface HeartbeatStep {
+    type: string;
+    [key: string]: unknown;
+}
+
+export interface HeartbeatJob {
+    name: string;
+    schedule: string;
+    steps: HeartbeatStep[];
+    enabled?: boolean;
+}
 
 /**
  * Configuration for provisionModuleAssets (SPEC_MOD_SKILL_PROVISION).
@@ -90,11 +100,11 @@ export interface JarvisCoreApi {
     // --- Heartbeat job API (SPEC_ENG_HEARTBEAT_JOBAPI) ---
 
     /** Idempotent upsert of a heartbeat job (PERSISTENT — survives restart/uninstall). */
-    registerJob(job: import('../../apps/session/heartbeat').HeartbeatJob): Promise<void>;
+    registerJob(job: HeartbeatJob): Promise<void>;
     /** Remove a heartbeat job by name. */
     unregisterJob(name: string): Promise<void>;
     /** Return all currently persisted heartbeat jobs. */
-    listJobs(): import('../../apps/session/heartbeat').HeartbeatJob[];
+    listJobs(): HeartbeatJob[];
 
     // --- Tool registry API (SPEC_ENG_TOOLREGISTRY) ---
 

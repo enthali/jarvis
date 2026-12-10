@@ -552,148 +552,133 @@ Message Queue Requirements
      guaranteed-repositioned in that rare case.
 
 
-.. req:: Reminder Persistence Store
+.. req:: Reminder Persistence via AHP Automations
    :id: REQ_MSG_REMINDERS_PERSIST
    :status: implemented
    :priority: optional
-   :links: US_MSG_REMINDERS; REQ_MSG_QUEUE; REQ_CFG_FIXEDPATHS; REQ_CFG_PATHSINGLESOURCE
+   :links: US_MSG_REMINDERS; REQ_COM_AUTOMATIONS
 
    **Description:**
-   The extension SHALL maintain a persistent YAML file at
-   ``<workspaceRoot>/.jarvis/reminders.yaml`` that stores all pending reminders.
+   Pending reminders SHALL be persisted and owned exclusively by the Agent Host
+   automations catalog (``ahp-automations://``) through the shared
+   ``AhpAutomationsPort`` adapter (``REQ_COM_AUTOMATIONS``). Jarvis SHALL NOT
+   read, write, or create ``.jarvis/reminders.yaml``.
 
    **Acceptance Criteria:**
 
-   * AC-1: The file SHALL follow the schema
-     ``{ reminders: [{ id, text, session, deliverAt, createdAt }] }``
-     where ``id`` is a UUID string, ``text`` is the message body,
-     ``session`` is the target chat tab label, ``deliverAt`` is an ISO 8601
-     timestamp, and ``createdAt`` is an ISO 8601 timestamp
-   * AC-2: The path SHALL be obtained from the central path resolver
-     (``REQ_CFG_PATHSINGLESOURCE``). It SHALL NOT be derived from the queue
-     path: reminders are not message state and do not move into
-     ``.jarvis/messages/`` (``REQ_CFG_MSGDIR`` AC-4), so the previous derivation
-     would have relocated the file to a directory nothing reads.
-   * AC-3: If the file does not exist, the extension SHALL treat the reminder
-     list as empty (no error)
-   * AC-4: If the file is malformed, the extension SHALL fall back to an empty
-     list and log a warning
-   * AC-5: The module ``packages/core/src/apps/session/reminders.ts`` SHALL
-     provide the public API:
-     ``readReminders(path)``, ``writeReminders(path, list)``,
-     ``addReminder(path, text, session, deliverAt)``,
-     ``removeReminder(path, id)``, ``popDueReminders(path, now)``
-   * AC-6: ``popDueReminders`` SHALL return all reminders where
-     ``deliverAt <= now`` and remove them from the file in the same
-     synchronous read-modify-write step, so that no due reminder is returned
-     twice
-   * AC-7: Writing ``reminders.yaml`` SHALL write the complete serialized YAML
-     to a unique sibling temporary file in the same directory and atomically
-     rename it over ``reminders.yaml``. Concurrent in-process mutations against
-     the same underlying ``reminders.yaml`` file (including symlink or
-     directory-junction aliases) SHALL be serialized via an in-process per-file
-     mutex keyed by canonical real path, and hard-linked targets
-     (``nlink > 1``) as well as dangling or cyclic symbolic links SHALL be
-     rejected explicitly without modifying or replacing the link. If writing or renaming fails, any previous ``reminders.yaml``
-     content SHALL remain intact and the writer SHALL attempt to remove the
-     temporary file; if removal fails for any reason other than ``ENOENT``,
-     the reported error SHALL surface both the original write/rename failure
-     and the temporary-file cleanup failure (including the temporary path).
+   * AC-1: Each reminder SHALL be stored as an AHP automation entry with
+     ``_meta['jarvis.kind'] === 'reminder'``, ``_meta['jarvis.actor']`` set to
+     the target Actor address/name, ``_meta['jarvis.id']`` set to a unique UUID,
+     a ``oneTime`` trigger at ``deliverAt``, and message text prefixed with
+     ``[Jarvis Reminder]`` followed by a single space.
+   * AC-2: Listing, scheduling, and cancelling reminders SHALL use
+     ``AhpAutomationsPort`` only; no local YAML persistence or timer loop SHALL
+     exist.
+   * AC-3: On activation, if a legacy ``.jarvis/reminders.yaml`` file exists on
+     disk, Jarvis SHALL log one clear warning informing the user that reminders
+     now live in AHP automations and that legacy entries are not migrated
+     automatically, leaving the file untouched on disk.
+   * AC-4: When the Agent Host is disconnected or ``automation/*`` is
+     unsupported, reading reminders SHALL return an empty list with no error
+     dialog, and scheduling or cancelling SHALL fail explicitly with an
+     actionable error.
 
 
-.. req:: Reminder Delivery via Poll Loop
+.. req:: Reminder Delivery via AHP Automations
   :id: REQ_MSG_REMINDERS_DELIVER
   :status: implemented
   :priority: optional
-  :links: US_MSG_REMINDERS; REQ_MSG_REMINDERS_PERSIST; REQ_COM_NOTIFY; REQ_MSG_QUEUE; REQ_MSG_AUTODELIVER_CONFIG
+  :links: US_MSG_REMINDERS; REQ_MSG_REMINDERS_PERSIST; REQ_COM_AUTOMATIONS
 
   **Description:**
-  The existing 5-second poll loop SHALL check for due reminders and enqueue
-  their messages into the inbox. Delivery then follows the target Actor's
-  ordinary active/paused state (``REQ_MSG_AUTODELIVER_CONFIG``).
+  Reminder timing and delivery SHALL be executed by the Agent Host directly
+  into the target Actor's chat via the scheduled ``oneTime`` automation.
+  Jarvis SHALL NOT run a local poll loop or enqueue due reminders into the
+  file-backed message inbox.
 
   **Acceptance Criteria:**
 
-   * AC-1: On each tick, the loop SHALL call
-     ``popDueReminders(remindersPath, now)`` to retrieve all reminders with
-     ``deliverAt <= now``
-   * AC-2: For each due reminder, the loop SHALL call
-     ``appendMessage(messagesDir, session, 'Reminder', text)`` to place the
-     message in ``inbox/``
-   * AC-3: Enqueueing a due reminder SHALL NOT alter the target's paused state
-     in ``delivery-paused.json``. Delivery of the queued message follows the
-     target Actor's normal active/paused state (announced automatically when
-     active; waits for manual delivery or receipt when paused).
-   * AC-4: ``popDueReminders`` SHALL remove each due reminder from
-     ``reminders.yaml`` before the loop attempts to enqueue it. A failed queue
-     append SHALL NOT restore or retry that reminder (at-most-once processing).
-   * AC-5: The Messages tree SHALL refresh after reminder enqueueing
-   * AC-6: Errors in reminder processing SHALL be caught, logged as warnings,
-     and SHALL NOT stop the poll loop
-   * AC-7: A reminder SHALL fire once: after delivery it no longer exists, and
-     no recurring schedule is available. A due reminder SHALL raise no VS Code
-     notification of its own; the only signal is the one the message delivery
-     policy gives for the queued message (AC-3)
+   * AC-1: When a scheduled reminder's ``runAt`` time arrives, the Agent Host
+     delivers ``[Jarvis Reminder] <text>`` directly to the target Actor's
+     ``{ session, chat }`` conversation.
+   * AC-2: When ``AhpAutomationsPort.onCompleted`` fires for a workspace-owned
+     reminder entry (``runs[].lifecycle.status === 'completed'`` — either live
+     or on reconnect snapshot recovery), Jarvis SHALL remove the completed
+     automation entry via ``AhpAutomationsPort.remove`` so the reminder fires
+     once and no longer appears as pending.
+   * AC-3: Errors removing a completed reminder entry SHALL be caught and
+     logged as warnings without interrupting other automations.
+   * AC-4: The 5-second poll loop in ``extension.ts`` SHALL NOT scan or pop
+     reminders.
 
 
 .. req:: Reminder LM and MCP Tools
    :id: REQ_MSG_REMINDERS_TOOLS
    :status: implemented
    :priority: optional
-   :links: US_MSG_REMINDERS; REQ_MSG_REMINDERS_PERSIST; REQ_ENG_TOOLREGISTRY
+   :links: US_MSG_REMINDERS; REQ_MSG_REMINDERS_PERSIST; REQ_COM_AUTOMATIONS; REQ_ENG_TOOLREGISTRY
 
    **Description:**
    The extension SHALL register three Language Model Tools for managing
-   reminders. Like every Jarvis tool they are registered once, in the engine's
-   tool registry, and reach MCP clients through that registry.
+   reminders backed by ``AhpAutomationsPort`` (``REQ_COM_AUTOMATIONS``). Like
+   every Jarvis tool they are registered once, in the engine's tool registry,
+   and reach MCP clients through that registry.
 
    **Acceptance Criteria:**
 
    * AC-1: A tool ``jarvis_setReminder`` SHALL accept ``text`` (string),
-     ``session`` (string), and ``deliverAt`` (ISO 8601 string) and return
-     ``{ id, deliverAt }``; ``deliverAt`` MUST be in the future, otherwise
-     the tool SHALL return an error
+     ``session`` (string — target Actor address/name), and ``deliverAt``
+     (ISO 8601 string), resolve the target Actor's chat via
+     ``AhpClient.resolveActorTarget``, schedule a ``oneTime`` reminder via
+     ``AhpAutomationsPort.schedule``, and return ``{ id, deliverAt }``;
+     ``deliverAt`` MUST be in the future, otherwise the tool SHALL return an
+     error; if AHP automations are unavailable, it SHALL return an explicit
+     error.
    * AC-2: A tool ``jarvis_listReminders`` SHALL accept no input and return
-     ``{ reminders: [{ id, text, session, deliverAt, remainingMs }] }``
-     where ``remainingMs`` is the milliseconds until delivery (negative if
-     overdue but not yet fired)
-   * AC-3: A tool ``jarvis_cancelReminder`` SHALL accept ``id`` (string) and
-     return ``{ status: 'cancelled' }`` if the reminder was found and removed,
-     or ``{ status: 'not_found' }`` if no matching reminder exists
+     ``{ reminders: [{ id, text, session, deliverAt, remainingMs }] }`` read
+     from ``AhpAutomationsPort.list({ kind: 'reminder' })`` where
+     ``remainingMs`` is the milliseconds until delivery.
+   * AC-3: A tool ``jarvis_cancelReminder`` SHALL accept ``id`` (string), call
+     ``AhpAutomationsPort.remove(id)``, and return ``{ status: 'cancelled' }``
+     if found and removed, or ``{ status: 'not_found' }`` if no matching
+     reminder exists (or an explicit error if AHP automations are unavailable).
    * AC-4: All three tools SHALL be registered once through the engine's tool
-     registry (``SPEC_ENG_REGISTER_TOOL``). No tool-specific MCP registration
-     exists: the MCP extension derives its tools from the shared registry
-     (``SPEC_MOD_MCP_PKG``), so the three tools are available to MCP clients
-     without further code
+     registry (``SPEC_ENG_REGISTER_TOOL``), making them available to MCP
+     clients without duplicate registration.
    * AC-5: All three tools SHALL be declared in ``package.json``
-     ``contributes.languageModelTools`` with appropriate ``inputSchema``
+     ``contributes.languageModelTools`` with appropriate ``inputSchema``.
 
 
 .. req:: Reminders Tree View
    :id: REQ_MSG_REMINDERS_VIEW
    :status: implemented
    :priority: optional
-   :links: US_MSG_REMINDERS; REQ_MSG_REMINDERS_PERSIST; REQ_EXP_TREEVIEW
+   :links: US_MSG_REMINDERS; REQ_MSG_REMINDERS_PERSIST; REQ_COM_AUTOMATIONS; REQ_EXP_TREEVIEW
 
    **Description:**
    A dedicated "Reminders" sidebar view in the Jarvis Activity Bar container
-   SHALL show all pending reminders.
+   SHALL show all pending reminders from ``AhpAutomationsPort``.
 
    **Acceptance Criteria:**
 
    * AC-1: A top-level view ``jarvisReminders`` labelled "Reminders" SHALL be
-     present in the Jarvis Activity Bar container next to the Messages view
-   * AC-2: The view SHALL be visible when ``config.jarvis.messages.enabled == true``
-     and ``config.jarvis.reminders.enabled == true`` (``SPEC_CFG_VIEWGATING``)
+     present in the Jarvis Activity Bar container next to the Messages view.
+   * AC-2: The view SHALL be visible when ``config.jarvis.messages.enabled == true``,
+     ``config.jarvis.reminders.enabled == true``, and
+     ``config.jarvis.reminders.showInView == true`` (boolean, default ``true``;
+     ``SPEC_CFG_VIEWGATING``). Setting ``jarvis.reminders.showInView`` to
+     ``false`` SHALL hide only the Reminders view immediately without reload
+     and SHALL NOT disable the Reminders feature or stop, cancel, or suppress
+     reminder scheduling, delivery, completion cleanup, or tools.
    * AC-3: Each pending reminder SHALL appear as a non-collapsible node
-     showing the text (truncated to 60 chars), the target session, and a
-     description of either "in X min" (if more than 60 s remaining), "in Xs"
-     (if less than 60 s), or "overdue" (if ``deliverAt`` has passed but not
-     yet popped)
-   * AC-4: Each reminder node SHALL use icon ``$(bell)``
+     showing the text (truncated to 60 chars), the target Actor, and a
+     countdown description ("in X min", "in Xs", or "overdue").
+   * AC-4: Each reminder node SHALL use icon ``$(bell)``.
    * AC-5: Each reminder node SHALL have contextValue ``jarvisReminder`` and
-     display an inline ``$(trash)`` cancel button
-   * AC-6: The view SHALL refresh after any reminder mutation (add, cancel,
-     deliver)
+     display an inline ``$(trash)`` cancel button that removes the automation
+     through ``AhpAutomationsPort.remove``.
+   * AC-6: The view SHALL refresh live from ``AhpAutomationsPort.onChanged``
+     and return an empty list with no error when AHP automations are
+     unavailable.
 
 

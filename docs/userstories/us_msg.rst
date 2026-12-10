@@ -111,30 +111,29 @@ Messaging User Stories
 
   **As a** Jarvis User,
   **I want** to register a time-stamped reminder so that a message is
-  queued for a named destination at a specified point in time,
+  delivered to a named Actor at a specified point in time,
   **so that** I can schedule future notifications without having to monitor the
   clock myself.
 
   **Acceptance Criteria:**
 
-   * AC-1: An LM agent (or the user through an MCP client) can register a
-     reminder by giving the message text, the target Actor or chat, and a
-     future delivery time; the system returns a unique id for it
-   * AC-2: At the delivery time (within ±5 s) the message is queued for the
-     target; the existing message-delivery preference alone determines whether
-     its notification is automatic or awaits manual delivery. The reminder does
-     not enable auto-delivery for its target.
-   * AC-3: After queueing, the reminder no longer exists: it fires once and
-     never again
-   * AC-4: An LM agent can list the open reminders and see for each its id,
-     text, target, delivery time, and remaining time
-   * AC-5: An LM agent can cancel a reminder by id before it fires
-   * AC-6: A dedicated "Reminders" sidebar view shows all pending reminders
-     with target session, scheduled time, and countdown
-   * AC-7: Reminders survive VS Code restarts — a reminder that came due while
-     VS Code was closed is delivered once Jarvis is active again
-   * AC-8: Clicking a reminder node opens the reminders file in the editor
-     and reveals the line of that entry, enabling manual inspection or edit
+   * AC-1: A reminder can be registered with message text, a target Actor, and
+     a future delivery time, returning a unique identifier for it
+   * AC-2: At the scheduled delivery time, the reminder message is delivered
+     into the target Actor's chat with a clear reminder label
+   * AC-3: After delivery, the reminder fires once and no longer appears as a
+     pending reminder
+   * AC-4: Open reminders can be listed with their identifier, text, target
+     Actor, scheduled delivery time, and remaining time
+   * AC-5: A pending reminder can be cancelled by identifier before it fires
+   * AC-6: Pending reminders are visible both in the dedicated "Reminders"
+     sidebar view and under the target Actor's foldable "Automations" node in
+     the Actors view (each surface independently showable or hideable without
+     affecting scheduling or delivery), with target, scheduled time, countdown,
+     and cancel action
+   * AC-7: Pending reminders survive VS Code restarts and are delivered once
+     their scheduled time arrives
+   * AC-8: Clicking a reminder opens or focuses the target Actor's chat
 
 
 .. story:: Messages and Reminders in the Jarvis Explorer
@@ -162,9 +161,11 @@ Messaging User Stories
       start, without an error dialog. Clicking only navigates: the queue and the
       tree stay unchanged.
     * AC-3: The Messages view is shown only while the Messages feature is
-      enabled; the Reminders view is shown only while both the Messages and the
-      Reminders features are enabled (``US_CFG_FEATURETOGGLES``). The content of
-      the Reminders view is specified by ``US_MSG_REMINDERS``.
+      enabled; the Reminders view is shown while both the Messages and the
+      Reminders features are enabled (``US_CFG_FEATURETOGGLES``) and the
+      Reminders view is not hidden by the User (hiding the view does not
+      disable Reminders). The content of the Reminders view is specified by
+      ``US_MSG_REMINDERS``.
     * AC-4: A "Collapse All" button in the title bar of the Messages view and of
       the Reminders view collapses every expanded node in one click. It only
       changes what is expanded: no node is removed, reordered, or reloaded, and

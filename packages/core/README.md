@@ -6,8 +6,8 @@ Jarvis Core is the actor harness for Visual Studio Code. Since 0.32.0 it support
 
 - **Actors** — Persistent personas with their own `context.md` and agent file; creating one asks for a name, a required description and an optional model, and Jarvis creates or repairs the agent file with the Actor name, description and memory path when needed
 - **Messaging** — Actor inboxes (one file per message) with direct framed delivery active by default (pause or resume per Actor in the Messages view; `queued` mode batches busy-chat arrivals in place, `steering` mode injects immediately) or manual delivery through VS Code's Agent Host, also to Actors in other workspaces on the same machine
-- **Reminders** — Set one-off, time-scheduled reminders; a due reminder is queued as a message to the Actor and announced under the normal delivery setting, with no VS Code notification of its own
-- **Heartbeat** — Periodic background jobs with a live status view in the activity bar
+- **Reminders** — Set one-off, time-scheduled reminders delivered directly to the Actor's chat via VS Code Agent Host automations, visible in the **Reminders** view and under each Actor's **Automations** node (display-only toggles `jarvis.reminders.showInView` / `showInActorTree`)
+- **Heartbeat** — Recurring Actor heartbeats scheduled via Agent Host automations (5-field cron `schedule` or `intervalSec` / `jarvis.heartbeatInterval`), with run, pause/resume, and cancel actions in the **Heartbeat** view and under each Actor's **Automations** node (display-only toggles `jarvis.heartbeat.showInView` / `showInActorTree`)
 - **Resources** — Deterministic mutex for exclusive named resources shared across workspace Actors, with FIFO queues, `Resource` inbox wake-ups, five Agent Host tools, and a **Resources** sidebar view with **Force Release** and **Remove from Queue** (enabled by default; set `jarvis.resources.enabled` to `false` to disable)
 - **Engine API** — Extension point for add-ons (PIM, Recorder, MCP) to register tools and to self-provision their bundled Copilot Skills/Instructions into `.github/` via `provisionModuleAssets`
 

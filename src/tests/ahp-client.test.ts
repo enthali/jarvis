@@ -272,7 +272,7 @@ describe('SPEC_COM_AHPDISCOVERY: recording', () => {
         expect(lines.join('\n')).not.toContain(host.token);
     });
 
-    it('offers the registry version first and sends nothing but initialize and listSessions (read-only)', async () => {
+    it('offers the registry version first and sends only initialize, listing and automations subscription', async () => {
         const host = await startFakeHost();
         const ud = makeUserData();
         const file = writeEntry(ud, 'e', entryFor(host, { protocolVersion: '1.1.0' }));
@@ -282,7 +282,7 @@ describe('SPEC_COM_AHPDISCOVERY: recording', () => {
         await until(() => has(lines, 'sessions: 2'), 'sessions recorded');
 
         const methods = host.received.map(r => r.method);
-        expect(new Set(methods)).toEqual(new Set(['initialize', 'listSessions']));
+        expect(new Set(methods)).toEqual(new Set(['initialize', 'listSessions', 'subscribe']));
         const init = host.received.find(r => r.method === 'initialize')!.params;
         expect(init.protocolVersions).toEqual(['1.1.0', '1.0.0', '0.9.0']);
         expect(init.initialSubscriptions).toEqual(['ahp-root://']);

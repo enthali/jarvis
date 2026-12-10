@@ -744,6 +744,88 @@ Actor Design Specifications
      registered ``ActorNode`` object reference returned by ``getChildren()``.
 
 
+.. spec:: Actor Automations Node
+   :id: SPEC_ACTOR_AUTOMATIONS
+   :status: implemented
+   :links: REQ_ACTOR_AUTOMATIONS; SPEC_ACTOR_TREE; SPEC_COM_AUTOMATIONS
+
+   **Description:**
+   ``ActorTreeProvider`` (``packages/core/src/engine/actors/actorTreeProvider.ts``)
+   accepts an optional ``automations?: AhpAutomationsPort`` dependency and
+   renders each Actor's Reminders and Heartbeats under one foldable
+   ``Automations`` node directly after ``Context``.
+
+   **Node types:**
+
+   .. code-block:: typescript
+
+      export interface ActorAutomationsNode {
+          kind: 'actorAutomations';
+          actorId: string;
+          actorAddress: string;
+          entries: JarvisAutomationEntry[];
+      }
+
+      export interface ActorAutomationItemNode {
+          kind: 'actorAutomationItem';
+          entry: JarvisAutomationEntry;
+      }
+
+   **Behaviour:**
+
+   * When ``getChildren(actorNode)`` runs, if ``automations`` is configured and
+     ``automations.list({ actor: actor.address })`` (falling back to
+     ``actor.name`` for root Actors, and excluding transient
+     ``meta['jarvis.runNow'] === true`` entries) returns a non-empty array,
+     append one ``ActorAutomationsNode`` (``collapsibleState = Collapsed``,
+     ``label = 'Automations'``, ``description = `${entries.length}``,
+     ``iconPath = new vscode.ThemeIcon('clock')``,
+     ``contextValue = 'jarvisActorAutomations'``) directly after ``Context``.
+   * ``getChildren(actorAutomationsNode)`` maps each ``entry`` to an
+     ``ActorAutomationItemNode`` (``collapsibleState = None``):
+
+     - ``kind === 'reminder'``: ``label = truncate(entry.text, 60)``,
+       ``description = formatCountdown(entry.nextRunAt ?? entry.runAt)``,
+       ``iconPath = new vscode.ThemeIcon('bell')``,
+       ``contextValue = 'jarvisReminder'``.
+     - ``kind === 'heartbeat'``: ``label = entry.title``,
+       ``description = entry.enabled ? formatNextRun(entry.nextRunAt ?? entry.runAt) : '⏸ paused'``,
+       ``iconPath = new vscode.ThemeIcon(entry.enabled ? 'pulse' : 'debug-pause')``,
+       ``contextValue = entry.enabled ? 'heartbeatJob' : 'heartbeatJobPaused'``.
+   * Clicking an ``ActorAutomationItemNode`` invokes
+     ``jarvis.openMessageActorChat`` with ``{ destination: entry.actor }`` so
+     the user jumps straight to that Actor's chat.
+   * Subscribing to ``automations.onChanged`` refreshes the Actors tree live
+     (``this.refresh()``).
+   * **Display-visibility filtering:** ``ActorTreeProvider`` accepts optional
+     visibility callbacks ``automationVisibility?: { showReminders: () => boolean; showHeartbeats: () => boolean }``
+     (both defaulting to ``() => true``). In ``extension.ts``, these read
+     ``vscode.workspace.getConfiguration('jarvis.reminders').get<boolean>('showInActorTree', true)``
+     and
+     ``vscode.workspace.getConfiguration('jarvis.heartbeat').get<boolean>('showInActorTree', true)``
+     live on each tree evaluation. Before computing the ``Automations`` node
+     and its count, ``ActorTreeProvider`` filters the Actor's automation entries
+     by kind (keeping ``kind === 'reminder'`` iff ``showReminders()`` and
+     ``kind === 'heartbeat'`` iff ``showHeartbeats()``); when zero visible
+     entries remain, the ``Automations`` node is omitted. ``extension.ts``
+     subscribes to ``vscode.workspace.onDidChangeConfiguration`` for
+     ``jarvis.reminders.showInActorTree`` and
+     ``jarvis.heartbeat.showInActorTree`` and calls ``actorProvider.refresh()``
+     so changes take effect immediately without reload and never affect
+     scheduling, delivery, or feature activation.
+
+   **Acceptance Criteria:**
+
+   * AC-1: An Actor with visible Reminders and/or Heartbeats shows one collapsed
+     ``Automations`` node containing only the enabled kinds; an Actor with zero
+     visible entries omits the node.
+   * AC-2: Inline cancel/pause/resume actions on ``ActorAutomationItemNode``
+     reuse the same commands and ``AhpAutomationsPort`` as the overview views.
+   * AC-3: ``automations.onChanged`` and configuration changes to
+     ``jarvis.reminders.showInActorTree`` / ``jarvis.heartbeat.showInActorTree``
+     refresh the tree live without affecting scheduling or delivery.
+
+
 .. spec:: Actor Context Menus
    :id: SPEC_ACTOR_CONTEXTMENU
    :status: approved

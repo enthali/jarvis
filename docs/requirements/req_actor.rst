@@ -729,9 +729,10 @@ Actor Requirements
    * AC-1: Every Actor node SHALL have ``collapsibleState = Collapsed``.
    * AC-2: An Actor node's children SHALL be, in order: an "Agent" category
      node (only when AC-4 holds), a "Context" category node (always), an
+     optional "Automations" category node (``REQ_ACTOR_AUTOMATIONS``), an
      optional "Touched" node (``REQ_ACTOR_RECENTFILES``), and optional
-     per-day date nodes (``REQ_ACTOR_RECENTFILES``). "Agent" and "Context"
-     SHALL be ``Collapsed`` and independently expandable.
+     per-day date nodes (``REQ_ACTOR_RECENTFILES``). "Agent", "Context", and
+     "Automations" SHALL be ``Collapsed`` and independently expandable.
    * AC-3: The "Context" category SHALL list the Actor folder recursively:
      every file and subfolder, sorted alphabetically (files and folders
      interleaved), including hidden (dot-prefixed) entries. Subfolders SHALL
@@ -843,3 +844,44 @@ Actor Requirements
      node has been expanded, incoming ``chat/toolCallComplete`` notifications
      for that chat SHALL refresh the Actor's recent-file nodes live without
      introducing a persistent cache.
+
+
+.. req:: Actor Automations Node
+   :id: REQ_ACTOR_AUTOMATIONS
+   :status: implemented
+   :priority: optional
+   :links: US_MSG_REMINDERS; US_AUT_HEARTBEAT; REQ_ACTOR_TREE; REQ_ACTOR_FILES_TREE; REQ_COM_AUTOMATIONS
+
+   **Description:**
+   Each Actor node in the ACTORS tree SHALL show that Actor's Reminders and
+   Heartbeats together under one foldable ``Automations`` node backed by the
+   shared AHP automations adapter (``REQ_COM_AUTOMATIONS``).
+
+   **Acceptance Criteria:**
+
+   * AC-1: When an Actor has at least one Reminder or Heartbeat in
+     ``AhpAutomationsPort`` (matched by canonical Actor address/name), the
+     Actor node SHALL include a foldable ``Automations`` category node
+     (``collapsibleState = Collapsed``, ``contextValue = jarvisActorAutomations``)
+     showing the count of automations in its description. When the Actor has no
+     automations or AHP automations are unavailable, the ``Automations`` node
+     SHALL be omitted with no error.
+   * AC-2: Expanding ``Automations`` SHALL list both Reminders and Heartbeats
+     belonging to that Actor: Reminders with icon ``$(bell)`` and inline cancel
+     action (``contextValue = jarvisReminder``); Heartbeats with icon
+     ``$(pulse)`` (active) or ``$(debug-pause)`` (paused) and inline
+     pause/resume and cancel actions (``contextValue = heartbeatJob`` /
+     ``heartbeatJobPaused``).
+   * AC-3: Changes reported by ``AhpAutomationsPort.onChanged`` SHALL refresh
+     the ACTORS tree live so added, re-armed, paused, resumed, completed, or
+     cancelled automations appear or disappear without manual reload.
+   * AC-4: Inclusion of Reminders and Heartbeats under an Actor's
+     ``Automations`` node SHALL be independently controlled by two boolean
+     settings — ``jarvis.reminders.showInActorTree`` (default ``true``) and
+     ``jarvis.heartbeat.showInActorTree`` (default ``true``). When a setting is
+     ``false``, entries of that kind SHALL be omitted from the ``Automations``
+     node (and the ``Automations`` node itself SHALL be omitted when zero
+     visible entries remain for that Actor). Changing either setting SHALL
+     refresh the ACTORS tree live without reload and SHALL NOT disable either
+     feature or stop, cancel, or suppress scheduling or delivery.
+

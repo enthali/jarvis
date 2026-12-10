@@ -6,8 +6,7 @@ executed by the User in an Extension Development Host on the ``testdata``
 workspace, as one journey in one sitting. Pending messages live under
 ``<workspace>/.jarvis/messages/inbox/`` and paused exceptions in
 ``<workspace>/.jarvis/messages/delivery-paused.json``. To queue a message for
-the Actor ``TestTarget``, run ``Jarvis: Run Heartbeat Job`` and select the job
-``t8-queue-message`` of ``testdata/heartbeat/heartbeat.yaml``. The delay
+``TestTarget``, have ``TestSender`` call ``jarvis_sendMessage`` for that Actor. The delay
 between a queued message and its announcement is not specified; the tester
 records what is observed. A result that could not be observed is recorded
 NOT RUN, not PASS.
@@ -28,8 +27,8 @@ NOT RUN, not PASS.
       Pause button.
 
    2. **When** the tester opens two editor columns (an Actor chat in column 1,
-      ``context.md`` in column 2), focuses ``README.md`` in one of them, runs the
-      job ``t8-queue-message`` and waits for delivery, and repeats this
+      ``context.md`` in column 2), focuses ``README.md`` in one of them, has
+      ``TestSender`` send a test message and waits for the framed delivery, and repeats this
       with the integrated terminal focused instead of ``README.md``
       **Then** no tab for ``TestTarget`` opens, no editor column is added, the
       focus stays in ``README.md`` and in the terminal respectively, and when the
@@ -40,7 +39,7 @@ NOT RUN, not PASS.
       starts.
 
    3. **When** the tester clicks Pause on ``TestTarget``, runs
-      ``Developer: Reload Window``, and runs ``t8-queue-message``
+      ``Developer: Reload Window``, and has ``TestSender`` send a test message
       **Then** ``TestTarget`` shows a pause icon before and after the reload,
       ``delivery-paused.json`` contains ``TestTarget``, and the queued message
       waits in ``inbox/`` without setting ``notified`` or delivering

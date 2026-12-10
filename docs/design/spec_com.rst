@@ -996,3 +996,202 @@ confirm** are assumptions that no run has checked yet.
    AC-6). While the client has no connection the extension passes no state.
 
    **Replaces:** the former ``ActivityTracker``; nothing else supplies the state.
+
+.. spec:: Shared AHP Automations Adapter
+   :id: SPEC_COM_AUTOMATIONS
+   :status: implemented
+   :links: REQ_COM_AUTOMATIONS; SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING
+
+   **Description:**
+   ``packages/core/src/engine/ahp/automations.ts`` (zero ``vscode`` imports,
+   attached to ``AhpClient`` alongside ``MessagePath``) implements the single
+   shared interface ``AhpAutomationsPort`` for both Reminders (Goal 1) and
+   Heartbeats (Goal 2).
+
+   **Shared interface (``packages/core/src/engine/ahp/automations.ts``):**
+
+   .. code-block:: typescript
+
+      export const AUTOMATIONS_CHANNEL = 'ahp-automations://';
+      export type JarvisAutomationKind = 'reminder' | 'heartbeat';
+
+      export interface JarvisAutomationTarget {
+          actor: string;                 // canonical Actor address/name
+          session: string;               // AHP session channel (e.g. copilotcli:/<uuid>)
+          chat: string;                  // AHP chat channel inside the session
+          provider: string;              // e.g. 'copilotcli'
+          workingDirectories: string[];  // file:// URIs for definition.session
+      }
+
+      export interface ScheduleAutomationRequest {
+          kind: JarvisAutomationKind;
+          title: string;
+          text: string;                  // preamble '[Jarvis Reminder] ' or '[Jarvis Heartbeat] ' prepended if absent
+          target: JarvisAutomationTarget;
+          runAt: string;                 // ISO 8601 future timestamp
+          enabled?: boolean;             // defaults to true (false used for paused heartbeats)
+          id?: string;                   // optional stable Jarvis id; defaults to generated UUID
+          resource?: string;             // optional deterministic resource URI (e.g. Heartbeat successor dedupe)
+          creationId?: string;           // optional deterministic vscode.automationCreationId
+          meta?: Record<string, unknown>;
+      }
+
+      export interface JarvisAutomationEntry {
+          resource: string;              // ahp-automation:/scheduled-chat-<uuid>
+          id: string;                    // _meta['jarvis.id'] or creation UUID
+          kind: JarvisAutomationKind;
+          workspace?: string;            // canonical normalized workspace root (_meta['jarvis.workspace'])
+          title: string;
+          text: string;                  // message text without Jarvis preamble
+          rawText: string;               // full definition.message.text
+          actor: string;                 // _meta['jarvis.actor']
+          session: string;               // _meta['vscode.scheduledChat'].conversation.session
+          chat: string;                  // _meta['vscode.scheduledChat'].conversation.chat
+          provider: string;
+          workingDirectories: string[];
+          runAt: string;
+          nextRunAt?: string;
+          createdAt?: string;
+          enabled: boolean;
+          lastRunStatus?: string;        // runs[].lifecycle.status
+          lastRunCompletedAt?: string;   // runs[].lifecycle.completedAt
+          meta: Record<string, unknown>;
+      }
+
+      export interface UpdateAutomationChanges {
+          enabled?: boolean;
+          triggers?: Array<{ id: string; kind: 'oneTime'; runAt: string }>;
+          _meta?: Record<string, unknown>;
+      }
+
+      export interface AhpAutomationsPort {
+          isAvailable(): boolean;
+          unavailableReason(): string | undefined;
+          list(filter?: { kind?: JarvisAutomationKind; actor?: string; session?: string }): JarvisAutomationEntry[];
+          schedule(req: ScheduleAutomationRequest): Promise<JarvisAutomationEntry>;
+          update(resourceOrId: string, changes: UpdateAutomationChanges): Promise<JarvisAutomationEntry>;
+          remove(resourceOrId: string): Promise<boolean>;
+          onChanged(listener: (entries: JarvisAutomationEntry[]) => void): () => void;
+          onCompleted(listener: (entry: JarvisAutomationEntry) => void): () => void;
+      }
+
+   **Production wire-shape parser:** ``parseAutomationEntry(raw: unknown):
+   JarvisAutomationEntry | undefined`` is exported from ``automations.ts`` and
+   reads the installed Agent Host wire shape directly (``resource``,
+   ``definition.{title, message.text, session.{provider, workingDirectories},
+   enabled, triggers[], _meta}``, ``runs[].lifecycle.{status, completedAt}``,
+   ``nextRunAt``, ``createdAt``). Entries whose ``_meta['jarvis.kind']`` is not
+   ``'reminder'`` or ``'heartbeat'`` return ``undefined`` and are ignored.
+
+   **Attach, subscribe, and notifications:**
+
+   * ``AhpClient`` holds one ``AhpAutomationsAdapter`` instance (configured
+     with ``workspaceKey = canonicalWorkspaceKey(workingFolder)`` and optional
+     ``ackTimeoutMs``, default ``5000``) exposed via
+     ``client.automations: AhpAutomationsPort`` and wires
+     ``attach(link)`` / ``detach()`` / ``handleNotification(method, params)``
+     alongside ``MessagePath``.
+   * **Workspace ownership filter (F4):** ``belongsToWorkspace(entry)`` returns
+     ``false`` whenever ``this.workspaceKey`` is undefined or empty (a
+     folderless window owns zero workspace automations). Otherwise it returns
+     ``true`` when ``entry.workspace === this.workspaceKey``, or (when
+     ``entry.workspace`` is absent on a legacy/external entry) when any
+     normalized ``workingDirectories`` URI matches ``this.workspaceKey``. Every
+     snapshot entry, incoming ``automation/set``, ``list()``, ``update()``,
+     ``remove()``, and ``onCompleted`` dispatch ignores entries that fail
+     ``belongsToWorkspace``.
+   * **Snapshot completion recovery & reconnect retry (F3):** On ``detach()``
+     and at the start of ``attach(link)``, reset the per-connection completion
+     delivery sets (``completed``, ``pendingCompleted``, and
+     ``listenerCompleted``) so any completed entry that was NOT removed before
+     disconnect (for example after a rejected create or mid-transition drop) is
+     delivered again on the next reconnect snapshot, while already-removed
+     entries are absent from the snapshot and never replay. During
+     ``attach(link)``, populate ``this.entries`` from
+     ``unwrapSnapshot(res).entries`` (filtered by ``belongsToWorkspace``) and
+     collect any entries with ``runs[].lifecycle.status === 'completed'`` into
+     a temporary list. Set ``this.reason = ''`` (making
+     ``isAvailable() === true``) and call ``this.notifyChanged()`` **before**
+     calling ``this.notifyCompleted(entry)`` for the collected snapshot
+     completions, so listeners already registered before ``attach()`` can
+     immediately dispatch ``schedule``/``remove`` without seeing
+     ``subscription pending``. Late listeners registering after ``attach()``
+     drain ``pendingCompleted``; per-listener tracking guarantees each
+     ``resource`` emits at most once per listener within one connection.
+   * **Installed Host write confirmation & rejection handling (F5):** On VS
+     Code ``1.150.0``, accepted ``automation/createRequested``,
+     ``automation/updateRequested``, and ``automation/removed`` mutations are
+     confirmed by **server-broadcast** actions (no ``origin``, no
+     ``rejectionReason``) carrying ``automation/set`` (with the canonical Host
+     automation) or ``automation/removed`` (with ``resource``). Only rejected
+     writes arrive with ``rejectionReason`` (plus ``origin.{clientId, clientSeq}``
+     and the original dispatched ``action``). Therefore ``handleNotification``
+     MUST inspect ``typeof envelope.rejectionReason === 'string'`` **first**:
+     resolve any matching pending write (by ``origin.{clientId, clientSeq}``)
+     with ``rejected: ${envelope.rejectionReason}`` and ``return`` immediately
+     without applying the rejected ``action`` to ``this.entries``.
+   * ``schedule(req)``, ``update(resourceOrId, changes)``, and
+     ``remove(resourceOrId)`` each register a pending write keyed by
+     ``(clientSeq, resource, expectedType, matcher?)`` before dispatching:
+
+     - ``schedule`` resolves with the canonical ``JarvisAutomationEntry``
+       parsed from the matching non-rejected ``automation/set`` (updating
+       ``this.entries`` and calling ``onChanged`` only on that canonical Host
+       payload).
+     - ``update`` resolves with the canonical ``JarvisAutomationEntry`` from a
+       non-rejected ``automation/set`` for ``resource`` **only when**
+       ``matchesUpdateChanges(entry, changes)`` holds (``entry.enabled === changes.enabled``
+       when specified, ``entry.runAt === changes.triggers[0]?.runAt`` when
+       specified, and every requested ``jarvis.*`` key in ``changes._meta``
+       matches ``entry.meta``). Any unrelated ``automation/set`` on the same
+       ``resource`` (such as a run-started lifecycle update) updates
+       ``this.entries`` and ``onChanged`` but leaves the pending ``update``
+       waiter open for the real acceptance or ``rejectionReason``.
+     - ``remove`` resolves ``true`` on the matching non-rejected
+       ``automation/removed`` (removing from ``this.entries`` and calling
+       ``onChanged`` only on that confirmed Host broadcast).
+     - On ``rejectionReason``, timeout (``ackTimeoutMs``, default ``5000``), or
+       ``detach()``, the pending write rejects with an actionable error and
+       ``this.entries`` remains untouched (zero false success, zero phantom
+       state).
+   * ``schedule(req)`` stamps ``_meta['jarvis.workspace'] = this.workspaceKey``
+     (requiring a configured ``workspaceKey``), sets ``enabled: true`` for
+     scheduled chats, uses ``req.resource`` / ``req.creationId`` when provided
+     (falling back to a generated UUID), and dispatches
+     ``automation/createRequested`` with **top-level** ``{ type: 'automation/createRequested', resource, definition }``
+     (matching installed VS Code ``1.150.0`` ``_handleCreate(e, t)``, which
+     reads ``e.resource`` and ``e.definition`` at the action root, NOT nested
+     under an ``automation`` wrapper; only inbound ``automation/set``
+     broadcasts carry ``{ automation }``).
+   * ``update(resourceOrId, changes)`` resolves only within workspace-owned
+     entries in ``this.entries``, preserves ``_meta['vscode.scheduledChat']``
+     unchanged when ``changes._meta`` is supplied, dispatches
+     ``automation/updateRequested`` with ``{ resource, changes }``, and returns
+     the canonical Host entry from the resulting ``automation/set``.
+   * ``remove(resourceOrId)`` resolves only within workspace-owned entries in
+     ``this.entries`` (returning ``false`` if not present) and awaits the
+     confirmed non-rejected ``automation/removed`` broadcast.
+
+   **Phased delivery constraint:** Goal 1 (this adapter + Reminders + Actors
+   tree ``Automations`` node) MUST be implemented, tested, and committed before
+   Goal 2 (Heartbeats on this same ``AhpAutomationsPort`` + retiring
+   ``heartbeat.ts``) starts.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``parseAutomationEntry`` parses real host wire payloads
+     (``automation/set``, snapshot ``entries``, ``runs[].lifecycle.status``)
+     and ignores non-Jarvis automations.
+   * AC-2: ``schedule`` dispatches ``automation/createRequested`` with
+     top-level ``resource`` and ``definition`` (never nested under
+     ``automation``), ``oneTime`` trigger, ``origin.kind: 'automation'``,
+     ``_meta['vscode.scheduledChat'].conversation``, and Jarvis preamble +
+     metadata; ``update`` dispatches ``automation/updateRequested`` with
+     top-level ``resource`` and ``changes``; ``remove`` dispatches
+     ``automation/removed`` with top-level ``resource``.
+   * AC-3: ``onCompleted`` fires at most once per ``resource`` when
+     ``runs[].lifecycle.status === 'completed'``.
+   * AC-4: When disconnected or when ``subscribe('ahp-automations://')`` is
+     rejected, ``list()`` returns ``[]`` without error and ``schedule()`` /
+     ``remove()`` reject with a clear error message.
+

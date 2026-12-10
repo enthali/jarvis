@@ -10,9 +10,8 @@ and ``TestSender`` the summary ``UAT messaging sender``. "The chat of X" is open
 the node of X in the ACTORS view; the tester asks the Actor in plain language and names
 the tool, for example "Call jarvis_sendMessage with session TestTarget and text Hello".
 The Messages view is in the Jarvis Explorer. Automatic delivery is off for every Actor
-unless a journey says otherwise. To queue a message for ``TestTarget`` without a
-chat, run ``Jarvis: Run Heartbeat Job`` and select the job ``t8-queue-message`` of
-``testdata/heartbeat/heartbeat.yaml``. A result that could not be observed is recorded
+unless a journey says otherwise. To queue a message for ``TestTarget`` without
+opening that Actor's chat, have ``TestSender`` call ``jarvis_sendMessage``. A result that could not be observed is recorded
 NOT RUN, not PASS.
 
 .. ac:: An Actor finds and messages another Actor; waiting messages are shown, survive a reload and are delivered directly on Play
@@ -34,8 +33,8 @@ NOT RUN, not PASS.
       **Then** the calls return ``Hello A`` and ``Hello B`` from ``TestSender``, and the
       Messages view shows no waiting message for ``TestTarget``.
 
-   3. **When** the tester queues one message for ``TestTarget`` with the job
-      ``t8-queue-message``, has ``TestSender`` send one message to ``Test1``, opens the
+   3. **When** the tester has ``TestSender`` send one message to ``TestTarget``
+      and one message to ``Test1``, opens the
       Messages view, runs ``Developer: Reload Window``, and then clicks the trash icon on
       the message of ``TestTarget``
       **Then** the view shows ``TestTarget (1)`` and ``Test1 (1)`` before and after the

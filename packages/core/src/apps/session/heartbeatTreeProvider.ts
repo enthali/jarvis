@@ -1,107 +1,59 @@
-// Implementation: SPEC_AUT_HEARTBEATPROVIDER
-// Requirements: REQ_AUT_HEARTBEATVIEW
-
 import * as vscode from 'vscode';
-import { CronExpressionParser } from 'cron-parser';
-import { HeartbeatJob, HeartbeatStep } from './heartbeat';
-
-// ---------------------------------------------------------------------------
-// Node types
-// ---------------------------------------------------------------------------
+import { isScheduledHeartbeat, type AhpAutomationsPort } from '../../engine/ahp/automations';
+import type { JarvisAutomationEntry } from '../../engine/ahp/automations';
+import { heartbeatName } from './heartbeatRuntime';
 
 export interface JobNode {
     kind: 'job';
-    job: HeartbeatJob;
+    entry: JarvisAutomationEntry;
 }
 
-export interface StepNode {
-    kind: 'step';
-    step: HeartbeatStep;
-}
+export type HeartbeatTreeNode = JobNode;
 
-export type HeartbeatTreeNode = JobNode | StepNode;
+export class HeartbeatTreeProvider implements vscode.TreeDataProvider<JobNode>, vscode.Disposable {
+    private readonly onChange = new vscode.EventEmitter<JobNode | undefined>();
+    readonly onDidChangeTreeData = this.onChange.event;
+    private readonly stopChanged: () => void;
 
-// ---------------------------------------------------------------------------
-// Next-run formatter (cron-parser v5)
-// ---------------------------------------------------------------------------
-
-function formatNextRun(schedule: string): string {
-    if (schedule === 'manual') { return 'manuell'; }
-    try {
-        const expr = CronExpressionParser.parse(schedule);
-        const next = expr.next();
-        const now = new Date();
-        const days = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
-        const hh = String(next.getHours()).padStart(2, '0');
-        const mm = String(next.getMinutes()).padStart(2, '0');
-        const hhmm = `${hh}:${mm}`;
-        const diffDays = Math.floor((next.getTime() - now.getTime()) / 86400000);
-        if (diffDays < 7) {
-            return `${days[next.getDay()]} ${hhmm}`;
-        }
-        const dd = String(next.getDate()).padStart(2, '0');
-        const mo = String(next.getMonth() + 1).padStart(2, '0');
-        return `${dd}.${mo}. ${hhmm}`;
-    } catch {
-        return '?';
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Tree provider
-// ---------------------------------------------------------------------------
-
-export class HeartbeatTreeProvider implements vscode.TreeDataProvider<HeartbeatTreeNode> {
-
-    private _onDidChangeTreeData = new vscode.EventEmitter<void>();
-    readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
-    private _jobs: HeartbeatJob[] = [];
-
-    setJobs(jobs: HeartbeatJob[]): void {
-        this._jobs = jobs;
-        this._onDidChangeTreeData.fire();
+    constructor(private readonly automations: AhpAutomationsPort) {
+        this.stopChanged = automations.onChanged(() => this.reload());
     }
 
-    getTreeItem(element: HeartbeatTreeNode): vscode.TreeItem {
-        if (element.kind === 'job') {
-            const item = new vscode.TreeItem(
-                element.job.name,
-                vscode.TreeItemCollapsibleState.Collapsed
-            );
-            // SPEC_AUT_HEARTBEATPROVIDER \u2014 pause indicator + contextValue switch
-            const paused = element.job.enabled === false;
-            const next = formatNextRun(element.job.schedule);
-            item.description = paused ? `\u23F8 pausiert` : next;
-            item.contextValue = paused ? 'heartbeatJobPaused' : 'heartbeatJob';
-            // Implementation: SPEC_EXP_HEARTBEAT_OPENFILE
-            item.command = {
-                command: 'jarvis.openHeartbeatJob',
-                title: 'Open in heartbeat.yaml',
-                arguments: [element]
-            };
-            return item;
-        }
-        // StepNode
-        const step = element.step;
-        let label: string;
-        if (step.type === 'agent') {
-            label = `agent → ${step.prompt}`;
-        } else if (step.type === 'queue') {
-            label = `queue → ${step.destination}`;
-        } else {
-            label = `${step.type}: ${step.run}`;
-        }
-        const item = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.None);
+    dispose(): void {
+        this.stopChanged();
+        this.onChange.dispose();
+    }
+
+    reload(): void { this.onChange.fire(undefined); }
+
+    getChildren(element?: JobNode): JobNode[] {
+        if (element) { return []; }
+        return this.automations.list({ kind: 'heartbeat' }).filter(isScheduledHeartbeat)
+            .map(entry => ({ kind: 'job' as const, entry }));
+    }
+
+    getTreeItem(element: JobNode): vscode.TreeItem {
+        const entry = element.entry;
+        const item = new vscode.TreeItem(heartbeatName(entry), vscode.TreeItemCollapsibleState.None);
+        const schedule = typeof entry.meta['jarvis.schedule'] === 'string'
+            ? entry.meta['jarvis.schedule'] as string
+            : `${entry.meta['jarvis.intervalSec'] ?? 60}s`;
+        item.description = entry.enabled
+            ? `${entry.actor} · ${schedule} · ${formatNextRun(entry.nextRunAt ?? entry.runAt)}`
+            : `${entry.actor} · ${schedule} · ⏸ paused`;
+        item.iconPath = new vscode.ThemeIcon(entry.enabled ? 'pulse' : 'debug-pause');
+        item.contextValue = entry.enabled ? 'heartbeatJob' : 'heartbeatJobPaused';
+        item.command = {
+            command: 'jarvis.openMessageActorChat',
+            title: 'Open Actor chat',
+            arguments: [{ destination: entry.actor }],
+        };
         return item;
     }
+}
 
-    getChildren(element?: HeartbeatTreeNode): HeartbeatTreeNode[] {
-        if (!element) {
-            return this._jobs.map(job => ({ kind: 'job', job }));
-        }
-        if (element.kind === 'job') {
-            return element.job.steps.map(step => ({ kind: 'step', step }));
-        }
-        return [];
-    }
+function formatNextRun(runAt: string): string {
+    const time = new Date(runAt);
+    if (!Number.isFinite(time.getTime())) { return runAt; }
+    return time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }

@@ -56,25 +56,16 @@ describe('SPEC_ENG_ACTORLIST: JarvisEngine.listActors', () => {
 describe('SPEC_ENG_HEARTBEAT_JOBAPI: JarvisEngine job delegation', () => {
     it('throws when no scheduler is wired', async () => {
         const { engine } = makeEngine();
-        await expect(engine.registerJob({ name: 'j', schedule: '* * * * *', steps: [] })).rejects.toThrow(/scheduler is not available/);
-        await expect(engine.unregisterJob('j')).rejects.toThrow(/scheduler is not available/);
+        await expect(engine.registerJob({ name: 'j', schedule: '* * * * *', steps: [] })).rejects.toThrow(/retired/);
+        await expect(engine.unregisterJob('j')).resolves.toBeUndefined();
         expect(engine.listJobs()).toEqual([]);
     });
 
-    it('delegates to the wired scheduler', async () => {
+    it('keeps v2 cleanup safe while rejecting legacy registration', async () => {
         const { engine } = makeEngine();
-        const scheduler = {
-            registerJob: vi.fn(async () => {}),
-            unregisterJob: vi.fn(async () => {}),
-            currentJobs: [{ name: 'j', schedule: '* * * * *', steps: [] }],
-        };
-        // @ts-expect-error — minimal scheduler shape sufficient for delegation
-        engine.setScheduler(scheduler);
-        await engine.registerJob({ name: 'j', schedule: '* * * * *', steps: [] });
+        await expect(engine.registerJob({ name: 'j', schedule: '* * * * *', steps: [] })).rejects.toThrow(/retired/);
         await engine.unregisterJob('j');
-        expect(scheduler.registerJob).toHaveBeenCalledOnce();
-        expect(scheduler.unregisterJob).toHaveBeenCalledWith('j');
-        expect(engine.listJobs()).toEqual(scheduler.currentJobs);
+        expect(engine.listJobs()).toEqual([]);
     });
 });
 
