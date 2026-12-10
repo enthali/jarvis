@@ -9,8 +9,10 @@ import * as os from 'os';
 import * as path from 'path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { AhpClient, NotConnectedError, announcementText, type AhpToolSpec, type ToolCallContext } from '../../packages/core/src/engine/ahp';
+import { MessagePath, formatDeliveryBatch, type DeliveryMessage } from '../../packages/core/src/engine/ahp/messagePath';
 import { fileUri, folderKey, sessionHasFolder } from '../../packages/core/src/engine/ahp/protocol';
 import { registryEntriesDir } from '../../packages/core/src/engine/ahp/registry';
+import { appendMessage, consumeMessages, markNotified, readQueue } from '../../packages/core/src/engine/sessions/messageQueue';
 
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => { for (const c of cleanups.splice(0).reverse()) { await c(); } });
@@ -28,9 +30,15 @@ interface FakeSession {
     status?: number;
     activeClient?: { clientId: string; tools: { name: string }[] };
     queuedMessages: { id: string; kind: string; message: { text: string } }[];
+    turns?: { message: { text: string } }[];
+    activeTurn?: { message: { text: string } };
 }
 
 interface Dispatched { channel: string; action: any; clientSeq: number }
+
+function devQueued(host: RichHost, name: string): FakeSession['queuedMessages'] {
+    return [...host.sessions.values()].find(session => session.title === name)!.queuedMessages;
+}
 
 class RichHost {
     sessions = new Map<string, FakeSession>();
@@ -43,6 +51,7 @@ class RichHost {
     reject = new Set<string>();
     /** Action types the host does not echo at all. */
     silent = new Set<string>();
+    delayedEcho = new Map<string, number>();
     /** When set, `subscribe` answers late and a second one for the same channel cancels the first (as the real host does). */
     subscribeDelayMs = 0;
     private pendingSubs = new Map<string, { id: number; timer: NodeJS.Timeout }>();
@@ -106,11 +115,22 @@ class RichHost {
             if (s && action.type === 'session/isArchivedChanged') { s.status = action.isArchived ? (s.status ?? 1) | 64 : (s.status ?? 1) & ~64; }
             const chatSession = [...this.sessions.values()].find(candidate => candidate.chat === channel);
             if (chatSession && action.type === 'chat/pendingMessageSet') {
-                chatSession.queuedMessages.push({ id: action.id, kind: action.kind, message: action.message });
+                const existing = chatSession.queuedMessages.find(message => message.id === action.id);
+                if (existing) {
+                    existing.kind = action.kind;
+                    existing.message = action.message;
+                } else {
+                    chatSession.queuedMessages.push({ id: action.id, kind: action.kind, message: action.message });
+                }
+            }
+            if (chatSession && action.type === 'chat/pendingMessageRemoved') {
+                chatSession.queuedMessages = chatSession.queuedMessages.filter(message => message.id !== action.id);
             }
             if (this.silent.has(action.type)) { return; }
             const rejection = this.reject.has(action.type) ? { rejectionReason: 'not allowed in this test' } : {};
-            this.push(channel, action, { origin: { clientId: this.clientIds[this.clientIds.length - 1], clientSeq }, ...rejection });
+            const echo = () => this.push(channel, action, { origin: { clientId: this.clientIds[this.clientIds.length - 1], clientSeq }, ...rejection });
+            const delay = this.delayedEcho.get(action.type);
+            if (delay) { setTimeout(echo, delay); } else { echo(); }
             return;
         }
         if (msg.id === undefined) { return; }
@@ -132,7 +152,7 @@ class RichHost {
             result = s
                 ? { snapshot: { resource: p.channel, state: { title: s.title, chats: [{ resource: s.chat }], defaultChat: s.chat, customizations: this.customizations() } } }
                 : chatSession
-                    ? { snapshot: { resource: p.channel, state: { queuedMessages: chatSession.queuedMessages } } }
+                    ? { snapshot: { resource: p.channel, state: { queuedMessages: chatSession.queuedMessages, turns: chatSession.turns ?? [], activeTurn: chatSession.activeTurn } } }
                     : { snapshot: { resource: p.channel, state: { turns: [] } } };
             if (this.subscribeDelayMs) {
                 const prev = this.pendingSubs.get(p.channel);
@@ -185,7 +205,17 @@ async function until(cond: () => boolean, what: string, ms = 4000): Promise<void
     }
 }
 
-async function connected(host: RichHost, over: { actors?: string[]; tools?: AhpToolSpec[]; agentWaitCreateMs?: number; agentWaitExistingMs?: number; ackTimeoutMs?: number; deliveryMode?: () => 'queued' | 'steering' } = {}) {
+async function connected(host: RichHost, over: {
+    actors?: string[];
+    tools?: AhpToolSpec[];
+    agentWaitCreateMs?: number;
+    agentWaitExistingMs?: number;
+    ackTimeoutMs?: number;
+    deliveryMode?: () => 'queued' | 'steering';
+    formatSender?: (sender: string, receiverAddress: string) => string;
+    onBatchConsumed?: (ids: string[]) => void;
+    lookupPendingMessages?: (actorName: string, workingFolder: string) => DeliveryMessage[];
+} = {}) {
     const lines: string[] = [];
     const calls: Call[] = [];
     const client = new AhpClient({
@@ -200,6 +230,9 @@ async function connected(host: RichHost, over: { actors?: string[]; tools?: AhpT
             agentWaitExistingMs: over.agentWaitExistingMs ?? 100,
             ackTimeoutMs: over.ackTimeoutMs ?? 500,
             deliveryMode: over.deliveryMode,
+            formatSender: over.formatSender,
+            onBatchConsumed: over.onBatchConsumed,
+            lookupPendingMessages: over.lookupPendingMessages,
         },
     });
     cleanups.push(() => client.dispose());
@@ -400,6 +433,405 @@ describe('SPEC_COM_BINDING: creating the chat (REQ_COM_CHATNAME AC-1, REQ_COM_NO
 });
 
 describe('SPEC_COM_INBOX / SPEC_COM_INJECT: the announcement (REQ_COM_NOTIFY)', () => {
+    it('recovers committed membership from persisted batch IDs after a cold restart', async () => {
+        const consumed: string[][] = [];
+        const path = new MessagePath({
+            actors: () => [],
+            tools: [],
+            lookupBatchIds: id => id === 'batch-1' ? ['one.json'] : [],
+            onBatchConsumed: ids => consumed.push(ids),
+        }, () => undefined);
+        path.attach({ clientId: 'client', request: async () => ({}), dispatch: () => 1 });
+
+        path.handleNotification('action', {
+            channel: 'chat-1',
+            action: { type: 'chat/turnStarted', queuedMessageId: 'batch-1' },
+        });
+
+        expect(consumed).toEqual([['one.json']]);
+    });
+
+    it('retains committed batch membership across detach and drops only in-flight state', () => {
+        const path = new MessagePath({ actors: () => [], tools: [] }, () => undefined);
+        const batches = (path as any).pendingBatches as Map<string, any>;
+        batches.set('chat-1', {
+            batchId: 'batch-1',
+            committedIds: ['one.json'],
+            inFlight: { clientSeq: 1, candidateIds: ['two.json'], isExtension: true, supersededByStart: false },
+        });
+
+        path.detach();
+
+        expect(batches.get('chat-1')).toEqual({ batchId: 'batch-1', committedIds: ['one.json'], inFlight: undefined });
+    });
+
+    it('delivers framed queued messages and consumes their IDs only when the matching turn starts', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const consumed: string[][] = [];
+        const { client } = await connected(host, {
+            deliveryMode: () => 'queued',
+            formatSender: (sender, receiver) => sender === receiver ? 'self' : `${sender}:remote`,
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        const messages = [
+            { id: '2.json', destination: 'Developer', sender: 'Architect', text: 'second', timestamp: '2026-12-10T05:01:00Z' },
+            { id: '1.json', destination: 'Developer', sender: 'Lead:other', text: 'first', timestamp: '2026-12-10T05:00:00Z' },
+        ];
+
+        await client.deliverMessages(REQ('Developer'), messages, messages);
+
+        const action = host.ofType('chat/pendingMessageSet').at(-1)!.action;
+        expect(action.kind).toBe('queued');
+        expect(action.message.text).toBe(
+            '[Jarvis Message | from: Lead:other:remote | 2026-12-10T05:00:00Z]\nfirst\n\n' +
+            '[Jarvis Message | from: Architect:remote | 2026-12-10T05:01:00Z]\nsecond',
+        );
+        expect(consumed).toEqual([]);
+        host.push(dev.chat, { type: 'chat/turnStarted', queuedMessageId: action.id });
+        await until(() => consumed.length === 1, 'batch consumed');
+        expect(consumed[0]).toEqual(['2.json', '1.json']);
+    });
+
+    it('updates one waiting queued batch in place with all current messages', async () => {
+        const host = await new RichHost().start();
+        host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const { client } = await connected(host, { deliveryMode: () => 'queued' });
+        const first = { id: '1.json', destination: 'Developer', sender: 'Lead', text: 'one', timestamp: '2026-12-10T05:00:00Z' };
+        const second = { id: '2.json', destination: 'Developer', sender: 'Lead', text: 'two', timestamp: '2026-12-10T05:01:00Z' };
+
+        await client.deliverMessages(REQ('Developer'), [first], [first]);
+        const original = host.ofType('chat/pendingMessageSet').at(-1)!.action.id;
+        await client.deliverMessages(REQ('Developer'), [second], [first, second]);
+
+        const queued = host.ofType('chat/pendingMessageSet');
+        expect(queued).toHaveLength(2);
+        expect(queued[1].action.id).toBe(original);
+        expect(devQueued(host, 'Developer')).toHaveLength(1);
+        expect(queued[1].action.message.text).toContain('one');
+        expect(queued[1].action.message.text).toContain('two');
+    });
+
+    it('ignores a consumed batch present only in a stale subscription snapshot', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const { client } = await connected(host, { deliveryMode: () => 'queued' });
+        const path = (client as any).path;
+        const consumedBatchId = 'consumed-batch';
+        (path as any).consumedBatchIds.add(consumedBatchId);
+        dev.queuedMessages.push({
+            id: consumedBatchId,
+            kind: 'queued',
+            message: { text: '[Jarvis Message | from: Lead | old]\nold payload' },
+        });
+        const fresh = { id: 'fresh.json', destination: 'Developer', sender: 'Lead', text: 'fresh', timestamp: '2026-12-10T05:00:00Z' };
+
+        await client.deliverMessages(REQ('Developer'), [fresh], [fresh]);
+
+        const actions = host.ofType('chat/pendingMessageSet');
+        expect(actions.at(-1)!.action.id).not.toBe(consumedBatchId);
+        expect(actions.at(-1)!.action.message.text).not.toContain('old payload');
+        expect(actions.at(-1)!.action.message.text).toContain('fresh');
+    });
+
+    it('archives both committed messages when the extended payload is accepted before turn start', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const consumed: string[][] = [];
+        const { client } = await connected(host, { deliveryMode: () => 'queued', onBatchConsumed: ids => consumed.push(ids) });
+        const first = { id: '1.json', destination: 'Developer', sender: 'Lead', text: 'one', timestamp: '2026-12-10T05:00:00Z' };
+        const second = { id: '2.json', destination: 'Developer', sender: 'Lead', text: 'two', timestamp: '2026-12-10T05:01:00Z' };
+        await client.deliverMessages(REQ('Developer'), [first], [first]);
+        const original = host.ofType('chat/pendingMessageSet').at(-1)!.action.id;
+        await client.deliverMessages(REQ('Developer'), [second], [first, second]);
+
+        host.push(dev.chat, { type: 'chat/turnStarted', queuedMessageId: original });
+        await until(() => consumed.length === 1, 'extended batch consumed');
+        expect(consumed[0]).toEqual(['1.json', '2.json']);
+        expect(host.ofType('chat/pendingMessageRemoved')).toHaveLength(0);
+    });
+
+    it('ignores an unrelated turn start and uses a fresh id after the tracked batch was consumed', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const consumed: string[][] = [];
+        const { client } = await connected(host, { onBatchConsumed: ids => consumed.push(ids) });
+        const first = { id: '1.json', destination: 'Developer', sender: 'Lead', text: 'one', timestamp: '2026-12-10T05:00:00Z' };
+        const second = { id: '2.json', destination: 'Developer', sender: 'Lead', text: 'two', timestamp: '2026-12-10T05:01:00Z' };
+
+        await client.deliverMessages(REQ('Developer'), [first], [first]);
+        const original = host.ofType('chat/pendingMessageSet').at(-1)!.action.id;
+        host.push(dev.chat, { type: 'chat/turnStarted', queuedMessageId: 'other-batch' });
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(consumed).toEqual([]);
+        host.push(dev.chat, { type: 'chat/turnStarted', queuedMessageId: original });
+        await until(() => consumed.length === 1, 'batch consumed');
+        dev.queuedMessages.splice(0);
+
+        await client.deliverMessages(REQ('Developer'), [second], [second]);
+        const replacement = host.ofType('chat/pendingMessageSet').at(-1)!.action;
+
+        expect(replacement.id).not.toBe(original);
+        expect(replacement.message.text).toContain('two');
+        expect(replacement.message.text).not.toContain('one');
+        expect(consumed).toEqual([['1.json']]);
+    });
+
+    it('rolls back the tracked batch when the host rejects an in-place update', async () => {
+        const host = await new RichHost().start();
+        host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const consumed: string[][] = [];
+        const { client } = await connected(host, { onBatchConsumed: ids => consumed.push(ids) });
+        const first = { id: '1.json', destination: 'Developer', sender: 'Lead', text: 'one', timestamp: '2026-12-10T05:00:00Z' };
+        const second = { id: '2.json', destination: 'Developer', sender: 'Lead', text: 'two', timestamp: '2026-12-10T05:01:00Z' };
+
+        await client.deliverMessages(REQ('Developer'), [first], [first]);
+        const original = host.ofType('chat/pendingMessageSet').at(-1)!.action.id;
+        host.reject.add('chat/pendingMessageSet');
+
+        await expect(client.deliverMessages(REQ('Developer'), [second], [first, second])).rejects.toThrow(/rejected/);
+        host.reject.delete('chat/pendingMessageSet');
+        await client.deliverMessages(REQ('Developer'), [second], [first, second]);
+
+        expect(host.ofType('chat/pendingMessageSet').at(-1)!.action.id).toBe(original);
+        expect(consumed).toEqual([]);
+    });
+
+    it('consumes steering delivery immediately after acceptance', async () => {
+        const host = await new RichHost().start();
+        host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const consumed: string[][] = [];
+        const { client } = await connected(host, { deliveryMode: () => 'steering', onBatchConsumed: ids => consumed.push(ids) });
+        const message = { id: '1.json', destination: 'Developer', sender: 'Lead', text: 'now', timestamp: '2026-12-10T05:00:00Z' };
+
+        await client.deliverMessages(REQ('Developer'), [message], [message]);
+
+        expect(host.ofType('chat/pendingMessageSet').at(-1)!.action.kind).toBe('steering');
+        expect(consumed).toEqual([['1.json']]);
+    });
+
+    it('does not consume steering delivery without confirmed acceptance', async () => {
+        const host = await new RichHost().start();
+        host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        host.silent.add('chat/pendingMessageSet');
+        const consumed: string[][] = [];
+        const { client } = await connected(host, {
+            deliveryMode: () => 'steering',
+            ackTimeoutMs: 10,
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        const message = { id: '1.json', destination: 'Developer', sender: 'Lead', text: 'now', timestamp: '2026-12-10T05:00:00Z' };
+
+        await expect(client.deliverMessages(REQ('Developer'), [message], [message])).rejects.toThrow(/no echo/);
+        expect(consumed).toEqual([]);
+    });
+
+    it('reconciles a missed started batch from activeTurn before dispatch', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const message = {
+            id: 'one.json', destination: 'Developer', sender: 'Lead',
+            text: 'already started', timestamp: '2026-12-10T05:00:00Z', batchId: 'batch-old',
+        };
+        dev.activeTurn = {
+            message: { text: '[Jarvis Message | from: Lead | 2026-12-10T05:00:00Z]\nalready started' },
+        };
+        const consumed: string[][] = [];
+        const { client } = await connected(host, {
+            lookupPendingMessages: () => [message],
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        await until(() => consumed.length === 1, 'reattach reconciliation');
+
+        const undelivered = { ...message, id: 'two.json', text: 'new', timestamp: '2026-12-10T05:01:00Z', batchId: undefined };
+        await client.deliverMessages(REQ('Developer'), [undelivered], [undelivered]);
+
+        expect(consumed).toEqual([['one.json']]);
+        expect(host.ofType('chat/pendingMessageSet').at(-1)!.action.message.text).toContain('new');
+        expect(host.ofType('chat/pendingMessageSet').at(-1)!.action.message.text).not.toContain('already started');
+    });
+
+    it('reconciles completed turns only at exact framed block boundaries', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const exact = {
+            id: 'one.json', destination: 'Developer', sender: 'Lead',
+            text: 'completed start', timestamp: '2026-12-10T05:00:00Z', batchId: 'batch-completed',
+        };
+        const embedded = {
+            id: 'two.json', destination: 'Developer', sender: 'Lead',
+            text: 'not a separate block', timestamp: '2026-12-10T05:01:00Z', batchId: 'batch-embedded',
+        };
+        const waiting = {
+            id: 'three.json', destination: 'Developer', sender: 'Lead',
+            text: 'still queued', timestamp: '2026-12-10T05:02:00Z', batchId: 'batch-waiting',
+        };
+        const bareEnd = {
+            id: 'four.json', destination: 'Developer', sender: 'Lead',
+            text: 'not followed by another frame', timestamp: '2026-12-10T05:03:00Z', batchId: 'batch-bare-end',
+        };
+        const incompleteNextFrame = {
+            id: 'five.json', destination: 'Developer', sender: 'Lead',
+            text: 'before incomplete frame', timestamp: '2026-12-10T05:04:00Z', batchId: 'batch-incomplete-frame',
+        };
+        dev.queuedMessages = [{ id: waiting.batchId, kind: 'queued', message: { text: formatDeliveryBatch([waiting], sender => sender) } }];
+        dev.turns = [
+            { message: { text: [
+                formatDeliveryBatch([exact], sender => sender),
+                '[Jarvis Message | from: Other | 2026-12-10T05:04:00Z]\nother block',
+            ].join('\n\n') } },
+            { message: { text: [
+                'unframed turn',
+                formatDeliveryBatch([embedded], sender => sender),
+                'suffix',
+            ].join('\n\n') } },
+            { message: { text: [
+                '[Jarvis Message | from: Other | 2026-12-10T05:05:00Z]\nlead block',
+                formatDeliveryBatch([bareEnd], sender => sender),
+                'plain text after a blank line',
+            ].join('\n\n') } },
+            { message: { text: [
+                formatDeliveryBatch([incompleteNextFrame], sender => sender),
+                '[Jarvis Message | from:Other | 2026-12-10T05:06:00Z]\nincomplete frame',
+            ].join('\n\n') } },
+        ];
+        const consumed: string[][] = [];
+        const { client } = await connected(host, {
+            lookupPendingMessages: () => [exact, embedded, waiting, bareEnd, incompleteNextFrame],
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        await until(() => consumed.length === 1, 'completed-turn reconciliation');
+
+        await client.deliverMessages(
+            REQ('Developer'),
+            [embedded, waiting, bareEnd, incompleteNextFrame],
+            [exact, embedded, waiting, bareEnd, incompleteNextFrame],
+        );
+
+        expect(consumed).toEqual([['one.json']]);
+        const pending = host.ofType('chat/pendingMessageSet').at(-1)!.action.message.text;
+        expect(pending).toContain('not a separate block');
+        expect(pending).toContain('still queued');
+        expect(pending).toContain('not followed by another frame');
+        expect(pending).toContain('before incomplete frame');
+    });
+
+    it('does not dispatch when delivery discovers the sole message already started', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const started = {
+            id: 'one.json', destination: 'Developer', sender: 'Lead',
+            text: 'already started', timestamp: '2026-12-10T05:00:00Z', batchId: 'batch-old',
+        };
+        dev.activeTurn = { message: { text: formatDeliveryBatch([started], sender => sender) } };
+        let lookups = 0;
+        const consumed: string[][] = [];
+        const { client } = await connected(host, {
+            lookupPendingMessages: () => ++lookups === 1 ? [] : [started],
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+
+        const delivered = await client.deliverMessages(REQ('Developer'), [started], [started]);
+
+        expect(consumed).toEqual([['one.json']]);
+        expect(delivered).toMatchObject({ batchId: '', messageIds: [] });
+        expect(host.ofType('chat/pendingMessageSet')).toHaveLength(0);
+    });
+
+    it('excludes a delivery-time reconciled record while dispatching an undelivered remainder', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const messagesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-ahp-reconcile-'));
+        cleanups.push(() => fs.rmSync(messagesDir, { recursive: true, force: true }));
+        const startedId = appendMessage(messagesDir, 'Developer', 'Lead', 'already started', '2026-12-10T05:00:00Z');
+        appendMessage(messagesDir, 'Developer', 'Lead', 'still waiting', '2026-12-10T05:01:00Z');
+        markNotified(messagesDir, [startedId], 'batch-old');
+        const [started, waiting] = readQueue(messagesDir);
+        dev.activeTurn = { message: { text: formatDeliveryBatch([started], sender => sender) } };
+        let lookups = 0;
+        const consumed: string[][] = [];
+        const { client } = await connected(host, {
+            lookupPendingMessages: () => ++lookups === 1 ? [] : readQueue(messagesDir),
+            onBatchConsumed: ids => {
+                consumed.push(ids);
+                consumeMessages(messagesDir, ids);
+            },
+        });
+
+        const delivered = await client.deliverMessages(REQ('Developer'), [started, waiting], [started, waiting]);
+
+        expect(consumed).toEqual([[started.id]]);
+        expect(delivered.messageIds).toEqual([waiting.id]);
+        expect(readQueue(messagesDir).map(message => message.id)).toEqual([waiting.id]);
+        const text = host.ofType('chat/pendingMessageSet').at(-1)!.action.message.text;
+        expect(text).toContain('still waiting');
+        expect(text).not.toContain('already started');
+    });
+
+    it('reconciles missed starts before steering dispatch', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const started = {
+            id: 'one.json', destination: 'Developer', sender: 'Lead',
+            text: 'already started', timestamp: '2026-12-10T05:00:00Z', batchId: 'batch-old',
+        };
+        dev.activeTurn = { message: { text: formatDeliveryBatch([started], sender => sender) } };
+        let lookups = 0;
+        const consumed: string[][] = [];
+        const { client } = await connected(host, {
+            deliveryMode: () => 'steering',
+            lookupPendingMessages: () => ++lookups === 1 ? [] : [started],
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+
+        const delivered = await client.deliverMessages(REQ('Developer'), [started], [started]);
+
+        expect(consumed).toEqual([['one.json']]);
+        expect(delivered).toMatchObject({ batchId: '', messageIds: [] });
+        expect(host.ofType('chat/pendingMessageSet')).toHaveLength(0);
+    });
+
+    it('consumes committed IDs only and replaces a stale queued extension after an earlier turn start', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const consumed: string[][] = [];
+        const { client } = await connected(host, {
+            deliveryMode: () => 'queued',
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        const first = { id: '1.json', destination: 'Developer', sender: 'Lead', text: 'one', timestamp: '2026-12-10T05:00:00Z' };
+        const second = { id: '2.json', destination: 'Developer', sender: 'Lead', text: 'two', timestamp: '2026-12-10T05:01:00Z' };
+        await client.deliverMessages(REQ('Developer'), [first], [first]);
+        const original = host.ofType('chat/pendingMessageSet').at(-1)!.action.id;
+        host.delayedEcho.set('chat/pendingMessageSet', 40);
+
+        const extension = client.deliverMessages(REQ('Developer'), [second], [first, second]);
+        await until(() => host.ofType('chat/pendingMessageSet').length === 2, 'extension dispatched');
+        host.push(dev.chat, { type: 'chat/turnStarted', queuedMessageId: original });
+        await extension;
+
+        expect(consumed[0]).toEqual(['1.json']);
+        expect(host.ofType('chat/pendingMessageRemoved').at(-1)!.action.id).toBe(original);
+        const replacement = host.ofType('chat/pendingMessageSet').at(-1)!;
+        expect(replacement.action.id).not.toBe(original);
+        expect(replacement.action.message.text).toContain('two');
+        expect(replacement.action.message.text).not.toContain('\none\n');
+    });
+
     it('queues the fixed text with the agent of the Actor in the existing chat', async () => {
         const host = await new RichHost().start();
         const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');

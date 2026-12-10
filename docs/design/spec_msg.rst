@@ -36,7 +36,8 @@ Message Queue Design Specifications
         sender: string;      // canonical Actor address, qualified cross-workspace address, or component name
         text: string;        // message content
         timestamp: string;   // ISO 8601 UTC
-        notified?: boolean;  // true after auto-delivery announcement handed to Agent Host (inbox only)
+        notified?: boolean;  // true after direct delivery batch confirmed by Agent Host (inbox only)
+        batchId?: string;    // confirmed queued batch UUID for reconnect/restart turn-start retirement (inbox only)
       }
 
       export interface StoredMessage extends QueuedMessage {
@@ -88,13 +89,26 @@ Message Queue Design Specifications
        advances to the next matching file and retries.
      * After claiming one file, counts remaining matching files in ``inbox/``
        and returns ``{ message, remaining }``.
-   * ``markNotified(messagesDir, ids: string[]): void`` — for each ``id``
-     (validated basename ``*.json``), acquires ``inbox/.<id>.claim``, reads
-     ``inbox/<id>``, sets ``notified: true`` and replaces ``inbox/<id>`` via
-     ``.<id>.tmp`` + ``renameSync``, then removes the claim marker. Ignores
-     failed claims and ``ENOENT`` / ``EPERM`` / ``EACCES`` / ``EBUSY`` silently
-     so it never resurrects a received message or fails on a concurrent Windows
-     receive. Only the owning workspace's serialized ``Announcer`` calls this.
+   * ``markNotified(messagesDir, ids: string[], batchId?: string): void`` — for
+     each ``id`` (validated basename ``*.json``), acquires ``inbox/.<id>.claim``,
+     reads ``inbox/<id>``, sets ``notified: true`` (and ``batchId`` when
+     provided) and replaces ``inbox/<id>`` via ``.<id>.tmp`` + ``renameSync``,
+     then removes the claim marker. Ignores failed claims and ``ENOENT`` /
+     ``EPERM`` / ``EACCES`` / ``EBUSY`` silently so it never resurrects a
+     received message or fails on a concurrent Windows receive. Only the owning
+     workspace's serialized ``Announcer`` calls this.
+   * ``consumeMessages(messagesDir, ids: string[], archive = true): string[]`` —
+     for each ``id`` (validated basename ``*.json``), acquires
+     ``inbox/.<id>.claim``; if ``archive`` is ``true``
+     (``jarvis.messages.logging``), ensures ``archive/`` exists and renames
+     ``inbox/<id>`` to ``archive/<id>``; if ``archive`` is ``false``, unlinks
+     ``inbox/<id>``; removes the claim marker in ``finally``. Skips failed
+     claims and ``ENOENT`` silently (idempotent when a message was already
+     consumed via ``jarvis_receiveMessage``, deleted, or archived on turn
+     start), and returns the ``id``s actually consumed. Used by direct batch
+     delivery (``SPEC_COM_INBOX``, ``SPEC_COM_INJECT``) on ``chat/turnStarted``
+     (``queued`` mode) or after ``chat/pendingMessageSet`` acceptance
+     (``steering`` mode).
    * ``deleteMessage(messagesDir, id: string): void`` — validates basename
      ``*.json`` and unlinks ``inbox/<id>`` (ignoring ``ENOENT``). Never touches
      ``archive/``.
@@ -118,6 +132,11 @@ Message Queue Design Specifications
      ``.tmp`` + ``renameSync`` (creating ``archive/`` lazily), preserves a
      supplied ``timestamp`` verbatim, omits ``notified``, and never writes to
      ``inbox/``.
+   * AC-7: ``consumeMessages`` claims each targeted ``id`` exclusively under
+     ``inbox/.<id>.claim``, moves it to ``archive/`` when ``archive`` is
+     ``true`` or unlinks it when ``false``, skips already-missing or
+     already-claimed IDs idempotently, and never touches untargeted ``inbox/``
+     files.
 
 
 .. spec:: Message Tree Data Provider
@@ -572,10 +591,11 @@ Message Queue Design Specifications
 
    **Description:**
    When ``jarvis.messages.logging`` is ``true`` (default), ``popMessage``
-   atomically renames each received message file from
-   ``<workspaceRoot>/.jarvis/messages/inbox/`` into
+   (legacy/manual receive) and ``consumeMessages`` (direct batch delivery on
+   ``chat/turnStarted`` or steering acceptance) atomically rename each consumed
+   message file from ``<workspaceRoot>/.jarvis/messages/inbox/`` into
    ``<workspaceRoot>/.jarvis/messages/archive/`` (``SPEC_MSG_QUEUESTORE``).
-   When ``jarvis.messages.logging`` is ``false``, ``popMessage`` unlinks the
+   When ``jarvis.messages.logging`` is ``false``, both functions unlink the
    inbox file without creating or writing to ``archive/``. Deleting a pending
    message from ``inbox/`` never touches ``archive/``.
 

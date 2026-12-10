@@ -16,8 +16,8 @@ observed is recorded NOT RUN, not PASS.
    :validates: US_MSG_LOGGING
 
    **Given** the setting ``jarvis.messages.logging`` untouched, no ``log.json`` in
-   ``<workspace>/.jarvis/messages/``, and the chats of ``TestSender`` and ``TestTarget``
-   open and idle
+   ``<workspace>/.jarvis/messages/``, the chats of ``TestSender`` and ``TestTarget``
+   open and idle, and automatic delivery paused for ``TestTarget``
 
    1. **When** the tester searches for ``jarvis.messages.logging`` in the Settings editor,
       has ``TestSender`` send two messages to ``TestTarget``, and notes the content of

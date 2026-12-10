@@ -99,23 +99,25 @@ Actor Communication User Stories
    * AC-1: For everything that reaches an Actor, the Actor can tell whether it
      is an instruction of the User or the content of a message from another
      Actor.
-   * AC-2: The content of a message never reaches an Actor as if the User had
-     written it. In the User's voice an Actor is told at most that messages are
-     waiting.
+   * AC-2: Every message delivered to an Actor carries unmistakable Jarvis
+     framing naming its true sender and time, so message content is never
+     presented as an unmarked instruction of the User.
 
 
 .. story:: The User Controls Whether Messages Make Actors Act
    :id: US_COM_DELIVERY
-   :status: implemented
+   :status: approved
    :tracked_by: MOD_MESSAGING
    :priority: required
 
    **As a** Jarvis User,
-   **I want** incoming messages to tell Actors automatically by default, with a
-   direct way to pause and resume automatic delivery per Actor and to choose
-   whether announcements wait for an idle turn or steer an active one,
-   **so that** my Actors act without per-Actor setup while I stay in control of
-   when an Actor pauses or receives steering announcements.
+   **I want** incoming messages to be delivered directly to Actors
+   automatically by default, with a direct way to pause and resume automatic
+   delivery per Actor and to choose whether deliveries wait for an idle turn
+   (batched while busy) or steer an active one,
+   **so that** my Actors act on messages without extra round trips or per-Actor
+   setup while I stay in control of when an Actor pauses or receives steering
+   deliveries.
 
    **Acceptance Criteria:**
 
@@ -125,9 +127,10 @@ Actor Communication User Stories
      messages wait until the Actor reads them or the User triggers delivery, and
      can resume it at any time.
    * AC-3: Paused exceptions survive a restart.
-   * AC-4: The User can choose whether announcements wait for an idle turn
-     (default) or steer an active turn, without losing or duplicating queued
-     notifications.
+   * AC-4: The User can choose whether automatic deliveries wait for an idle
+     turn (default, combining messages that arrive while the Actor is busy into
+     one waiting delivery in arrival order) or steer an active turn, without
+     losing or duplicating waiting messages.
 
 
 .. story:: The User Can Follow Every Delivery and Review the History

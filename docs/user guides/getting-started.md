@@ -32,7 +32,7 @@ If your project-owned prompts, skills and agent instructions still use the forme
 | `jarvis_listChatSessions` / `#jarvis_core_listChatSessions` | No general session-list tool. Use `jarvis_listActors()` for Actors or the Agents window for chats. |
 | `jarvis_readMessage`, `jarvis_sendToSession` | Removed; use `jarvis_receiveMessage()` and `jarvis_sendMessage(session, text)`. |
 | `jarvis_injectPrompt` / `#jarvis_core_injectPrompt` / **Jarvis: Inject Prompt** | Removed without a general prompt-injection replacement. Open the Actor chat to interact directly. |
-| `jarvis.messages.notificationTemplate` | Removed; inbox announcements use fixed text. |
+| `jarvis.messages.notificationTemplate` | Removed; inbox messages use fixed framing. |
 
 `jarvis_createActorSession(actor)` finds or creates an Actor chat and returns its session address. These four Agent Host messaging tools (and the five resource tools in the [Core guide](core.md)) are not MCP tools. External scripts that previously woke an Actor through MCP messaging must move that work to a heartbeat step. Reminders and heartbeat message steps still write to the inbox.
 

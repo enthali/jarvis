@@ -44,7 +44,8 @@ second Actor stays setup for the third criterion.
 
    **Given** the Actor Alpha from the first criterion, and a second Actor Beta created
    with the "+" button under another name, each with an open chat
-   **When** the tester asks Alpha to send Beta a message with a short text, and
-   then asks Beta to read its waiting messages
-   **Then** Beta reports the message with the text and with Alpha as the sender,
-   and a second read by Beta finds no waiting message.
+   **When** the tester asks Alpha to send Beta a message with a short text and watches
+   Beta's chat
+   **Then** Beta receives the message directly in its chat framed with Alpha as the
+   sender and the text, and once that turn starts no waiting message remains for Beta
+   in the inbox.

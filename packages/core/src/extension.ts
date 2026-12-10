@@ -12,7 +12,7 @@ import { activateHeartbeat, HeartbeatScheduler, HeartbeatJob, HeartbeatStep, lis
 import { JobNode } from './apps/session/heartbeatTreeProvider';
 import { JarvisEngine } from './engine/core/coreApi';
 import type { JarvisCoreApi } from './engine/core/types';
-import { deleteMessage, appendMessage, appendMessageRecord, archiveMessage, popMessage, readArchive, readDeliveryPaused, pauseDelivery, resumeDelivery, readQueue, markNotified, migrateLegacyMessageStore, setMessageStoreLogger } from './engine/sessions/messageQueue';
+import { deleteMessage, appendMessage, appendMessageRecord, archiveMessage, consumeMessages, lookupBatchIds, popMessage, readArchive, readDeliveryPaused, pauseDelivery, resumeDelivery, readQueue, markNotified, migrateLegacyMessageStore, setMessageStoreLogger } from './engine/sessions/messageQueue';
 import { removeReminder, setRemindersLogger } from './apps/session/reminders';
 import { processDueReminders } from './apps/session/reminderDelivery';
 import { createCancelReminderHandler, createListRemindersHandler, createSetReminderHandler, findReminderLine } from './apps/session/reminderRuntime';
@@ -278,6 +278,25 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             messagePath: ahpWorkspace ? {
                 actors: () => actorScanner.actors.map(a => ({ name: a.name, workingFolder: workingFolderOf(a) })),
                 deliveryMode: () => vscode.workspace.getConfiguration('jarvis').get<'queued' | 'steering'>('messages.deliveryMode', 'queued'),
+                formatSender: (sender, receiverAddress) => {
+                    const receiver = actorScanner.actors.find(actor => actor.address === receiverAddress);
+                    return actorScanner.relativeAddress(sender, receiver?.worktree);
+                },
+                onBatchConsumed: ids => {
+                    consumeMessages(resolveMessagesPath(), ids, messagesLogging());
+                    messageProvider.reload();
+                },
+                lookupBatchIds: batchId => lookupBatchIds(resolveMessagesPath(), batchId),
+                lookupPendingMessages: (actorName, workingFolder) => {
+                    const actor = actorScanner.actors.find(entry =>
+                        entry.name === actorName && workingFolder === workingFolderOf(entry));
+                    return actor?.address
+                        ? readQueue(resolveMessagesPath()).filter(message =>
+                            message.destination === actor.address
+                            && typeof message.batchId === 'string'
+                            && message.batchId.length > 0)
+                        : [];
+                },
                 tools: [...createActorMessageTools({
                     scanner: actorScanner,
                     appendMessage: (destination, sender, text) => appendMessage(resolveMessagesPath(), destination, sender, text),
@@ -315,15 +334,16 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
 
     const announcer = createAnnouncer({
         readQueue: () => readQueue(resolveMessagesPath()),
-        markNotified: ids => markNotified(resolveMessagesPath(), ids),
+        markNotified: (ids, batchId) => markNotified(resolveMessagesPath(), ids, batchId),
         autoDelivery: () => {
             const paused = new Set(readDeliveryPaused(configPaths.getDeliveryPausedPath()));
             return actorScanner.actors.flatMap(actor => actor.address && !paused.has(actor.address) ? [actor.address] : []);
         },
         isAutoDeliveryEnabled: actorName => !readDeliveryPaused(configPaths.getDeliveryPausedPath()).includes(actorName),
-        announce: async (actorName, count) => {
+        announce: async (actorName, messages, allPending) => {
             const actor = await resolveActorForChat(actorName);
-            await ahpClient!.deliverAnnouncement(actor, count);
+            const delivered = await ahpClient!.deliverMessages(actor, messages, allPending);
+            return { batchId: delivered.batchId, messageIds: delivered.messageIds };
         },
         changed: () => messageProvider.reload(),
         log: (severity, text) => log[severity](`[MSG] ${text}`),

@@ -9,7 +9,7 @@ import { randomUUID } from 'crypto';
 import { AhpConnection, AhpRpcError } from './connection';
 import { scanRegistry, isPidAlive, describeEndpoint, type AgentHostEntry, type RegistryScan } from './registry';
 import {
-    MessagePath, type ActorChat, type ActorChatRequest, type ActorChatSummary, type MessagePathOptions,
+    MessagePath, type ActorChat, type ActorChatRequest, type ActorChatSummary, type DeliveryMessage, type MessagePathOptions,
 } from './messagePath';
 import { listAllSessions, ROOT, type AhpLog, type AhpSeverity, type HostLink, type SessionSummary } from './protocol';
 import { SessionState } from './sessionState';
@@ -116,7 +116,14 @@ export class AhpClient {
     async ensureActorChat(req: ActorChatRequest): Promise<ActorChat> { return this.needPath().ensureActorChat(req); }
 
     /** Tells the chat of an Actor, creating it first when needed, that messages are waiting. */
-    async deliverAnnouncement(req: ActorChatRequest, count: number): Promise<ActorChat> { return this.needPath().deliverAnnouncement(req, count); }
+    async deliverMessages(req: ActorChatRequest, messages: DeliveryMessage[], allPending: DeliveryMessage[]): Promise<{ session: string; created: boolean; batchId: string; messageIds: string[] }> {
+        return this.needPath().deliverMessages(req, messages, allPending);
+    }
+
+    /** Compatibility seam for code that still requests the legacy waiting-text notification. */
+    async deliverAnnouncement(req: ActorChatRequest, count: number): Promise<ActorChat> {
+        return this.needPath().deliverAnnouncement(req, count);
+    }
 
     /** Publishes the message tools to the existing chats of the Actors of the workspace (again after the Actors changed). */
     async publishTools(): Promise<void> {

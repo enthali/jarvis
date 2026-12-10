@@ -17,6 +17,7 @@ export interface QueuedMessage {
     text: string;        // message content
     timestamp: string;   // ISO 8601 UTC
     notified?: boolean;  // true after the auto-delivery announcement was handed to the Agent Host (inbox only)
+    batchId?: string;
     resourceWakeUpId?: string;
 }
 
@@ -96,6 +97,7 @@ function parseMessage(dir: string, name: string): StoredMessage | undefined {
         }
         const message: StoredMessage = { id: name, destination: raw.destination, sender: raw.sender, text: raw.text, timestamp: raw.timestamp };
         if (raw.notified) { message.notified = true; }
+        if (typeof raw.batchId === 'string' && raw.batchId) { message.batchId = raw.batchId; }
         if (typeof raw.resourceWakeUpId === 'string') { message.resourceWakeUpId = raw.resourceWakeUpId; }
         return message;
     } catch (err) {
@@ -297,6 +299,7 @@ export function popMessage(messagesDir: string, destination: string, archive: bo
             if (!stored) { continue; } // received or deleted after the scan
             const body: QueuedMessage = { destination: stored.destination, sender: stored.sender, text: stored.text, timestamp: stored.timestamp };
             if (stored.notified) { body.notified = true; }
+            if (stored.batchId) { body.batchId = stored.batchId; }
             if (stored.resourceWakeUpId) { body.resourceWakeUpId = stored.resourceWakeUpId; }
             message = body;
             if (archive) {
@@ -305,6 +308,7 @@ export function popMessage(messagesDir: string, destination: string, archive: bo
             } else {
                 fs.unlinkSync(path.join(inbox, id));
             }
+
         } catch (err) {
             if (isEnoent(err)) { continue; } // the message was received or deleted after the scan
             throw err;
@@ -316,8 +320,36 @@ export function popMessage(messagesDir: string, destination: string, archive: bo
     return { message: null, remaining: 0 };
 }
 
+/** Consumes exact inbox IDs atomically under the same per-message claims used by popMessage. */
+export function consumeMessages(messagesDir: string, ids: readonly string[], archive: boolean = true): string[] {
+    if (!messagesDir || ids.length === 0) { return []; }
+    migrateLegacyMessageStore(messagesDir);
+    const inbox = inboxDir(messagesDir);
+    const consumed: string[] = [];
+    for (const id of new Set(ids)) {
+        assertMessageId(id);
+        if (!claim(inbox, id)) { continue; }
+        try {
+            const stored = parseMessage(inbox, id);
+            if (!stored) { continue; }
+            if (archive) {
+                fs.mkdirSync(archiveDir(messagesDir), { recursive: true });
+                fs.renameSync(path.join(inbox, id), path.join(archiveDir(messagesDir), id));
+            } else {
+                fs.unlinkSync(path.join(inbox, id));
+            }
+            consumed.push(id);
+        } catch (err) {
+            if (!isEnoent(err)) { throw err; }
+        } finally {
+            release(inbox, id);
+        }
+    }
+    return consumed;
+}
+
 /** Marks announced messages one file at a time under the receive claim, so a message that is received meanwhile stays received. */
-export function markNotified(messagesDir: string, ids: string[]): void {
+export function markNotified(messagesDir: string, ids: string[], batchId?: string): void {
     if (!messagesDir) { return; }
     const inbox = inboxDir(messagesDir);
     for (const id of ids) {
@@ -332,6 +364,7 @@ export function markNotified(messagesDir: string, ids: string[]): void {
                 continue;
             }
             body.notified = true;
+            if (batchId) { body.batchId = batchId; }
             const tmp = path.join(inbox, `.${id}.tmp`);
             fs.writeFileSync(tmp, JSON.stringify(body, null, 2));
             try { fs.renameSync(tmp, filePath); }
@@ -341,10 +374,19 @@ export function markNotified(messagesDir: string, ids: string[]): void {
                 const code = (err as NodeJS.ErrnoException).code;
                 if (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY') { throw err; }
             }
+
         } finally {
             release(inbox, id);
         }
     }
+}
+
+/** Returns inbox IDs durably committed to the confirmed queued batch. */
+export function lookupBatchIds(messagesDir: string, batchId: string): string[] {
+    if (!messagesDir || !batchId) { return []; }
+    return scanDir(inboxDir(messagesDir))
+        .filter(message => message.batchId === batchId)
+        .map(message => message.id);
 }
 
 /** Deletes one pending message by id; archive/ is never touched. */

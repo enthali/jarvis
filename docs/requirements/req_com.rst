@@ -148,43 +148,81 @@ Actor Communication Requirements
      and the accepted parameter(s) (or ``{}`` for receiving, which takes no
      arguments).
 
-.. req:: Delivery Announcement
+.. req:: Direct Batch Message Delivery
    :id: REQ_COM_NOTIFY
-   :status: implemented
+   :status: approved
    :priority: required
    :links: US_COM_DELIVERY; US_COM_AUTHORITY; REQ_COM_CAPABILITY
 
    **Description:**
-   When a message is stored for an Actor whose automatic delivery is active
-   (not paused), or when the User asks for manual delivery of waiting messages,
-   Jarvis SHALL tell the chat of that Actor that new messages are waiting, using
-   a single fixed text and without queuing duplicate notifications.
+   When one or more messages are stored for an Actor whose automatic delivery is
+   active (not paused), or when the User asks for manual delivery of waiting
+   messages, Jarvis SHALL deliver the message content directly into the chat of
+   that Actor with a Jarvis preamble naming sender and time, batching waiting
+   messages into a single waiting turn while the chat is busy.
 
    **Acceptance Criteria:**
 
-   * AC-1: The announcement SHALL use the exact fixed text
-     ``[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).``
-     (no message count, no "inbox" wording, no extra instructions).
-   * AC-2: The text is defined by Jarvis. It contains no message content and
-     nothing that the sending Actor wrote.
+   * AC-1: Each delivered message SHALL be formatted with the preamble
+     ``[Jarvis Message | from: <sender> | <timestamp>]`` on its first line
+     followed by the message text, where ``<sender>`` is formatted in the
+     caller-relative address form of ``REQ_ACTOR_ADDRESS`` (so replies reach the
+     true sender) and ``<timestamp>`` is the message's ISO 8601 UTC timestamp.
+     Multiple messages in one batch SHALL be ordered oldest first and separated
+     by a blank line.
+   * AC-2: Every delivered message SHALL carry the Jarvis preamble of AC-1 so
+     the receiving Actor can distinguish Actor messages from User instructions
+     (``US_COM_AUTHORITY`` AC-1, AC-2).
    * AC-3: When automatic delivery is paused for the Actor
-     (``REQ_MSG_AUTODELIVER_CONFIG``), nothing is sent to its chat
+     (``REQ_MSG_AUTODELIVER_CONFIG``), nothing is delivered to its chat
      automatically and ``notified`` SHALL NOT be set (``US_COM_DELIVERY`` AC-2).
-   * AC-4: An announcement SHALL NEVER replace or destroy a running turn
+     Waiting messages remain in ``inbox/`` until the Actor reads them via
+     ``jarvis_receiveMessage``, the User triggers manual delivery, or automatic
+     delivery is resumed.
+   * AC-4: Delivery SHALL NEVER replace or destroy a running turn
      (``turnStarted`` is never used on an existing chat). Delivery mode SHALL be
      configurable via ``jarvis.messages.deliveryMode`` (``"queued"`` default, or
-     ``"steering"``): in ``queued`` mode a busy chat takes the announcement once
-     idle; in ``steering`` mode the announcement is sent with kind ``steering``
-     (starting a turn immediately on an idle chat and steering a busy chat).
-   * AC-5: When the Actor has no chat, Jarvis creates it first (``REQ_COM_CHATNAME``
-     AC-1) and announces the messages only after the chat has received its
-     start-up instruction and its name.
-   * AC-6: Before queuing a new announcement, Jarvis SHALL inspect the target
-     chat's ``state.queuedMessages`` (covering both ``queued`` and ``steering``
-     pending items). If a Jarvis notification is already waiting there (matched
-     by a client-assigned notification ``id`` recorded by this session, or after
-     a restart by the fixed ``[Jarvis Message Service]`` text prefix), Jarvis
-     SHALL NOT queue a duplicate notification.
+     ``"steering"``): in ``queued`` mode a busy chat receives one waiting entry
+     updated in place as further messages arrive and starts a turn once idle; in
+     ``steering`` mode newly eligible messages are delivered directly into the
+     active turn (or start a turn immediately on an idle chat) with kind
+     ``steering`` without queue batching.
+   * AC-5: When the Actor has no chat, Jarvis creates it first
+     (``REQ_COM_CHATNAME`` AC-1) and delivers the waiting messages only after
+     the chat has received its start-up instruction and its name.
+   * AC-6: In ``queued`` mode, before dispatching a batch, Jarvis SHALL inspect
+     the target chat's ``state.queuedMessages``. If a tracked waiting batch
+     ``id`` for that chat is still present in ``state.queuedMessages``, Jarvis
+     SHALL update that entry in place using the same ``id`` with the combined
+     text of all currently waiting ``inbox/`` messages for that Actor (keeping
+     the queued entry count at 1). If no tracked waiting batch ``id`` is present
+     in ``state.queuedMessages`` (idle chat or already consumed), Jarvis SHALL
+     NEVER reuse a consumed ``id`` and SHALL mint a fresh ``id`` carrying only
+     the newly eligible messages. If the host starts the prior waiting payload
+     before an in-place update is applied, Jarvis SHALL archive only the
+     messages in the started payload, remove the stale queued entry, and deliver
+     the remaining undelivered messages under a fresh ``id`` without replaying
+     already-started messages.
+   * AC-7: Messages delivered in ``queued`` mode SHALL stay in ``inbox/`` while
+     waiting in ``state.queuedMessages`` and SHALL be archived to ``archive/``
+     (or unlinked when ``jarvis.messages.logging`` is ``false``) when the Agent
+     Host emits ``chat/turnStarted`` with ``queuedMessageId`` equal to the batch
+     ``id``, archiving only the message IDs committed in that started payload.
+     When a confirmed queued batch starts while Jarvis is unsubscribed (across a
+     warm reconnect or cold restart), Jarvis SHALL reconcile stamped ``inbox/``
+     records against started turn history on reattach and before delivery,
+     retiring only messages confirmed as started (never retiring a batch merely
+     because its ``id`` is absent from ``state.queuedMessages``) and never
+     replaying already-started messages.
+     Messages delivered in ``steering`` mode SHALL be archived (or unlinked when
+     ``jarvis.messages.logging`` is ``false``) only after the Agent Host
+     confirms acceptance of the steering ``chat/pendingMessageSet``; an
+     acknowledgement timeout or rejection SHALL leave the inbox records intact
+     and SHALL NOT report confirmed delivery.
+   * AC-8: ``jarvis_receiveMessage`` SHALL remain registered as a passive legacy
+     tool with unchanged schema and atomic pop semantics
+     (``REQ_COM_CAPABILITY`` AC-11) for manual inbox draining (such as when
+     automatic delivery is paused).
 
 .. req:: Only Jarvis Writes Into an Actor Chat
    :id: REQ_COM_INJECT
@@ -194,17 +232,19 @@ Actor Communication Requirements
 
    **Description:**
    Text that Jarvis writes into an Actor chat in the voice of the User SHALL be
-   one of a fixed set of texts defined by Jarvis.
+   limited to Jarvis-defined start-up instructions and Jarvis-framed Actor
+   message deliveries.
 
    **Acceptance Criteria:**
 
-   * AC-1: The fixed texts are the start-up instruction of the Actor
-     (``US_COM_NAME`` AC-3) and the announcement of ``REQ_COM_NOTIFY``. The name
-     of the chat (``US_COM_NAME`` AC-1) is set directly and is no text written
-     into the chat.
+   * AC-1: The permitted chat writes are the start-up instruction of the Actor
+     (``US_COM_NAME`` AC-3) and direct message deliveries framed with the Jarvis
+     message preamble of ``REQ_COM_NOTIFY`` AC-1. The name of the chat
+     (``US_COM_NAME`` AC-1) is set directly and is no text written into the
+     chat.
    * AC-2: The function that writes into a chat is internal to Jarvis. It is
-     not offered as a tool, command or setting, and its text is chosen from the
-     fixed texts of AC-1.
+     not offered as a tool, command, or setting, and no caller outside the
+     client may inject arbitrary unframed text.
    * AC-3: Each text that Jarvis writes into an Actor chat runs with the agent
      of the Actor.
 
