@@ -1,6 +1,6 @@
 # Change Contract: actors-tree-recent-files
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager@<br>
 **Assigned crew:** Crew2<br>
@@ -33,6 +33,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 | 2026-12-10 | 00:04 | Architect@Crew2 | Quality@Crew2 | Resolved F3 in `US_ACTOR_RECENTFILES` AC-2 (L0 retains observable restart outcome; no-hooks/no-Jarvis-store constraint remains at L1/L2); strict Sphinx and 3 spec lint suites pass. |
 | 2026-12-10 | 00:05 | Quality@Crew2 | User | Recorded `proceed` at `86a9b2d8`; F3 is closed and prior technical evidence still applies. User Validation remains pending in unattended mode. |
 | 2026-12-10 | 03:47 | User | Project Manager@ | Quality recorded the User's direct acceptance of the K95 outcome after the Crew2 Extension Development Host was opened. Integration and closure remain pending. |
+| 2026-12-10 | 03:55 | Project Manager | none | Squash-integrated as 8d67d74d; Closure complete; Contract closed. |
 
 ## Intent And Outcome
 
@@ -65,7 +66,7 @@ Tests show that tool calls in a recorded session snapshot become the right day n
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved (User 2026-12-09) | approved |
 | Contract release | yes | User | User authorization to start the change; User authorized starting the change in unattended mode including Contract release (2026-12-09 23:15 CET) | approved |
-| Version control | yes | Project Manager | Local branch `feature/actors-tree-recent-files`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/actors-tree-recent-files`; squash-integrated into `development` at closure; the branch is retained | merged |
 | Product specification | yes | Architect | Added `US_ACTOR_RECENTFILES`, `REQ_ACTOR_RECENTFILES`, `SPEC_ACTOR_RECENTFILES`; updated `US_ACTOR_FILES_TREE`, `REQ_ACTOR_FILES_TREE`, `SPEC_ACTOR_FILES`, `SPEC_ACTOR_CONTEXTMENU`, `REQ_CFG_GROUPS`, `SPEC_CFG_MANIFEST`, `SPEC_COM_CLIENTMODULE`; strict Sphinx exit 0 and 3 spec lint suites 28/28 pass | done |
 | Infrastructure impact | yes | Admin | Confirmed no build/bundling, `.vscodeignore`, `core-gh`, CI workflow, or `.gitignore`/`WORKSPACE_PATHS` changes required; `Crew2` local `compile:packages`, `core/build.js --minify`, `lint`, and baseline Vitest suites verified at `aa8372db` | done |
 | Documentation impact | yes | Technical Writer | Updated `README.md`, `packages/core/README.md`, `docs/user guides/core.md`, and `docs/user guides/kanban.md` at `62dc3d2e`; `docs/build.ps1 -Clean` passed | done |
@@ -246,7 +247,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending
+**Status:** complete
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `actors-tree-recent-files`, and integrates `feature/actors-tree-recent-files`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/actors-tree-recent-files` into `development`.
@@ -254,14 +255,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew2 status --short` is empty and `git -C Crew2 checkout --detach development` succeeds (keeping `Crew2` held and escalating if either check fails) before releasing `development` and `Crew2`, so another Contract never touches `development` or `Crew2` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew2` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew2` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew2` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew2` are released.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** The Actors tree shows `Context` (renamed from `Files`), a `Touched` node and calendar-icon date nodes (today expanded) built from the actor's AHP session history, filtered to existing files within a configurable window, with both views switchable by settings. Accepted directly by the User in the Crew2 Extension Development Host. Squash-integrated into `development` as `8d67d74d` after merging `K26` into the branch (1,310 tests passed); statistics in `.syspilot/stats/actors-tree-recent-files-stat.md` (window overlaps other crews' sessions). PM review of the two `USER REVIEW REQUIRED` points: no shell-command recognition (limit documented, consistent with the User's remark on hooks) and `recentFilesHideContext` default `true` both stay as decided.
