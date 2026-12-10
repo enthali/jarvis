@@ -1,6 +1,6 @@
 # Change Contract: ahp-automations-reminders-heartbeats
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager@<br>
 **Assigned crew:** Crew1<br>
@@ -63,6 +63,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 | 2026-12-10 | 08:31 | Tester@Crew1 | Quality@Crew1 | Corrected F9: the journey observes stable logical Heartbeat IDs with advancing `runCount`, switches each setting separately while entries exist, schedules while each surface is hidden, and separately proves empty `Automations` omission. Quality confirmation remains pending. |
 | 2026-12-10 | 08:32 | Quality@Crew1 | User | Closed F9 after checking the corrected procedure against the four display settings and the stable Heartbeat ID. The verified implementation did not change. Quality records `proceed`; live validation of the display settings is pending. |
 | 2026-12-10 | 10:11 | User (recorded by Quality@Crew1) | Project Manager@ | User accepted the corrected outcome. Quality's `proceed` still applies; integration and closure remain with Project Manager. |
+| 2026-12-10 | 10:20 | Project Manager@ | none | Re-integrated `development`, squash-integrated into `development` (`db86f149`), ran statistics, closed the Contract. |
 
 ## Intent And Outcome
 
@@ -95,7 +96,7 @@ Tests against the wire shape of the installed host (`automation/createRequested`
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved (User 2026-12-10) | approved |
 | Contract release | yes | User | User authorization to start the change; User authorized starting the change in unattended mode including Contract release (2026-12-10 05:08 CET) | approved |
-| Version control | yes | Project Manager | Local branch `feature/ahp-automations-reminders-heartbeats`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/ahp-automations-reminders-heartbeats`; squash-integrated into `development` at closure; the branch is retained | merged |
 | Product specification | yes | Architect | 4 new Needs (`REQ_COM_AUTOMATIONS`, `SPEC_COM_AUTOMATIONS`, `REQ_ACTOR_AUTOMATIONS`, `SPEC_ACTOR_AUTOMATIONS`) + updated Reminder, Heartbeat, Actor tree, Explorer, Config, and Core API specs; strict Sphinx 0 warnings, 28/28 spec tests pass | approved |
 | Infrastructure impact | yes | Admin | Verified no versioned infrastructure/CI/`.gitignore`/dependency edits needed; cleaned stale retired-module `packages/core/out/` artifacts in `Crew1` and confirmed workspace/webview compiles, esbuild bundles (`core`, `recorder`, `mcp`), `vsce ls`, 71/71 targeted tests, and strict Sphinx (`0` warnings) | complete |
 | Documentation impact | yes | Technical Writer | Updated `docs/user guides/core.md`, `packages/core/README.md`, `README.md`, `docs/user guides/getting-started.md`, and `docs/user guides/mcp.md`; `docs/build.ps1 -Clean` passed (0 warnings) | complete |
@@ -103,7 +104,7 @@ Tests against the wire shape of the installed host (`automation/createRequested`
 | Test design | yes | Tester | Installed wire shape, shared adapter REUSE, Reminder cleanup, Heartbeat re-arm/controls, retirement and rewritten live journeys trace the changed specs; display defaults, independent live visibility, empty Actor nodes and hidden-surface delivery are traced and covered by `AC_AUTOMATION_VISIBILITY_JOURNEY`; focused tests pass | complete |
 | Quality review and test execution | yes | Quality | `proceed` at `2521d820`; verification at `d1677bca` still applies, and the corrected visibility procedure closes F9 | complete |
 | User validation | yes | User | User explicitly approved the corrected outcome at `b0925320`; no per-step execution report supplied | accepted |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | complete |
 
 ## Resources
 
@@ -347,7 +348,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending
+**Status:** complete
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `ahp-automations-reminders-heartbeats`, and integrates `feature/ahp-automations-reminders-heartbeats`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/ahp-automations-reminders-heartbeats` into `development`.
@@ -355,14 +356,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew1 status --short` is empty and `git -C Crew1 checkout --detach development` succeeds (keeping `Crew1` held and escalating if either check fails) before releasing `development` and `Crew1`, so another Contract never touches `development` or `Crew1` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** Accepted by the User (2026-12-10 10:11) with Quality `proceed` at `1bbcb641`. Reminders and Heartbeats run on VS Code Agent Host automations, with four default-on display options. Re-Integration Path: `development` (K98) merged into the branch (`d46d7aa5`), tests green, Quality delta-check passed, one acceptance-text correction (`b3f745aa`). Squash-integrated into `development` as `db86f149`. Statistics: `.syspilot/stats/ahp-automations-reminders-heartbeats-stat.md`.
