@@ -34,6 +34,7 @@ type Board = {
 };
 
 const OWNER = 'Change Manager';
+const ALIAS_OWNER = 'Change Manager Alias';
 const repoRoot = path.resolve(__dirname, '..', '..');
 const sampleText = fs.readFileSync(path.join(repoRoot, 'testdata', 'kanban', 'sample.kanban.yaml'), 'utf-8');
 const refresh = vi.mocked(refreshKanbanPanel);
@@ -45,6 +46,7 @@ const channel = {
 };
 let root = '';
 let cmDir = '';
+let aliasDir = '';
 let boardPath = '';
 
 function readBoard(): string {
@@ -88,11 +90,16 @@ beforeAll(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'kanban-write-'));
     cmDir = path.join(root, OWNER);
     fs.mkdirSync(cmDir);
+    aliasDir = path.join(root, ALIAS_OWNER);
+    fs.symlinkSync(cmDir, aliasDir, process.platform === 'win32' ? 'junction' : 'dir');
     boardPath = path.join(cmDir, 'kanban.yaml');
 
     const api = {
         version: 2,
-        listActors: () => [{ id: OWNER, name: OWNER, summary: '', folder: cmDir }],
+        listActors: () => [
+            { id: OWNER, name: OWNER, summary: '', folder: cmDir },
+            { id: ALIAS_OWNER, name: ALIAS_OWNER, summary: '', folder: aliasDir },
+        ],
         registerTool: (name: string, _description: string, handler: Handler) => {
             handlers.set(name, handler);
             return { dispose: () => {} };
@@ -126,6 +133,43 @@ afterAll(() => {
 });
 
 describe('REQ_KAN_ADD and REQ_KAN_WRITEVALID: jarvis_addKanbanItem (T-1..T-6)', () => {
+    it('serializes parallel adds so every update and auto-assigned id is retained', async () => {
+        const results = await Promise.all(Array.from({ length: 5 }, (_, index) =>
+            call('jarvis_addKanbanItem', {
+                ownerName: index % 2 === 0 ? OWNER : ALIAS_OWNER,
+                name: `Parallel ${index}`,
+            })
+        ));
+
+        expect(results.map(result => result.itemId).sort()).toEqual([5, 6, 7, 8, 9]);
+        const board = parsedBoard();
+        expect(board.items.filter(item => String(item.name).startsWith('Parallel '))).toHaveLength(5);
+        expect(board.nextId).toBe(10);
+        expect(yaml.parse(readBoard())).toBeTruthy();
+    });
+
+    describe('REQ_KAN_CREATE / SPEC_KAN_ATOMICWRITE AC-2: dangling file symlink rejection', () => {
+        it('returns an error and preserves the unresolved board link', async context => {
+            const link = path.join(cmDir, 'dangling.kanban.yaml');
+            const missingTarget = path.join(cmDir, 'missing-board.yaml');
+            try { fs.symlinkSync('missing-board.yaml', link, 'file'); }
+            catch (error) {
+                if (['EPERM', 'EACCES'].includes((error as NodeJS.ErrnoException).code ?? '')) {
+                    context.skip();
+                }
+                throw error;
+            }
+
+            const result = await call('jarvis_createKanbanBoard', { boardName: 'dangling' });
+
+            expect(String(result.error)).toMatch(/unresolved symbolic link/);
+            expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+            expect(fs.readlinkSync(link)).toBe('missing-board.yaml');
+            expect(fs.existsSync(missingTarget)).toBe(false);
+            fs.unlinkSync(link);
+        });
+    });
+
     it('T-1: happy path assigns the next id, increments nextId and refreshes the panel', async () => {
         const result = await call('jarvis_addKanbanItem', {
             name: 'New Task', status: 'Backlog', fields: { priority: 'High' },

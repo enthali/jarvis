@@ -8,7 +8,7 @@ Jarvis Core is the actor harness for Visual Studio Code. Since 0.32.0 it support
 - **Messaging** — Actor inboxes (one file per message) with automatic announcements active by default (pause or resume per Actor in the Messages view; `queued` or `steering` delivery mode) or manual announcements through VS Code's Agent Host, also to Actors in other workspaces on the same machine; message content is read by a tool, never inserted into a prompt
 - **Reminders** — Set one-off, time-scheduled reminders; a due reminder is queued as a message to the Actor and announced under the normal delivery setting, with no VS Code notification of its own
 - **Heartbeat** — Periodic background jobs with a live status view in the activity bar
-- **Resources** — Deterministic mutex for exclusive named resources shared across workspace Actors, with FIFO queues, `Resource` inbox wake-ups, five Agent Host tools, and a **Resources** sidebar view with **Force Release** and **Remove from Queue**
+- **Resources** — Deterministic mutex for exclusive named resources shared across workspace Actors, with FIFO queues, `Resource` inbox wake-ups, five Agent Host tools, and a **Resources** sidebar view with **Force Release** and **Remove from Queue** (enabled by default; set `jarvis.resources.enabled` to `false` to disable)
 - **Engine API** — Extension point for add-ons (PIM, Recorder, MCP) to register tools and to self-provision their bundled Copilot Skills/Instructions into `.github/` via `provisionModuleAssets`
 
 ## Add-ons
@@ -45,7 +45,7 @@ The Jarvis client publishes and approves its own four tools:
 | `jarvis_listActors(workspace?)` | List Actor addresses and short descriptions; with `workspace`, those of another workspace. |
 | `jarvis_createActorSession(actor)` | Find or create an Actor chat and return its session address. |
 
-Remove `senderSession` and `destination` from send and receive calls in existing instructions and skills; all four tools reject unexpected arguments before taking any action. For exclusive workspace resources (FIFO queues, `Resource` wake-ups, and the **Resources** view), Jarvis also provides five Agent Host resource tools (`jarvis_acquireResource`, `jarvis_releaseResource`, `jarvis_listResources`, `jarvis_createResource`, `jarvis_deleteResource`) described in the [Core guide](../../docs/user%20guides/core.md#resources). None of these Agent Host tools are exposed through MCP. The old session-list, read-message, send-to-session and prompt-injection tools, the Inject Prompt command and `jarvis.messages.notificationTemplate` are removed. Provisioning refreshes bundled instructions when enabled; project-owned copies require manual updates.
+Remove `senderSession` and `destination` from send and receive calls in existing instructions and skills; all four tools reject unexpected arguments before taking any action. For exclusive workspace resources (FIFO queues, `Resource` wake-ups, and the **Resources** view), Jarvis also provides five Agent Host resource tools (`jarvis_acquireResource`, `jarvis_releaseResource`, `jarvis_listResources`, `jarvis_createResource`, `jarvis_deleteResource`) while `jarvis.resources.enabled` is `true` (default), described in the [Core guide](../../docs/user%20guides/core.md#resources); setting `jarvis.resources.enabled` to `false` disables the tools, view, and always-on resource instructions. None of these Agent Host tools are exposed through MCP. The old session-list, read-message, send-to-session and prompt-injection tools, the Inject Prompt command and `jarvis.messages.notificationTemplate` are removed. Provisioning refreshes bundled instructions when enabled; project-owned copies require manual updates.
 
 Messages to Actors in other workspaces on the same machine, and the one-file-per-message store with its automatic migration, are described in the [Core guide](../../docs/user%20guides/core.md#messages-to-other-workspaces). Actors can also work in separate Git worktrees of one repository, with their own chats and a shared message queue; see [Actors in Git worktrees](../../docs/user%20guides/core.md#actors-in-git-worktrees).
 
@@ -55,6 +55,10 @@ In GitHub Codespaces, the User exercised an installed discovery prototype, and A
 
 In the editor window, activity icons come from the Agent Host: red cross for Error, blue question mark for Waiting, spinner for Working, none for Idle. Activity takes priority over the recording mark, then the follow-up flag and unread-mail icons that Jarvis PIM adds.
 
+Actors in the ACTORS view sort alphabetically by default. The **Sort Actors by Priority** / **Sort Actors Alphabetically** toggle in the ACTORS title bar switches for the current session to priority-first sorting (Error, Waiting, Working, marks, indicators, Idle, then alphabetical on ties) within root Actors and each worktree group, resetting to alphabetical on restart.
+
+Expanding an Actor in ACTORS shows `Agent` (when present), `Context` (renamed from `Files`, listing the Actor's context folder), `Touched`, and per-day `YYYY-MM-DD` nodes (`jarvis.actors.recentFilesShowTouched`, `jarvis.actors.recentFilesShowByDate`, `jarvis.actors.recentFilesDays`, `jarvis.actors.recentFilesHideContext`). Recent files are read lazily from Agent Host session history (`view`, `edit`, `create` tool calls only; shell commands are not tracked), filtered to existing files, and grouped as a compact relative folder tree plus `External`.
+
 ## Agents Window and Known Limits
 
 The User observed Actor chats, messaging and the Kanban board working in the Windows Sandbox on 2026-11-03. Flow (message view and log) cannot be opened there yet. Jarvis features offered through the status bar or a tree do not work there: ACTORS activity/mail markers, the PIM mail notification in the tree, and Recorder, which has no UI that can be triggered there. Tree markers, Flow, PIM and Recorder support there is on the roadmap; there is no plan yet.
@@ -63,7 +67,7 @@ The manual Agent Host scenarios and upgrade cleanup with old hook files were not
 
 ## Upgrading from a Hook-Based Version
 
-Agent hooks and the hook-based **Recently Touched Files** category, its diff/remove/cleanup actions and the time-window setting are removed without replacement in 0.32.0; Recently Touched Files is on the roadmap for a future version. Actor activity still comes from the Agent Host; recording and mail indicators in the editor window are unchanged. Actor tool calls need no external `node` command; Node/npm are still used to build and package the extensions.
+Agent hooks and the hook-based **Recently Touched Files** category, its diff/remove/cleanup actions and the time-window setting were removed in 0.32.0; recent-file browsing now reads Agent Host session history under each Actor's `Touched` and per-day nodes. Actor activity still comes from the Agent Host; recording and mail indicators in the editor window are unchanged. Actor tool calls need no external `node` command; Node/npm are still used to build and package the extensions.
 
 On activation, Jarvis removes only `.github/hooks/jarvis-hooks.json`, `jarvis-bridge.mjs`, `jarvis-port`, `bridge.mjs` and `port` in that directory in the first workspace folder. No setting is needed. The directory, other files and old `.jarvis/state/touched-files/` data remain; that data is no longer read. Cleanup failures are logged and retried at the next activation. Existing `jarvis.hooks.autoInstall` and `jarvis.touchedFiles.windowDays` values are ignored.
 

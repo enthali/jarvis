@@ -380,7 +380,7 @@ describe('REQ_REL_RELEASEACTION AC-8, SPEC_REL_RELEASEACTION AC-6: the Release C
         expect(row).toBeDefined();
         expect(row).toMatch(/\| User \|/);
         expect(row).toContain('entire extracted `docs/releasenotes.md` body from `P`');
-        expect(row).toContain('requested by `Quality@CrewN` via `ask_user`');
+        expect(row).toContain('presented directly to the User by `Quality@CrewN`');
         expect(row).toContain('before the tag is pushed');
         expect(row).toContain('set by the User only');
         expect(template).toMatch(/Publish only when Release Verification is `proceed`, Open Findings is `None` and Public content approval is `approved`/);

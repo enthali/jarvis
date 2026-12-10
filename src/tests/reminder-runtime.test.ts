@@ -103,6 +103,22 @@ describe('T-1/T-4/T-5: registered reminder tool callbacks', () => {
         processDueReminders(dueDependencies(new Date('2026-09-25T10:02:00.000Z')));
         expect(fs.existsSync(messagesPath)).toBe(false);
     });
+
+    it('serializes parallel setReminder calls without losing updates', async () => {
+        const handler = createSetReminderHandler(dependencies());
+        const inputs = Array.from({ length: 5 }, (_, index) => ({
+            text: `Parallel ${index}`,
+            session: 'TestTarget',
+            deliverAt: `2026-09-25T10:0${index + 1}:00.000Z`,
+        }));
+
+        await Promise.all(inputs.map(input => invoke(handler, input)));
+
+        const reminders = readReminders(remindersPath);
+        expect(reminders.map(reminder => reminder.text).sort()).toEqual(
+            inputs.map(input => input.text).sort()
+        );
+    });
 });
 
 describe('T-2/T-3/T-6/T-7: persistence and due processing', () => {

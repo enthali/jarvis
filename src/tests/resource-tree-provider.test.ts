@@ -47,7 +47,11 @@ describe('SPEC_RES_VIEW: Resources sidebar tree', () => {
     it('contributes the Resources view and User actions with specified visibility', () => {
         const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../packages/core/package.json'), 'utf8'));
         expect(manifest.activationEvents).toContain('onView:jarvisResources');
-        expect(manifest.contributes.views['jarvis-explorer']).toContainEqual({ id: 'jarvisResources', name: 'Resources' });
+        expect(manifest.contributes.views['jarvis-explorer']).toContainEqual({
+            id: 'jarvisResources',
+            name: 'Resources',
+            when: 'config.jarvis.resources.enabled == true',
+        });
         expect(manifest.contributes.menus.commandPalette).toEqual(expect.arrayContaining([
             { command: 'jarvis.forceReleaseResource', when: 'false' },
             { command: 'jarvis.removeResourceWaiter', when: 'false' },
@@ -58,9 +62,18 @@ describe('SPEC_RES_VIEW: Resources sidebar tree', () => {
         ]));
         const extension = fs.readFileSync(path.resolve(__dirname, '../../packages/core/src/extension.ts'), 'utf8');
         expect(extension).toMatch(/registerCommand\(\s*'jarvis\.forceReleaseResource'/);
-        expect(extension).toContain("resourceStore.forceRelease");
+        expect(extension).toContain("resourceStore!.forceRelease");
         expect(extension).toMatch(/registerCommand\(\s*'jarvis\.removeResourceWaiter'/);
-        expect(extension).toContain("resourceStore.removeFromQueue");
+        expect(extension).toContain("resourceStore!.removeFromQueue");
+        expect(extension).toContain("const resourcesEnabled = cfg.get<boolean>('resources.enabled', true)");
+        expect(extension).toMatch(/\.\.\.\(resourceStore \? createResourceTools/);
+        expect(extension).toContain("excludeInstructions: resourcesEnabled ? [] : ['jarvis-actor.resources.instructions.md']");
+        expect(extension).toContain('resourceStoreCleanup?.removeResourceCatalog');
+        expect(extension).toMatch(/const resourceStore = resourcesEnabled \? new ResourceStore/);
+        expect(extension).toMatch(/const resourcesView = resourceProvider\s+\? vscode\.window\.createTreeView/);
+        expect(extension).toMatch(/const forceReleaseResourceCommand = resourcesEnabled \? vscode\.commands\.registerCommand/);
+        expect(extension).toMatch(/const removeResourceWaiterCommand = resourcesEnabled \? vscode\.commands\.registerCommand/);
+        expect(extension).toContain('resourceProvider && resourcesPath');
         const staticRules = fs.readFileSync(
             path.resolve(__dirname, '../../packages/core/assets/instructions/jarvis-actor.resources.instructions.md'),
             'utf8',
@@ -69,5 +82,18 @@ describe('SPEC_RES_VIEW: Resources sidebar tree', () => {
         expect(staticRules).toContain('never poll');
         expect(staticRules).toContain('jarvis_receiveMessage');
         expect(staticRules).toContain('jarvis_releaseResource');
+        expect(staticRules).toContain('request members one by one and stop as soon as one is acquired');
+        expect(staticRules).toContain('if a member returns `queued`, keep trying the remaining unrequested members before going idle');
+        expect(staticRules).toContain('Go idle only when none remain and every requested member is `queued`');
+        expect(staticRules).toContain('retain one held member and call `jarvis_releaseResource` on every other requested member');
+        expect(staticRules).toContain('leftover queues and extra holds');
+    });
+
+    it('contributes the Resources setting as default-on between Reminders and Gitignore', () => {
+        const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../packages/core/package.json'), 'utf8'));
+        const groups = manifest.contributes.configuration.map((group: { title: string }) => group.title);
+        expect(groups).toEqual(['Actors', 'Messages', 'Prompt Templates', 'Heartbeat', 'Reminders', 'Resources', 'Gitignore', 'Updates']);
+        const resources = manifest.contributes.configuration.find((group: { title: string }) => group.title === 'Resources');
+        expect(resources.properties['jarvis.resources.enabled']).toMatchObject({ type: 'boolean', default: true });
     });
 });

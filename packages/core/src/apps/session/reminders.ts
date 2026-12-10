@@ -2,10 +2,10 @@
 // Requirements: REQ_MSG_REMINDERS_PERSIST
 
 import * as fs from 'fs';
-import * as path from 'path';
 import * as crypto from 'crypto';
 import * as yaml from 'js-yaml';
 import * as vscode from 'vscode';
+import { withPathLock, writeFileAtomicSync } from '../../engine/core/atomicWrite';
 
 export interface Reminder {
     id: string;
@@ -34,8 +34,14 @@ export function readReminders(filePath: string): Reminder[] {
 }
 
 export function writeReminders(filePath: string, list: Reminder[]): void {
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, yaml.dump({ reminders: list }));
+    writeFileAtomicSync(filePath, yaml.dump({ reminders: list }));
+}
+
+export function withRemindersLock<T>(
+    filePath: string,
+    operation: () => Promise<T> | T
+): Promise<T> {
+    return withPathLock(filePath, operation);
 }
 
 export function addReminder(

@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { ToolHandler } from '../../engine/core/types';
-import { addReminder, readReminders, removeReminder } from './reminders';
+import { addReminder, readReminders, removeReminder, withRemindersLock } from './reminders';
 
 export interface ReminderToolDependencies {
     remindersPath(): string;
@@ -15,7 +15,10 @@ export function createSetReminderHandler(dependencies: ReminderToolDependencies)
         if (new Date(deliverAt) <= dependencies.now()) {
             return result({ error: 'deliverAt must be in the future' });
         }
-        const reminder = addReminder(dependencies.remindersPath(), text, session, deliverAt);
+        const remindersPath = dependencies.remindersPath();
+        const reminder = await withRemindersLock(remindersPath, () =>
+            addReminder(remindersPath, text, session, deliverAt)
+        );
         dependencies.info(`[MSG] setReminder: id="${reminder.id}", session="${session}", deliverAt="${deliverAt}"`);
         dependencies.reload();
         return result({ id: reminder.id, deliverAt: reminder.deliverAt });
@@ -38,7 +41,10 @@ export function createListRemindersHandler(dependencies: ReminderToolDependencie
 export function createCancelReminderHandler(dependencies: ReminderToolDependencies): ToolHandler {
     return async options => {
         const { id } = options.input as { id: string };
-        const removed = removeReminder(dependencies.remindersPath(), id);
+        const remindersPath = dependencies.remindersPath();
+        const removed = await withRemindersLock(remindersPath, () =>
+            removeReminder(remindersPath, id)
+        );
         dependencies.info(`[MSG] cancelReminder: id="${id}", removed=${removed}`);
         dependencies.reload();
         return result({ status: removed ? 'cancelled' : 'not_found' });

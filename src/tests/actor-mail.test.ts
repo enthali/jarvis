@@ -235,12 +235,15 @@ describe('SPEC_ACTOR_MAIL: ActorMailStatus reads', () => {
     });
 
     it('a pending flag wins over unread mail, read or unread (AC-1)', async () => {
-        const { scan, shown } = await setup(['Flagged', 'Both', 'Plain']);
+        const { scan, shown, indicateActor } = await setup(['Flagged', 'Both', 'Plain']);
         mockExecFile(out(folder('Flagged', 0, true), folder('Both', 2, true), folder('Plain', 1)));
         await scan();
         expect(shown('id0')).toBe('flag');
         expect(shown('id1')).toBe('flag');
         expect(shown('id2')).toBe('mail');
+        expect(indicateActor.mock.calls.map((call) => [call[1].id, call[2]])).toEqual([
+            ['flag', 2], ['flag', 2], ['mail', 1],
+        ]);
     });
 
     it('clearing the last flag reveals unread mail, otherwise nothing', async () => {

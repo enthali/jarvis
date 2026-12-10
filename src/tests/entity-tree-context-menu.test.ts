@@ -110,9 +110,15 @@ describe('SPEC_ACTOR_CONTEXTMENU: package.json menu bindings (core)', () => {
         expect(items).toContainEqual({ command: 'jarvis.copyFileName', when: 'viewItem =~ /^jarvisActorFile(:|$)/', group: 'clipboard@3' });
     });
 
+    it('jarvisActorRecentFile has Open With, Reveal in Explorer and Reveal in File Explorer', () => {
+        expect(items).toContainEqual({ command: 'jarvis.openActorRecentFileWith', when: 'viewItem == jarvisActorRecentFile', group: 'open@1' });
+        expect(items).toContainEqual({ command: 'jarvis.revealInExplorer', when: 'viewItem == jarvisActorRecentFile', group: 'open@2' });
+        expect(items).toContainEqual({ command: 'jarvis.revealInOS', when: 'viewItem == jarvisActorRecentFile', group: 'open@3' });
+    });
+
     it('no menu entry or command is left for the removed touched-files function', () => {
         const raw = JSON.stringify(corePackageJson.contributes);
-        expect(raw).not.toMatch(/Touched/);
+        expect(raw).not.toContain('jarvis.openTouchedFiles');
         expect(raw).not.toContain('actorFileCategory:touched');
     });
 
@@ -121,6 +127,14 @@ describe('SPEC_ACTOR_CONTEXTMENU: package.json menu bindings (core)', () => {
         expect(palette).toContainEqual({ command: 'jarvis.copyPath', when: 'false' });
         expect(palette).toContainEqual({ command: 'jarvis.copyFullPath', when: 'false' });
         expect(palette).toContainEqual({ command: 'jarvis.copyFileName', when: 'false' });
+    });
+
+    it('recent file nodes contribute Open With and both Reveal actions, all hidden from the palette', () => {
+        expect(items).toContainEqual({ command: 'jarvis.openActorRecentFileWith', when: 'viewItem == jarvisActorRecentFile', group: 'open@1' });
+        expect(items).toContainEqual({ command: 'jarvis.revealInExplorer', when: 'viewItem == jarvisActorRecentFile', group: 'open@2' });
+        expect(items).toContainEqual({ command: 'jarvis.revealInOS', when: 'viewItem == jarvisActorRecentFile', group: 'open@3' });
+        const palette = corePackageJson.contributes.menus.commandPalette as { command: string; when?: string }[];
+        expect(palette).toContainEqual({ command: 'jarvis.openActorRecentFileWith', when: 'false' });
     });
 
     it('no context menu is contributed for the retired jarvisFolder / jarvisEntityFile / jarvisSession viewItems', () => {

@@ -380,6 +380,24 @@ describe('SPEC_RES_STORE: resource persistence, FIFO and catalog', () => {
         ]));
     });
 
+    it('removes only generated resource catalogs from root and worktree targets', () => {
+        const s = store();
+        const worktree = path.join(root, 'worktree');
+        for (const folder of [root, worktree]) {
+            const dir = path.join(folder, '.github', 'instructions');
+            fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(path.join(dir, 'jarvis-resources.catalog.instructions.md'), 'catalog');
+            fs.writeFileSync(path.join(dir, 'keep.instructions.md'), 'keep');
+        }
+
+        s.removeResourceCatalog([root, worktree]);
+
+        for (const folder of [root, worktree]) {
+            expect(fs.existsSync(path.join(folder, '.github', 'instructions', 'jarvis-resources.catalog.instructions.md'))).toBe(false);
+            expect(fs.readFileSync(path.join(folder, '.github', 'instructions', 'keep.instructions.md'), 'utf8')).toBe('keep');
+        }
+    });
+
     it('serializes rapid acquires in the single extension-host writer', () => {
         const s = store();
         s.create('Admin', 'hw-edh', 'Shared EDH');

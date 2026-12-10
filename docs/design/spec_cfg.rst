@@ -4,13 +4,13 @@ Configuration Design Specifications
 .. spec:: settings-cleanup: Full Configuration Manifest (package.json)
    :id: SPEC_CFG_MANIFEST
    :status: implemented
-   :links: REQ_CFG_TOGGLES; REQ_CFG_GROUPS; REQ_CFG_MCPDEFAULTOFF; REQ_CFG_RENAMES; REQ_CFG_FOLDERPATHS; REQ_CFG_SCANINTERVAL; REQ_ACTOR_INITPROMPT; REQ_ACTOR_CREATE
+   :links: REQ_CFG_TOGGLES; REQ_CFG_GROUPS; REQ_CFG_MCPDEFAULTOFF; REQ_CFG_RENAMES; REQ_CFG_FOLDERPATHS; REQ_CFG_SCANINTERVAL; REQ_ACTOR_INITPROMPT; REQ_ACTOR_CREATE; REQ_ACTOR_RECENTFILES
 
    **Description:**
    The complete core ``contributes.configuration`` array in
-   ``packages/core/package.json``. Seven named groups in the order mandated by
+   ``packages/core/package.json``. Eight named groups in the order mandated by
    ``REQ_CFG_GROUPS``: Actors, Messages, Prompt Templates, Heartbeat,
-   Reminders, Gitignore, Updates. Add-ons contribute their own groups
+   Reminders, Resources, Gitignore, Updates. Add-ons contribute their own groups
    in their own manifests: PIM ("Jarvis PIM", ``SPEC_PIM_*``), recorder
    ("Jarvis Recorder"), MCP ("Jarvis MCP"), kanban ("Jarvis Kanban").
 
@@ -29,6 +29,27 @@ Configuration Design Specifications
               "type": "boolean",
               "default": true,
               "description": "Open the new Actor's chat right after creating it. Turn off to keep your current chat in focus, e.g. when creating several Actors in a row."
+            },
+            "jarvis.actors.recentFilesDays": {
+              "type": "integer",
+              "default": 7,
+              "minimum": 1,
+              "description": "Number of local calendar days (including today) shown for an Actor's recent files."
+            },
+            "jarvis.actors.recentFilesShowTouched": {
+              "type": "boolean",
+              "default": true,
+              "description": "Show a Touched node under each Actor containing all files touched within the configured day window."
+            },
+            "jarvis.actors.recentFilesShowByDate": {
+              "type": "boolean",
+              "default": true,
+              "description": "Show per-day date nodes (calendar icon, today expanded) under each Actor."
+            },
+            "jarvis.actors.recentFilesHideContext": {
+              "type": "boolean",
+              "default": true,
+              "description": "Hide files inside the Actor's own context folder from Touched and date nodes (they remain available under Context)."
             },
             "jarvis.scanInterval": {
               "type": "number",
@@ -93,6 +114,16 @@ Configuration Design Specifications
               "type": "boolean",
               "default": true,
               "description": "Enable the Reminders sub-feature. Only effective when jarvis.messages.enabled is true. When false, no Reminders tree view or tools are registered."
+            }
+          }
+        },
+        {
+          "title": "Resources",
+          "properties": {
+            "jarvis.resources.enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Enable the Resource Mutex feature. When false, no Resources tree view, commands, tools, or always-on resource instructions are registered or kept."
             }
           }
         },
@@ -462,7 +493,7 @@ Configuration Design Specifications
 
 .. spec:: settings-cleanup: Feature Toggle Guards in activate()
    :id: SPEC_CFG_TOGGLEGUARDS
-   :status: approved
+   :status: implemented
    :links: REQ_CFG_TOGGLES
 
    **Description:**
@@ -500,6 +531,18 @@ Configuration Design Specifications
             // register jarvis_setReminder / jarvis_listReminders /
             //   jarvis_cancelReminder LM/MCP tools
           }
+        }
+
+        if (cfg.get<boolean>('resources.enabled', true)) {
+          // create ResourceStore & ResourceTreeProvider, flush pending wake-ups
+          // register jarvisResources tree view & .jarvis/resources.yaml watcher
+          // register jarvis.forceReleaseResource & jarvis.removeResourceWaiter commands
+          // include createResourceTools(...) in AHP messagePath.tools
+          // provision jarvis-actor.resources.instructions.md (with jarvis.actor.autoProvision)
+          // sync jarvis-resources.catalog.instructions.md on scan / create / delete
+        } else {
+          // exclude jarvis-actor.resources.instructions.md from jarvis-actor provisioning
+          // remove any existing jarvis-resources.catalog.instructions.md in root & worktrees
         }
 
         if (cfg.get<boolean>('mcp.enabled', false)) {
@@ -549,6 +592,8 @@ Configuration Design Specifications
         - ``config.jarvis.messages.enabled == true && config.jarvis.reminders.enabled == true``
       * - ``jarvisHeartbeat``
         - ``config.jarvis.heartbeat.enabled == true``
+      * - ``jarvisResources``
+        - ``config.jarvis.resources.enabled == true``
       * - ``jarvisCategories``
         - ``config.jarvis.outlook.enabled == true && config.jarvis.outlook.categories.enabled == true`` *(Categories has only Outlook as backend; see SPEC_OLK_CATENABLE)*
 

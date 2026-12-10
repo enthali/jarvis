@@ -34,5 +34,6 @@
 			"sysPilot"
 		],
 		"powershell.cwd": "jarvis",
+		"jarvis.messages.deliveryMode": "steering",
 	}
 }

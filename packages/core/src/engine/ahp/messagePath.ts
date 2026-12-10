@@ -95,6 +95,7 @@ export class MessagePath {
     private readonly publishing = new Map<string, Promise<void>>();
     private readonly announcedIds = new Map<string, Set<string>>();
     private readonly toolsByName: Map<string, AhpToolSpec>;
+    private readonly toolCallCompleteListeners = new Set<(chat: string) => void>();
     private sessionKeysLogged = false;
 
     constructor(private readonly options: MessagePathOptions, private readonly log: AhpLog) {
@@ -134,6 +135,29 @@ export class MessagePath {
         return sessions
             .filter(s => s.resource && (workingFolder === undefined || sessionHasFolder(s, workingFolder)))
             .map((s: SessionSummary) => ({ session: s.resource as string, title: s.title ?? '', modifiedAt: modifiedTime(s), folders: s.workingDirectories ?? [], archived: ((s.status ?? 0) & ARCHIVED) !== 0 }));
+    }
+
+    async readActorChatHistory(actorName: string, workingFolder: string): Promise<{ chat: string; turns: unknown[] } | undefined> {
+        try {
+            const match = (await this.listActorChatSessions(workingFolder))
+                .filter(session => session.title === actorName && !session.archived)
+                .sort((a, b) => b.modifiedAt - a.modifiedAt)[0];
+            if (!match) { return undefined; }
+            const sessionState = await this.snapshot(match.session);
+            const chat = sessionState.defaultChat as string | undefined;
+            if (!chat) { return undefined; }
+            const chatState = await this.snapshot(chat);
+            const turns = Array.isArray(chatState.turns) ? [...chatState.turns] : [];
+            if (chatState.activeTurn && typeof chatState.activeTurn === 'object') { turns.push(chatState.activeTurn); }
+            return { chat, turns };
+        } catch {
+            return undefined;
+        }
+    }
+
+    onToolCallComplete(listener: (chat: string) => void): () => void {
+        this.toolCallCompleteListeners.add(listener);
+        return () => this.toolCallCompleteListeners.delete(listener);
     }
 
     /** The chat that carries the name of the Actor and its working folder; the one modified last when several do (titles are not unique). An archived chat is used only when no other carries the name, and is restored first. */
@@ -386,6 +410,11 @@ export class MessagePath {
         }
 
         const channel = env.channel ?? '';
+        if (a.type === 'chat/toolCallComplete') {
+            for (const listener of this.toolCallCompleteListeners) {
+                try { listener(channel); } catch { /* one subscriber must not block the rest */ }
+            }
+        }
         switch (a.type) {
             case 'session/titleChanged': {
                 const t = this.tracked.get(channel);

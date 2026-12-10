@@ -126,7 +126,7 @@ describe('K45: the recorder registers no tools, so no jarvis_rec_ tool is claime
 describe('K71: the core manifest has exactly the groups REQ_CFG_GROUPS names', () => {
     it('seven groups in the stated order, and SPEC_CFG_IGNOREMANAGER no longer claims eleven', () => {
         const groups = [].concat(json('packages/core/package.json').contributes.configuration).map((c: { title: string }) => c.title);
-        expect(groups).toEqual(['Actors', 'Messages', 'Prompt Templates', 'Heartbeat', 'Reminders', 'Gitignore', 'Updates']);
+        expect(groups).toEqual(['Actors', 'Messages', 'Prompt Templates', 'Heartbeat', 'Reminders', 'Resources', 'Gitignore', 'Updates']);
         const ignore = spec('spec_cfg.rst').split('SPEC_CFG_IGNOREMANAGER\n')[1] ?? '';
         expect(ignore.length).toBeGreaterThan(0);
         expect(ignore).toContain('REQ_CFG_GROUPS');

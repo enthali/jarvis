@@ -131,7 +131,12 @@ Resource Mutex Design Specifications
      file.
    * Called ONLY after ``create`` and ``delete`` (never after ``acquire``,
      ``release``, ``forceRelease``, or ``removeFromQueue``), and on activation
-     / worktree provisioning when at least one resource is declared.
+     / worktree provisioning when ``jarvis.resources.enabled`` is ``true`` and
+     at least one resource is declared.
+   * ``removeResourceCatalog(targetFolders: string[])`` removes any existing
+     ``.github/instructions/jarvis-resources.catalog.instructions.md`` in each
+     target folder (ignoring ``ENOENT``) without creating files, used when
+     ``jarvis.resources.enabled`` is ``false``.
 
    **Acceptance Criteria:**
 
@@ -180,7 +185,10 @@ Resource Mutex Design Specifications
    Module ``packages/core/src/engine/resources/resourceTools.ts`` exports
    ``createResourceTools(deps): AhpToolSpec[]`` (no ``vscode`` import), wired
    into ``AhpClient`` ``messagePath.tools`` alongside ``createActorMessageTools``
-   in ``packages/core/src/extension.ts``.
+   in ``packages/core/src/extension.ts`` only when ``jarvis.resources.enabled`` is
+   ``true`` (``REQ_CFG_TOGGLES`` AC-5). When ``jarvis.resources.enabled`` is
+   ``false``, ``createResourceTools`` is omitted so none of the five tools are
+   published to the Agent Host.
 
    **Tool schemas (all declare ``additionalProperties: false``):**
 
@@ -260,9 +268,13 @@ Resource Mutex Design Specifications
 
    **Manifest contributions (``packages/core/package.json``) & wiring (``extension.ts``):**
 
-   * View ``jarvisResources`` ("Resources") in ``jarvis-explorer``,
+   * View ``jarvisResources`` ("Resources") in ``jarvis-explorer`` with
+     ``"when": "config.jarvis.resources.enabled == true"``,
      ``activationEvents`` adds ``"onView:jarvisResources"``, registered via
-     ``vscode.window.createTreeView('jarvisResources', { treeDataProvider, showCollapseAll: true })``.
+     ``vscode.window.createTreeView('jarvisResources', { treeDataProvider, showCollapseAll: true })``
+     only when ``jarvis.resources.enabled`` is ``true`` (``REQ_CFG_TOGGLES``
+     AC-5). Both commands and the ``.jarvis/resources.yaml`` watcher are
+     likewise registered only when ``jarvis.resources.enabled`` is ``true``.
    * Commands (both hidden from ``commandPalette`` with ``when: "false"``):
 
      * ``jarvis.forceReleaseResource`` (title ``"Force Release"``, icon
@@ -305,31 +317,54 @@ Resource Mutex Design Specifications
       ``packages/core/assets/instructions/jarvis-actor.resources.instructions.md``
       (frontmatter ``applyTo: "**"``), provisioned into root and worktree
       ``.github/instructions/`` by the existing ``jarvis-actor``
-      ``provisionModuleAssets`` call. Explains exclusive resource locking,
+      ``provisionModuleAssets`` call when both ``jarvis.actor.autoProvision``
+      and ``jarvis.resources.enabled`` are ``true`` (and excluded via
+      ``excludeInstructions: ['jarvis-actor.resources.instructions.md']`` when
+      ``jarvis.resources.enabled`` is ``false`` so orphan cleanup removes any
+      previously provisioned copy). Explains exclusive resource locking,
       calling ``jarvis_acquireResource(resource, reason?)`` before touching a
       declared resource, ending the turn cleanly and staying idle on
       ``queued`` (never polling), reading the ``Resource`` wake-up message via
-      ``jarvis_receiveMessage``, and calling ``jarvis_releaseResource(resource)``
-      after committing or aborting work. Never rewritten at runtime.
+      ``jarvis_receiveMessage``, calling ``jarvis_releaseResource(resource)``
+      after committing or aborting work, and concise guidance for cross-actor
+      pools of interchangeable resources: request pool members one by one and
+      stop as soon as one is acquired; go idle only after every pool member has
+      returned ``queued``; and once a member is granted (immediately or via
+      ``Resource`` wake-up, including when multiple members promoted before
+      resumption), retain one held member and call ``jarvis_releaseResource``
+      on every other requested pool member to clear both leftover queue entries
+      and any additional holds. Never rewritten at runtime.
    2. **Generated catalog instruction:**
       ``.github/instructions/jarvis-resources.catalog.instructions.md``
       (frontmatter ``applyTo: "**"``), written by ``ResourceStore`` to the
-      workspace root and every existing discovered worktree folder only on
-      ``create`` and ``delete`` (and synced on activation/worktree startup when
-      declared resources exist; removed when the last resource is deleted).
-      Contains only declared resource names and descriptions sorted
-      alphabetically — no holder, queue, or timestamp fields — so lock traffic
-      never invalidates the prompt prefix. Covered by ``jarvis-*`` in
-      ``.gitignore``.
+      workspace root and every existing discovered worktree folder only when
+      ``jarvis.resources.enabled`` is ``true`` on ``create`` and ``delete``
+      (and synced on activation/worktree startup when declared resources exist;
+      removed when the last resource is deleted). When
+      ``jarvis.resources.enabled`` is ``false``, ``removeResourceCatalog``
+      removes any previously generated copy from root and discovered worktrees
+      and no catalog file is written. Contains only declared resource names and
+      descriptions sorted alphabetically — no holder, queue, or timestamp
+      fields — so lock traffic never invalidates the prompt prefix. Covered by
+      ``jarvis-*`` in ``.gitignore``.
 
    **Acceptance Criteria:**
 
    * AC-1: ``jarvis-actor.resources.instructions.md`` is bundled under
-     ``packages/core/assets/instructions/`` with ``applyTo: "**"`` and
-     provisioned via ``jarvis-actor`` without runtime modification.
+     ``packages/core/assets/instructions/`` with ``applyTo: "**"``, includes
+     the concise interchangeable-pool guidance (stop requesting on first
+     grant, go idle only after all pool members return ``queued``, retain one
+     held member and release every other requested pool member to clear both
+     leftover queue entries and any additional holds), and is provisioned via
+     ``jarvis-actor`` when both ``jarvis.actor.autoProvision`` and
+     ``jarvis.resources.enabled`` are ``true`` (or removed via
+     ``excludeInstructions`` when ``jarvis.resources.enabled`` is ``false``)
+     without runtime modification.
    * AC-2: ``jarvis-resources.catalog.instructions.md`` is written atomically
      from the single-writer store to root and existing worktree folders on
-     ``create`` and ``delete`` (always reflecting the latest committed
-     declarations), omitted when no resources are declared, unchanged on
+     ``create`` and ``delete`` when ``jarvis.resources.enabled`` is ``true``
+     (always reflecting the latest committed declarations), omitted when no
+     resources are declared, removed across root and discovered worktrees when
+     ``jarvis.resources.enabled`` is ``false``, unchanged on
      ``acquire``/``release``/``forceRelease``, and ignored by Git via
      ``jarvis-*``.

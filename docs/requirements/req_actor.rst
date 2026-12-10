@@ -150,8 +150,10 @@ Actor Requirements
      Actor, ``<local name>@<worktree>`` (``REQ_ACTOR_WORKTREE`` AC-3, AC-9).
      Tooltip SHALL equal ``summary`` (or empty), and ``contextValue`` SHALL be
      ``jarvisActor``.
-   * AC-4: Actor nodes SHALL be sorted alphabetically by their label,
-     case-insensitive, in the order of ``REQ_ACTOR_WORKTREE`` AC-3.
+   * AC-4: By default, Actor nodes SHALL be sorted alphabetically by their
+     label, case-insensitive, in the order of ``REQ_ACTOR_WORKTREE`` AC-3.
+     When priority sorting is toggled on (AC-14), Actor nodes SHALL follow
+     the two-level priority order of AC-14.
    * AC-5: Changing ``jarvis.actors.folder`` SHALL trigger an immediate
      rescan of the view (reactive-cache pattern of ``REQ_EXP_REACTIVECACHE``).
    * AC-6: A change to an Actor's ``actor.yaml`` content SHALL be reflected
@@ -178,6 +180,15 @@ Actor Requirements
    * AC-13: The view SHALL use the ``jarvis.actors.folder`` setting
      (default ``.jarvis/actors/``, ``REQ_CFG_FOLDERPATHS``) and introduce no
      further setting.
+   * AC-14: The view's title bar SHALL offer a single toggle button switching
+     between alphabetical order (default, session-only — not persisted across
+     VS Code restarts) and two-level priority order: first by icon/status
+     priority (``error`` > ``waiting`` > ``working`` > ``mark`` > ``indicator``
+     > ``idle``, ranking higher optional ``priority`` first within marks and
+     within indicators per ``REQ_ENG_ACTORMARK`` / ``REQ_ENG_ACTORINDICATOR``),
+     second alphabetically (case-insensitive). Sorting SHALL apply within root
+     Actors and within each worktree group, keeping root Actors above worktree
+     groups.
 
 .. req:: Create Actor Command
    :id: REQ_ACTOR_CREATE
@@ -708,17 +719,20 @@ Actor Requirements
    :links: US_ACTOR_FILES_TREE; REQ_ACTOR_TREE; REQ_ACTOR_AGENT_DISCOVERY; REQ_ACTOR_WHOAMI; REQ_MSG_EDITORPLACEMENT
 
    **Description:**
-   Actor nodes SHALL be expandable into an "Agent" category (conditional)
-   and a "Files" category (always) that recursively mirrors the Actor's own
-   folder.
+   Actor nodes SHALL be expandable into an "Agent" category (conditional),
+   a "Context" category (always) that recursively mirrors the Actor's own
+   folder, followed directly by the Actor's recent-file nodes (governed by
+   ``REQ_ACTOR_RECENTFILES``).
 
    **Acceptance Criteria:**
 
    * AC-1: Every Actor node SHALL have ``collapsibleState = Collapsed``.
    * AC-2: An Actor node's children SHALL be, in order: an "Agent" category
-     node (only when AC-4 holds) and a "Files" category node (always). Both
+     node (only when AC-4 holds), a "Context" category node (always), an
+     optional "Touched" node (``REQ_ACTOR_RECENTFILES``), and optional
+     per-day date nodes (``REQ_ACTOR_RECENTFILES``). "Agent" and "Context"
      SHALL be ``Collapsed`` and independently expandable.
-   * AC-3: The "Files" category SHALL list the Actor folder recursively:
+   * AC-3: The "Context" category SHALL list the Actor folder recursively:
      every file and subfolder, sorted alphabetically (files and folders
      interleaved), including hidden (dot-prefixed) entries. Subfolders SHALL
      be expandable and recurse by the same rule.
@@ -738,7 +752,7 @@ Actor Requirements
      another column SHALL be focused in place (``REQ_MSG_EDITORPLACEMENT``
      AC-4).
    * AC-7: ``contextValue`` SHALL be ``jarvisActorFileCategory:agent`` /
-     ``jarvisActorFileCategory:files`` for the categories,
+     ``jarvisActorFileCategory:context`` for the categories,
      ``jarvisActorFileFolder`` for folders (``Collapsed``),
      ``jarvisActorFile:transcript`` for transcript files (``*.txt`` under a
      ``transcripts/`` path segment, case-insensitive, ``collapsibleState = None``),
@@ -749,6 +763,83 @@ Actor Requirements
      file name). These commands SHALL NOT appear in the Command Palette.
    * AC-9: File children SHALL be shown whether or not the file still exists
      at click time; the "Agent" existence check is evaluated per rescan.
-   * AC-10: The "Files" listing SHALL be recomputed on every expansion (no
+   * AC-10: The "Context" listing SHALL be recomputed on every expansion (no
      scanner cache) and refresh with the wider tree (periodic rescan or
      ``jarvis.rescan``); a dedicated file-system watcher is not required.
+
+
+.. req:: Actor Recent Files Nodes
+   :id: REQ_ACTOR_RECENTFILES
+   :status: approved
+   :priority: optional
+   :links: US_ACTOR_RECENTFILES; REQ_ACTOR_TREE; REQ_ACTOR_FILES_TREE; REQ_COM_CLIENT; REQ_CFG_GROUPS
+
+   **Description:**
+   Expanding an Actor node in the ACTORS tree SHALL lazily read the Actor's
+   AHP session history and append recent-file nodes directly after the
+   "Context" category node — a "Touched" node for the full window and/or
+   per-day date nodes, each independently toggleable — displaying existing
+   files touched by structured file tools. No hooks and no Jarvis-owned cache
+   or store SHALL be introduced.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Expanding an Actor node SHALL read the Actor's session history
+     lazily from the Agent Host in read-only mode (never creating a chat or
+     restoring an archived chat) whenever at least one of
+     ``jarvis.actors.recentFilesShowTouched`` or
+     ``jarvis.actors.recentFilesShowByDate`` is enabled. When both toggles are
+     disabled, the Agent Host is disconnected, the Actor has no chat, or no
+     qualifying existing files exist, no recent-file nodes SHALL be appended
+     and no error SHALL be raised.
+   * AC-2: Only structured file-tool calls (``view``, ``edit``, ``create``)
+     carrying a valid ``path`` string in ``toolInput`` SHALL be extracted;
+     malformed ``toolInput``, missing or non-string ``path``, and non-file or
+     shell-command tool calls SHALL be skipped silently without failing the
+     tree. Best-effort shell-command parsing SHALL NOT be performed.
+   * AC-3: Visibility SHALL be controlled by two independent boolean settings
+     using the same data source and filters within the window of
+     ``jarvis.actors.recentFilesDays`` (integer, default ``7``, minimum
+     ``1``; today and the preceding ``N - 1`` local calendar days):
+
+     a. ``jarvis.actors.recentFilesShowTouched`` (boolean, default ``true``):
+        appends a single node labelled ``Touched`` directly after ``Context``
+        (omitted when no qualifying existing files exist), using the
+        ``history`` codicon, a file-count description, and
+        ``collapsibleState = Collapsed``, containing all unique qualifying
+        files touched in the window.
+     b. ``jarvis.actors.recentFilesShowByDate`` (boolean, default ``true``):
+        appends one date node per local calendar day (``YYYY-MM-DD``, newest
+        day first) after ``Touched`` (or directly after ``Context`` when
+        ``Touched`` is hidden), using the ``calendar`` codicon, a file-count
+        description (including ``Today`` for today's date), and
+        ``collapsibleState = Expanded`` for today and ``Collapsed`` for
+        earlier days. Days with no remaining existing files SHALL be omitted.
+
+   * AC-4: Each candidate file path SHALL be checked for existence on disk on
+     expansion; missing files SHALL be omitted. When
+     ``jarvis.actors.recentFilesHideContext`` (boolean, default ``true``) is
+     enabled, files located inside the Actor's own context folder
+     (``actor.folder``) SHALL be omitted.
+   * AC-5: Multiple touches of the same file (case-insensitive on Windows)
+     within a day (date nodes) or across the window (``Touched``) SHALL
+     collapse to one file node whose plain-string tooltip lists the full file
+     path followed by each recorded touch in chronological order with 24-hour
+     local time (``HH:MM`` in date nodes; ``YYYY-MM-DD HH:MM`` in ``Touched``)
+     and action kind (``view``, ``edit``, ``create``).
+   * AC-6: Under both ``Touched`` and each date node, files inside the
+     Actor's working folder SHALL be arranged in a relative folder tree with
+     compact single-child folder chains (for example ``src/engine/actors``),
+     and existing files outside the Actor's working folder SHALL be grouped
+     under an "External" node.
+   * AC-7: Each recent-file leaf node SHALL set ``resourceUri`` to
+     ``vscode.Uri.file(filePath)`` (enabling VS Code file icons, Git
+     decorations, and custom editors) and open via ``vscode.open`` on that
+     ``resourceUri``. Its ``contextValue`` SHALL be ``jarvisActorRecentFile``,
+     and right-clicking it SHALL offer **Open With...**, **Reveal in
+     Explorer**, and **Reveal in File Explorer** (none of which appear in the
+     Command Palette).
+   * AC-8: While a subscription to the Actor's chat is open and the Actor
+     node has been expanded, incoming ``chat/toolCallComplete`` notifications
+     for that chat SHALL refresh the Actor's recent-file nodes live without
+     introducing a persistent cache.

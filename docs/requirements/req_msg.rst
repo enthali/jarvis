@@ -65,7 +65,14 @@ Message Queue Requirements
      with the Actor's canonical address (or destination name)
    * AC-2: Each parent node SHALL display the count of pending messages as a
      suffix (e.g. ``Architect (0)`` or ``Scout@lab (3)``)
-   * AC-3: Each child node SHALL display a truncated preview of the message text
+   * AC-3: Each child node SHALL display the message's sender reference
+     (preserving ``@worktree`` and ``:workspace`` qualifiers as stored, with
+     ``unknown`` as fallback when ``sender`` is empty or whitespace-only;
+     files omitting the required ``sender`` string remain skipped per
+     ``REQ_MSG_QUEUE`` AC-1 and AC-7) prominently alongside a truncated
+     preview of the message text, so the sender remains visible even in a
+     narrow sidebar. Hovering over a child node SHALL display the sender
+     and full message text as a tooltip.
    * AC-4: When the pending-messages filter is off, no Actor is discovered, and
      the inbox is empty, a single node with label ``nothing to deliver`` SHALL
      be shown (per ``REQ_EXP_TREEVIEW`` AC-3)
@@ -580,6 +587,18 @@ Message Queue Requirements
      ``deliverAt <= now`` and remove them from the file in the same
      synchronous read-modify-write step, so that no due reminder is returned
      twice
+   * AC-7: Writing ``reminders.yaml`` SHALL write the complete serialized YAML
+     to a unique sibling temporary file in the same directory and atomically
+     rename it over ``reminders.yaml``. Concurrent in-process mutations against
+     the same underlying ``reminders.yaml`` file (including symlink or
+     directory-junction aliases) SHALL be serialized via an in-process per-file
+     mutex keyed by canonical real path, and hard-linked targets
+     (``nlink > 1``) as well as dangling or cyclic symbolic links SHALL be
+     rejected explicitly without modifying or replacing the link. If writing or renaming fails, any previous ``reminders.yaml``
+     content SHALL remain intact and the writer SHALL attempt to remove the
+     temporary file; if removal fails for any reason other than ``ENOENT``,
+     the reported error SHALL surface both the original write/rename failure
+     and the temporary-file cleanup failure (including the temporary path).
 
 
 .. req:: Reminder Delivery via Poll Loop

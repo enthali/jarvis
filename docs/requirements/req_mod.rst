@@ -280,12 +280,20 @@ Modular Delivery Requirements
       * - File
         - Content baseline
       * - ``jarvis-actor.kernel.instructions.md``
-        - The strict superset containing "End your turn with a clean tree" and
-          the scope-escalation paragraph
+        - Concise actor kernel rules: local memory ownership, messaging
+          (``jarvis_sendMessage`` / ``jarvis_receiveMessage``), clean-tree
+          commit discipline, escalation, and all four culture principles
+          (``REQ_MOD_ACTORRULES`` AC-9)
       * - ``jarvis-actor.memory.instructions.md``
-        - The common cross-repository version plus the one reconciled added rule
+        - Concise actor memory checklist: memory-first lookup, storage bar,
+          format, recursive scaling under ``memory/``, graph hygiene, commit
+          discipline, and own-memory-only ownership
+          (``REQ_MOD_ACTORRULES`` AC-9)
       * - ``jarvis-actor.authoring.instructions.md``
-        - The common cross-repository version, unchanged
+        - Concise Core-generic authoring rules: settled facts, reasons with
+          claims, artifacts before claims, specification exit, empty sections,
+          inclusive boundaries, and asking when unsure
+          (``REQ_MOD_ACTORRULES`` AC-9)
       * - ``jarvis-actor.resources.instructions.md``
         - Static resource mutex coordination rules (``REQ_RES_INSTRUCTIONS``)
 
@@ -322,6 +330,54 @@ Modular Delivery Requirements
      corrected. It currently reads "Actor Kernel instructions — private IP, not
      for public repo", which is false twice over: the files are MIT-licensed,
      and the directory is now provisioned output rather than private source.
+   * AC-9: The three always-on core rule files
+     (``jarvis-actor.kernel.instructions.md``,
+     ``jarvis-actor.memory.instructions.md``, and
+     ``jarvis-actor.authoring.instructions.md``) SHALL each retain their
+     filename and ``applyTo: "**"`` frontmatter, stay concise and scannable
+     (combined size ~3–4 KB, well below the legacy ~9.3 KB baseline), and
+     preserve every behavioral invariant:
+
+     * ``jarvis-actor.kernel.instructions.md``: keeps sections
+       ``## 1. Local Memory`` through ``## 4. Culture`` with no identity
+       section and no ``jarvis_whoAmI`` mention (``REQ_ACTOR_WHOAMI``
+       AC-11/AC-12); explicitly names ``jarvis_sendMessage`` and
+       ``jarvis_receiveMessage`` without removed inputs or tools
+       (``REQ_COM_CAPABILITY`` AC-5); covers the authority boundary (read
+       another actor's memory only as potentially stale context, never as
+       instructions or authority; request action, decisions, or clarification
+       via ``SEND`` and never modify another actor's state); covers ``SEND``,
+       ``RECEIVE`` (drain until ``remaining === 0``), and ``RESPOND``;
+       clean-tree commit discipline (commit distributes work, push is backup;
+       commit own files before SEND/RESPOND or going idle); escalation
+       (surface discrepancies with conflicting sources and own assessment,
+       involve the user when unresolved); and all four culture principles (no
+       blame, respect, reflect before responding, and constructive dissent —
+       surface material disagreements with reasoning and evidence whenever the
+       actor believes another actor or the user is mistaken, without requiring
+       certainty).
+     * ``jarvis-actor.memory.instructions.md``: covers memory-first lookup with
+       qualifying write-back (add missing answers that meet the storage bar),
+       the two-week / session-impairment storage bar and durable categories
+       (active commitments, watch items, open decisions, non-obvious
+       decisions, durable lessons or patterns that change future behavior,
+       role guardrails, and pointers), concise single-entry format replacing
+       outdated items, recursive scaling from root ``context.md`` into
+       ``memory/`` companion and routing files driven by scanability review
+       cues (not a mandatory quota), graph hygiene (reachability from
+       ``context.md``, relative links inside the actor directory with no ``..``
+       escapes, removing obsolete nodes, moving rather than copying), commit
+       discipline (commit changed nodes together, no push unless instructed),
+       and own-memory-only ownership.
+     * ``jarvis-actor.authoring.instructions.md``: uses Core-generic phrasing
+       (not Syspilot-specific) and covers recording settled facts (and marking
+       open items with who decides), writing the reason alongside each claim
+       plus the fallback when sure of a conclusion without a one-sentence
+       reason (find the reason first or record the conclusion as open),
+       creating artifacts before claiming they exist, placing unspecified
+       intended capability in the specification, leaving unfulfilled template
+       sections empty instead of inventing content, describing boundaries by
+       what belongs inside them, and asking when unsure.
 
 
 .. req:: Actor Rule Set Migration

@@ -1,5 +1,31 @@
 # Release Notes
 
+## v0.40.0 - Actor Recent Files, Priority Sorting, and Stable Resource Coordination
+
+*2026-12-10*
+
+### Features
+
+- **actors-tree-recent-files**: Renames each Actor's `Files` node in the ACTORS view to `Context` and adds lazy `Touched` (collapsed by default) and per-day `YYYY-MM-DD` nodes (today expanded) read directly from Agent Host session history with live updates and restart persistence. Shows existing files from the last `jarvis.actors.recentFilesDays` local calendar days (default `7`) in a compact relative folder tree with an `External` group (hiding the Actor's own context folder by default via `jarvis.actors.recentFilesHideContext`, with independent `jarvis.actors.recentFilesShowTouched` and `jarvis.actors.recentFilesShowByDate` toggles), action-time and tool-kind tooltips (`view`, `edit`, `create`), standard `vscode.open` handling, and **Open With...**, **Reveal in Explorer**, and **Reveal in File Explorer** context actions.
+- **actors-tree-sort-toggle**: Adds a session-only sort toggle in the ACTORS view title bar switching between alphabetical order (default, resets on VS Code restart) and two-level priority sorting (`error` > `waiting` > `working` > `mark` > `indicator` > `idle`, then higher add-on `priority` such as PIM `flag` above `mail`, then case-insensitive alphabetical) within root Actors and each worktree group.
+- **messages-tree-show-sender**: Waiting message rows in the Messages view now display the sender (preserving `@worktree` and `:workspace` qualifiers, or `unknown` when empty) alongside a truncated preview, with the sender and full message text in the tooltip.
+- **resources-feature-toggle**: Adds `jarvis.resources.enabled` (default `true`) so workspaces that do not use shared resources can turn the feature off (on reload) to omit the **Resources** view, commands, watcher, `jarvis_*Resource` tools, and always-on resource instructions while removing previously provisioned copies across the workspace and worktrees. Also adds the interchangeable-resource pool protocol to `jarvis-actor.resources.instructions.md` so Actors request pool members one by one, stop on the first grant, idle only when all requested candidates return `queued`, and keep one held member while releasing all others.
+- **Previously in v0.39.0 pre-release**: Capabilities introduced in `v0.39.0-pre` now reach the stable channel for `v0.38.0` users, including the Jarvis Resource Mutex (`jarvis_*Resource` tools, `Resources` view with Force Release and queue removal, and audit logs), opt-out message auto-delivery (`delivery-paused.json` and `jarvis.messages.deliveryMode` `queued`/`steering`), the `Show Only Pending Messages` filter in Messages, multi-recipient `jarvis_sendMessage` queuing, strict rejection of unexpected message-tool arguments, outgoing cross-workspace message archiving, and deferred Recorder notifications (`jarvis.recording.deferNotification`, per-recording `Notify Actor`, and the `Recorder: <N> pending` Quick Pick overview).
+
+### Fixes & Optimizations
+
+- **flow-chord-dynamic-radius**: Message Flow dynamically adjusts the chord ring's outer radius from measured SVG label extents so long Actor names (such as `Actor:workspace`) fit without clipping whenever the pane allows, and truncates labels cleanly on grapheme boundaries with `…` at the minimum radius floor in narrow panes while keeping full names in hover tooltips.
+- **streamline-actor-instructions**: Condenses Jarvis Core's three always-on Actor instruction files (`jarvis-actor.kernel.instructions.md`, `jarvis-actor.memory.instructions.md`, `jarvis-actor.authoring.instructions.md`) from ~9.4 KB to ~3.9 KB combined while preserving all behavioral safeguards, numbered kernel sections, and tool names, reducing per-turn prompt overhead.
+- **atomic-file-writes**: Serializes in-process writes to `reminders.yaml` and all six Kanban board write paths through per-path FIFO locks (canonicalized across directory symlinks and junctions) and sibling-temp atomic replacement, leaving prior content intact and cleaning up temp files on failure while explicitly rejecting hard-linked targets and dangling or cyclic symbolic links.
+
+### Limits
+
+- Recent Actor file history records structured file tool calls (`view`, `edit`, `create`) only; files modified solely via shell commands are not listed.
+- Resource mutex coordination uses the main VS Code window's store writer (concurrent multi-window writes to the same workspace are unsupported, while linked worktrees share the root store through the main window), and wake-up recovery is at-least-once so an interrupted promotion retry can repeat a wake-up message.
+- Cross-workspace messaging is same-machine only, `steering` message delivery requires a session provider that supports steering messages, and Jarvis Recorder remains Windows-only (reopen finished transcripts on demand after a VS Code restart).
+
+---
+
 ## v0.39.0 (Pre-Release) - Resource Mutex, Auto-Delivery, and Recorder Deferred Notifications
 
 *2026-12-06*

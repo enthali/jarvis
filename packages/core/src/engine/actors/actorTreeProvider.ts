@@ -1,10 +1,15 @@
 // Implementation: SPEC_ACTOR_TREE, SPEC_ACTOR_FILES, SPEC_COM_STATE, SPEC_ENG_ACTORMARK, SPEC_ENG_ACTORINDICATOR
 // Requirements: REQ_ACTOR_TREE, REQ_ACTOR_FILES_TREE, REQ_COM_STATE, REQ_ENG_ACTORMARK, REQ_ENG_ACTORINDICATOR
 
+import * as fs from 'fs';
 import * as vscode from 'vscode';
 import { ActorScanner, ActorEntry } from './actorScanner';
 import { resolveAgentFile, listFolder, ActorFileNode, ActorFileFolderNode } from './actorFiles';
 import type { ActorActivityState } from './actorActivity';
+import {
+    buildFileTree, extractRecentFileTouches, groupRecentFilesByDay, groupRecentFilesFlat,
+    type RecentFileEntry, type RecentFileLeaf, type RecentFolderNode,
+} from '../ahp/recentFiles';
 
 export interface ActorNode {
     kind: 'actor';
@@ -13,7 +18,7 @@ export interface ActorNode {
 
 export interface ActorFileCategoryNode {
     kind: 'actorFileCategory';
-    category: 'agent' | 'files';
+    category: 'agent' | 'context';
     actorId: string;
     actorName: string;
     actorFolder: string;
@@ -24,15 +29,59 @@ export interface ActorGroupNode {
     worktree: string;
 }
 
+export interface ActorRecentTouchedNode {
+    kind: 'actorRecentTouched';
+    children: ActorRecentContentNode[];
+    count: number;
+}
+
+export interface ActorRecentDayNode {
+    kind: 'actorRecentDay';
+    dayKey: string;
+    isToday: boolean;
+    children: ActorRecentContentNode[];
+    count: number;
+}
+
+export interface ActorRecentFolderNode {
+    kind: 'actorRecentFolder';
+    label: string;
+    isExternal: boolean;
+    children: ActorRecentContentNode[];
+}
+
+export interface ActorRecentFileNode {
+    kind: 'actorRecentFile';
+    filePath: string;
+    label: string;
+    touches: RecentFileLeaf['touches'];
+    includeDate: boolean;
+}
+
+type ActorRecentContentNode = ActorRecentFolderNode | ActorRecentFileNode;
+
 export type ActorTreeNode =
     | ActorNode
     | ActorGroupNode
     | ActorFileCategoryNode
     | ActorFileNode
-    | ActorFileFolderNode;
+    | ActorFileFolderNode
+    | ActorRecentTouchedNode
+    | ActorRecentDayNode
+    | ActorRecentContentNode;
 
 export interface ActivityLike {
     state(id: string): ActorActivityState;
+}
+
+export interface RecentFilesDeps {
+    readActorChatHistory(actorName: string, workingFolder: string): Promise<{ chat: string; turns: unknown[] } | undefined>;
+    workingFolder(actor: ActorEntry): string;
+    days(): number;
+    showTouched(): boolean;
+    showByDate(): boolean;
+    hideContext(): boolean;
+    now(): number;
 }
 
 export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>, vscode.Disposable {
@@ -40,13 +89,18 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
     readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
 
     /** Icon marks per Actor id, oldest first; the last one still set is shown (SPEC_ENG_ACTORMARK). */
-    private readonly _marks = new Map<string, { icon: vscode.ThemeIcon }[]>();
+    private readonly _marks = new Map<string, { icon: vscode.ThemeIcon; priority: number }[]>();
     /** Add-on indicators per Actor id, oldest first; weaker than marks (SPEC_ENG_ACTORINDICATOR). */
-    private readonly _indicators = new Map<string, { icon: vscode.ThemeIcon }[]>();
+    private readonly _indicators = new Map<string, { icon: vscode.ThemeIcon; priority: number }[]>();
+    private _sortByPriority = false;
+    private readonly _expandedActors = new Set<string>();
+    private readonly _actorChats = new Map<string, string>();
+    private readonly _actorNodes = new Map<string, ActorNode>();
 
     constructor(
         private readonly _scanner: ActorScanner,
         private readonly _activity: ActivityLike,
+        private readonly _recent?: RecentFilesDeps,
     ) {}
 
     refresh(): void {
@@ -57,19 +111,22 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
      * Icon mark of an add-on on one Actor node. Marks on the same id stack; the node
      * shows the most recent one still set (SPEC_ENG_ACTORMARK AC-1, AC-2, AC-3).
      */
-    mark(actorId: string, icon: vscode.ThemeIcon): vscode.Disposable {
-        return this._stack(this._marks, actorId, icon);
+    mark(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable {
+        return this._stack(this._marks, actorId, icon, priority);
     }
 
     /** Status indicator of an add-on; shown only below activity and marks (SPEC_ENG_ACTORINDICATOR). */
-    indicate(actorId: string, icon: vscode.ThemeIcon): vscode.Disposable {
-        return this._stack(this._indicators, actorId, icon);
+    indicate(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable {
+        return this._stack(this._indicators, actorId, icon, priority);
     }
 
     private _stack(
-        store: Map<string, { icon: vscode.ThemeIcon }[]>, actorId: string, icon: vscode.ThemeIcon,
+        store: Map<string, { icon: vscode.ThemeIcon; priority: number }[]>,
+        actorId: string,
+        icon: vscode.ThemeIcon,
+        priority?: number,
     ): vscode.Disposable {
-        const entry = { icon };
+        const entry = { icon, priority: typeof priority === 'number' && Number.isFinite(priority) ? priority : 0 };
         store.set(actorId, [...(store.get(actorId) ?? []), entry]);
         this.refresh();
         let disposed = false;
@@ -86,19 +143,57 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
         this._onDidChangeTreeData.dispose();
     }
 
+    setSortByPriority(value: boolean): void {
+        if (value === this._sortByPriority) { return; }
+        this._sortByPriority = value;
+        this.refresh();
+    }
+
+    actorExpanded(node: ActorNode, expanded: boolean): void {
+        if (expanded) {
+            this._expandedActors.add(node.id);
+            this._actorNodes.set(node.id, node);
+        }
+        else {
+            this._expandedActors.delete(node.id);
+            this._actorChats.delete(node.id);
+            this._actorNodes.delete(node.id);
+        }
+    }
+
+    refreshChat(chat: string): void {
+        for (const [actorId, actorChat] of this._actorChats) {
+            if (actorChat === chat && this._expandedActors.has(actorId)) {
+                const node = this._actorNodes.get(actorId);
+                if (node) { this._onDidChangeTreeData.fire(node); }
+            }
+        }
+    }
+
     async getChildren(element?: ActorTreeNode): Promise<ActorTreeNode[]> {
         if (!element) {
             // Root Actors first, then one group per worktree that has an Actor, in scanner order (SPEC_ACTOR_TREE).
             const actors = this._scanner.actors;
             const groups = [...new Set(actors.filter(a => a.worktree !== undefined).map(a => a.worktree!))];
+            const rootNodes = this._orderedActors(actors.filter(a => a.worktree === undefined))
+                .map(a => ({ kind: 'actor' as const, id: a.id }));
+            for (const node of rootNodes) {
+                if (this._expandedActors.has(node.id)) { this._actorNodes.set(node.id, node); }
+            }
             return [
-                ...actors.filter(a => a.worktree === undefined).map(a => ({ kind: 'actor' as const, id: a.id })),
+                ...rootNodes,
                 ...groups.map(worktree => ({ kind: 'actorGroup' as const, worktree })),
             ];
         }
         if (element.kind === 'actorGroup') {
-            return this._scanner.actors.filter(a => a.worktree === element.worktree).map(a => ({ kind: 'actor' as const, id: a.id }));
+            const nodes = this._orderedActors(this._scanner.actors.filter(a => a.worktree === element.worktree))
+                .map(a => ({ kind: 'actor' as const, id: a.id }));
+            for (const node of nodes) {
+                if (this._expandedActors.has(node.id)) { this._actorNodes.set(node.id, node); }
+            }
+            return nodes;
         }
+
         if (element.kind === 'actor') {
             const actor = this._scanner.getActor(element.id);
             if (!actor) { return []; }
@@ -112,7 +207,7 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
                 const label = agentFile.split(/[\\/]/).pop() ?? agentFile;
                 return [{ kind: 'actorFile', filePath: agentFile, label }];
             }
-            if (element.category === 'files') {
+            if (element.category === 'context') {
                 return listFolder(element.actorFolder);
             }
             return [];
@@ -120,17 +215,94 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
         if (element.kind === 'actorFileFolder') {
             return listFolder(element.folderPath);
         }
+        if (element.kind === 'actorRecentTouched' || element.kind === 'actorRecentDay' || element.kind === 'actorRecentFolder') {
+            return element.children;
+        }
         return [];
     }
 
-    private async _actorChildren(actor: ActorEntry): Promise<ActorFileCategoryNode[]> {
-        const categories: ActorFileCategoryNode[] = [];
+    private _orderedActors(actors: ActorEntry[]): ActorEntry[] {
+        return this._sortByPriority
+            ? [...actors].sort((a, b) => {
+                const left = this._sortKey(a.id);
+                const right = this._sortKey(b.id);
+                return left.tier - right.tier
+                    ? right.tier - left.tier
+                    : left.priority - right.priority
+                        ? right.priority - left.priority
+                        : a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+            })
+            : actors;
+    }
+
+    private _sortKey(actorId: string): { tier: number; priority: number } {
+        const state = this._activity.state(actorId);
+        if (state === 'error') { return { tier: 5, priority: 0 }; }
+        if (state === 'waiting') { return { tier: 4, priority: 0 }; }
+        if (state === 'working') { return { tier: 3, priority: 0 }; }
+        const mark = this._marks.get(actorId)?.at(-1);
+        if (mark) { return { tier: 2, priority: mark.priority }; }
+        const indicator = this._indicators.get(actorId)?.at(-1);
+        if (indicator) { return { tier: 1, priority: indicator.priority }; }
+        return { tier: 0, priority: 0 };
+    }
+
+    private async _actorChildren(actor: ActorEntry): Promise<ActorTreeNode[]> {
+        const categories: ActorTreeNode[] = [];
         const agentFile = await resolveAgentFile(actor);
         if (agentFile) {
             categories.push({ kind: 'actorFileCategory', category: 'agent', actorId: actor.id, actorName: actor.name, actorFolder: actor.folder });
         }
-        categories.push({ kind: 'actorFileCategory', category: 'files', actorId: actor.id, actorName: actor.name, actorFolder: actor.folder });
+        categories.push({ kind: 'actorFileCategory', category: 'context', actorId: actor.id, actorName: actor.name, actorFolder: actor.folder });
+        categories.push(...await this._recentNodes(actor));
         return categories;
+    }
+
+    private async _recentNodes(actor: ActorEntry): Promise<ActorTreeNode[]> {
+        if (!this._recent || (!this._recent.showTouched() && !this._recent.showByDate())) { return []; }
+        const workingFolder = this._recent.workingFolder(actor);
+        const history = await this._recent.readActorChatHistory(actor.name, workingFolder);
+        if (!history) { this._actorChats.delete(actor.id); return []; }
+        this._actorChats.set(actor.id, history.chat);
+        const touches = extractRecentFileTouches(history.turns, workingFolder);
+        const existingPaths = new Set<string>();
+        await Promise.all([...new Set(touches.map(touch => touch.filePath))].map(async filePath => {
+            try { await fs.promises.access(filePath); existingPaths.add(filePath); } catch { /* missing */ }
+        }));
+        const options = {
+            nowMs: this._recent.now(),
+            days: this._recent.days(),
+            existingPaths,
+            hideFolder: this._recent.hideContext() ? actor.folder : undefined,
+            platform: process.platform,
+        };
+        const result: ActorTreeNode[] = [];
+        if (this._recent.showTouched()) {
+            const files = groupRecentFilesFlat(touches, options);
+            if (files.length > 0) {
+                result.push({ kind: 'actorRecentTouched', count: files.length, children: this._recentTree(files, workingFolder, true) });
+            }
+        }
+        if (this._recent.showByDate()) {
+            for (const day of groupRecentFilesByDay(touches, options)) {
+                result.push({
+                    kind: 'actorRecentDay',
+                    dayKey: day.dayKey,
+                    isToday: day.isToday,
+                    count: day.files.length,
+                    children: this._recentTree(day.files, workingFolder, false),
+                });
+            }
+        }
+        return result;
+    }
+
+    private _recentTree(files: readonly RecentFileEntry[], workingFolder: string, includeDate: boolean): ActorRecentContentNode[] {
+        const convert = (node: RecentFolderNode | RecentFileLeaf): ActorRecentContentNode =>
+            node.kind === 'folder'
+                ? { kind: 'actorRecentFolder', label: node.label, isExternal: node.isExternal, children: node.children.map(convert) }
+                : { kind: 'actorRecentFile', label: node.label, filePath: node.filePath, touches: node.touches, includeDate };
+        return buildFileTree(files, workingFolder).map(convert);
     }
 
     getTreeItem(element: ActorTreeNode): vscode.TreeItem {
@@ -164,7 +336,7 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
             return item;
         }
         if (element.kind === 'actorFileCategory') {
-            const label = element.category === 'agent' ? 'Agent' : 'Files';
+            const label = element.category === 'agent' ? 'Agent' : 'Context';
             const item = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.Collapsed);
             item.contextValue = `jarvisActorFileCategory:${element.category}`;
             return item;
@@ -174,6 +346,45 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
             item.resourceUri = vscode.Uri.file(element.filePath);
             item.contextValue = isTranscriptFile(element.filePath) ? 'jarvisActorFile:transcript' : 'jarvisActorFile';
             item.command = { command: 'jarvis.openActorFile', title: 'Open File', arguments: [element] };
+            return item;
+        }
+        if (element.kind === 'actorRecentTouched') {
+            const item = new vscode.TreeItem('Touched', vscode.TreeItemCollapsibleState.Collapsed);
+            item.description = `${element.count} ${element.count === 1 ? 'file' : 'files'}`;
+            item.iconPath = new vscode.ThemeIcon('history');
+            item.contextValue = 'jarvisActorRecentTouched';
+            return item;
+        }
+        if (element.kind === 'actorRecentDay') {
+            const item = new vscode.TreeItem(
+                element.dayKey,
+                element.isToday ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed,
+            );
+            item.description = `${element.isToday ? 'Today · ' : ''}${element.count} ${element.count === 1 ? 'file' : 'files'}`;
+            item.iconPath = new vscode.ThemeIcon('calendar');
+            item.contextValue = 'jarvisActorRecentDay';
+            return item;
+        }
+        if (element.kind === 'actorRecentFolder') {
+            const item = new vscode.TreeItem(element.label, vscode.TreeItemCollapsibleState.Collapsed);
+            item.contextValue = element.isExternal ? 'jarvisActorRecentExternal' : 'jarvisActorRecentFolder';
+            return item;
+        }
+        if (element.kind === 'actorRecentFile') {
+            const uri = vscode.Uri.file(element.filePath);
+            const item = new vscode.TreeItem(element.label, vscode.TreeItemCollapsibleState.None);
+            item.resourceUri = uri;
+            item.contextValue = 'jarvisActorRecentFile';
+            item.command = { command: 'vscode.open', title: 'Open', arguments: [uri] };
+            const details = element.touches.map(touch => {
+                const date = new Date(touch.timestampMs);
+                const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+                const when = element.includeDate
+                    ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${time}`
+                    : time;
+                return `${when} ${touch.kind}`;
+            });
+            item.tooltip = [element.filePath, ...details].join('\n');
             return item;
         }
         // actorFileFolder

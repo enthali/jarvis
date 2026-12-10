@@ -101,7 +101,7 @@ Configuration Requirements
 
 .. req:: Per-Feature Enable Toggles
    :id: REQ_CFG_TOGGLES
-   :status: approved
+   :status: implemented
    :priority: required
    :links: US_CFG_FEATURETOGGLES
 
@@ -115,6 +115,7 @@ Configuration Requirements
    * ``jarvis.heartbeat.enabled`` — boolean, default: ``true``
    * ``jarvis.messages.enabled`` — boolean, default: ``true``
    * ``jarvis.reminders.enabled`` — boolean, default: ``true``
+   * ``jarvis.resources.enabled`` — boolean, default: ``true``
    * ``jarvis.mcp.enabled`` — boolean, default: ``false``
 
    **Acceptance Criteria:**
@@ -128,6 +129,12 @@ Configuration Requirements
      is ``false``), no Reminders tree view and no reminder tools are registered.
    * AC-4: When ``jarvis.mcp.enabled`` is ``false``, the embedded MCP server SHALL
      NOT start.
+   * AC-5: When ``jarvis.resources.enabled`` is ``false``, no Resources tree
+     view, no resource commands, no ``jarvis_*Resource`` AHP tools, and no
+     always-on resource instructions (``jarvis-actor.resources.instructions.md``
+     and ``jarvis-resources.catalog.instructions.md``) SHALL be registered or
+     kept (any previously installed copies in root or discovered worktrees SHALL
+     be removed).
    * When ``enabled=false``, the feature's entire activation block SHALL be
      skipped — no tree views registered, no commands registered, no tools
      registered, no timers started.
@@ -184,8 +191,8 @@ Configuration Requirements
    **Description:**
    The core ``contributes.configuration`` array in ``packages/core/package.json``
    SHALL contain exactly the following groups in this order:
-   Actors, Messages, Prompt Templates, Heartbeat, Reminders, Gitignore,
-   Updates. Each add-on SHALL contribute its own settings in its own
+   Actors, Messages, Prompt Templates, Heartbeat, Reminders, Resources,
+   Gitignore, Updates. Each add-on SHALL contribute its own settings in its own
    ``package.json`` groups: PIM ("Jarvis PIM"), recorder ("Jarvis
    Recorder"), MCP ("Jarvis MCP"), kanban ("Jarvis Kanban").
 
@@ -193,14 +200,17 @@ Configuration Requirements
 
    * AC-1: The ``contributes.configuration`` value is a JSON array.
    * AC-2: Each core element has a distinct ``title`` matching one of the
-     seven core group names listed above; add-on groups appear only when the
+     eight core group names listed above; add-on groups appear only when the
      add-on is installed.
    * AC-3: The order of core groups matches the list above.
    * AC-4: Each setting appears in exactly one group.
    * AC-5: The Updates group contains ``jarvis.checkForUpdates`` (self-update
      flag); it has no natural home in the other groups.
    * AC-6: The Actors group contains ``jarvis.actors.folder``,
-     ``jarvis.actors.openSessionOnCreate``, ``jarvis.scanInterval`` and
+     ``jarvis.actors.openSessionOnCreate``, ``jarvis.actors.recentFilesDays``,
+     ``jarvis.actors.recentFilesShowTouched``,
+     ``jarvis.actors.recentFilesShowByDate``,
+     ``jarvis.actors.recentFilesHideContext``, ``jarvis.scanInterval`` and
      ``jarvis.actor.autoProvision``. The Prompt Templates group contains
      ``jarvis.agentSession.initPromptTemplate``.
 

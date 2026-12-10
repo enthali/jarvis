@@ -2,7 +2,7 @@
   "name": "jarvis-core",
   "displayName": "Jarvis Core",
   "description": "Jarvis core — sessions, messaging, reminders, heartbeat, engine",
-  "version": "0.39.0",
+  "version": "0.40.0",
   "publisher": "enthali",
   "icon": "resources/jarvis-128.png",
   "keywords": [
@@ -102,7 +102,8 @@
         },
         {
           "id": "jarvisResources",
-          "name": "Resources"
+          "name": "Resources",
+          "when": "config.jarvis.resources.enabled == true"
         }
       ]
     },
@@ -124,6 +125,8 @@
       { "command": "jarvis.refreshHeartbeat", "title": "Jarvis: Refresh Heartbeat", "icon": "$(refresh)" },
       { "command": "jarvis.filterMessagesPendingOn", "title": "Show Only Pending Messages", "icon": "$(filter)" },
       { "command": "jarvis.filterMessagesPendingOff", "title": "Show All Actors", "icon": "$(filter-filled)" },
+      { "command": "jarvis.sortActorsByPriorityOn", "title": "Sort Actors by Priority", "icon": "$(sort-precedence)" },
+      { "command": "jarvis.sortActorsByPriorityOff", "title": "Sort Actors Alphabetically", "icon": "$(case-sensitive)" },
       { "command": "jarvis.forceReleaseResource", "title": "Force Release", "icon": "$(unlock)" },
       { "command": "jarvis.removeResourceWaiter", "title": "Remove from Queue", "icon": "$(trash)" },
       { "command": "jarvis.revealInExplorer", "title": "Reveal in Explorer" },
@@ -132,6 +135,7 @@
       { "command": "jarvis.openHeartbeatJob", "title": "Jarvis: Open Heartbeat Job" },
       { "command": "jarvis.openMessageFile", "title": "Jarvis: Open Message File" },
       { "command": "jarvis.openActorFile", "title": "Jarvis: Open Actor File" },
+      { "command": "jarvis.openActorRecentFileWith", "title": "Open With..." },
       { "command": "jarvis.openReminderFile", "title": "Jarvis: Open Reminder File" },
       { "command": "jarvis.cancelReminder", "title": "Jarvis: Cancel Reminder", "icon": "$(trash)" },
       { "command": "jarvis.copyPath", "title": "Copy Path" },
@@ -150,6 +154,8 @@
         { "command": "jarvis.refreshHeartbeat", "when": "false" },
         { "command": "jarvis.filterMessagesPendingOn", "when": "false" },
         { "command": "jarvis.filterMessagesPendingOff", "when": "false" },
+        { "command": "jarvis.sortActorsByPriorityOn", "when": "false" },
+        { "command": "jarvis.sortActorsByPriorityOff", "when": "false" },
         { "command": "jarvis.forceReleaseResource", "when": "false" },
         { "command": "jarvis.removeResourceWaiter", "when": "false" },
         { "command": "jarvis.revealInExplorer", "when": "false" },
@@ -158,6 +164,7 @@
         { "command": "jarvis.openHeartbeatJob", "when": "false" },
         { "command": "jarvis.openMessageFile", "when": "false" },
         { "command": "jarvis.openActorFile", "when": "false" },
+        { "command": "jarvis.openActorRecentFileWith", "when": "false" },
         { "command": "jarvis.openReminderFile", "when": "false" },
         { "command": "jarvis.pauseDelivery", "when": "false" },
         { "command": "jarvis.resumeDelivery", "when": "false" },
@@ -170,6 +177,8 @@
       "view/title": [
         { "command": "jarvis.newActor", "when": "view == jarvisActors", "group": "navigation@1" },
         { "command": "jarvis.rescan", "when": "view == jarvisActors", "group": "navigation@2" },
+        { "command": "jarvis.sortActorsByPriorityOn", "when": "view == jarvisActors && !jarvis.actors.sortByPriority", "group": "navigation@3" },
+        { "command": "jarvis.sortActorsByPriorityOff", "when": "view == jarvisActors && jarvis.actors.sortByPriority", "group": "navigation@3" },
         { "command": "jarvis.refreshHeartbeat", "when": "view == jarvisHeartbeat", "group": "navigation@1" },
         { "command": "jarvis.filterMessagesPendingOn", "when": "view == jarvisMessages && !jarvis.messages.filterPending", "group": "navigation@1" },
         { "command": "jarvis.filterMessagesPendingOff", "when": "view == jarvisMessages && jarvis.messages.filterPending", "group": "navigation@1" }
@@ -195,7 +204,10 @@
         { "command": "jarvis.openActorFile", "when": "viewItem =~ /^jarvisActorFile(:|$)/", "group": "open" },
         { "command": "jarvis.copyPath", "when": "viewItem =~ /^jarvisActorFile(:|$)/", "group": "clipboard@1" },
         { "command": "jarvis.copyFullPath", "when": "viewItem =~ /^jarvisActorFile(:|$)/", "group": "clipboard@2" },
-        { "command": "jarvis.copyFileName", "when": "viewItem =~ /^jarvisActorFile(:|$)/", "group": "clipboard@3" }
+        { "command": "jarvis.copyFileName", "when": "viewItem =~ /^jarvisActorFile(:|$)/", "group": "clipboard@3" },
+        { "command": "jarvis.openActorRecentFileWith", "when": "viewItem == jarvisActorRecentFile", "group": "open@1" },
+        { "command": "jarvis.revealInExplorer", "when": "viewItem == jarvisActorRecentFile", "group": "open@2" },
+        { "command": "jarvis.revealInOS", "when": "viewItem == jarvisActorRecentFile", "group": "open@3" }
       ]
     },
     "configuration": [
@@ -211,6 +223,27 @@
             "type": "boolean",
             "default": true,
             "description": "Open the new Actor's chat right after creating it. Turn off to keep your current chat in focus, e.g. when creating several Actors in a row."
+          },
+          "jarvis.actors.recentFilesDays": {
+            "type": "integer",
+            "default": 7,
+            "minimum": 1,
+            "description": "Number of local calendar days included in recent Actor file history."
+          },
+          "jarvis.actors.recentFilesShowTouched": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show all recent files touched by an Actor under Touched."
+          },
+          "jarvis.actors.recentFilesShowByDate": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show recent Actor files grouped by local calendar day."
+          },
+          "jarvis.actors.recentFilesHideContext": {
+            "type": "boolean",
+            "default": true,
+            "description": "Hide files from the Actor's own context folder in recent file nodes."
           },
           "jarvis.actor.autoProvision": {
             "type": "boolean",
@@ -251,6 +284,16 @@
         "title": "Reminders",
         "properties": {
           "jarvis.reminders.enabled": { "type": "boolean", "default": true, "description": "Enable the Reminders sub-feature." }
+        }
+      },
+      {
+        "title": "Resources",
+        "properties": {
+          "jarvis.resources.enabled": {
+            "type": "boolean",
+            "default": true,
+            "description": "Enable the Resource Mutex feature. When false, no Resources tree view, commands, tools, or always-on resource instructions are registered or kept."
+          }
         }
       },
       {

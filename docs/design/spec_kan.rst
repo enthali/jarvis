@@ -1806,3 +1806,77 @@ Kanban Design Specifications
    * AC-4: No claim in the file contradicts ``schemas/kanban.schema.json``.
    * AC-5: The file remains a short invariant list — it does not duplicate the
      skill's ontology reference, tool workflow, or example board.
+
+
+.. spec:: Kanban Atomic Write & Per-Path Mutex
+   :id: SPEC_KAN_ATOMICWRITE
+   :status: implemented
+   :links: REQ_KAN_ATOMICWRITE; SPEC_KAN_CREATE; SPEC_KAN_UPDATE; SPEC_KAN_ADD; SPEC_KAN_DELETE; SPEC_KAN_FIELDS
+
+   **Description:**
+   Because ``packages/kanban`` is packaged independently with ``jarvis-core``
+   kept external (``packages/kanban/build.js``), it provides its own small,
+   self-contained helper module ``packages/kanban/src/atomicWrite.ts`` (no new
+   dependency, no widening of ``JarvisCoreApi``) exporting:
+
+   * ``canonicalPath(filePath: string): string`` — resolves symlinks and
+     Windows directory junctions via ``fs.realpathSync.native`` (walking up to
+     the nearest existing ancestor directory and re-attaching remaining
+     segments when the leaf does not yet exist) so aliases referring to the
+     same physical board share one canonical path; lock keys lowercase the
+     canonical path on ``win32``.
+   * ``withPathLock<T>(filePath: string, fn: () => Promise<T> | T): Promise<T>``
+     — in-process FIFO promise-chain mutex keyed by canonical real path
+     (case-folded on ``win32``). Releases the slot in ``finally`` (and prunes
+     idle map entries) so a failed operation never blocks subsequent callers on
+     that board, while distinct physical board files run concurrently.
+   * ``writeFileAtomic(filePath: string, content: string, options?: { replaceFile?: (src: string, dst: string) => Promise<void>; removeTemp?: (tempPath: string) => Promise<void> }): Promise<void>``
+     — checks ``lstat`` on ``filePath`` (and on the canonicalized parent plus
+     leaf name) when ``realpathSync.native`` cannot resolve it: if an entry
+     exists there as a symbolic link (dangling or cyclic), rejects explicitly
+     without modifying or replacing the link. Otherwise resolves
+     ``targetPath = canonicalPath(filePath)``, rejects explicitly if
+     ``targetPath`` exists with ``lstat(targetPath).nlink > 1`` (preventing
+     silent hard-link detachment), ensures ``path.dirname(targetPath)`` exists,
+     writes ``content`` as UTF-8 to a unique sibling temporary file
+     ``.<basename>.<pid>.<uuid>.tmp`` in the canonical directory, and
+     atomically renames it over ``targetPath`` (via ``options.replaceFile`` or
+     ``fs.promises.rename``). On any write or rename failure, removes the
+     temporary file (via ``options.removeTemp`` or ``fs.promises.unlink``): if
+     removal succeeds or fails with ``ENOENT``, rethrows the original error; if
+     removal fails with any other error, throws an ``Error`` whose message
+     names both the original failure and the cleanup failure with ``tempPath``
+     (and sets ``cause`` to the original error).
+
+   **Integration in ``packages/kanban/src/extension.ts``:**
+   All six board write handlers wrap their full critical section (existence
+   check, ``readFileSync``, ``await import('yaml')`` parse, validation,
+   document mutation, and ``await writeFileAtomic(boardPath, ...)``) inside
+   ``withPathLock(boardPath, async () => { ... })`` after resolving
+   ``boardPath``:
+
+   * ``jarvis.createKanbanBoard`` command
+   * ``jarvis_createKanbanBoard`` tool
+   * ``jarvis_updateKanbanItem`` tool
+   * ``jarvis_addKanbanItem`` tool
+   * ``jarvis_deleteKanbanItem`` tool
+   * ``jarvis_updateKanbanFields`` tool
+
+   **Acceptance Criteria:**
+
+   * AC-1: Parallel in-process calls to Kanban write tools targeting the same
+     physical board file — including through symlink or Windows directory
+     junction aliases — execute serially in FIFO order so every update is
+     present in the resulting valid YAML file.
+   * AC-2: Every board write creates a unique sibling ``.tmp`` file in the
+     canonical board directory and atomically renames it over the canonical
+     board file; hard-linked board files (``nlink > 1``) and dangling or cyclic
+     symbolic links are rejected explicitly without modifying or replacing
+     them (including on board creation).
+   * AC-3: When writing or renaming fails, the prior board file remains
+     unchanged, the temporary file is removed when permitted, any
+     non-``ENOENT`` cleanup failure is surfaced alongside the original error
+     and temporary path, the tool returns its normal ``{ error: ... }`` result
+     (or command error), and subsequent calls on the same board still succeed.
+   * AC-4: Concurrent writes to distinct physical board files do not serialize
+     against each other.

@@ -38,15 +38,15 @@ capability modules. Install only what you need.
 
 ### Jarvis Core
 
-- **Actors & sessions** — persistent entities with their own `context.md` memory and Agent Host chats. In the editor window, the ACTORS view shows direct child folders with `actor.yaml` and one group node per Git worktree that has Actors; activity states (Error, Waiting, Working) take priority over the recording mark, then the follow-up flag or unread-mail icon that Jarvis PIM adds. See [Core getting started](packages/core/README.md#getting-started) for folders and chat behavior.
+- **Actors & sessions** — persistent entities with their own `context.md` memory and Agent Host chats. In the editor window, the ACTORS view shows direct child folders with `actor.yaml` and one group node per Git worktree that has Actors; activity states (Error, Waiting, Working) take priority over the recording mark, then the follow-up flag or unread-mail icon that Jarvis PIM adds, and the ACTORS title bar includes a session-only **Sort Actors by Priority** toggle. See [Core getting started](packages/core/README.md#getting-started) for folders and chat behavior.
 - **Heartbeat scheduler** — cron-based jobs running scripts (Python, PowerShell), VS Code
   commands, or single-shot LLM agent steps. Each agent step must name `vendor` and `model`
   (the model ID); there is no default or fallback. Use **Jarvis: List Language Models** or `jarvis_listModels` to inspect the pairs
   currently offered to Jarvis by VS Code.
 - **Messaging, reminders & LM tools** — an inter-actor inbox (also between workspaces on the same machine) with automatic (active by default, pauseable per Actor) or manual delivery announcements, reminders, and the Agent Host messaging tools (`jarvis_sendMessage`, `jarvis_receiveMessage`, `jarvis_listActors`, `jarvis_createActorSession`). Extension tools remain available under package-prefixed references such as `#jarvis_core_listModels`, `#jarvis_core_createActor`, and `#jarvis_kanban_openKanbanBoard` while the chat is open in a window running Jarvis.
-- **Resources** — deterministic exclusive-resource mutex across workspace Actors and worktrees, with FIFO waiting, `Resource` inbox wake-ups, five Agent Host tools (`jarvis_acquireResource`, `jarvis_releaseResource`, `jarvis_listResources`, `jarvis_createResource`, `jarvis_deleteResource`), a generated resource catalog instruction, and a **Resources** sidebar view with **Force Release** and **Remove from Queue**
+- **Resources** — deterministic exclusive-resource mutex across workspace Actors and worktrees, with FIFO waiting, `Resource` inbox wake-ups, five Agent Host tools (`jarvis_acquireResource`, `jarvis_releaseResource`, `jarvis_listResources`, `jarvis_createResource`, `jarvis_deleteResource`), a generated resource catalog instruction, and a **Resources** sidebar view with **Force Release** and **Remove from Queue** (enabled by default; disable with `jarvis.resources.enabled: false`)
 - **Module asset provisioning** — `provisionModuleAssets(context, config)` lets any add-on self-install its own bundled Copilot Skills/Instructions into the workspace's `.github/skills/` and `.github/instructions/` on activation; namespaced, idempotent, and orphan-safe, without touching user-authored or other modules' files
-- **Actor kernel instructions** — core ships four bundled Copilot Instructions files (`jarvis-actor.kernel`, `jarvis-actor.memory`, `jarvis-actor.authoring`, `jarvis-actor.resources`) that teach AI assistants the Jarvis actor behavioral contract; provisioned by default, opt out via `jarvis.actor.autoProvision: false`
+- **Actor kernel instructions** — core ships four bundled Copilot Instructions files (`jarvis-actor.kernel`, `jarvis-actor.memory`, `jarvis-actor.authoring`, `jarvis-actor.resources`) that teach AI assistants the Jarvis actor behavioral contract; provisioned by default, opt out via `jarvis.actor.autoProvision: false` (or omit `jarvis-actor.resources` alone via `jarvis.resources.enabled: false`)
 
 ### Jarvis PIM
 
@@ -68,8 +68,8 @@ capability modules. Install only what you need.
 
 ### Jarvis Kanban
 
-- **Convention-based discovery** — place a `kanban.yaml` (or `<name>.kanban.yaml`) in an Actor folder; click it under the Actor's **Files** category in ACTORS, or use **Jarvis: Open Kanban Board** in the Command Palette
-- **Read-only webview renderer** — GitHub-Projects-shaped schema (`fields[]` + `items[]`; `status` field drives columns); open via the Actor's **Files** category in ACTORS or Command Palette **Jarvis: Open Kanban Board**; read-only swimlanes by field or label, and a Refresh button in the editor title bar
+- **Convention-based discovery** — place a `kanban.yaml` (or `<name>.kanban.yaml`) in an Actor folder; click it under the Actor's **Context** category in ACTORS, or use **Jarvis: Open Kanban Board** in the Command Palette
+- **Read-only webview renderer** — GitHub-Projects-shaped schema (`fields[]` + `items[]`; `status` field drives columns); open via the Actor's **Context** category in ACTORS or Command Palette **Jarvis: Open Kanban Board**; read-only swimlanes by field or label, and a Refresh button in the editor title bar
 - **LM tools** — `jarvis_createKanbanBoard(boardName?, ownerName?)` creates the YAML file; `jarvis_verifyKanbanSchema(boardName?, ownerName?)` validates it; `jarvis_openKanbanBoard(boardName?, ownerName?)` opens the webview; `jarvis_updateKanbanItem(itemId, changes, boardName?, ownerName?)` updates an existing item by its stable integer ID; `jarvis_addKanbanItem`, `jarvis_deleteKanbanItem`, `jarvis_listKanbanItems` (compact by default; `details: true` returns full cards; filters by status, labels and declared fields), `jarvis_listKanbanFilterValues` (status values, single-select field options and labels with card counts, for building filters), and `jarvis_updateKanbanFields` provide full board management (add, delete, query, and update field definitions)
 
 ## Configuration

@@ -115,6 +115,7 @@ describe('SPEC_MSG_TREEPROVIDER: pending-messages toolbar filter', () => {
             title: 'Show Only Pending Messages',
             icon: '$(filter)',
         });
+
         expect(commands).toContainEqual({
             command: 'jarvis.filterMessagesPendingOff',
             title: 'Show All Actors',
@@ -144,5 +145,94 @@ describe('SPEC_MSG_TREEPROVIDER: pending-messages toolbar filter', () => {
         expect(extension).toContain("registerCommand('jarvis.filterMessagesPendingOff'");
         expect(extension).toContain('messageProvider.setFilterPending(false)');
         expect(extension.match(/setContext', 'jarvis\.messages\.filterPending', false/g)).not.toBeNull();
+    });
+});
+
+describe('SPEC_MSG_TREEPROVIDER: message sender presentation', () => {
+    it('puts the trimmed sender in the label, preview in description, and full text in a plain tooltip', () => {
+        state.messages = [{
+            id: 'one.json',
+            destination: 'Developer',
+            sender: '  Architect@lab:ws-other  ',
+            text: `start-${'x'.repeat(100)}-end`,
+            timestamp: 't1',
+        }];
+        state.paused = [];
+        const provider = new MessageTreeProvider(() => '/messages', () => ['Developer']);
+        const message = provider.getChildren(provider.getChildren()[0])[0];
+
+        const item = provider.getTreeItem(message);
+
+        expect(item.label).toBe('Architect@lab:ws-other');
+        expect(item.description).toBe(`${state.messages[0].text.slice(0, 77)}...`);
+        expect(item.tooltip).toBe(`From: Architect@lab:ws-other\n${state.messages[0].text}`);
+    });
+
+    it('normalizes blank sender references to unknown', () => {
+        state.messages = [{
+            id: 'one.json',
+            destination: 'Developer',
+            sender: '   ',
+            text: 'hello',
+            timestamp: 't1',
+        }];
+        state.paused = [];
+        const provider = new MessageTreeProvider(() => '/messages', () => ['Developer']);
+        const message = provider.getChildren(provider.getChildren()[0])[0];
+
+        const item = provider.getTreeItem(message);
+
+        expect(item.label).toBe('unknown');
+        expect(item.description).toBe('hello');
+        expect(item.tooltip).toBe('From: unknown\nhello');
+    });
+
+    it.each([
+        [79, 79, false],
+        [80, 80, false],
+        [81, 80, true],
+    ])('keeps preview length and ellipsis correct at %i text characters', (length, previewLength, truncated) => {
+        const text = 'x'.repeat(length);
+        state.messages = [{
+            id: 'boundary.json',
+            destination: 'Developer',
+            sender: 'Architect:ws-other',
+            text,
+            timestamp: 't1',
+        }];
+        state.paused = [];
+        const provider = new MessageTreeProvider(() => '/messages', () => ['Developer']);
+        const message = provider.getChildren(provider.getChildren()[0])[0];
+
+        const item = provider.getTreeItem(message);
+
+        expect(String(item.description)).toHaveLength(previewLength);
+        expect(String(item.description).endsWith('...')).toBe(truncated);
+        expect(item.tooltip).toBe(`From: Architect:ws-other\n${text}`);
+    });
+
+    it('keeps arbitrary message text as a plain tooltip string without changing commands or context', () => {
+        const text = '**markdown** <script>alert(1)</script>';
+        state.messages = [{
+            id: 'plain.json',
+            destination: 'Developer',
+            sender: 'Architect@lab:ws-other',
+            text,
+            timestamp: 't1',
+        }];
+        state.paused = [];
+        const provider = new MessageTreeProvider(() => '/messages', () => ['Developer']);
+        const message = provider.getChildren(provider.getChildren()[0])[0];
+
+        const item = provider.getTreeItem(message);
+
+        expect(typeof item.tooltip).toBe('string');
+        expect(item.tooltip).toBe(`From: Architect@lab:ws-other\n${text}`);
+        expect(item.contextValue).toBe('messageItem');
+        expect(item.command).toEqual({
+            command: 'jarvis.openMessageFile',
+            title: 'Open in messages file',
+            arguments: [message],
+        });
     });
 });

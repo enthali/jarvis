@@ -56,4 +56,31 @@ describe('jarvis.actor.autoProvision defaults to true', () => {
             fs.rmSync(ws, { recursive: true, force: true });
         }
     });
+
+    it('excludeInstructions removes the Resources rule without affecting the other Actor instructions', async () => {
+        const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'actor-provision-exclude-'));
+        try {
+            vi.spyOn(vscode.workspace, 'workspaceFolders', 'get').mockReturnValue([{ uri: { fsPath: ws } }] as any);
+            const target = path.join(ws, '.github', 'instructions');
+            const ctx = fakeContext();
+            await provisionModuleAssets(ctx, {
+                namespace: 'jarvis-actor',
+                instructionsSourceDir: sourceDir,
+            });
+            fs.writeFileSync(path.join(target, 'jarvis-actor.resources.instructions.md'), 'stale provisioned resources instruction');
+            await provisionModuleAssets(ctx, {
+                namespace: 'jarvis-actor',
+                instructionsSourceDir: sourceDir,
+                excludeInstructions: ['jarvis-actor.resources.instructions.md'],
+            });
+            expect(fs.existsSync(path.join(target, 'jarvis-actor.resources.instructions.md'))).toBe(false);
+            expect(fs.readdirSync(target).sort()).toEqual([
+                'jarvis-actor.authoring.instructions.md',
+                'jarvis-actor.kernel.instructions.md',
+                'jarvis-actor.memory.instructions.md',
+            ]);
+        } finally {
+            fs.rmSync(ws, { recursive: true, force: true });
+        }
+    });
 });

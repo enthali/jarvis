@@ -830,3 +830,39 @@ Kanban Requirements
      (``REQ_KAN_SKILLCONTENT`` AC-3).
    * AC-6: The ``applyTo`` glob SHALL match both board filename conventions —
      ``kanban.yaml`` and ``*.kanban.yaml`` (``REQ_KAN_DISCOVER`` AC-1, AC-2).
+
+
+.. req:: Atomic and Serialized Board Writes
+   :id: REQ_KAN_ATOMICWRITE
+   :status: implemented
+   :priority: required
+   :links: US_KAN_TOOLS; REQ_KAN_CREATE; REQ_KAN_UPDATE; REQ_KAN_ADD; REQ_KAN_DELETE; REQ_KAN_FIELDS
+
+   **Description:**
+   Every Kanban board write path SHALL prevent lost updates under concurrent
+   in-process calls and SHALL never expose a partially written board file on
+   disk.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Every Kanban write path — ``jarvis.createKanbanBoard``,
+     ``jarvis_createKanbanBoard``, ``jarvis_updateKanbanItem``,
+     ``jarvis_addKanbanItem``, ``jarvis_deleteKanbanItem``, and
+     ``jarvis_updateKanbanFields`` — SHALL serialize its check/read–modify–write
+     critical section per canonical real board file path (resolving symlinks
+     and Windows directory junctions) using an in-process mutex, so parallel
+     calls against the same underlying board file in one process never lose an
+     update. Hard-linked board files (``nlink > 1``) and dangling or cyclic
+     symbolic links SHALL be rejected explicitly without modifying or replacing
+     the link.
+   * AC-2: Every Kanban board write SHALL write the complete serialized YAML to
+     a unique sibling temporary file in the canonical board directory and
+     atomically rename it over the canonical board file.
+   * AC-3: If writing or renaming the temporary file fails, the previous board
+     file content SHALL remain intact, the writer SHALL attempt to remove the
+     temporary file, the per-file mutex SHALL release so subsequent calls on
+     that board proceed, and the caller SHALL receive an error reporting the
+     original failure — plus the temporary-file cleanup failure and temporary
+     path whenever removal fails for any reason other than ``ENOENT``.
+   * AC-4: Concurrent writes to different physical board files SHALL NOT block
+     each other.

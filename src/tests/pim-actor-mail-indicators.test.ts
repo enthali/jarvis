@@ -49,7 +49,7 @@ describe('REQ_ACTOR_MAIL AC-15 / SPEC_ENG_ACTORINDICATOR: Core reads no mail', (
     it('JarvisCoreApi gains indicateActor and onDidScanActors and stays at version 2', () => {
         const types = read('packages/core/src/engine/core/types.ts');
         expect(types).toMatch(/readonly version: 2;/);
-        expect(types).toMatch(/indicateActor\(actorId: string, icon: vscode\.ThemeIcon\): vscode\.Disposable;/);
+        expect(types).toMatch(/indicateActor\(actorId: string, icon: vscode\.ThemeIcon, priority\?: number\): vscode\.Disposable;/);
         expect(types).toMatch(/readonly onDidScanActors: vscode\.Event<void>;/);
     });
 });
@@ -66,6 +66,11 @@ describe('REQ_ACTOR_MAIL AC-15 / SPEC_ACTOR_MAIL: PIM uses only three Core API m
         expect(src.match(/new ActorMailStatus\(/g)).toHaveLength(1);
         expect(src).toMatch(/affectsConfiguration\('jarvis\.outlook\.enabled'\)\) \{ actorMail\.requestRead\(\); \}/);
         expect(src).toMatch(/context\.subscriptions\.push\(\s*actorMail,/);
+    });
+
+    it('passes higher priority for flags than unread mail', () => {
+        const src = read('packages/pim/src/ActorMailStatus.ts');
+        expect(src).toContain("kind === 'flag' ? 2 : 1");
     });
 
     it('REQ_ACTOR_MAIL AC-19 / SPEC_ACTOR_MAIL AC-13: PIM activates on startup, not only when its view opens', () => {
@@ -86,8 +91,8 @@ describe('REQ_ENG_ACTORINDICATOR / REQ_ENG_ACTORLIST AC-6: JarvisEngine seam', (
         const indicator = vi.fn(() => disposable);
         engine.setIndicator(indicator);
         const icon = new vscode.ThemeIcon('flag');
-        expect(engine.indicateActor('a1', icon)).toBe(disposable);
-        expect(indicator).toHaveBeenCalledWith('a1', icon);
+        expect(engine.indicateActor('a1', icon, 2)).toBe(disposable);
+        expect(indicator).toHaveBeenCalledWith('a1', icon, 2);
     });
 
     it('indicateActor throws while the tree is not wired', () => {

@@ -7,7 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { ThemeIcon, ThemeColor } from 'vscode';
 import { ActorScanner } from '../../packages/core/src/engine/actors/actorScanner';
-import { ActorTreeProvider } from '../../packages/core/src/engine/actors/actorTreeProvider';
+import { ActorTreeProvider, type ActorTreeNode } from '../../packages/core/src/engine/actors/actorTreeProvider';
 import type { ActorActivityState } from '../../packages/core/src/engine/actors/actorActivity';
 
 const roots: string[] = [];
@@ -171,5 +171,104 @@ describe('SPEC_ENG_ACTORINDICATOR: ActorTreeProvider.indicate', () => {
     it('AC-6: with no indicator set the node has no icon', async () => {
         const { provider, node } = await setup(false);
         expect(provider.getTreeItem(node).iconPath).toBeUndefined();
+    });
+});
+
+describe('SPEC_ACTOR_TREE: priority sorting', () => {
+    async function sortable(states: Record<string, ActorActivityState>) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-sort-'));
+        roots.push(root);
+        for (const name of Object.keys(states)) {
+            const folder = path.join(root, name);
+            fs.mkdirSync(folder, { recursive: true });
+            fs.writeFileSync(path.join(folder, 'actor.yaml'), `name: "${name}"\nsummary: ""\nagent: ""\n`);
+        }
+        const scanner = new ActorScanner(() => root, () => {});
+        await scanner.rescan();
+        const provider = new ActorTreeProvider(scanner, { state: id => states[scanner.getActor(id)!.name] });
+        const ids = Object.fromEntries(scanner.actors.map(actor => [actor.name, actor.id]));
+        return { provider, ids };
+    }
+
+    it('sorts by activity, mark, indicator, idle and active priority with alphabetical ties', async () => {
+        const { provider, ids } = await sortable({
+            IdleZ: 'idle', ErrorB: 'error', Waiting: 'waiting', Working: 'working',
+            MarkLow: 'idle', MarkHigh: 'idle', Indicator: 'idle', IdleA: 'idle',
+        });
+        provider.mark(ids.MarkLow, red, 1);
+        provider.mark(ids.MarkHigh, red, 4);
+        provider.indicate(ids.Indicator, flagIcon, 9);
+        provider.setSortByPriority(true);
+
+        const names = (await provider.getChildren()).map(node => provider.getTreeItem(node).label);
+
+        expect(names).toEqual(['ErrorB', 'Waiting', 'Working', 'MarkHigh', 'MarkLow', 'Indicator', 'IdleA', 'IdleZ']);
+    });
+
+    it('normalizes omitted and non-finite priorities to zero and is idempotent when toggled', async () => {
+        const { provider, ids } = await sortable({ Beta: 'idle', Alpha: 'idle' });
+        provider.mark(ids.Beta, red, Number.NaN);
+        provider.indicate(ids.Alpha, green, Number.POSITIVE_INFINITY);
+        let refreshes = 0;
+        provider.onDidChangeTreeData(() => { refreshes++; });
+
+        provider.setSortByPriority(true);
+        const afterOn = refreshes;
+        provider.setSortByPriority(true);
+        expect(refreshes).toBe(afterOn);
+        expect((await provider.getChildren()).map(node => provider.getTreeItem(node).label)).toEqual(['Beta', 'Alpha']);
+
+        provider.setSortByPriority(false);
+        expect((await provider.getChildren()).map(node => provider.getTreeItem(node).label)).toEqual(['Alpha', 'Beta']);
+    });
+
+    it('keeps root Actors above groups and applies priority order independently inside a worktree group', async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-sort-groups-'));
+        roots.push(root);
+        for (const [name, worktree] of [
+            ['RootIdle', undefined], ['RootBusy', undefined],
+            ['Idle', 'Crew'], ['Busy', 'Crew'], ['Waiting', 'Crew'],
+        ] as const) {
+            const folder = path.join(root, ...(worktree ? [worktree] : []), name);
+            fs.mkdirSync(folder, { recursive: true });
+            fs.writeFileSync(path.join(folder, 'actor.yaml'), `name: "${name}"\nsummary: ""\n`);
+        }
+        const scanner = new ActorScanner(() => root, () => {});
+        await scanner.rescan();
+        const states: Record<string, ActorActivityState> = {
+            RootIdle: 'idle', RootBusy: 'working',
+            'Idle@Crew': 'idle', 'Busy@Crew': 'working', 'Waiting@Crew': 'waiting',
+        };
+        const provider = new ActorTreeProvider(scanner, { state: id => states[scanner.getActor(id)!.name] });
+        provider.setSortByPriority(true);
+
+        const top = await provider.getChildren();
+        const labels = (nodes: ActorTreeNode[]) => nodes.map(node => provider.getTreeItem(node).label);
+        const group = top.find(node => node.kind === 'actorGroup')!;
+
+        expect(labels(top)).toEqual(['RootBusy', 'RootIdle', '@Crew']);
+        expect(labels(await provider.getChildren(group))).toEqual(['Waiting@Crew', 'Busy@Crew', 'Idle@Crew']);
+    });
+});
+
+describe('SPEC_ACTOR_TREE: sort toggle contribution', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../packages/core/package.json'), 'utf8'));
+
+    it('contributes one mutually exclusive title-bar toggle and hides both commands from the palette', () => {
+        const commands = manifest.contributes.commands.map((entry: { command: string }) => entry.command);
+        expect(commands).toContain('jarvis.sortActorsByPriorityOn');
+        expect(commands).toContain('jarvis.sortActorsByPriorityOff');
+        expect(manifest.contributes.menus.commandPalette).toContainEqual({ command: 'jarvis.sortActorsByPriorityOn', when: 'false' });
+        expect(manifest.contributes.menus.commandPalette).toContainEqual({ command: 'jarvis.sortActorsByPriorityOff', when: 'false' });
+        expect(manifest.contributes.menus['view/title']).toContainEqual({
+            command: 'jarvis.sortActorsByPriorityOn',
+            when: 'view == jarvisActors && !jarvis.actors.sortByPriority',
+            group: 'navigation@3',
+        });
+        expect(manifest.contributes.menus['view/title']).toContainEqual({
+            command: 'jarvis.sortActorsByPriorityOff',
+            when: 'view == jarvisActors && jarvis.actors.sortByPriority',
+            group: 'navigation@3',
+        });
     });
 });

@@ -350,3 +350,7 @@ PIM Requirements
      the text of the script that runs it.
    * AC-19: PIM SHALL activate once the window has finished starting, without any PIM view having
      been opened, so that the indicators appear without further action by the User.
+   * AC-20: When setting an indicator via ``indicateActor``, PIM SHALL supply a higher
+     ``priority`` for the follow-up flag icon than for the unread-mail icon so that flagged Actors
+     rank ahead of unread-mail Actors when priority sorting is active (``REQ_ACTOR_TREE`` AC-14),
+     while the core remains agnostic to mail and icon kinds.

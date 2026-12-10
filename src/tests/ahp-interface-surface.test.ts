@@ -81,6 +81,7 @@ describe('US_COM_SENDER / REQ_COM_CAPABILITY AC-5: the bundled Actor instruction
         const text = read(file);
         expect(text).toMatch(/jarvis_sendMessage/);
         expect(text).toMatch(/jarvis_receiveMessage/);
+        expect(text).toMatch(/remaining === 0/);
         // The sender and the inbox come from the calling chat, so neither is a parameter any more.
         expect(text).not.toMatch(/senderSession/);
         expect(text).not.toMatch(/\bdestination\b/);

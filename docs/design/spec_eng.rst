@@ -82,16 +82,19 @@ Engine Design Specifications
           /**
            * Show an icon on one Actor node until the returned Disposable is
            * disposed (SPEC_ENG_ACTORMARK). Additive: add-ons check that the
-           * member exists before calling it.
+           * member exists before calling it. Optional priority (default 0)
+           * ranks marks in priority sort (higher first).
            */
-          markActor(actorId: string, icon: vscode.ThemeIcon): vscode.Disposable;
+          markActor(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable;
 
           /**
            * Show a status indicator icon on one Actor node until the returned
            * Disposable is disposed; weaker than a mark (SPEC_ENG_ACTORINDICATOR).
            * Additive: add-ons check that the member exists before calling it.
+           * Optional priority (default 0) ranks indicators in priority sort
+           * (higher first).
            */
-          indicateActor(actorId: string, icon: vscode.ThemeIcon): vscode.Disposable;
+          indicateActor(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable;
 
           /**
            * Fires once after every completed Actor rescan, changed or not
@@ -468,17 +471,17 @@ Engine Design Specifications
    :links: REQ_ENG_ACTORMARK; SPEC_ACTOR_TREE; SPEC_COM_STATE; SPEC_ENG_ACTORINDICATOR
 
    **Description:**
-   ``JarvisCoreApi.markActor(actorId, icon)`` lets an add-on show an icon on one
+   ``JarvisCoreApi.markActor(actorId, icon, priority?)`` lets an add-on show an icon on one
    Actor node. Marks on the same Actor stack (AC-2). ``ActorTreeProvider`` holds the marks and draws the node; no callback
    into the add-on is made.
 
    .. code-block:: typescript
 
       // ActorTreeProvider
-      private marks = new Map<string, { icon: vscode.ThemeIcon }[]>();   // key = ActorEntry.id; oldest first
+      private marks = new Map<string, { icon: vscode.ThemeIcon; priority: number }[]>();   // key = ActorEntry.id; oldest first
 
-      mark(actorId: string, icon: vscode.ThemeIcon): vscode.Disposable {
-          const entry = { icon };
+      mark(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable {
+          const entry = { icon, priority: typeof priority === 'number' && Number.isFinite(priority) ? priority : 0 };
           this.marks.set(actorId, [...(this.marks.get(actorId) ?? []), entry]);
           this.refresh();
           let disposed = false;
@@ -511,6 +514,9 @@ Engine Design Specifications
      is Idle again the mark shows again.
    * AC-5: ``markActor`` is additive: ``version`` stays ``2``, and an add-on checks that the
      member exists before calling it (``REQ_ENG_ACTORMARK`` AC-5).
+   * AC-6: Optional ``priority`` defaults to ``0`` when omitted or non-finite; when priority
+     sorting is active (``SPEC_ACTOR_TREE`` AC-7), Actors in the ``mark`` tier sort by their
+     active mark's ``priority`` descending.
 
 
 .. spec:: Actor Node Indicator API
@@ -519,7 +525,7 @@ Engine Design Specifications
    :links: REQ_ENG_ACTORINDICATOR; REQ_ENG_ACTORLIST; SPEC_ACTOR_TREE; SPEC_ACTOR_SCANNER; SPEC_ENG_ACTORMARK; SPEC_COM_STATE
 
    **Description:**
-   ``JarvisCoreApi.indicateActor(actorId, icon)`` lets an add-on show a status icon on one Actor
+   ``JarvisCoreApi.indicateActor(actorId, icon, priority?)`` lets an add-on show a status icon on one Actor
    node; ``JarvisCoreApi.onDidScanActors`` tells it when to look again. ``ActorTreeProvider`` holds
    the indicators next to the marks and draws the node (``SPEC_ACTOR_TREE``); no callback into the
    add-on is made. An indicator is the weakest tier: the activity state and the marks
@@ -531,10 +537,10 @@ Engine Design Specifications
    .. code-block:: typescript
 
       // ActorTreeProvider
-      private indicators = new Map<string, { icon: vscode.ThemeIcon }[]>();   // key = ActorEntry.id; oldest first
+      private indicators = new Map<string, { icon: vscode.ThemeIcon; priority: number }[]>();   // key = ActorEntry.id; oldest first
 
-      indicate(actorId: string, icon: vscode.ThemeIcon): vscode.Disposable {
-          // same stacking and idempotent disposal as mark() (SPEC_ENG_ACTORMARK), on `indicators`
+      indicate(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable {
+          // same stacking, priority normalization (default 0), and idempotent disposal as mark() (SPEC_ENG_ACTORMARK), on `indicators`
       }
 
    ``extension.ts`` wires ``indicateActor`` to ``actorTreeProvider.indicate`` and
@@ -560,6 +566,9 @@ Engine Design Specifications
      ``ActorMailState``; with no add-on no Actor node shows an indicator
      (``REQ_ENG_ACTORINDICATOR`` AC-5, ``REQ_ACTOR_MAIL`` AC-15).
    * AC-7: ``onDidScanActors`` is the scanner's ``onDidScan`` event (``SPEC_ENG_ACTORLIST`` AC-5).
+   * AC-8: Optional ``priority`` defaults to ``0`` when omitted or non-finite; when priority
+     sorting is active (``SPEC_ACTOR_TREE`` AC-7), Actors in the ``indicator`` tier sort by their
+     active indicator's ``priority`` descending.
 
 
 .. spec:: Heartbeat Job Registration API Surface

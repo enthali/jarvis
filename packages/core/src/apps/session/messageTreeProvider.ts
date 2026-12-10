@@ -68,7 +68,7 @@ export class MessageTreeProvider implements vscode.TreeDataProvider<MessageNode>
                 groups.get(m.destination)!.push({
                     kind: 'message',
                     destination: m.destination,
-                    sender: m.sender || 'unknown',
+                    sender: m.sender.trim() || 'unknown',
                     text: m.text,
                     id: m.id,
                 });
@@ -119,13 +119,16 @@ export class MessageTreeProvider implements vscode.TreeDataProvider<MessageNode>
         }
 
         if (element.kind === 'message') {
+            const sender = element.sender.trim() || 'unknown';
             const truncated = element.text.length > 80
                 ? element.text.slice(0, 77) + '...'
                 : element.text;
             const item = new vscode.TreeItem(
-                truncated,
+                sender,
                 vscode.TreeItemCollapsibleState.None
             );
+            item.description = truncated;
+            item.tooltip = `From: ${sender}\n${element.text}`;
             item.contextValue = 'messageItem';
             // Implementation: SPEC_EXP_MESSAGE_OPENFILE
             item.command = {

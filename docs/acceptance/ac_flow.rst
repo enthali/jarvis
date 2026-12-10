@@ -4,13 +4,30 @@ Message Flow Diagram Acceptance Criteria
 Manual procedure for the message-flow chord diagram of the add-on ``enthali.jarvis-flow``
 (Flow module), executed by the User in an Extension Development Host that loads the
 core and ``enthali.jarvis-flow`` on ``testdata/test.code-workspace``, as two journeys.
-The diagram reads the audit log ``<workspace>/.jarvis/messages/log.json`` and needs
-``jarvis.messages.logging`` on. Two fixtures in ``testdata/messages/`` replace the log:
+The diagram reads the per-message audit history under
+``<workspace>/.jarvis/messages/archive/`` and needs ``jarvis.messages.logging`` on.
+The legacy JSON-array fixtures in ``testdata/messages/`` are:
 ``message-log-flow-sample.json`` (six entries between ``Change Manager`` and
 ``Dev Engineer``, spread over several weeks) and ``message-log-flow-cap.json`` (520
 entries, the oldest 20 involve the sender ``old-only-sender`` that appears in no other
-entry). To use a fixture the tester copies it over ``log.json`` and keeps a copy of the
-original. New messages for the live steps come from the job ``t8-queue-message`` of
+entry). Before using either, back up and clear the current archive, then materialize
+one JSON file per entry from PowerShell in ``testdata``:
+
+.. code-block:: powershell
+
+   $fixture = 'messages/message-log-flow-sample.json'
+   New-Item -ItemType Directory -Force .jarvis/messages/archive | Out-Null
+   Remove-Item .jarvis/messages/archive/*.json -ErrorAction SilentlyContinue
+   $i = 0
+   Get-Content $fixture -Raw | ConvertFrom-Json | ForEach-Object {
+       $file = '{0:D4}.json' -f $i
+       $_ | ConvertTo-Json -Compress | Set-Content ".jarvis/messages/archive/$file"
+       $i++
+   }
+
+The qualified-label fixture
+``message-log-flow-long-label/`` is already in archive format: copy its ``*.json``
+files directly into the archive. New messages for the live steps come from the job ``t8-queue-message`` of
 ``testdata/heartbeat/heartbeat.yaml``, run with ``Jarvis: Run Heartbeat Job``; they add
 the node ``TestTarget``. A result that could not be observed is recorded NOT RUN, not
 PASS.
@@ -20,8 +37,8 @@ PASS.
    :status: approved
    :validates: US_FLOW_CHORDVIEW
 
-   **Given** ``jarvis.messages.logging`` never enabled, no ``log.json`` in
-   ``<workspace>/.jarvis/messages/``, and the Messages view of the Jarvis Explorer
+   **Given** ``jarvis.messages.logging`` never enabled, no files in
+   ``<workspace>/.jarvis/messages/archive/``, and the Messages view of the Jarvis Explorer
    visible
 
    1. **When** the tester clicks the diagram icon in the title bar of the Messages view
@@ -33,7 +50,8 @@ PASS.
       **Then** the command focuses that tab without opening a second "Message Flow" tab.
 
    3. **When** the tester enables ``jarvis.messages.logging``, copies
-      ``message-log-flow-sample.json`` over ``log.json``, closes the "Message Flow" tab,
+      ``message-log-flow-sample.json`` into ``archive/`` as individual message files,
+      closes the "Message Flow" tab,
       opens the diagram again, and hovers the edge from ``Dev Engineer`` to
       ``Change Manager``
       **Then** ``Change Manager`` and ``Dev Engineer`` are nodes on a circle, a
@@ -50,13 +68,24 @@ PASS.
       **Then** the open chat tab of ``TestTarget`` is shown, the closed chat opens, and
       clicking ``Test2`` does nothing.
 
+   5. **When** the tester clears the isolated archive and copies the two files from
+      ``messages/message-log-flow-long-label/`` into the isolated
+      ``.jarvis/messages/archive/``, opens the diagram in a wide pane, then
+      narrows the pane far enough that the full radial label would reduce the
+      chord below its readable minimum, and finally widens it again
+      **Then** the wide view shows the full label inside the pane edges without
+      clipping; the narrow view shortens it with an ellipsis while hover still
+      shows ``Project Manager:syspilot`` and the chord remains readable; widening
+      restores the full label without reopening or manually refreshing the
+      diagram.
+
 .. ac:: The lens shows the most recent messages, moves live, and a new message shows up without a manual refresh
    :id: AC_FLOW_LENS_JOURNEY
    :status: approved
    :validates: US_FLOW_CHORDVIEW
 
-   **Given** ``jarvis.messages.logging`` enabled, ``message-log-flow-cap.json`` copied over
-   ``log.json``, and the diagram open and visible with the default lens, showing no node
+   **Given** ``jarvis.messages.logging`` enabled, ``message-log-flow-cap.json`` materialized
+   as individual files in ``archive/``, and the diagram open and visible with the default lens, showing no node
    ``TestTarget``
 
    1. **When** the tester looks at the two lens handles, clicks the "+30" button next to

@@ -107,7 +107,7 @@ export class ActorMailStatus implements vscode.Disposable {
         }
         for (const [id, kind] of desired) {
             if (this._held.has(id)) { continue; }
-            const indicator = api.indicateActor(id, new vscode.ThemeIcon(kind));
+            const indicator = api.indicateActor(id, new vscode.ThemeIcon(kind), kind === 'flag' ? 2 : 1);
             this._held.set(id, { kind, indicator });
         }
     }

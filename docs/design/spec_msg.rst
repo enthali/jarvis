@@ -197,7 +197,11 @@ Message Queue Design Specifications
      none remain. When ``filterPending`` is ``false``, returns
      ``[{ kind: 'empty', label: 'nothing to deliver' }]`` only when both sets
      are empty.
-   * ``SessionGroupNode`` → return ``element.children``
+   * ``SessionGroupNode`` → return ``element.children`` (each
+     ``MessageLeafNode`` populates ``sender`` as ``m.sender.trim() || 'unknown'``
+     to preserve ``@worktree`` and ``:workspace`` qualifiers while normalizing
+     empty or whitespace-only strings; files omitting the required ``sender``
+     string are skipped by ``readQueue`` per ``REQ_MSG_QUEUE`` AC-1 and AC-7)
    * ``MessageLeafNode`` / ``EmptyNode`` → return ``[]``
 
    **getTreeItem(element):**
@@ -208,7 +212,12 @@ Message Queue Design Specifications
      ``item.command`` is set to ``jarvis.openMessageActorChat``, which shows
      the chat of the Actor when it exists (``REQ_COM_OPEN`` AC-3,
      ``SPEC_COM_OPEN``).
-   * ``MessageLeafNode`` → non-collapsible, label = truncated text (max 80 chars),
+   * ``MessageLeafNode`` → non-collapsible, ``sender = element.sender.trim() || 'unknown'``,
+     ``label = sender`` (primary text so the sender remains visible even in a
+     narrow sidebar), ``description = truncated`` (truncated message preview:
+     ``element.text.length > 80 ? element.text.slice(0, 77) + '...' : element.text``),
+     ``tooltip`` = plain string ``From: <sender>\n<full text>`` (showing the
+     sender and full untruncated message text without Markdown interpretation),
      ``contextValue = 'messageItem'`` (enables trash button), ``item.command``
      = ``jarvis.openMessageFile`` (``SPEC_EXP_MESSAGE_OPENFILE``).
    * ``EmptyNode`` → non-collapsible, label = ``element.label``
@@ -258,6 +267,15 @@ Message Queue Design Specifications
      ``jarvis.messages.filterPending`` and hidden from ``commandPalette``, and
      activation initializes ``jarvis.messages.filterPending`` to ``false``
      without persisting it.
+   * AC-6: ``getTreeItem`` on a ``MessageLeafNode`` sets ``label`` to
+     ``element.sender.trim() || 'unknown'`` (preserving ``@worktree`` and
+     ``:workspace`` qualifiers, falling back to ``unknown`` for empty or
+     whitespace-only ``sender`` strings while files omitting ``sender`` stay
+     skipped by ``readQueue`` per ``REQ_MSG_QUEUE`` AC-1 and AC-7),
+     ``description`` to the message text truncated at 80 characters
+     (``slice(0, 77) + '...'`` when longer), and ``tooltip`` to the plain
+     string ``From: <sender>\n<full text>``, while keeping
+     ``contextValue = 'messageItem'`` and ``command = jarvis.openMessageFile``.
 
 
 .. spec:: MCP Server Module
@@ -911,8 +929,7 @@ Message Queue Design Specifications
       }
 
       function writeReminders(filePath: string, list: Reminder[]): void {
-        fs.mkdirSync(path.dirname(filePath), { recursive: true });
-        fs.writeFileSync(filePath, yaml.dump({ reminders: list }));
+        writeFileAtomicSync(filePath, yaml.dump({ reminders: list }));
       }
 
       function addReminder(
@@ -982,6 +999,67 @@ Message Queue Design Specifications
    * ``log`` is the shared ``LogOutputChannel`` set via a module-level setter
      ``setRemindersLogger(log)`` called once during ``activate()``; the
      malformed-file warning is skipped when no logger is set
+   * **Atomic writes & per-path mutex (``REQ_MSG_REMINDERS_PERSIST`` AC-7):**
+     Core provides ``packages/core/src/engine/core/atomicWrite.ts`` exporting:
+
+     * ``canonicalPath(filePath: string): string`` — resolves symlinks and
+       Windows directory junctions via ``fs.realpathSync.native`` (resolving
+       the nearest existing ancestor directory and re-attaching remaining
+       segments when the leaf does not yet exist) so aliases pointing to the
+       same physical file share one canonical path; lock keys lowercase the
+       canonical path on ``win32``.
+     * ``withPathLock<T>(filePath: string, fn: () => Promise<T> | T): Promise<T>``
+       — in-process FIFO promise-chain mutex keyed by canonical real path
+       (case-folded on ``win32``); releases the slot in ``finally`` so an error
+       never deadlocks subsequent callers on that file, while distinct files
+       execute concurrently.
+     * ``writeFileAtomicSync(filePath: string, content: string, options?: { replaceFile?: (src: string, dst: string) => void; removeTemp?: (tempPath: string) => void }): void``
+       — checks ``lstatSync`` on ``filePath`` (and on the canonicalized parent
+       plus leaf name) when ``realpathSync.native`` cannot resolve it: if an
+       entry exists there as a symbolic link (dangling or cyclic), rejects
+       explicitly without modifying or replacing the link. Otherwise resolves
+       ``targetPath = canonicalPath(filePath)``, rejects explicitly if
+       ``targetPath`` exists with ``lstatSync(targetPath).nlink > 1`` (so
+       hard-linked files are never silently detached), creates parent
+       directories if needed, writes ``content`` as UTF-8 to a unique sibling
+       temporary file ``.<basename>.<pid>.<uuid>.tmp`` in
+       ``path.dirname(targetPath)``, and atomically renames it over
+       ``targetPath`` (via ``options.replaceFile`` or ``fs.renameSync``). On
+       any write or rename error, removes the temporary file (via
+       ``options.removeTemp`` or ``fs.unlinkSync``): if removal succeeds or
+       fails with ``ENOENT``, rethrows the original error; if removal fails
+       with any other error, throws an ``Error`` whose message names both the
+       original failure and the cleanup failure with ``tempPath`` (and sets
+       ``cause`` to the original error).
+     * ``writeReminders`` delegates to ``writeFileAtomicSync`` while preserving
+       the synchronous public signatures of ``readReminders``,
+       ``writeReminders``, ``addReminder``, ``removeReminder``, and
+       ``popDueReminders`` (``REQ_MSG_REMINDERS_PERSIST`` AC-5, AC-6).
+     * Async reminder mutation entry points (``createSetReminderHandler`` and
+       ``createCancelReminderHandler`` in
+       ``packages/core/src/apps/session/reminderRuntime.ts``, plus an exported
+       ``withRemindersLock`` wrapper in ``reminders.ts`` for any async
+       read-modify-write caller) serialize per-file mutations through
+       ``withPathLock(filePath, ...)``.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``writeReminders`` writes to a unique sibling ``.tmp`` file in the
+     canonical target directory and atomically renames it over
+     ``reminders.yaml``; hard-linked targets (``nlink > 1``) and dangling or
+     cyclic symbolic links are rejected explicitly without modifying or
+     replacing the link. When write or rename fails, existing
+     ``reminders.yaml`` bytes remain intact, the temporary file is removed when
+     permitted, and any non-``ENOENT`` cleanup failure is surfaced alongside
+     the original error and temporary path.
+   * AC-2: Parallel in-process mutations against the same underlying
+     ``reminders.yaml`` file (including symlink/junction aliases, through
+     ``withRemindersLock`` or concurrent reminder tool calls) serialize cleanly
+     without losing updates, and a rejected mutation does not block subsequent
+     calls on the same file.
+   * AC-3: Existing synchronous ``readReminders``, ``writeReminders``,
+     ``addReminder``, ``removeReminder``, and ``popDueReminders`` signatures
+     and behaviour remain intact.
 
 
 .. spec:: Reminder Poll Loop Integration
