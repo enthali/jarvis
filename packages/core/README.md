@@ -57,6 +57,8 @@ In the editor window, activity icons come from the Agent Host: red cross for Err
 
 Actors in the ACTORS view sort alphabetically by default. The **Sort Actors by Priority** / **Sort Actors Alphabetically** toggle in the ACTORS title bar switches for the current session to priority-first sorting (Error, Waiting, Working, marks, indicators, Idle, then alphabetical on ties) within root Actors and each worktree group, resetting to alphabetical on restart.
 
+Expanding an Actor in ACTORS shows `Agent` (when present), `Context` (renamed from `Files`, listing the Actor's context folder), `Touched`, and per-day `YYYY-MM-DD` nodes (`jarvis.actors.recentFilesShowTouched`, `jarvis.actors.recentFilesShowByDate`, `jarvis.actors.recentFilesDays`, `jarvis.actors.recentFilesHideContext`). Recent files are read lazily from Agent Host session history (`view`, `edit`, `create` tool calls only; shell commands are not tracked), filtered to existing files, and grouped as a compact relative folder tree plus `External`.
+
 ## Agents Window and Known Limits
 
 The User observed Actor chats, messaging and the Kanban board working in the Windows Sandbox on 2026-11-03. Flow (message view and log) cannot be opened there yet. Jarvis features offered through the status bar or a tree do not work there: ACTORS activity/mail markers, the PIM mail notification in the tree, and Recorder, which has no UI that can be triggered there. Tree markers, Flow, PIM and Recorder support there is on the roadmap; there is no plan yet.
@@ -65,7 +67,7 @@ The manual Agent Host scenarios and upgrade cleanup with old hook files were not
 
 ## Upgrading from a Hook-Based Version
 
-Agent hooks and the hook-based **Recently Touched Files** category, its diff/remove/cleanup actions and the time-window setting are removed without replacement in 0.32.0; Recently Touched Files is on the roadmap for a future version. Actor activity still comes from the Agent Host; recording and mail indicators in the editor window are unchanged. Actor tool calls need no external `node` command; Node/npm are still used to build and package the extensions.
+Agent hooks and the hook-based **Recently Touched Files** category, its diff/remove/cleanup actions and the time-window setting were removed in 0.32.0; recent-file browsing now reads Agent Host session history under each Actor's `Touched` and per-day nodes. Actor activity still comes from the Agent Host; recording and mail indicators in the editor window are unchanged. Actor tool calls need no external `node` command; Node/npm are still used to build and package the extensions.
 
 On activation, Jarvis removes only `.github/hooks/jarvis-hooks.json`, `jarvis-bridge.mjs`, `jarvis-port`, `bridge.mjs` and `port` in that directory in the first workspace folder. No setting is needed. The directory, other files and old `.jarvis/state/touched-files/` data remain; that data is no longer read. Cleanup failures are logged and retried at the next activation. Existing `jarvis.hooks.autoInstall` and `jarvis.touchedFiles.windowDays` values are ignored.
 

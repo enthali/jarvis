@@ -135,6 +135,7 @@
       { "command": "jarvis.openHeartbeatJob", "title": "Jarvis: Open Heartbeat Job" },
       { "command": "jarvis.openMessageFile", "title": "Jarvis: Open Message File" },
       { "command": "jarvis.openActorFile", "title": "Jarvis: Open Actor File" },
+      { "command": "jarvis.openActorRecentFileWith", "title": "Open With..." },
       { "command": "jarvis.openReminderFile", "title": "Jarvis: Open Reminder File" },
       { "command": "jarvis.cancelReminder", "title": "Jarvis: Cancel Reminder", "icon": "$(trash)" },
       { "command": "jarvis.copyPath", "title": "Copy Path" },
@@ -163,6 +164,7 @@
         { "command": "jarvis.openHeartbeatJob", "when": "false" },
         { "command": "jarvis.openMessageFile", "when": "false" },
         { "command": "jarvis.openActorFile", "when": "false" },
+        { "command": "jarvis.openActorRecentFileWith", "when": "false" },
         { "command": "jarvis.openReminderFile", "when": "false" },
         { "command": "jarvis.pauseDelivery", "when": "false" },
         { "command": "jarvis.resumeDelivery", "when": "false" },
@@ -202,7 +204,10 @@
         { "command": "jarvis.openActorFile", "when": "viewItem =~ /^jarvisActorFile(:|$)/", "group": "open" },
         { "command": "jarvis.copyPath", "when": "viewItem =~ /^jarvisActorFile(:|$)/", "group": "clipboard@1" },
         { "command": "jarvis.copyFullPath", "when": "viewItem =~ /^jarvisActorFile(:|$)/", "group": "clipboard@2" },
-        { "command": "jarvis.copyFileName", "when": "viewItem =~ /^jarvisActorFile(:|$)/", "group": "clipboard@3" }
+        { "command": "jarvis.copyFileName", "when": "viewItem =~ /^jarvisActorFile(:|$)/", "group": "clipboard@3" },
+        { "command": "jarvis.openActorRecentFileWith", "when": "viewItem == jarvisActorRecentFile", "group": "open@1" },
+        { "command": "jarvis.revealInExplorer", "when": "viewItem == jarvisActorRecentFile", "group": "open@2" },
+        { "command": "jarvis.revealInOS", "when": "viewItem == jarvisActorRecentFile", "group": "open@3" }
       ]
     },
     "configuration": [
@@ -218,6 +223,27 @@
             "type": "boolean",
             "default": true,
             "description": "Open the new Actor's chat right after creating it. Turn off to keep your current chat in focus, e.g. when creating several Actors in a row."
+          },
+          "jarvis.actors.recentFilesDays": {
+            "type": "integer",
+            "default": 7,
+            "minimum": 1,
+            "description": "Number of local calendar days included in recent Actor file history."
+          },
+          "jarvis.actors.recentFilesShowTouched": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show all recent files touched by an Actor under Touched."
+          },
+          "jarvis.actors.recentFilesShowByDate": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show recent Actor files grouped by local calendar day."
+          },
+          "jarvis.actors.recentFilesHideContext": {
+            "type": "boolean",
+            "default": true,
+            "description": "Hide files from the Actor's own context folder in recent file nodes."
           },
           "jarvis.actor.autoProvision": {
             "type": "boolean",

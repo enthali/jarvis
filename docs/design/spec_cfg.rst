@@ -4,7 +4,7 @@ Configuration Design Specifications
 .. spec:: settings-cleanup: Full Configuration Manifest (package.json)
    :id: SPEC_CFG_MANIFEST
    :status: implemented
-   :links: REQ_CFG_TOGGLES; REQ_CFG_GROUPS; REQ_CFG_MCPDEFAULTOFF; REQ_CFG_RENAMES; REQ_CFG_FOLDERPATHS; REQ_CFG_SCANINTERVAL; REQ_ACTOR_INITPROMPT; REQ_ACTOR_CREATE
+   :links: REQ_CFG_TOGGLES; REQ_CFG_GROUPS; REQ_CFG_MCPDEFAULTOFF; REQ_CFG_RENAMES; REQ_CFG_FOLDERPATHS; REQ_CFG_SCANINTERVAL; REQ_ACTOR_INITPROMPT; REQ_ACTOR_CREATE; REQ_ACTOR_RECENTFILES
 
    **Description:**
    The complete core ``contributes.configuration`` array in
@@ -29,6 +29,27 @@ Configuration Design Specifications
               "type": "boolean",
               "default": true,
               "description": "Open the new Actor's chat right after creating it. Turn off to keep your current chat in focus, e.g. when creating several Actors in a row."
+            },
+            "jarvis.actors.recentFilesDays": {
+              "type": "integer",
+              "default": 7,
+              "minimum": 1,
+              "description": "Number of local calendar days (including today) shown for an Actor's recent files."
+            },
+            "jarvis.actors.recentFilesShowTouched": {
+              "type": "boolean",
+              "default": true,
+              "description": "Show a Touched node under each Actor containing all files touched within the configured day window."
+            },
+            "jarvis.actors.recentFilesShowByDate": {
+              "type": "boolean",
+              "default": true,
+              "description": "Show per-day date nodes (calendar icon, today expanded) under each Actor."
+            },
+            "jarvis.actors.recentFilesHideContext": {
+              "type": "boolean",
+              "default": true,
+              "description": "Hide files inside the Actor's own context folder from Touched and date nodes (they remain available under Context)."
             },
             "jarvis.scanInterval": {
               "type": "number",

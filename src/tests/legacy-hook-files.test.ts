@@ -95,7 +95,7 @@ describe('REQ_CFG_HOOKCLEANUP AC-6 / SPEC_CFG_HOOKCLEANUP AC-5: no hook function
         const raw = JSON.stringify(corePackageJson.contributes);
         expect(raw).not.toContain('jarvis.hooks');
         expect(raw).not.toContain('touchedFiles');
-        expect(raw).not.toMatch(/Touched/);
+        expect(raw).not.toContain('jarvis.touchedFiles');
         const titles = corePackageJson.contributes.configuration.map((g: { title: string }) => g.title);
         expect(titles).toEqual(['Actors', 'Messages', 'Prompt Templates', 'Heartbeat', 'Reminders', 'Resources', 'Gitignore', 'Updates']);
     });
@@ -150,7 +150,7 @@ describe('REQ_CFG_HOOKCLEANUP AC-6 / SPEC_CFG_HOOKCLEANUP AC-5: no hook function
         const children = await provider.getChildren({ kind: 'actor', id: scanner.actors[0].id });
         const categories = children.map((c: any) => c.category);
         expect(categories).not.toContain('touched');
-        expect(categories).toEqual(['files']);
+        expect(categories).toEqual(['context']);
         provider.dispose();
     });
 });

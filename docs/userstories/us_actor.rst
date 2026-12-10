@@ -343,7 +343,7 @@ Actor User Stories
 
    **As a** Jarvis User,
    **I want** each Actor node in the ACTORS tree to expand into an "Agent"
-   category (when the Actor's own agent is found by the Actor name) and a "Files" category showing every
+   category (when the Actor's own agent is found by the Actor name) and a "Context" category showing every
    file actually present in the Actor's own folder, recursively,
    **so that** I can browse and open any file that belongs to that Actor
    directly from the tree, without leaving it, and without the list being
@@ -351,15 +351,15 @@ Actor User Stories
 
    **Acceptance Criteria:**
 
-   * AC-1: Every Actor node is expandable and shows up to two category child
-     nodes, each independently collapsible:
+   * AC-1: Every Actor node is expandable and shows its category child nodes,
+     each independently collapsible:
 
      a. **"Agent"** — shown only when the Actor's own agent is found by
         the Actor name
         (``US_ACTOR_ACTORS`` AC-6). Contains exactly one synthetic
         child, labelled with the bare file name (``<filename>``), pointing at that
         ``.github/agents/<file>.agent.md``.
-     b. **"Files"** — always shown (every Actor has at least its own
+     b. **"Context"** — always shown (every Actor has at least its own
         ``actor.yaml``). Contains a live, recursive listing of every file and
         subfolder actually present in the Actor's own folder, sorted
         alphabetically (files and folders interleaved in one alphabetical
@@ -380,11 +380,52 @@ Actor User Stories
    * AC-6: Right-clicking a file child shows "Open" (same as clicking it),
      "Copy Path", "Copy Full Path", and "Copy File Name" (the bare file
      name, no path).
-   * AC-7: The Files category's listing updates when files are added to or
+   * AC-7: The Context category's listing updates when files are added to or
      removed from the Actor's own folder or any of its subfolders —
      eventually consistent within the existing scan interval (or immediately
      after a manual rescan, US_ACTOR_TREE AC-11), not instantaneous.
    * AC-8: This is additive at the Actor-node level — the node click behavior
      (open the Actor's chat session) is unchanged. ``actor.yaml`` and
-     ``context.md`` are opened from the Files category; the Actor node has no
+     ``context.md`` are opened from the Context category; the Actor node has no
      inline open buttons.
+
+
+.. story:: Actor Recent Files in ACTORS Tree
+   :id: US_ACTOR_RECENTFILES
+   :status: approved
+   :tracked_by: MOD_ACTOR
+   :priority: optional
+   :links: US_ACTOR_TREE; US_ACTOR_FILES_TREE
+
+   **As a** Jarvis User,
+   **I want** each Actor in the ACTORS tree to list the files it recently
+   touched, grouped by day directly beside its Context node,
+   **so that** I can review what an Actor worked on — for example after an
+   unattended run — and open those files directly without searching for them.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Expanding an Actor shows its Context node followed directly by a
+     Touched node (with its own icon and file count, containing all touched
+     files in the window) and one date node per calendar day with touched
+     files (newest day first, today expanded, earlier days collapsed, with a
+     calendar icon and file count); each view can be toggled independently.
+   * AC-2: Only files that still exist and were touched within the configured
+     day window appear; missing files and files outside the window are
+     omitted, and qualifying history remains available after a VS Code
+     restart.
+   * AC-3: Hovering over a recent file shows the time and kind (view, edit, or
+     create) of each recorded touch.
+   * AC-4: Clicking a recent file opens it with VS Code's standard file
+     handling so file icons, Git decorations, and custom editors apply;
+     right-clicking offers Open With, Reveal in Explorer, and Reveal in File
+     Explorer.
+   * AC-5: Under both the Touched node and each date node, files inside the
+     Actor's working folder are organized into a relative folder tree with
+     compact single-child folder paths, files outside the working folder are
+     grouped under an External node, and files inside the Actor's own context
+     folder can optionally be hidden (since they are available under Context).
+   * AC-6: While an active Actor node is expanded, newly completed file
+     actions update its recent files live.
+   * AC-7: Only structured file actions are listed; files changed solely
+     through shell commands are not shown.

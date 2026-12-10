@@ -13,6 +13,7 @@ export class TreeItem {
     description?: string;
     command?: { command: string; title: string; arguments?: unknown[] };
     iconPath?: unknown;
+    resourceUri?: unknown;
 
     constructor(label: string | undefined, collapsibleState?: number) {
         this.label = label;
@@ -43,13 +44,13 @@ export class ThemeColor {
 }
 
 export class EventEmitter {
-    private _listeners: (() => void)[] = [];
-    event = (listener: () => void) => {
+    private _listeners: ((...args: unknown[]) => void)[] = [];
+    event = (listener: (...args: unknown[]) => void) => {
         this._listeners.push(listener);
         return { dispose: () => { this._listeners = this._listeners.filter(l => l !== listener); } };
     };
-    fire() {
-        for (const l of this._listeners) { l(); }
+    fire(...args: unknown[]) {
+        for (const l of this._listeners) { l(...args); }
     }
     dispose() { this._listeners = []; }
 }

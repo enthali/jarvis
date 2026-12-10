@@ -101,6 +101,15 @@ export class AhpClient {
 
     async listActorChatSessions(workingFolder?: string): Promise<ActorChatSummary[]> { return this.needPath().listActorChatSessions(workingFolder); }
 
+    async readActorChatHistory(actorName: string, workingFolder: string): Promise<{ chat: string; turns: unknown[] } | undefined> {
+        return this.needPath().readActorChatHistory(actorName, workingFolder);
+    }
+
+    onToolCallComplete(listener: (chat: string) => void): () => void {
+        if (!this.path) { return () => undefined; }
+        return this.path.onToolCallComplete(listener);
+    }
+
     async findActorChat(actorName: string, workingFolder: string): Promise<string | undefined> { return this.needPath().findActorChat(actorName, workingFolder); }
 
     /** Finds the chat of an Actor by its name, or creates it. */

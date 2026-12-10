@@ -184,7 +184,15 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
 
     const activity = new ActorActivity(() => actorScanner.actors.map(actor => ({ id: actor.id, name: actor.name, workingFolder: workingFolderOf(actor) })), () => actorTreeProvider?.refresh());
 
-    actorTreeProvider = new ActorTreeProvider(actorScanner, activity);
+    actorTreeProvider = new ActorTreeProvider(actorScanner, activity, {
+        readActorChatHistory: async (name, folder) => ahpClient?.readActorChatHistory(name, folder),
+        workingFolder: workingFolderOf,
+        days: () => vscode.workspace.getConfiguration('jarvis.actors').get<number>('recentFilesDays', 7),
+        showTouched: () => vscode.workspace.getConfiguration('jarvis.actors').get<boolean>('recentFilesShowTouched', true),
+        showByDate: () => vscode.workspace.getConfiguration('jarvis.actors').get<boolean>('recentFilesShowByDate', true),
+        hideContext: () => vscode.workspace.getConfiguration('jarvis.actors').get<boolean>('recentFilesHideContext', true),
+        now: () => Date.now(),
+    });
     const treeProvider = actorTreeProvider;
     engine.setMarker((id, icon, priority) => treeProvider.mark(id, icon, priority));
     engine.setIndicator((id, icon, priority) => treeProvider.indicate(id, icon, priority));
@@ -293,6 +301,9 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             actorScanner.onDidScan(() => { void ahpClient?.publishTools(); }),
         );
         ahpClient.start();
+        context.subscriptions.push({
+            dispose: ahpClient.onToolCallComplete(chat => treeProvider.refreshChat(chat)),
+        });
     } else {
         log.warn(`[AHP] client not started: cannot derive the user data folder from ${context.globalStorageUri.fsPath}`);
     }
@@ -359,6 +370,12 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         treeDataProvider: actorTreeProvider,
         showCollapseAll: true,
     });
+    actorsView.onDidExpandElement(event => {
+        if (event.element.kind === 'actor') { treeProvider.actorExpanded(event.element, true); }
+    }, undefined, context.subscriptions);
+    actorsView.onDidCollapseElement(event => {
+        if (event.element.kind === 'actor') { treeProvider.actorExpanded(event.element, false); }
+    }, undefined, context.subscriptions);
     const firstFolder = vscode.workspace.workspaceFolders?.[0];
     if (firstFolder) {
         actorsView.title = `${firstFolder.name} Actors`;
@@ -469,6 +486,12 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     const openInTerminalCommand = vscode.commands.registerCommand('jarvis.openInTerminal', (node: RevealableNode) => {
         vscode.commands.executeCommand('openInTerminal', resolveRevealUri(node));
     });
+    const openActorRecentFileWithCommand = vscode.commands.registerCommand(
+        'jarvis.openActorRecentFileWith',
+        (node: { filePath: string; resourceUri?: vscode.Uri }) => {
+            void vscode.commands.executeCommand('vscode.openWith', node.resourceUri ?? vscode.Uri.file(node.filePath));
+        },
+    );
 
     // Play action of a Messages group (SPEC_COM_INBOX)
     const sendMessagesCommand = vscode.commands.registerCommand(
@@ -962,6 +985,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         revealInExplorerCommand,
         revealInOSCommand,
         openInTerminalCommand,
+        openActorRecentFileWithCommand,
         sendMessagesCommand,
         openMessageActorChatCommand,
         deleteMessageCommand,

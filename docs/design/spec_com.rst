@@ -47,16 +47,18 @@ confirm** are assumptions that no run has checked yet.
    **Interface in step 1:** ``start()`` and ``dispose()``.
 
    **Interface in the message path step:** ``listActorChatSessions()``,
-   ``createActorChatSession(actor)`` (``SPEC_COM_BINDING``), the announcement of
-   waiting messages (``SPEC_COM_INBOX``) and the registration of tools with a
-   handler each (``SPEC_COM_TOOLS``). The function that queues text into a chat
-   is private to the module (``SPEC_COM_INJECT``). The handlers and the
-   announcer sit in ``packages/core/src/engine/sessions/`` and also hold no
-   ``vscode`` import; the extension passes the inbox, the Actor scanner and the
-   log to them. The client names itself ``jarvis-core`` towards the Agent Host;
-   a later change of the name makes the filter entry of the Agents window new
-   (``FI-2026-10-27``). A window serves the first folder of its workspace; a
-   multi-root window is not covered.
+   ``createActorChatSession(actor)`` (``SPEC_COM_BINDING``),
+   ``readActorChatHistory(actorName, workingFolder)`` and
+   ``onToolCallComplete(listener)`` (``SPEC_ACTOR_RECENTFILES``), the
+   announcement of waiting messages (``SPEC_COM_INBOX``) and the registration
+   of tools with a handler each (``SPEC_COM_TOOLS``). The function that queues
+   text into a chat is private to the module (``SPEC_COM_INJECT``). The
+   handlers and the announcer sit in ``packages/core/src/engine/sessions/``
+   and also hold no ``vscode`` import; the extension passes the inbox, the
+   Actor scanner and the log to them. The client names itself ``jarvis-core``
+   towards the Agent Host; a later change of the name makes the filter entry
+   of the Agents window new (``FI-2026-10-27``). A window serves the first
+   folder of its workspace; a multi-root window is not covered.
 
    **Life cycle (``REQ_COM_CLIENT`` AC-1, AC-3 and AC-4):**
 

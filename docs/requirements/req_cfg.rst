@@ -207,7 +207,10 @@ Configuration Requirements
    * AC-5: The Updates group contains ``jarvis.checkForUpdates`` (self-update
      flag); it has no natural home in the other groups.
    * AC-6: The Actors group contains ``jarvis.actors.folder``,
-     ``jarvis.actors.openSessionOnCreate``, ``jarvis.scanInterval`` and
+     ``jarvis.actors.openSessionOnCreate``, ``jarvis.actors.recentFilesDays``,
+     ``jarvis.actors.recentFilesShowTouched``,
+     ``jarvis.actors.recentFilesShowByDate``,
+     ``jarvis.actors.recentFilesHideContext``, ``jarvis.scanInterval`` and
      ``jarvis.actor.autoProvision``. The Prompt Templates group contains
      ``jarvis.agentSession.initPromptTemplate``.
 
