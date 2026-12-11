@@ -35,6 +35,8 @@ export class TaskEditorProvider implements vscode.CustomEditorProvider<TaskDocum
         _openContext: vscode.CustomDocumentOpenContext,
         _token: vscode.CancellationToken
     ): Promise<TaskDocument> {
+        void _openContext;
+        void _token;
         // ID is stored in query param to avoid URI authority restrictions
         const params = new URLSearchParams(uri.query);
         const id = params.get('id') ?? '';
@@ -51,6 +53,7 @@ export class TaskEditorProvider implements vscode.CustomEditorProvider<TaskDocum
         webviewPanel: vscode.WebviewPanel,
         _token: vscode.CancellationToken
     ): Promise<void> {
+        void _token;
         webviewPanel.title = document.task.subject;
         webviewPanel.webview.options = { enableScripts: true };
 
@@ -64,7 +67,7 @@ export class TaskEditorProvider implements vscode.CustomEditorProvider<TaskDocum
             if (msg.command === 'save') {
                 const changes: Partial<Task> = msg.changes;
                 // completedDate must never be written
-                delete (changes as any).completedDate;
+                delete changes.completedDate;
                 try {
                     await this._taskService.modifyTask(document.task.id, changes, document.task.source);
                     document.task = { ...document.task, ...changes };
@@ -82,6 +85,8 @@ export class TaskEditorProvider implements vscode.CustomEditorProvider<TaskDocum
         _document: TaskDocument,
         _cancellation: vscode.CancellationToken
     ): Thenable<void> {
+        void _document;
+        void _cancellation;
         return Promise.resolve();
     }
 
@@ -90,6 +95,9 @@ export class TaskEditorProvider implements vscode.CustomEditorProvider<TaskDocum
         _destination: vscode.Uri,
         _cancellation: vscode.CancellationToken
     ): Thenable<void> {
+        void _document;
+        void _destination;
+        void _cancellation;
         return Promise.resolve();
     }
 
@@ -97,6 +105,8 @@ export class TaskEditorProvider implements vscode.CustomEditorProvider<TaskDocum
         _document: TaskDocument,
         _cancellation: vscode.CancellationToken
     ): Thenable<void> {
+        void _document;
+        void _cancellation;
         return Promise.resolve();
     }
 
@@ -105,6 +115,8 @@ export class TaskEditorProvider implements vscode.CustomEditorProvider<TaskDocum
         context: vscode.CustomDocumentBackupContext,
         _cancellation: vscode.CancellationToken
     ): Thenable<vscode.CustomDocumentBackup> {
+        void _document;
+        void _cancellation;
         return Promise.resolve({
             id: context.destination.toString(),
             delete: () => { /* no-op */ }

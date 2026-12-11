@@ -4,6 +4,7 @@
 import * as vscode from 'vscode';
 import type { JarvisCoreApi } from 'jarvis-core';
 import { TaskService } from './TaskService';
+import type { Task } from './ITaskProvider';
 import { CategoryService } from './CategoryService';
 import { CategoryTreeProvider } from './CategoryTreeProvider';
 import { TaskEditorProvider } from './TaskEditorProvider';
@@ -112,6 +113,7 @@ export function activate(context: vscode.ExtensionContext): void {
         'jarvis_pim_category',
         'Manage categories: get, set, delete, or rename.',
         async (options, _token) => {
+            void _token;
             if (!categoryService.hasProviders()) {
                 return new vscode.LanguageModelToolResult([
                     new vscode.LanguageModelTextPart('No category providers configured. Enable jarvis.outlook.enabled and jarvis.outlook.categories.enabled.')
@@ -155,15 +157,16 @@ export function activate(context: vscode.ExtensionContext): void {
         'jarvis_pim_task',
         'Manage tasks: get, set, modify, or delete. Tasks are linked to Actors via their categories field.',
         async (options, _token) => {
+            void _token;
             if (!taskService.hasProviders()) {
                 return new vscode.LanguageModelToolResult([
                     new vscode.LanguageModelTextPart('No task providers configured. Enable jarvis.outlook.enabled and jarvis.outlook.tasks.enabled.')
                 ]);
             }
             const input = options.input as {
-                action: string; category?: string; status?: string; dueBefore?: string;
+                action: string; category?: string; status?: Task['status']; dueBefore?: string;
                 includeBody?: boolean; id?: string; subject?: string; body?: string;
-                dueDate?: string; priority?: string; isComplete?: boolean; categories?: string[];
+                dueDate?: string; priority?: Task['priority']; isComplete?: boolean; categories?: string[];
                 provider?: string; completedDate?: string;
             };
             if (input.completedDate !== undefined) {
@@ -177,19 +180,23 @@ export function activate(context: vscode.ExtensionContext): void {
                     const tasks = await taskService.getTasks({
                         category: input.category, status: input.status, dueBefore: input.dueBefore
                     });
-                    const mapped = input.includeBody ? tasks : tasks.map(({ body: _b, ...t }) => t);
+                    const mapped = input.includeBody ? tasks : tasks.map(({ body, ...t }) => {
+                        void body;
+                        return t;
+                    });
                     result = { tasks: mapped };
                     break;
                 }
                 case 'set': {
-                    const newTask = await taskService.setTask(input as any, input.provider);
+                    const newTask = await taskService.setTask(input, input.provider);
                     result = { task: newTask };
                     break;
                 }
                 case 'modify': {
                     if (!input.id) { throw new Error('id required for modify'); }
-                    const { completedDate: _cd, ...changes } = input as any;
-                    delete changes.action;
+                    const { action, ...changes } = input;
+                    void action;
+                    delete changes.completedDate;
                     delete changes.provider;
                     delete changes.id;
                     delete changes.includeBody;

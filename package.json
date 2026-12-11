@@ -22,7 +22,7 @@
     "compile:packages": "npm run compile --workspaces --if-present",
     "build": "npm run compile:packages",
     "watch": "tsc -watch -p packages/core",
-    "lint": "eslint",
+    "lint": "eslint --max-warnings=0",
     "test": "vitest run",
     "package": "cd packages/core && npx vsce package --no-dependencies",
     "generate-icons": "node scripts/generate-icons.mjs"

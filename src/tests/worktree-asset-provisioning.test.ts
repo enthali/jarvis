@@ -38,7 +38,7 @@ beforeEach(() => {
     fs.mkdirSync(src);
     fs.writeFileSync(path.join(src, NAME), 'rule');
     state = new Map();
-    vi.spyOn(vscode.workspace, 'workspaceFolders', 'get').mockReturnValue([{ uri: { fsPath: root } }] as any);
+    vi.spyOn(vscode.workspace, 'workspaceFolders', 'get').mockReturnValue([{ uri: { fsPath: root } }] as unknown as readonly vscode.WorkspaceFolder[]);
 });
 
 afterEach(() => {
@@ -88,7 +88,7 @@ describe('JarvisEngine worktree provisioning triggers', () => {
     function engineWith(actors: { worktree?: string }[]) {
         let fire: () => void = () => undefined;
         const scanner = { actors, onDidScan: (l: () => void) => { fire = l; return { dispose() { /* none */ } }; } };
-        return { engine: new JarvisEngine(scanner as any), scan: () => fire() };
+        return { engine: new JarvisEngine(scanner as ConstructorParameters<typeof JarvisEngine>[0]), scan: () => fire() };
     }
     const settle = () => new Promise(resolve => setTimeout(resolve, 50));
 

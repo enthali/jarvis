@@ -121,7 +121,30 @@ interface PendingBatch {
     };
 }
 interface ToolCall { toolCallId: string; chat: string; turnId?: string; toolName?: string; input?: unknown; executed: boolean }
-interface Envelope { channel?: string; action?: Record<string, any>; origin?: { clientId?: string; clientSeq?: number }; rejectionReason?: string }
+interface HostSnapshot extends Record<string, unknown> {
+    defaultChat?: string;
+    chats?: { resource?: string }[];
+    workingDirectories?: string[];
+    summary?: { workingDirectories?: string[] };
+}
+interface HostAction {
+    type: string;
+    queuedMessageId?: string;
+    title?: unknown;
+    contributor?: { clientId?: string };
+    toolCallId: string;
+    turnId?: string;
+    toolName: string;
+    toolInput?: unknown;
+    confirmed?: boolean;
+    message?: { origin?: { kind?: string }; text?: unknown };
+    startedAt?: unknown;
+    request?: {
+        kind: string; clientId: string; chat: string; turnId?: string;
+        toolCall: { toolCallId: string; toolName: string; toolInput?: unknown };
+    };
+}
+interface Envelope { channel?: string; action?: HostAction; origin?: { clientId?: string; clientSeq?: number }; rejectionReason?: string }
 
 const DISPLAY_NAME = 'Jarvis';
 
@@ -545,8 +568,8 @@ export class MessagePath {
 
     // ---- state of the sessions the client takes part in ----
 
-    private snapshot(channel: string): Promise<Record<string, any>> {
-        return this.subscribe(channel).then(unwrapSnapshot);
+    private snapshot(channel: string): Promise<HostSnapshot> {
+        return this.subscribe(channel).then(result => unwrapSnapshot(result) as HostSnapshot);
     }
 
     /** A second `subscribe` to a channel cancels the first one that is still waiting (the host answers "Subscription cancelled"), so they run one after the other. */
@@ -583,7 +606,7 @@ export class MessagePath {
     }
 
     /** First working directory of a session: from its state when the state carries it, else from the list of sessions. */
-    private async folderOf(session: string, state: Record<string, any>): Promise<string> {
+    private async folderOf(session: string, state: HostSnapshot): Promise<string> {
         const fromState = (state.workingDirectories ?? state.summary?.workingDirectories) as string[] | undefined;
         let uri = fromState?.[0];
         if (!uri) {
@@ -716,7 +739,7 @@ export class MessagePath {
         }
     }
 
-    private captureUserPrompt(chat: string, action: Record<string, any>): void {
+    private captureUserPrompt(chat: string, action: HostAction): void {
         const originKind = action.message?.origin?.kind;
         if (originKind !== undefined && originKind !== 'user') { return; }
         if (typeof action.queuedMessageId === 'string'
@@ -760,7 +783,7 @@ export class MessagePath {
         await this.send(chat, { type: 'chat/pendingMessageRemoved', kind: 'queued', id });
     }
 
-    private reconcileStartedMessages(chatChannel: string, state: Record<string, any>, pending: DeliveryMessage[]): void {
+    private reconcileStartedMessages(chatChannel: string, state: HostSnapshot, pending: DeliveryMessage[]): void {
         const queuedIds = new Set(
             (Array.isArray(state.queuedMessages) ? state.queuedMessages : [])
                 .flatMap((entry: Record<string, unknown>) => typeof entry.id === 'string' ? [entry.id] : []),
@@ -768,10 +791,11 @@ export class MessagePath {
         const startedTexts = [
             ...(Array.isArray(state.turns) ? state.turns : []),
             ...(state.activeTurn ? [state.activeTurn] : []),
-        ].flatMap(turn => turn && typeof turn === 'object' && typeof turn.message?.text === 'string'
-                && turn.message.text.startsWith('[Jarvis Message | from:')
-            ? [turn.message.text as string]
-            : []);
+        ].flatMap(turn => {
+            const text = turn && typeof turn === 'object'
+                ? (turn as { message?: { text?: unknown } }).message?.text : undefined;
+            return typeof text === 'string' && text.startsWith('[Jarvis Message | from:') ? [text] : [];
+        });
         const matchedIds: string[] = [];
         for (const message of pending) {
             if (!message.batchId || queuedIds.has(message.batchId) || this.consumedMessageIds.has(message.id)) { continue; }
@@ -874,7 +898,7 @@ function parseInput(input: unknown): Record<string, unknown> {
 /** Walks the customizations of a session for the agent file of an Actor. */
 function agentOf(customizations: unknown, actorName: string): string | undefined {
     const walk = (list: unknown): string | undefined => {
-        for (const x of Array.isArray(list) ? list as Record<string, any>[] : []) {
+        for (const x of Array.isArray(list) ? list as Record<string, unknown>[] : []) {
             if (x.type === 'agent' && x.uri && (x.name === actorName || fileStem(String(x.uri)) === actorName)) { return String(x.uri); }
             const inner = walk(x.children);
             if (inner) { return inner; }

@@ -6,30 +6,30 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { recorded } = vi.hoisted(() => ({
     recorded: {
-        on: [] as { ev: string; fn: (...a: any[]) => void }[],
+        on: [] as { ev: string; fn: (...a: unknown[]) => void }[],
         text: [] as unknown[],
         select: 0,
     },
 }));
 vi.mock('d3', () => {
-    const p: any = new Proxy(function () { /* callable */ }, {
+    const p: () => void = new Proxy(function () { /* callable */ }, {
         get: (_t, prop) => {
             if (prop === 'then') { return undefined; }
-            if (prop === 'on') { return (ev: string, fn: (...a: any[]) => void) => { recorded.on.push({ ev, fn }); return p; }; }
+            if (prop === 'on') { return (ev: string, fn: (...a: unknown[]) => void) => { recorded.on.push({ ev, fn }); return p; }; }
             if (prop === 'text') { return (value: unknown) => { recorded.text.push(value); return p; }; }
             return p;
         },
         apply: () => p,
     });
     const chord = () => {
-        const factory: any = (matrix: number[][]) => ({
+        function factory(matrix: number[][]) { return {
             groups: matrix.map((_row, index) => ({
                 index,
                 startAngle: index * Math.PI,
                 endAngle: (index + 1) * Math.PI,
             })),
             [Symbol.iterator]: function* () { yield* []; },
-        });
+        }; }
         factory.padAngle = () => factory;
         factory.sortSubgroups = () => factory;
         return factory;
@@ -46,7 +46,7 @@ vi.mock('d3', () => {
     });
 });
 
-type Listener = (...a: any[]) => void;
+type Listener = (...a: unknown[]) => void;
 function fakeEl() {
     const listeners: Record<string, Listener[]> = {};
     return {

@@ -24,7 +24,7 @@ const bases: string[] = [];
 
 afterEach(() => {
     for (const b of bases.splice(0)) { fs.rmSync(b, { recursive: true, force: true }); }
-    (vscodeMock.workspace as any).workspaceFolders = undefined;
+    Object.assign(vscodeMock.workspace, { workspaceFolders: undefined });
     vi.restoreAllMocks();
 });
 
@@ -45,7 +45,7 @@ function makeRepo(): { root: string; actors: string } {
     fs.writeFileSync(path.join(root, 'README.md'), 'x\n');
     git(root, 'add', '.');
     git(root, 'commit', '-q', '-m', 'init');
-    (vscodeMock.workspace as any).workspaceFolders = [{ uri: { fsPath: root } }];
+    Object.assign(vscodeMock.workspace, { workspaceFolders: [{ uri: { fsPath: root } }] });
     return { root, actors: path.join(root, '.jarvis', 'actors') };
 }
 
@@ -315,7 +315,7 @@ describe('REQ_ACTOR_WORKTREE AC-2/3/9: discovery and the ACTORS tree', () => {
         await scanner.rescan();
         const tree = new ActorTreeProvider(scanner, { state: () => 'idle' });
         const top = await tree.getChildren();
-        const label = (n: any) => tree.getTreeItem(n).label;
+        const label = (n: Parameters<ActorTreeProvider['getTreeItem']>[0]) => tree.getTreeItem(n).label;
         expect(top.map(label)).toEqual(['Alpha', 'beta', 'Gamma', '@Eta', '@zeta']);
         const eta = top.find(n => n.kind === 'actorGroup' && n.worktree === 'Eta')!;
         expect((await tree.getChildren(eta)).map(label)).toEqual(['A@Eta', 'b@Eta']);
@@ -382,7 +382,7 @@ describe('REQ_ACTOR_ADDRESS AC-1/3/4: resolveAddress and relativeAddress', () =>
         await scanner.rescan();
         return { root, actors, scanner };
     }
-    const addr = (r: any) => r.status === 'found' ? r.actor.address : r.status;
+    const addr = (r: ReturnType<ActorScanner['resolveAddress']>) => r.status === 'found' ? r.actor.address : r.status;
 
     it('a bare name resolves in the location of the sender only, without fallback', async () => {
         const { scanner } = await twoPlaces();
@@ -708,7 +708,7 @@ describe('qualified identity of a worktree Actor (REQ_ACTOR_WHOAMI AC-2, REQ_ACT
 
 describe('specification, manifest and documents', () => {
     const manifest = JSON.parse(read('packages/core/package.json'));
-    const tool = manifest.contributes.languageModelTools.find((t: any) => t.name === 'jarvis_createActor');
+    const tool = manifest.contributes.languageModelTools.find((t: { name: string }) => t.name === 'jarvis_createActor');
 
     it('jarvis_createActor takes worktree (string) and createWorktree (boolean), both optional', () => {
         expect(tool.inputSchema.properties.worktree.type).toBe('string');
@@ -717,9 +717,9 @@ describe('specification, manifest and documents', () => {
     });
 
     it('the message tools describe the three address forms', () => {
-        const send = createActorMessageTools({ scanner: new ActorScanner(() => '', () => {}) as any, appendMessage() {}, popMessage: () => ({ message: null, remaining: 0 }), ensureChat: async () => '', changed() {}, log() {} })
+        const send = createActorMessageTools({ scanner: new ActorScanner(() => '', () => {}), appendMessage() {}, popMessage: () => ({ message: null, remaining: 0 }), ensureChat: async () => '', changed() {}, log() {} })
             .find(t => t.name === 'jarvis_sendMessage')!;
-        const desc = (send.inputSchema as any).properties.session.description as string;
+        const desc = (send.inputSchema as { properties: { session: { description: string } } }).properties.session.description;
         expect(desc).toContain('name@worktree');
         expect(desc).toContain('name@');
     });

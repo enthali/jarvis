@@ -1,6 +1,7 @@
 // REQ_REL_UPDATEINSTALL AC-1, AC-2: selective install maps only supported extension IDs
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Readable } from 'stream';
+import type * as vscode from 'vscode';
 
 const VERSION = '99.0.0';
 const assetNames = ['core', 'pim', 'suite', 'syspilot'].map(n => `jarvis-${n}-${VERSION}.vsix`);
@@ -16,11 +17,11 @@ vi.mock('vscode', () => ({
     Uri: { parse: (s: string) => ({ toString: () => s }), file: (s: string) => ({ fsPath: s }) },
     ProgressLocation: { Notification: 15 },
     extensions: { get all() { return installedIds.map(id => ({ id })); } },
-    commands: { executeCommand: (...a: any[]) => mockExecuteCommand(...a) },
-    env: { openExternal: (...a: any[]) => mockOpenExternal(...a) },
+    commands: { executeCommand: (...args: unknown[]) => mockExecuteCommand(...args) },
+    env: { openExternal: (...args: unknown[]) => mockOpenExternal(...args) },
     window: {
-        showInformationMessage: (...a: any[]) => mockShowInformationMessage(...a),
-        showErrorMessage: (...a: any[]) => mockShowErrorMessage(...a),
+        showInformationMessage: (...args: unknown[]) => mockShowInformationMessage(...args),
+        showErrorMessage: (...args: unknown[]) => mockShowErrorMessage(...args),
         withProgress: (_o: unknown, task: () => Promise<void>) => task(),
     },
 }));
@@ -36,9 +37,9 @@ vi.mock('https', () => {
             assets: assetNames.map(name => ({ name, browser_download_url: `https://example.test/${name}` })),
         };
         queueMicrotask(() => {
-            const res = Readable.from([isApi ? JSON.stringify(release) : 'vsix']) as any;
-            res.statusCode = 200;
-            res.headers = {};
+            const res = Object.assign(Readable.from([isApi ? JSON.stringify(release) : 'vsix']), {
+                statusCode: 200, headers: {},
+            });
             cb(res);
         });
         return { on: () => ({}) };
@@ -48,7 +49,7 @@ vi.mock('https', () => {
 
 import { checkForUpdates } from '../../packages/core/src/engine/core/updateCheck';
 
-const context = { extension: { packageJSON: { version: '1.0.0' } } } as any;
+const context = { extension: { packageJSON: { version: '1.0.0' } } } as vscode.ExtensionContext;
 
 beforeEach(() => {
     downloadedUrls.length = 0;

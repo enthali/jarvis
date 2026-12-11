@@ -67,6 +67,7 @@ export function parseFolderMail(stdout: string): FolderMail[] | undefined {
  * non-Windows platform, non-zero exit, timeout or output that is not a JSON array.
  */
 export function readActorMail(actorNames: string[], _log: Log): Promise<FolderMail[]> {
+    void _log;
     if (process.platform !== 'win32') {
         return Promise.reject(new Error('platform is not Windows'));
     }

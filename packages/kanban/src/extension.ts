@@ -63,6 +63,7 @@ async function resolveOwner(
     api: JarvisCoreApi,
     _token: vscode.CancellationToken
 ): Promise<ResolvedOwner | { error: string }> {
+    void _token;
     if (!ownerName) { return { error: 'ownerName required' }; }
     const owner = resolveOwnerByName(ownerName, api);
     if (!owner) { return { error: 'actor unknown' }; }

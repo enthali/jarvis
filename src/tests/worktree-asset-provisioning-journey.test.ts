@@ -20,7 +20,7 @@ const bases: string[] = [];
 
 afterEach(() => {
     for (const b of bases.splice(0)) { fs.rmSync(b, { recursive: true, force: true }); }
-    (vscodeMock.workspace as any).workspaceFolders = undefined;
+    Object.assign(vscodeMock.workspace, { workspaceFolders: undefined });
     vi.restoreAllMocks();
 });
 
@@ -57,7 +57,7 @@ function makeRepo(): { base: string; root: string; actors: string } {
     fs.writeFileSync(path.join(root, '.gitignore'), 'jarvis-*\n');
     git(root, 'add', '.');
     git(root, 'commit', '-q', '-m', 'init');
-    (vscodeMock.workspace as any).workspaceFolders = [{ uri: { fsPath: root } }];
+    Object.assign(vscodeMock.workspace, { workspaceFolders: [{ uri: { fsPath: root } }] });
     return { base, root, actors: path.join(root, '.jarvis', 'actors') };
 }
 
@@ -164,8 +164,8 @@ describe('AC_WORKTREE_ASSET_PROVISION_JOURNEY step 1: startup', () => {
         const state = new Map<string, unknown>();
         const writes: string[] = [];
         const w = makeWindow(root, actors, state);
-        const update = (w.ctx.workspaceState as any).update;
-        (w.ctx.workspaceState as any).update = async (k: string, v: unknown) => { writes.push(k); return update(k, v); };
+        const update = w.ctx.workspaceState.update;
+        Object.assign(w.ctx.workspaceState, { update: async (k: string, v: unknown) => { writes.push(k); return update(k, v); } });
         await w.engine.provisionModuleAssets(w.ctx, kanbanConfig());
         await w.scanner.rescan();
         await until(() => hasKanban(wtA), 'worktree provisioning');
@@ -306,11 +306,11 @@ describe('AC_WORKTREE_ASSET_PROVISION_JOURNEY step 2: worktree and Actor added a
         const { root, actors } = makeRepo();
         const state = new Map<string, unknown>();
         const w = makeWindow(root, actors, state);
-        const update = (w.ctx.workspaceState as any).update;
-        (w.ctx.workspaceState as any).update = async (k: string, v: unknown) => {
+        const update = w.ctx.workspaceState.update;
+        Object.assign(w.ctx.workspaceState, { update: async (k: string, v: unknown) => {
             if (k.startsWith('jarvis.provisioned.jarvis-actor@')) { throw new Error('disk full'); }
             return update(k, v);
-        };
+        } });
         await w.engine.provisionModuleAssets(w.ctx, coreConfig());
         await w.engine.provisionModuleAssets(w.ctx, kanbanConfig());
         const wtB = addWorktree(root, 'wt-b');

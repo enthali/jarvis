@@ -13,14 +13,14 @@ const extensionSrc = fs.readFileSync(path.join(pimDir, 'src', 'extension.ts'), '
 
 describe('SPEC_OLK_CATENABLE: the Categories integration is off by default', () => {
     it('the "Jarvis PIM" group declares jarvis.outlook.categories.enabled as boolean with default false', () => {
-        const group = manifest.contributes.configuration.find((c: any) => c.title === 'Jarvis PIM');
+        const group = manifest.contributes.configuration.find((c: { title: string }) => c.title === 'Jarvis PIM');
         const setting = group.properties['jarvis.outlook.categories.enabled'];
         expect(setting.type).toBe('boolean');
         expect(setting.default).toBe(false);
     });
 
     it('jarvis.pim.showCategories and the "PIM" settings group are not contributed', () => {
-        expect(manifest.contributes.configuration.some((c: any) => c.title === 'PIM')).toBe(false);
+        expect(manifest.contributes.configuration.some((c: { title: string }) => c.title === 'PIM')).toBe(false);
         expect(JSON.stringify(manifest.contributes)).not.toContain('jarvis.pim.showCategories');
     });
 

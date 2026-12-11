@@ -75,7 +75,7 @@ describe('SPEC_ACTOR_CREATETOOL: createActorHandler', () => {
 
     it('creates actor.yaml and context.md, rescans, and opens the session', async () => {
         const root = makeRoot();
-        (vscodeMock.workspace as any).workspaceFolders = [{ uri: { fsPath: root } }];
+        Object.assign(vscodeMock.workspace, { workspaceFolders: [{ uri: { fsPath: root } }] });
         const { deps, actorScanner } = makeDeps(root);
         const handler = createActorHandler(deps);
 
@@ -95,7 +95,7 @@ describe('SPEC_ACTOR_CREATETOOL: createActorHandler', () => {
 
     it('is idempotent: an existing folder yields created:false and no session open', async () => {
         const root = makeRoot();
-        (vscodeMock.workspace as any).workspaceFolders = [{ uri: { fsPath: root } }];
+        Object.assign(vscodeMock.workspace, { workspaceFolders: [{ uri: { fsPath: root } }] });
         writeActor(root, 'Existing Actor', 'Existing Actor');
         const { deps } = makeDeps(root);
         const handler = createActorHandler(deps);
@@ -117,7 +117,7 @@ describe('SPEC_ACTOR_CREATETOOL: createActorHandler', () => {
 
     it('refuses a blank summary and an unlisted model before writing anything, and queries no catalog without a model', async () => {
         const root = makeRoot();
-        (vscodeMock.workspace as any).workspaceFolders = [{ uri: { fsPath: root } }];
+        Object.assign(vscodeMock.workspace, { workspaceFolders: [{ uri: { fsPath: root } }] });
         const { deps } = makeDeps(root);
         const handler = createActorHandler(deps);
         const call = (input: object) => handler({ input } as vscode.LanguageModelToolInvocationOptions<unknown>, {} as vscode.CancellationToken);
@@ -149,7 +149,7 @@ describe('SPEC_ACTOR_CREATETOOL: createActorHandler', () => {
 
     it('does not open a session when openSessionOnCreate is false', async () => {
         const root = makeRoot();
-        (vscodeMock.workspace as any).workspaceFolders = [{ uri: { fsPath: root } }];
+        Object.assign(vscodeMock.workspace, { workspaceFolders: [{ uri: { fsPath: root } }] });
         const { deps } = makeDeps(root, { openSessionOnCreate: () => false });
         const handler = createActorHandler(deps);
 
@@ -163,7 +163,7 @@ describe('SPEC_ACTOR_CREATETOOL: createActorHandler', () => {
 
     it('an agent input is ignored: it is neither validated nor written (SPEC_ACTOR_CREATETOOL AC-5)', async () => {
         const root = makeRoot();
-        (vscodeMock.workspace as any).workspaceFolders = [{ uri: { fsPath: root } }];
+        Object.assign(vscodeMock.workspace, { workspaceFolders: [{ uri: { fsPath: root } }] });
         const { deps } = makeDeps(root);
         const handler = createActorHandler(deps);
 

@@ -60,7 +60,7 @@ beforeEach(() => {
         entries.splice(index, 1);
         return true;
     });
-    update = vi.fn(async (resourceOrId: string, changes: any) => {
+    update = vi.fn(async (resourceOrId: string, changes: Parameters<AhpAutomationsPort['update']>[1]) => {
         const entry = entries.find(item => item.resource === resourceOrId || item.id === resourceOrId);
         if (!entry) { throw new Error('missing'); }
         if (typeof changes.enabled === 'boolean') { entry.enabled = changes.enabled; }

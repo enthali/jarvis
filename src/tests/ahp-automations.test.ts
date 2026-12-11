@@ -284,8 +284,9 @@ describe('AhpAutomationsAdapter wire contract', () => {
 
     it('updates in place and returns the canonical Host automation', async () => {
         const adapter = new AhpAutomationsAdapter(vi.fn(), 'C:\\Workspace');
-        const dispatches: any[] = [];
-        const dispatch = vi.fn((_channel, action: any) => {
+        const dispatches: object[] = [];
+        const dispatch = vi.fn((_channel: string, value: object) => {
+            const action = value as { changes: typeof baseRaw.definition };
             dispatches.push(action);
             const clientSeq = dispatches.length + 10;
             queueMicrotask(() => {
@@ -326,14 +327,14 @@ describe('AhpAutomationsAdapter wire contract', () => {
 
     it('leaves an update waiter open for unrelated broadcasts on the same resource', async () => {
         const adapter = new AhpAutomationsAdapter(vi.fn(), 'C:\\Workspace', 100);
-        const dispatch = vi.fn((_channel, _action) => 77);
+        const dispatch = vi.fn(() => 77);
         await adapter.attach(link(async () => ({ state: { entries: [baseRaw] } }), dispatch));
         const update = adapter.update('reminder-1', {
             enabled: false,
             _meta: { 'jarvis.paused': true },
         });
         const unrelated = structuredClone(baseRaw);
-        (unrelated as any).runs = [{ lifecycle: { status: 'running' } }];
+        Object.assign(unrelated, { runs: [{ lifecycle: { status: 'running' } }] });
         adapter.handleNotification('action', {
             channel: AUTOMATIONS_CHANNEL,
             action: { type: 'automation/set', automation: unrelated },
@@ -373,7 +374,10 @@ function link(
 
 function hostDispatch(adapter: AhpAutomationsAdapter): HostLink['dispatch'] {
     let seq = 0;
-    return vi.fn((_channel, action: any) => {
+    return vi.fn((_channel: string, value: object) => {
+        const action = value as {
+            type: string; resource: string; definition: object; changes: object;
+        };
         const clientSeq = ++seq;
         queueMicrotask(() => {
             if (action.type === 'automation/createRequested' || action.type === 'automation/updateRequested') {

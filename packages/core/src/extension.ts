@@ -849,7 +849,9 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     // listModels (SPEC_AUT_LISTMODELS): one list for the user (command) and for Actors (tool)
     const listModelsTool = engine.registerTool('jarvis_listModels',
         'Returns the language models an agent step of a heartbeat job can name, as { vendor, model }.',
-        async (_options: vscode.LanguageModelToolInvocationOptions<any>, _token: vscode.CancellationToken) => {
+        async (_options: vscode.LanguageModelToolInvocationOptions<unknown>, _token: vscode.CancellationToken) => {
+            void _options;
+            void _token;
             const models = await listAvailableModels();
             log.info(`[Models] listModels: ${models.length} model(s)`);
             return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify(models))]);
@@ -1060,7 +1062,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
 
 
     const pollInterval = setInterval(async () => {
-        const messagesPath = resolveMessagesPath();
+        void resolveMessagesPath();
         if (ahpClient?.isConnected()) {
             void announcer.runAuto();
         }

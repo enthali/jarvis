@@ -10,14 +10,15 @@ import { WebSocketServer } from 'ws';
 import { AhpClient, userDataDirFromGlobalStorage } from '../../packages/core/src/engine/ahp';
 import { scanRegistry, registryEntriesDir, desktopUserDataDir, type AgentHostEntry } from '../../packages/core/src/engine/ahp/registry';
 
-type Handler = (method: string, params: any) => unknown;
+interface RequestParams { protocolVersions: string[]; initialSubscriptions: string[]; cursor?: string }
+type Handler = (method: string, params: RequestParams) => unknown;
 
 interface FakeHost {
     path: string;
     /** Set when the host listens on loopback TCP (VS Code Server) instead of a pipe. */
     port?: number;
     token: string;
-    received: { method: string; params: any }[];
+    received: { method: string; params: RequestParams }[];
     clients: () => number;
     push: (method: string, params: unknown) => void;
     /** Ends the host the way a crash does: every client connection is cut. */

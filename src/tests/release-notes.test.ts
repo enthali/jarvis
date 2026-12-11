@@ -3,15 +3,17 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import type * as vscode from 'vscode';
 
 let tmpDir: string;
 let jarvisDir: string;
 let stateDir: string;
 let statePath: string;
+let noWorkspace = false;
 
-const mockGetCommands = vi.fn<() => Promise<string[]>>().mockResolvedValue(['workbench.action.browser.open']);
+const mockGetCommands = vi.fn<(...args: unknown[]) => Promise<string[]>>().mockResolvedValue(['workbench.action.browser.open']);
 const mockExecuteCommand = vi.fn().mockResolvedValue(undefined);
-const mockOpenExternal = vi.fn<(uri: any) => Promise<boolean>>().mockResolvedValue(true);
+const mockOpenExternal = vi.fn<(uri: vscode.Uri) => Promise<boolean>>().mockResolvedValue(true);
 const mockShowInformationMessage = vi.fn().mockResolvedValue(undefined);
 const mockGetConfiguration = vi.fn();
 const mockFetch = vi.fn();
@@ -19,12 +21,12 @@ const mockFetch = vi.fn();
 vi.mock('vscode', () => ({
     Uri: { parse: (s: string) => ({ toString: () => s, scheme: 'https' }) },
     commands: {
-        getCommands: (...args: any[]) => mockGetCommands(...args),
-        executeCommand: (...args: any[]) => mockExecuteCommand(...args),
+        getCommands: (...args: unknown[]) => mockGetCommands(...args),
+        executeCommand: (...args: unknown[]) => mockExecuteCommand(...args),
     },
-    env: { openExternal: (...args: any[]) => mockOpenExternal(...args) },
-    window: { showInformationMessage: (...args: any[]) => mockShowInformationMessage(...args) },
-    workspace: { getConfiguration: (...args: any[]) => mockGetConfiguration(...args) },
+    env: { openExternal: (uri: vscode.Uri) => mockOpenExternal(uri) },
+    window: { showInformationMessage: (...args: unknown[]) => mockShowInformationMessage(...args) },
+    workspace: { getConfiguration: (...args: unknown[]) => mockGetConfiguration(...args) },
 }));
 
 vi.mock('../../packages/core/src/engine/core/configPaths', () => ({
@@ -33,17 +35,17 @@ vi.mock('../../packages/core/src/engine/core/configPaths', () => ({
         fs.mkdirSync(stateDir, { recursive: true });
         return stateDir;
     },
-    getReleaseNotesStatePath: () => statePath,
+    getReleaseNotesStatePath: () => noWorkspace ? undefined : statePath,
 }));
 
 import { announceIfNewVersion, showReleaseNotes } from '../../packages/core/src/engine/core/releaseNotes';
 
 function makeContext(version: string) {
-    return { extension: { packageJSON: { version } } } as any;
+    return { extension: { packageJSON: { version } } } as vscode.ExtensionContext;
 }
 
 function makeLog() {
-    return { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as any;
+    return { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as vscode.LogOutputChannel;
 }
 
 function writeMarker(version: string) {
@@ -57,6 +59,7 @@ beforeEach(() => {
     jarvisDir = path.join(tmpDir, '.jarvis');
     stateDir = path.join(jarvisDir, 'state');
     statePath = path.join(stateDir, 'release-notes.json');
+    noWorkspace = false;
     mockGetCommands.mockResolvedValue(['workbench.action.browser.open']);
     mockGetConfiguration.mockReturnValue({ get: (_key: string, def: boolean) => def });
     mockFetch.mockReset();
@@ -73,8 +76,7 @@ describe('SPEC_REL_RELEASENOTES: announceIfNewVersion', () => {
     // AC-2: no workspace → warn, no write, no open
     it('no workspace folder → logs warning, does nothing', async () => {
         // Override to simulate no workspace
-        const origStatePath = statePath;
-        statePath = undefined as any;
+        noWorkspace = true;
         const log = makeLog();
         const ctx = makeContext('1.0.0');
 
@@ -83,7 +85,7 @@ describe('SPEC_REL_RELEASENOTES: announceIfNewVersion', () => {
         expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('no workspace'));
         expect(mockExecuteCommand).not.toHaveBeenCalled();
         expect(mockOpenExternal).not.toHaveBeenCalled();
-        statePath = origStatePath;
+        noWorkspace = false;
     });
 
     // AC-3: no marker, no .jarvis/ → records version, does not open
@@ -285,8 +287,7 @@ describe('SPEC_REL_RELEASENOTES: showReleaseNotes (manual command)', () => {
 
     // AC-11: works with no workspace
     it('works with no workspace folder open', async () => {
-        const origStatePath = statePath;
-        statePath = undefined as any;
+        noWorkspace = true;
         const ctx = makeContext('1.0.0');
         await showReleaseNotes(ctx);
 
@@ -294,6 +295,6 @@ describe('SPEC_REL_RELEASENOTES: showReleaseNotes (manual command)', () => {
             'simpleBrowser.api.open',
             expect.objectContaining({ toString: expect.any(Function) })
         );
-        statePath = origStatePath;
+        noWorkspace = false;
     });
 });

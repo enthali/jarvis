@@ -113,6 +113,7 @@ async function retireSelf(): Promise<void> {
 }
 
 export async function migrate(_ctx: vscode.ExtensionContext): Promise<void> {
+    void _ctx;
     const ok = await ensureCoreInstalled();
     if (ok) {
         await retireSelf();

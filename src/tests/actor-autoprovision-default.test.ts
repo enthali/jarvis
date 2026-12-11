@@ -74,7 +74,7 @@ function fakeContext(): vscode.ExtensionContext {
 
 describe('jarvis.actor.autoProvision defaults to true', () => {
     it('manifest default is true and the runtime fallback is true', () => {
-        expect(manifest.contributes.configuration.flatMap((c: any) => Object.entries(c.properties))
+        expect(manifest.contributes.configuration.flatMap((c: { properties: Record<string, unknown> }) => Object.entries(c.properties))
             .find(([k]: [string, unknown]) => k === 'jarvis.actor.autoProvision')[1].default).toBe(true);
         expect(extensionSrc).toMatch(/getConfiguration\('jarvis\.actor'\)\.get<boolean>\('autoProvision', true\)/);
         expect(extensionSrc).toContain("skillsSourceDir: context.asAbsolutePath('assets/skills')");

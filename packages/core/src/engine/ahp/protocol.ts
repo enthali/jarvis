@@ -45,9 +45,9 @@ export async function listAllSessions(link: Pick<HostLink, 'request'>): Promise<
 }
 
 /** `subscribe` answers with `{ snapshot: { state } }`; older shapes carry the state directly. */
-export function unwrapSnapshot(result: unknown): Record<string, any> {
+export function unwrapSnapshot(result: unknown): Record<string, unknown> {
     const r = result as { snapshot?: { state?: unknown }; state?: unknown } | undefined;
-    return (r?.snapshot?.state ?? r?.state ?? r ?? {}) as Record<string, any>;
+    return (r?.snapshot?.state ?? r?.state ?? r ?? {}) as Record<string, unknown>;
 }
 
 export function fileUri(fsPath: string): string {

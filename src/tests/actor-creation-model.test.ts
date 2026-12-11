@@ -20,14 +20,14 @@ const roots: string[] = [];
 
 afterEach(() => {
     for (const r of roots.splice(0)) { fs.rmSync(r, { recursive: true, force: true }); }
-    (vscodeMock.workspace as any).workspaceFolders = undefined;
+    Object.assign(vscodeMock.workspace, { workspaceFolders: undefined });
     vi.restoreAllMocks();
 });
 
 function makeRoot(): string {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-creation-model-'));
     roots.push(root);
-    (vscodeMock.workspace as any).workspaceFolders = [{ uri: { fsPath: root } }];
+    Object.assign(vscodeMock.workspace, { workspaceFolders: [{ uri: { fsPath: root } }] });
     return root;
 }
 

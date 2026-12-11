@@ -14,14 +14,14 @@ afterEach(() => {
     for (const root of roots.splice(0)) {
         fs.rmSync(root, { recursive: true, force: true });
     }
-    (vscodeMock.workspace as any).workspaceFolders = undefined;
+    Object.assign(vscodeMock.workspace, { workspaceFolders: undefined });
     vi.restoreAllMocks();
 });
 
 function makeRoot(): string {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-actor-agent-'));
     roots.push(root);
-    (vscodeMock.workspace as any).workspaceFolders = [{ uri: { fsPath: root } }];
+    Object.assign(vscodeMock.workspace, { workspaceFolders: [{ uri: { fsPath: root } }] });
     return root;
 }
 
@@ -31,7 +31,7 @@ function agentsDir(root: string): string {
 
 describe('ensureActorAgent: noWorkspace', () => {
     it('returns skipped/noWorkspace when there is no workspace folder', async () => {
-        (vscodeMock.workspace as any).workspaceFolders = [];
+        Object.assign(vscodeMock.workspace, { workspaceFolders: [] });
         const result = await ensureActorAgent({ name: 'Solo Actor', folder: '/does/not/matter' });
         expect(result).toEqual({ status: 'skipped', reason: 'noWorkspace' });
     });
@@ -130,7 +130,7 @@ describe('ensureActorAgent: nameMismatch and duplicateAgent', () => {
         const root = makeRoot();
         fs.mkdirSync(agentsDir(root), { recursive: true });
         fs.writeFileSync(path.join(agentsDir(root), 'Mismatched.agent.md'), '---\nname: "Someone Else"\n---\nBody.\n', 'utf8');
-        const warnSpy = vi.spyOn(vscodeMock.window, 'showWarningMessage').mockResolvedValue(undefined as any);
+        const warnSpy = vi.spyOn(vscodeMock.window, 'showWarningMessage').mockResolvedValue(undefined);
 
         const result = await ensureActorAgent({ name: 'Mismatched', folder: path.join(root, 'Mismatched') });
 
@@ -143,7 +143,7 @@ describe('ensureActorAgent: nameMismatch and duplicateAgent', () => {
         fs.mkdirSync(agentsDir(root), { recursive: true });
         fs.writeFileSync(path.join(agentsDir(root), 'one.agent.md'), '---\nname: "Dup Actor"\n---\nBody.\n', 'utf8');
         fs.writeFileSync(path.join(agentsDir(root), 'two.agent.md'), '---\nname: "Dup Actor"\n---\nBody.\n', 'utf8');
-        const warnSpy = vi.spyOn(vscodeMock.window, 'showWarningMessage').mockResolvedValue(undefined as any);
+        const warnSpy = vi.spyOn(vscodeMock.window, 'showWarningMessage').mockResolvedValue(undefined);
 
         const result = await ensureActorAgent({ name: 'Dup Actor', folder: path.join(root, 'Dup Actor') });
 
@@ -157,7 +157,7 @@ describe('ensureActorAgent: nameMismatch and duplicateAgent', () => {
         const filePath = path.join(agentsDir(root), 'Mismatched2.agent.md');
         const content = '---\nname: "Someone Else"\n---\nBody.\n';
         fs.writeFileSync(filePath, content, 'utf8');
-        vi.spyOn(vscodeMock.window, 'showWarningMessage').mockResolvedValue(undefined as any);
+        vi.spyOn(vscodeMock.window, 'showWarningMessage').mockResolvedValue(undefined);
 
         await ensureActorAgent({ name: 'Mismatched2', folder: path.join(root, 'Mismatched2') });
 
@@ -168,7 +168,7 @@ describe('ensureActorAgent: nameMismatch and duplicateAgent', () => {
         const root = makeRoot();
         fs.mkdirSync(agentsDir(root), { recursive: true });
         fs.writeFileSync(path.join(agentsDir(root), 'Repeat.agent.md'), '---\nname: "Someone Else"\n---\nBody.\n', 'utf8');
-        const warnSpy = vi.spyOn(vscodeMock.window, 'showWarningMessage').mockResolvedValue(undefined as any);
+        const warnSpy = vi.spyOn(vscodeMock.window, 'showWarningMessage').mockResolvedValue(undefined);
 
         await ensureActorAgent({ name: 'Repeat', folder: path.join(root, 'Repeat') });
         await ensureActorAgent({ name: 'Repeat', folder: path.join(root, 'Repeat') });
