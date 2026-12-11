@@ -7,7 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { ThemeIcon, ThemeColor } from 'vscode';
 import { ActorScanner } from '../../packages/core/src/engine/actors/actorScanner';
-import { ActorTreeProvider, type ActorTreeNode } from '../../packages/core/src/engine/actors/actorTreeProvider';
+import { ActorTreeProvider, actorSortMode, type ActorTreeNode } from '../../packages/core/src/engine/actors/actorTreeProvider';
 import type { ActorActivityState } from '../../packages/core/src/engine/actors/actorActivity';
 import type { AhpAutomationsPort, JarvisAutomationEntry } from '../../packages/core/src/engine/ahp/automations';
 
@@ -298,7 +298,7 @@ describe('SPEC_ENG_ACTORINDICATOR: ActorTreeProvider.indicate', () => {
 });
 
 describe('SPEC_ACTOR_TREE: priority sorting', () => {
-    async function sortable(states: Record<string, ActorActivityState>) {
+    async function sortable(states: Record<string, ActorActivityState>, lastActive: Record<string, number> = {}) {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-sort-'));
         roots.push(root);
         for (const name of Object.keys(states)) {
@@ -308,8 +308,11 @@ describe('SPEC_ACTOR_TREE: priority sorting', () => {
         }
         const scanner = new ActorScanner(() => root, () => {});
         await scanner.rescan();
-        const provider = new ActorTreeProvider(scanner, { state: id => states[scanner.getActor(id)!.name] });
         const ids = Object.fromEntries(scanner.actors.map(actor => [actor.name, actor.id]));
+        const provider = new ActorTreeProvider(scanner, {
+            state: id => states[scanner.getActor(id)!.name],
+            lastActiveAt: id => lastActive[scanner.getActor(id)!.name] ?? 0,
+        });
         return { provider, ids };
     }
 
@@ -321,7 +324,7 @@ describe('SPEC_ACTOR_TREE: priority sorting', () => {
         provider.mark(ids.MarkLow, red, 1);
         provider.mark(ids.MarkHigh, red, 4);
         provider.indicate(ids.Indicator, flagIcon, 9);
-        provider.setSortByPriority(true);
+        provider.setSortMode('priority-alpha');
 
         const names = (await provider.getChildren()).map(node => provider.getTreeItem(node).label);
 
@@ -335,13 +338,13 @@ describe('SPEC_ACTOR_TREE: priority sorting', () => {
         let refreshes = 0;
         provider.onDidChangeTreeData(() => { refreshes++; });
 
-        provider.setSortByPriority(true);
+        provider.setSortMode('priority-alpha');
         const afterOn = refreshes;
-        provider.setSortByPriority(true);
+        provider.setSortMode('priority-alpha');
         expect(refreshes).toBe(afterOn);
         expect((await provider.getChildren()).map(node => provider.getTreeItem(node).label)).toEqual(['Beta', 'Alpha']);
 
-        provider.setSortByPriority(false);
+        provider.setSortMode('alphabetical');
         expect((await provider.getChildren()).map(node => provider.getTreeItem(node).label)).toEqual(['Alpha', 'Beta']);
     });
 
@@ -363,7 +366,7 @@ describe('SPEC_ACTOR_TREE: priority sorting', () => {
             'Idle@Crew': 'idle', 'Busy@Crew': 'working', 'Waiting@Crew': 'waiting',
         };
         const provider = new ActorTreeProvider(scanner, { state: id => states[scanner.getActor(id)!.name] });
-        provider.setSortByPriority(true);
+        provider.setSortMode('priority-alpha');
 
         const top = await provider.getChildren();
         const labels = (nodes: ActorTreeNode[]) => nodes.map(node => provider.getTreeItem(node).label);
@@ -372,26 +375,68 @@ describe('SPEC_ACTOR_TREE: priority sorting', () => {
         expect(labels(top)).toEqual(['RootBusy', 'RootIdle', '@Crew']);
         expect(labels(await provider.getChildren(group))).toEqual(['Waiting@Crew', 'Busy@Crew', 'Idle@Crew']);
     });
+
+    it('sorts equal priority tiers by last activity, then alphabetically for equal or missing times', async () => {
+        const { provider } = await sortable(
+            { Alpha: 'idle', Beta: 'idle', Delta: 'idle', Gamma: 'idle' },
+            { Alpha: 10, Beta: 30, Delta: 30 },
+        );
+
+        provider.setSortMode('priority-recent');
+
+        expect((await provider.getChildren()).map(node => provider.getTreeItem(node).label))
+            .toEqual(['Beta', 'Delta', 'Alpha', 'Gamma']);
+    });
+
+    it('migrates valid current state and legacy boolean state into the three-mode model', () => {
+        expect(actorSortMode('priority-recent', true)).toBe('priority-recent');
+        expect(actorSortMode('priority-alpha', false)).toBe('priority-alpha');
+        expect(actorSortMode('alphabetical', true)).toBe('alphabetical');
+        expect(actorSortMode(undefined, true)).toBe('priority-alpha');
+        expect(actorSortMode(undefined, false)).toBe('alphabetical');
+        expect(actorSortMode(undefined, undefined)).toBe('alphabetical');
+        expect(actorSortMode('invalid', 'invalid')).toBe('alphabetical');
+    });
 });
 
 describe('SPEC_ACTOR_TREE: sort toggle contribution', () => {
     const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../packages/core/package.json'), 'utf8'));
 
-    it('contributes one mutually exclusive title-bar toggle and hides both commands from the palette', () => {
+    it('contributes one mutually exclusive three-mode title-bar cycle and hides all commands from the palette', () => {
         const commands = manifest.contributes.commands.map((entry: { command: string }) => entry.command);
-        expect(commands).toContain('jarvis.sortActorsByPriorityOn');
-        expect(commands).toContain('jarvis.sortActorsByPriorityOff');
-        expect(manifest.contributes.menus.commandPalette).toContainEqual({ command: 'jarvis.sortActorsByPriorityOn', when: 'false' });
-        expect(manifest.contributes.menus.commandPalette).toContainEqual({ command: 'jarvis.sortActorsByPriorityOff', when: 'false' });
+        expect(commands).toContain('jarvis.sortActorsPriorityAlpha');
+        expect(commands).toContain('jarvis.sortActorsPriorityRecent');
+        expect(commands).toContain('jarvis.sortActorsAlphabetical');
+        expect(manifest.contributes.menus.commandPalette).toContainEqual({ command: 'jarvis.sortActorsPriorityAlpha', when: 'false' });
+        expect(manifest.contributes.menus.commandPalette).toContainEqual({ command: 'jarvis.sortActorsPriorityRecent', when: 'false' });
+        expect(manifest.contributes.menus.commandPalette).toContainEqual({ command: 'jarvis.sortActorsAlphabetical', when: 'false' });
         expect(manifest.contributes.menus['view/title']).toContainEqual({
-            command: 'jarvis.sortActorsByPriorityOn',
-            when: 'view == jarvisActors && !jarvis.actors.sortByPriority',
+            command: 'jarvis.sortActorsPriorityAlpha',
+            when: "view == jarvisActors && jarvis.actors.sortMode != 'priority-alpha' && jarvis.actors.sortMode != 'priority-recent'",
             group: 'navigation@3',
         });
         expect(manifest.contributes.menus['view/title']).toContainEqual({
-            command: 'jarvis.sortActorsByPriorityOff',
-            when: 'view == jarvisActors && jarvis.actors.sortByPriority',
+            command: 'jarvis.sortActorsPriorityRecent',
+            when: "view == jarvisActors && jarvis.actors.sortMode == 'priority-alpha'",
             group: 'navigation@3',
+        });
+        expect(manifest.contributes.menus['view/title']).toContainEqual({
+            command: 'jarvis.sortActorsAlphabetical',
+            when: "view == jarvisActors && jarvis.actors.sortMode == 'priority-recent'",
+            group: 'navigation@3',
+        });
+        const byCommand = new Map(manifest.contributes.commands.map((entry: { command: string }) => [entry.command, entry]));
+        expect(byCommand.get('jarvis.sortActorsPriorityAlpha')).toMatchObject({
+            title: 'Sort: Alphabetical — Click for Priority + Alphabetical',
+            icon: '$(case-sensitive)',
+        });
+        expect(byCommand.get('jarvis.sortActorsPriorityRecent')).toMatchObject({
+            title: 'Sort: Priority + Alphabetical — Click for Priority + Last Active',
+            icon: '$(sort-precedence)',
+        });
+        expect(byCommand.get('jarvis.sortActorsAlphabetical')).toMatchObject({
+            title: 'Sort: Priority + Last Active — Click for Alphabetical',
+            icon: '$(clock)',
         });
     });
 });

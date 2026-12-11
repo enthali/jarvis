@@ -284,19 +284,20 @@ Actor Design Specifications
           | ActorNode | ActorGroupNode
           | ActorFileCategoryNode | ActorFileNode | ActorFileFolderNode;
 
-   **Root level, groups and sorting:** ``ActorTreeProvider`` holds a
-   session-only ``_sortByPriority: boolean = false`` (never persisted).
-   ``setSortByPriority(value: boolean)`` is an idempotent no-op when
-   ``value === this._sortByPriority`` and otherwise updates the flag and calls
-   ``refresh()``.
+   **Root level, groups and sorting:** ``ActorTreeProvider`` defines
+   ``export type ActorSortMode = 'alphabetical' | 'priority-alpha' | 'priority-recent'``
+   and holds ``_sortMode: ActorSortMode = 'alphabetical'`` (exposed via
+   ``get sortMode(): ActorSortMode``). ``setSortMode(mode: ActorSortMode)`` is
+   an idempotent no-op when ``mode === this._sortMode`` and otherwise updates
+   ``_sortMode`` and calls ``refresh()``.
 
-   * **Mode 1 (default, ``_sortByPriority === false``):** ``getChildren(undefined)``
+   * **Mode 1 (default, ``'alphabetical'``):** ``getChildren(undefined)``
      returns an ``ActorNode`` for each entry of ``scanner.actors`` without
      ``worktree``, then one ``ActorGroupNode`` for each distinct ``worktree``
      value, in the alphabetical order of the scanner. ``getChildren(group)``
      returns the ``ActorNode`` of each entry whose ``worktree`` equals the
      group's in scanner order.
-   * **Mode 2 (``_sortByPriority === true``):** root Actors (before the
+   * **Mode 2 (``'priority-alpha'``):** root Actors (before the
      ``ActorGroupNode`` list, which keeps scanner order) and the Actors inside
      each worktree group are sorted by a two-level comparator:
 
@@ -308,6 +309,31 @@ Actor Design Specifications
         (the same entry rendered as ``iconPath``).
      2. **Secondary key — alphabetical (ascending):**
         ``a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })``.
+
+   * **Mode 3 (``'priority-recent'``):** root Actors and each worktree group's
+     Actors are sorted by a three-level comparator:
+
+     1. **Primary key — icon/status tier & sub-priority (descending):**
+        identical to Mode 2.
+     2. **Secondary key — most recent session activity (descending):**
+        ``this._activity.lastActiveAt(actorId)`` (epoch ms derived from
+        ``SessionSummary.modifiedAt`` in ``ActorActivity``, ``SPEC_COM_STATE``;
+        ``0`` when no matching session or timestamp exists).
+     3. **Tertiary key — alphabetical (ascending):**
+        ``a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })`` for
+        equal or missing timestamps.
+
+   **Persistence and legacy migration** (``extension.ts``): the active sort
+   mode is stored per workspace in ``context.workspaceState`` under key
+   ``'jarvis.actors.sortMode'``. At extension activation, a pure helper reads
+   ``'jarvis.actors.sortMode'``; if it is one of the three valid
+   ``ActorSortMode`` values, that mode is restored. Otherwise it inspects the
+   legacy boolean key ``'jarvis.actors.sortByPriority'`` (migrating ``true`` to
+   ``'priority-alpha'`` and ``false`` / unset / invalid to ``'alphabetical'``);
+   when the legacy key was defined, activation writes the migrated mode to
+   ``'jarvis.actors.sortMode'`` and clears ``'jarvis.actors.sortByPriority'``
+   (``undefined``). Every mode switch persists to ``'jarvis.actors.sortMode'``
+   and updates the ``jarvis.actors.sortMode`` context key via ``setContext``.
 
    A group node is a ``TreeItem`` with label
    ``@${group.worktree}`` (for example ``@Lab``, ``REQ_ACTOR_WORKTREE`` AC-3),
@@ -361,20 +387,29 @@ Actor Design Specifications
 
      * ``jarvis.newActor`` (``$(add)``, ``navigation@1``),
      * ``jarvis.rescan`` (``$(refresh)``, ``navigation@2``),
-     * ``jarvis.sortActorsByPriorityOn`` (title ``"Sort Actors by Priority"``,
-       icon ``$(sort-precedence)``, ``navigation@3``,
-       ``when: "view == jarvisActors && !jarvis.actors.sortByPriority"``),
-     * ``jarvis.sortActorsByPriorityOff`` (title ``"Sort Actors Alphabetically"``,
+     * ``jarvis.sortActorsPriorityAlpha`` (title
+       ``"Sort: Alphabetical — Click for Priority + Alphabetical"``,
        icon ``$(case-sensitive)``, ``navigation@3``,
-       ``when: "view == jarvisActors && jarvis.actors.sortByPriority"``).
+       ``when: "view == jarvisActors && jarvis.actors.sortMode != 'priority-alpha' && jarvis.actors.sortMode != 'priority-recent'"``),
+     * ``jarvis.sortActorsPriorityRecent`` (title
+       ``"Sort: Priority + Alphabetical — Click for Priority + Last Active"``,
+       icon ``$(sort-precedence)``, ``navigation@3``,
+       ``when: "view == jarvisActors && jarvis.actors.sortMode == 'priority-alpha'"``),
+     * ``jarvis.sortActorsAlphabetical`` (title
+       ``"Sort: Priority + Last Active — Click for Alphabetical"``,
+       icon ``$(clock)``, ``navigation@3``,
+       ``when: "view == jarvisActors && jarvis.actors.sortMode == 'priority-recent'"``).
 
    * ``contributes.commands``: ``jarvis.rescan`` (title "Jarvis: Rescan",
-     icon ``$(refresh)``), ``jarvis.sortActorsByPriorityOn``, and
-     ``jarvis.sortActorsByPriorityOff``, all hidden from the Command Palette
-     (``"when": "false"``).
-   * Context key ``jarvis.actors.sortByPriority`` (boolean) is initialized to
-     ``false`` at extension activation and updated by the two toggle commands
-     via ``setContext`` (session-only; never persisted).
+     icon ``$(refresh)``), ``jarvis.sortActorsPriorityAlpha``,
+     ``jarvis.sortActorsPriorityRecent``, and ``jarvis.sortActorsAlphabetical``,
+     all hidden from the Command Palette (``"when": "false"``). The former
+     ``jarvis.sortActorsByPriorityOn`` and ``jarvis.sortActorsByPriorityOff``
+     commands and ``jarvis.actors.sortByPriority`` context key are retired.
+   * Context key ``jarvis.actors.sortMode`` (string: ``'alphabetical'`` |
+     ``'priority-alpha'`` | ``'priority-recent'``) is initialized at extension
+     activation from ``workspaceState`` (with legacy migration) and updated on
+     every cycle step via ``setContext``.
 
    **Acceptance Criteria:**
 
@@ -383,8 +418,9 @@ Actor Design Specifications
      the click command ``jarvis.openActorSession``.
    * AC-2: The view title is ``<first workspace folder name> Actors``.
    * AC-3: The title bar shows ``$(add)``, ``$(refresh)``, the single
-     mutually exclusive sort-mode toggle (``jarvis.sortActorsByPriorityOn`` /
-     ``jarvis.sortActorsByPriorityOff``), and VS Code's Collapse All; Collapse
+     mutually exclusive 3-mode sort cycle button in ``navigation@3``
+     (``jarvis.sortActorsPriorityAlpha`` / ``jarvis.sortActorsPriorityRecent``
+     / ``jarvis.sortActorsAlphabetical``), and VS Code's Collapse All; Collapse
      All is provided by ``showCollapseAll`` and needs no command of its own.
    * AC-4: The provider renders, at the root level, Actor nodes and one group
      node per worktree that has an Actor, and no category or filter nodes. A
@@ -395,13 +431,16 @@ Actor Design Specifications
      other than Idle (``REQ_COM_STATE``), the most recent mark (``SPEC_ENG_ACTORMARK``), the
      most recent indicator (``SPEC_ENG_ACTORINDICATOR``). Without any of them the node has no
      icon (``REQ_ACTOR_MAIL`` AC-6).
-   * AC-7: ``setSortByPriority(true)`` sorts root Actors and each worktree
-     group's Actors by ``error`` > ``waiting`` > ``working`` > ``mark`` (higher
-     ``priority`` first) > ``indicator`` (higher ``priority`` first) > ``idle``,
-     with case-insensitive alphabetical tie-breaking, keeping root Actors above
-     worktree groups; ``setSortByPriority(false)`` restores alphabetical order.
-     The toggle state is session-only (defaults to ``false`` on activation,
-     never persisted).
+   * AC-7: ``setSortMode`` supports ``'alphabetical'`` (scanner A–Z order),
+     ``'priority-alpha'`` (``error`` > ``waiting`` > ``working`` > ``mark``
+     (higher ``priority`` first) > ``indicator`` (higher ``priority`` first) >
+     ``idle``, then case-insensitive A–Z), and ``'priority-recent'`` (same
+     tier/priority, then ``ActorActivity.lastActiveAt`` descending, then
+     case-insensitive A–Z), keeping root Actors above worktree groups. The
+     active mode persists per workspace in ``workspaceState`` under
+     ``jarvis.actors.sortMode``, migrating legacy boolean
+     ``jarvis.actors.sortByPriority`` (``true`` → ``'priority-alpha'``,
+     ``false``/unset → ``'alphabetical'``).
 
 
 .. spec:: Actor File Children
@@ -549,7 +588,7 @@ Actor Design Specifications
 
 .. spec:: Actor Recent Files Tree
    :id: SPEC_ACTOR_RECENTFILES
-   :status: approved
+   :status: implemented
    :links: REQ_ACTOR_RECENTFILES; SPEC_ACTOR_TREE; SPEC_ACTOR_FILES; SPEC_COM_CLIENTMODULE; SPEC_ACTOR_CONTEXTMENU
 
    **Description:**
@@ -685,6 +724,9 @@ Actor Design Specifications
       * - ``actorRecentDay``
         - ``Expanded`` (today) / ``Collapsed`` (older)
         - ``jarvisActorRecentDay``; ``label`` = ``YYYY-MM-DD``; ``description`` = ``"Today · N file(s)"`` (today) or ``"N file(s)"`` (older); ``iconPath`` = ``new vscode.ThemeIcon('calendar')``
+      * - ``actorRecentOlder``
+        - ``Collapsed``
+        - ``jarvisActorRecentOlder``; ``label`` = ``"Older"``; ``description`` = ``"N day"`` / ``"N days"``; ``iconPath`` = ``vscode.ThemeIcon.Folder``; children = ``ActorRecentDayNode[]`` (newest day first, each ``Collapsed``)
       * - ``actorRecentFolder``
         - ``Collapsed``
         - ``jarvisActorRecentExternal`` (``isExternal``) or ``jarvisActorRecentFolder``; ``label`` = compacted relative path or ``"External"``; folder icon
@@ -702,10 +744,16 @@ Actor Design Specifications
      workingFolder)``, checks existence of candidate paths with
      ``fs.promises.access``, appends ``actorRecentTouched`` (when enabled and
      non-empty, children built via ``buildFileTree``) followed by
-     ``actorRecentDay[]`` (when enabled, children built via ``buildFileTree``),
-     and remembers the subscribed ``chat`` id and the exact ``ActorNode``
-     object reference returned by ``getChildren()`` so
-     ``ahpClient.onToolCallComplete`` fires
+     ``actorRecentDay[]`` (when enabled, children built via ``buildFileTree``):
+     when ``groupRecentFilesByDay`` returns more than ``RECENT_DAYS_DIRECT_LIMIT``
+     (``5``) days, the first 5 ``actorRecentDay`` nodes are appended directly
+     under the Actor node (preserving ``Today`` expanded state) and the
+     remaining older ``actorRecentDay`` nodes (newest first, each collapsed)
+     are wrapped in one ``actorRecentOlder`` node (``{ kind: 'actorRecentOlder',
+     children }``); when 5 or fewer days are returned, all are appended
+     directly with no ``actorRecentOlder`` node. It also remembers the
+     subscribed ``chat`` id and the exact ``ActorNode`` object reference
+     returned by ``getChildren()`` so ``ahpClient.onToolCallComplete`` fires
      ``_onDidChangeTreeData.fire(registeredActorNode)`` by reference identity
      (matching VS Code's ``ExtHostTreeView`` node lookup) for expanded Actors
      only, without refreshing unrelated or collapsed Actors and without
@@ -732,13 +780,18 @@ Actor Design Specifications
      restores an archived chat, and returns ``undefined`` cleanly when
      disconnected or when no chat exists (and is skipped when both
      show-toggles are ``false``).
-   * AC-5: Under an Actor after ``Context``, ``actorRecentTouched`` (when
-     enabled, codicon ``history``, ``Collapsed``) appears before
-     ``actorRecentDay`` nodes (when enabled, codicon ``calendar``, today
-     ``Expanded``, older ``Collapsed``); ``actorRecentFile`` nodes set
-     ``resourceUri``, open via ``vscode.open``, carry
-     ``contextValue = jarvisActorRecentFile``, and render the plain-string
-     tooltip.
+   * AC-5: Under an Actor after ``Context`` (and ``Automations`` when
+     present), ``actorRecentTouched`` (when enabled, codicon ``history``,
+     ``Collapsed``) appears before ``actorRecentDay`` nodes (when enabled,
+     codicon ``calendar``, today ``Expanded``, older ``Collapsed``); when more
+     than 5 active days exist, the 5 most recent ``actorRecentDay`` nodes
+     appear directly and all remaining older days (newest first, collapsed)
+     appear inside one collapsed ``actorRecentOlder`` node (``label = "Older"``,
+     description ``N day`` / ``N days``, ``contextValue = jarvisActorRecentOlder``),
+     and when 5 or fewer active days exist no ``actorRecentOlder`` node is
+     emitted; ``actorRecentFile`` nodes set ``resourceUri``, open via
+     ``vscode.open``, carry ``contextValue = jarvisActorRecentFile``, and
+     render the plain-string tooltip.
    * AC-6: ``chat/toolCallComplete`` notifications for an expanded Actor's
      subscribed chat trigger a live tree refresh targeting the exact
      registered ``ActorNode`` object reference returned by ``getChildren()``.

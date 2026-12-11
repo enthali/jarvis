@@ -152,8 +152,8 @@ Actor Requirements
      ``jarvisActor``.
    * AC-4: By default, Actor nodes SHALL be sorted alphabetically by their
      label, case-insensitive, in the order of ``REQ_ACTOR_WORKTREE`` AC-3.
-     When priority sorting is toggled on (AC-14), Actor nodes SHALL follow
-     the two-level priority order of AC-14.
+     When another sort mode is selected (AC-14), Actor nodes SHALL follow
+     the active sort mode of AC-14.
    * AC-5: Changing ``jarvis.actors.folder`` SHALL trigger an immediate
      rescan of the view (reactive-cache pattern of ``REQ_EXP_REACTIVECACHE``).
    * AC-6: A change to an Actor's ``actor.yaml`` content SHALL be reflected
@@ -180,15 +180,30 @@ Actor Requirements
    * AC-13: The view SHALL use the ``jarvis.actors.folder`` setting
      (default ``.jarvis/actors/``, ``REQ_CFG_FOLDERPATHS``) and introduce no
      further setting.
-   * AC-14: The view's title bar SHALL offer a single toggle button switching
-     between alphabetical order (default, session-only — not persisted across
-     VS Code restarts) and two-level priority order: first by icon/status
-     priority (``error`` > ``waiting`` > ``working`` > ``mark`` > ``indicator``
-     > ``idle``, ranking higher optional ``priority`` first within marks and
-     within indicators per ``REQ_ENG_ACTORMARK`` / ``REQ_ENG_ACTORINDICATOR``),
-     second alphabetically (case-insensitive). Sorting SHALL apply within root
-     Actors and within each worktree group, keeping root Actors above worktree
-     groups.
+   * AC-14: The view's title bar SHALL offer a single cycling button in one
+     slot that rotates through three sort modes — ``alphabetical`` (default),
+     ``priority-alpha``, and ``priority-recent`` — showing a distinct icon and
+     a tooltip that states both the active mode and the mode that clicking
+     switches to:
+
+     a. ``alphabetical``: alphabetical by label (case-insensitive).
+     b. ``priority-alpha``: primary order by icon/status priority
+        (``error`` > ``waiting`` > ``working`` > ``mark`` > ``indicator`` >
+        ``idle``, ranking higher optional ``priority`` first within marks and
+        within indicators per ``REQ_ENG_ACTORMARK`` /
+        ``REQ_ENG_ACTORINDICATOR``), secondary order alphabetical
+        (case-insensitive).
+     c. ``priority-recent``: primary order by the same icon/status priority,
+        secondary order by most recent session activity descending
+        (``SessionSummary.modifiedAt`` tracked per Actor), tertiary order
+        alphabetical (case-insensitive) for missing or equal timestamps.
+
+     Sorting SHALL apply within root Actors and within each worktree group,
+     keeping root Actors above worktree groups (worktree group order
+     unchanged). The active sort mode SHALL persist per workspace in
+     ``workspaceState`` across reloads, migrating any legacy boolean
+     ``sortByPriority`` state (``true`` → ``priority-alpha``; ``false`` or
+     unset → ``alphabetical``).
 
 .. req:: Create Actor Command
    :id: REQ_ACTOR_CREATE
@@ -731,8 +746,10 @@ Actor Requirements
      node (only when AC-4 holds), a "Context" category node (always), an
      optional "Automations" category node (``REQ_ACTOR_AUTOMATIONS``), an
      optional "Touched" node (``REQ_ACTOR_RECENTFILES``), and optional
-     per-day date nodes (``REQ_ACTOR_RECENTFILES``). "Agent", "Context", and
-     "Automations" SHALL be ``Collapsed`` and independently expandable.
+     per-day date nodes — up to the five most recent active days directly,
+     followed by a single collapsed "Older" node for any earlier active days
+     (``REQ_ACTOR_RECENTFILES``). "Agent", "Context", and "Automations" SHALL
+     be ``Collapsed`` and independently expandable.
    * AC-3: The "Context" category SHALL list the Actor folder recursively:
      every file and subfolder, sorted alphabetically (files and folders
      interleaved), including hidden (dot-prefixed) entries. Subfolders SHALL
@@ -771,7 +788,7 @@ Actor Requirements
 
 .. req:: Actor Recent Files Nodes
    :id: REQ_ACTOR_RECENTFILES
-   :status: approved
+   :status: implemented
    :priority: optional
    :links: US_ACTOR_RECENTFILES; REQ_ACTOR_TREE; REQ_ACTOR_FILES_TREE; REQ_COM_CLIENT; REQ_CFG_GROUPS
 
@@ -810,12 +827,21 @@ Actor Requirements
         ``collapsibleState = Collapsed``, containing all unique qualifying
         files touched in the window.
      b. ``jarvis.actors.recentFilesShowByDate`` (boolean, default ``true``):
-        appends one date node per local calendar day (``YYYY-MM-DD``, newest
-        day first) after ``Touched`` (or directly after ``Context`` when
+        appends per-day date nodes (``YYYY-MM-DD``, newest day first) after
+        ``Touched`` (or directly after ``Context`` / ``Automations`` when
         ``Touched`` is hidden), using the ``calendar`` codicon, a file-count
         description (including ``Today`` for today's date), and
         ``collapsibleState = Expanded`` for today and ``Collapsed`` for
         earlier days. Days with no remaining existing files SHALL be omitted.
+        When more than five active days exist within the window, only the five
+        most recent active days SHALL appear directly under the Actor node
+        (preserving ``Today`` expanded state), and all remaining older active
+        days (still ordered newest first, each ``Collapsed``) SHALL be grouped
+        under a single collapsed ``Older`` node whose description shows the
+        count of older days (``N day`` / ``N days``). When five or fewer active
+        days exist, all active days SHALL appear directly with no ``Older``
+        node. The five-day threshold is fixed and SHALL NOT introduce a new
+        user setting or transient filter state.
 
    * AC-4: Each candidate file path SHALL be checked for existence on disk on
      expansion; missing files SHALL be omitted. When

@@ -44,6 +44,12 @@ export interface ActorRecentDayNode {
     count: number;
 }
 
+export interface ActorRecentOlderNode {
+    kind: 'actorRecentOlder';
+    children: ActorRecentDayNode[];
+    count: number;
+}
+
 export interface ActorRecentFolderNode {
     kind: 'actorRecentFolder';
     label: string;
@@ -81,13 +87,26 @@ export type ActorTreeNode =
     | ActorFileFolderNode
     | ActorRecentTouchedNode
     | ActorRecentDayNode
+    | ActorRecentOlderNode
     | ActorRecentContentNode
     | ActorAutomationsNode
     | ActorAutomationItemNode;
 
+export type ActorTreeScanner = Pick<ActorScanner, 'actors' | 'getActor'>;
+
 export interface ActivityLike {
     state(id: string): ActorActivityState;
+    lastActiveAt?(id: string): number;
 }
+
+export type ActorSortMode = 'alphabetical' | 'priority-alpha' | 'priority-recent';
+
+export function actorSortMode(value: unknown, legacy: unknown): ActorSortMode {
+    if (value === 'alphabetical' || value === 'priority-alpha' || value === 'priority-recent') { return value; }
+    return legacy === true ? 'priority-alpha' : 'alphabetical';
+}
+
+const RECENT_DAYS_DIRECT_LIMIT = 5;
 
 export interface RecentFilesDeps {
     readActorChatHistory(actorName: string, workingFolder: string): Promise<{ chat: string; turns: unknown[] } | undefined>;
@@ -107,7 +126,7 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
     private readonly _marks = new Map<string, { icon: vscode.ThemeIcon; priority: number }[]>();
     /** Add-on indicators per Actor id, oldest first; weaker than marks (SPEC_ENG_ACTORINDICATOR). */
     private readonly _indicators = new Map<string, { icon: vscode.ThemeIcon; priority: number }[]>();
-    private _sortByPriority = false;
+    private _sortMode: ActorSortMode = 'alphabetical';
     private readonly _expandedActors = new Set<string>();
     private readonly _actorChats = new Map<string, string>();
     private readonly _actorNodes = new Map<string, ActorNode>();
@@ -115,7 +134,7 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
     private _stopAutomationsChanged?: () => void;
 
     constructor(
-        private readonly _scanner: ActorScanner,
+        private readonly _scanner: ActorTreeScanner,
         private readonly _activity: ActivityLike,
         private readonly _recent?: RecentFilesDeps,
         private readonly _automationVisibility: {
@@ -175,9 +194,11 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
         this._onDidChangeTreeData.dispose();
     }
 
-    setSortByPriority(value: boolean): void {
-        if (value === this._sortByPriority) { return; }
-        this._sortByPriority = value;
+    get sortMode(): ActorSortMode { return this._sortMode; }
+
+    setSortMode(mode: ActorSortMode): void {
+        if (mode === this._sortMode) { return; }
+        this._sortMode = mode;
         this.refresh();
     }
 
@@ -247,7 +268,10 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
         if (element.kind === 'actorFileFolder') {
             return listFolder(element.folderPath);
         }
-        if (element.kind === 'actorRecentTouched' || element.kind === 'actorRecentDay' || element.kind === 'actorRecentFolder') {
+        if (element.kind === 'actorRecentTouched'
+            || element.kind === 'actorRecentDay'
+            || element.kind === 'actorRecentOlder'
+            || element.kind === 'actorRecentFolder') {
             return element.children;
         }
         if (element.kind === 'actorAutomations') {
@@ -257,7 +281,7 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
     }
 
     private _orderedActors(actors: ActorEntry[]): ActorEntry[] {
-        return this._sortByPriority
+        return this._sortMode !== 'alphabetical'
             ? [...actors].sort((a, b) => {
                 const left = this._sortKey(a.id);
                 const right = this._sortKey(b.id);
@@ -265,7 +289,10 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
                     ? right.tier - left.tier
                     : left.priority - right.priority
                         ? right.priority - left.priority
-                        : a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+                        : this._sortMode === 'priority-recent'
+                            && this._activity.lastActiveAt?.(a.id) !== this._activity.lastActiveAt?.(b.id)
+                            ? (this._activity.lastActiveAt?.(b.id) ?? 0) - (this._activity.lastActiveAt?.(a.id) ?? 0)
+                            : a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
             })
             : actors;
     }
@@ -327,13 +354,20 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
             }
         }
         if (this._recent.showByDate()) {
-            for (const day of groupRecentFilesByDay(touches, options)) {
+            const days = groupRecentFilesByDay(touches, options).map(day => ({
+                kind: 'actorRecentDay' as const,
+                dayKey: day.dayKey,
+                isToday: day.isToday,
+                count: day.files.length,
+                children: this._recentTree(day.files, workingFolder, false),
+            }));
+            result.push(...days.slice(0, RECENT_DAYS_DIRECT_LIMIT));
+            const older = days.slice(RECENT_DAYS_DIRECT_LIMIT);
+            if (older.length > 0) {
                 result.push({
-                    kind: 'actorRecentDay',
-                    dayKey: day.dayKey,
-                    isToday: day.isToday,
-                    count: day.files.length,
-                    children: this._recentTree(day.files, workingFolder, false),
+                    kind: 'actorRecentOlder',
+                    count: older.length,
+                    children: older,
                 });
             }
         }
@@ -406,6 +440,13 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
             item.description = `${element.isToday ? 'Today · ' : ''}${element.count} ${element.count === 1 ? 'file' : 'files'}`;
             item.iconPath = new vscode.ThemeIcon('calendar');
             item.contextValue = 'jarvisActorRecentDay';
+            return item;
+        }
+        if (element.kind === 'actorRecentOlder') {
+            const item = new vscode.TreeItem('Older', vscode.TreeItemCollapsibleState.Collapsed);
+            item.description = `${element.count} ${element.count === 1 ? 'day' : 'days'}`;
+            item.iconPath = vscode.ThemeIcon.Folder;
+            item.contextValue = 'jarvisActorRecentOlder';
             return item;
         }
         if (element.kind === 'actorRecentFolder') {

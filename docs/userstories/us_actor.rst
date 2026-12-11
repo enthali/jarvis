@@ -120,11 +120,12 @@ Actor User Stories
    * AC-9: This tree introduces no new setting; the existing
      ``jarvis.actors.folder`` is reused, with its default ``.jarvis/actors/``.
    * AC-10: Actors are sorted alphabetically by their displayed name
-     (case-insensitive) by default, and I can switch for the current session
-     to priority-first ordering (urgent status and add-on signals before
-     idle Actors, then alphabetically within the same priority) within the
-     root list and within each worktree group; the order returns to
-     alphabetical in a new session.
+     (case-insensitive) by default. I can cycle through three ordering modes —
+     alphabetical, priority-first with alphabetical tie-breaking (urgent status
+     and add-on signals before idle Actors), and priority-first with most
+     recently active tie-breaking — within the root list and within each
+     worktree group, and my chosen order is remembered for the workspace across
+     restarts.
    * AC-11: A refresh button in the ACTORS title bar triggers
      ``jarvis.rescan``, so I can force an immediate rescan (e.g. while
      testing) instead of waiting for the periodic one.
@@ -392,7 +393,7 @@ Actor User Stories
 
 .. story:: Actor Recent Files in ACTORS Tree
    :id: US_ACTOR_RECENTFILES
-   :status: approved
+   :status: implemented
    :tracked_by: MOD_ACTOR
    :priority: optional
    :links: US_ACTOR_TREE; US_ACTOR_FILES_TREE
@@ -407,9 +408,13 @@ Actor User Stories
 
    * AC-1: Expanding an Actor shows its Context node followed directly by a
      Touched node (with its own icon and file count, containing all touched
-     files in the window) and one date node per calendar day with touched
+     files in the window) and per-day date nodes for calendar days with touched
      files (newest day first, today expanded, earlier days collapsed, with a
-     calendar icon and file count); each view can be toggled independently.
+     calendar icon and file count); when more than five days have touched
+     files, only the five most recent days appear directly under the Actor and
+     all earlier days are grouped under a single collapsed Older node showing
+     the count of older days (when five or fewer days exist, no Older node
+     appears). Each view can be toggled independently.
    * AC-2: Only files that still exist and were touched within the configured
      day window appear; missing files and files outside the window are
      omitted, and qualifying history remains available after a VS Code

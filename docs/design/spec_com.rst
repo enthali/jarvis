@@ -970,7 +970,7 @@ confirm** are assumptions that no run has checked yet.
    ``root/sessionAdded``, ``root/sessionSummaryChanged`` and
    ``root/sessionRemoved``. A change arrives about 100 ms after the action. The
    module offers ``onSessionsChanged(listener)``; the listener receives the
-   sessions with address, title, working folders and status.
+   sessions with address, title, working folders, status, and ``modifiedAt``.
 
    **Status to state:** The status of a session is a set of bits: ``Idle`` 1,
    ``Error`` 2, ``InProgress`` 8, ``InputNeeded`` 24; ``IsRead`` 32 and
@@ -985,10 +985,14 @@ confirm** are assumptions that no run has checked yet.
    the state of an Actor is the state of its own chats only, also when another
    location has an Actor of the same name. When
    several sessions carry the name of an Actor, the strongest state shows (Error,
-   Waiting, Working, Idle). A session of no Actor is ignored.
+   Waiting, Working, Idle), and ``ActorActivity.lastActiveAt(id)`` records the
+   maximum ``modifiedTime(session)`` across those sessions (``0`` when no
+   matching session or valid ``modifiedAt`` exists) for ``priority-recent``
+   sorting in ``SPEC_ACTOR_TREE``. A session of no Actor is ignored.
 
-   **Tree:** The extension passes the state per Actor to ``ActorTreeProvider``,
-   which refreshes only when the state of an Actor changes. The icons are a red
+   **Tree:** The extension passes the state and ``lastActiveAt`` per Actor to
+   ``ActorTreeProvider``, which refreshes only when the state or ``lastActiveAt``
+   of an Actor changes. The icons are a red
    ``error`` (circle with a cross) for Error, a blue ``question`` for Waiting and
    an animated ``loading~spin`` for Working (the spin modifier animates the icon
    of a tree node, User run, 2026-10-28); Idle sets no icon. The state is shown

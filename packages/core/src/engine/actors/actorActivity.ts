@@ -1,4 +1,4 @@
-import { sessionHasFolder, type SessionSummary } from '../ahp/protocol';
+import { modifiedTime, sessionHasFolder, type SessionSummary } from '../ahp/protocol';
 
 /** An Actor as the activity needs it: the id keys the state, the name and the working folder find its chats. */
 export interface ActivityActor { id: string; name: string; workingFolder: string }
@@ -17,11 +17,15 @@ export function activityForStatus(status: number): ActorActivityState {
 export class ActorActivity {
     private sessions: SessionSummary[] = [];
     private states = new Map<string, ActorActivityState>();
+    private lastActive = new Map<string, number>();
 
     constructor(private readonly actors: () => ActivityActor[], private readonly changed: () => void) {}
 
     /** State of the Actor with this id (ActorEntry.id). */
     state(id: string): ActorActivityState { return this.states.get(id) ?? 'idle'; }
+
+    /** Most recent matching session activity for this Actor, or zero when none exists. */
+    lastActiveAt(id: string): number { return this.lastActive.get(id) ?? 0; }
 
     update(sessions: SessionSummary[]): void {
         this.sessions = sessions;
@@ -31,6 +35,7 @@ export class ActorActivity {
     refresh(): void {
         const actors = this.actors();
         const next = new Map<string, ActorActivityState>();
+        const nextLastActive = new Map<string, number>();
         for (const session of this.sessions) {
             if (!session.title) { continue; }
             // A session belongs to the Actor of that name and working folder (SPEC_COM_STATE); ambiguity within one location gives no state.
@@ -39,9 +44,16 @@ export class ActorActivity {
             const id = owners[0].id;
             const state = activityForStatus(session.status ?? 0);
             if (priority[state] > priority[next.get(id) ?? 'idle']) { next.set(id, state); }
+            const modifiedAt = modifiedTime(session);
+            if (modifiedAt > (nextLastActive.get(id) ?? 0)) { nextLastActive.set(id, modifiedAt); }
         }
-        if (next.size === this.states.size && [...next].every(([id, state]) => this.states.get(id) === state)) { return; }
+        const statesUnchanged = next.size === this.states.size
+            && [...next].every(([id, state]) => this.states.get(id) === state);
+        const lastActiveUnchanged = nextLastActive.size === this.lastActive.size
+            && [...nextLastActive].every(([id, time]) => this.lastActive.get(id) === time);
+        if (statesUnchanged && lastActiveUnchanged) { return; }
         this.states = next;
+        this.lastActive = nextLastActive;
         this.changed();
     }
 }

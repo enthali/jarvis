@@ -73,6 +73,25 @@ describe('SPEC_COM_STATE Actor activity', () => {
         activity.update([]);
         expect(changes).toBe(5);
     });
+
+    it('tracks the newest matching modifiedAt and refreshes when activity time changes without state change', () => {
+        const actors = [{ id: 'dev', name: 'Dev', workingFolder: '/workspace' }];
+        let changes = 0;
+        const activity = new ActorActivity(() => actors, () => { changes++; });
+
+        activity.update([
+            { title: 'Dev', status: 1, modifiedAt: '2026-12-10T10:00:00Z', workingDirectories: ['/workspace'] },
+            { title: 'Dev', status: 1, modifiedAt: '2026-12-11T10:00:00Z', workingDirectories: ['/workspace'] },
+        ]);
+        expect(activity.lastActiveAt('dev')).toBe(Date.parse('2026-12-11T10:00:00Z'));
+        expect(changes).toBe(1);
+
+        activity.update([
+            { title: 'Dev', status: 1, modifiedAt: '2026-12-11T11:00:00Z', workingDirectories: ['/workspace'] },
+        ]);
+        expect(activity.lastActiveAt('dev')).toBe(Date.parse('2026-12-11T11:00:00Z'));
+        expect(changes).toBe(2);
+    });
 });
 
 let hostSeq = 0;

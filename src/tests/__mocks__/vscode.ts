@@ -28,6 +28,8 @@ export const TreeItemCollapsibleState = {
 };
 
 export class ThemeIcon {
+    static readonly File = new ThemeIcon('file');
+    static readonly Folder = new ThemeIcon('folder');
     readonly id: string;
     readonly color?: ThemeColor;
     constructor(id: string, color?: ThemeColor) {

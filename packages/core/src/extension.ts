@@ -33,7 +33,7 @@ import { announceIfNewVersion, showReleaseNotes } from './engine/core/releaseNot
 import { ActorScanner, ActorEntry, ambiguousActorMessage } from './engine/actors/actorScanner';
 import { actorWorkingFolder } from './engine/actors/actorWorktree';
 import { ActorActivity } from './engine/actors/actorActivity';
-import { ActorTreeProvider, ActorNode } from './engine/actors/actorTreeProvider';
+import { ActorTreeProvider, ActorNode, actorSortMode, type ActorSortMode } from './engine/actors/actorTreeProvider';
 import { actorNameProblem, actorSummaryProblem, existingActorFolder, writeActorFiles } from './engine/actors/actorCreation';
 import { ensureActorAgent, setActorAgentLogger } from './engine/actors/actorAgent';
 import { createActorHandler } from './engine/actors/actorRuntime';
@@ -211,6 +211,17 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         }
     );
     const treeProvider = actorTreeProvider;
+    const sortModeKey = 'jarvis.actors.sortMode';
+    const legacySortKey = 'jarvis.actors.sortByPriority';
+    const storedSortMode = context.workspaceState.get<unknown>(sortModeKey);
+    const legacySortMode = context.workspaceState.get<unknown>(legacySortKey);
+    const restoredSortMode = actorSortMode(storedSortMode, legacySortMode);
+    treeProvider.setSortMode(restoredSortMode);
+    if (legacySortMode !== undefined) {
+        void context.workspaceState.update(sortModeKey, restoredSortMode);
+        void context.workspaceState.update(legacySortKey, undefined);
+    }
+    void vscode.commands.executeCommand('setContext', sortModeKey, restoredSortMode);
     context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
         if (event.affectsConfiguration('jarvis.reminders.showInActorTree')
             || event.affectsConfiguration('jarvis.heartbeat.showInActorTree')) {
@@ -988,16 +999,28 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         messageProvider.setFilterPending(false);
         void vscode.commands.executeCommand('setContext', 'jarvis.messages.filterPending', false);
     });
-    const sortActorsByPriorityOnCommand = vscode.commands.registerCommand('jarvis.sortActorsByPriorityOn', () => {
-        treeProvider.setSortByPriority(true);
-        void vscode.commands.executeCommand('setContext', 'jarvis.actors.sortByPriority', true);
-    });
-    const sortActorsByPriorityOffCommand = vscode.commands.registerCommand('jarvis.sortActorsByPriorityOff', () => {
-        treeProvider.setSortByPriority(false);
-        void vscode.commands.executeCommand('setContext', 'jarvis.actors.sortByPriority', false);
-    });
-    void vscode.commands.executeCommand('setContext', 'jarvis.actors.sortByPriority', false);
-    context.subscriptions.push(sortActorsByPriorityOnCommand, sortActorsByPriorityOffCommand);
+    const setActorSortMode = (mode: ActorSortMode): void => {
+        treeProvider.setSortMode(mode);
+        void context.workspaceState.update(sortModeKey, mode);
+        void vscode.commands.executeCommand('setContext', sortModeKey, mode);
+    };
+    const sortActorsPriorityAlphaCommand = vscode.commands.registerCommand(
+        'jarvis.sortActorsPriorityAlpha',
+        () => setActorSortMode('priority-alpha'),
+    );
+    const sortActorsPriorityRecentCommand = vscode.commands.registerCommand(
+        'jarvis.sortActorsPriorityRecent',
+        () => setActorSortMode('priority-recent'),
+    );
+    const sortActorsAlphabeticalCommand = vscode.commands.registerCommand(
+        'jarvis.sortActorsAlphabetical',
+        () => setActorSortMode('alphabetical'),
+    );
+    context.subscriptions.push(
+        sortActorsPriorityAlphaCommand,
+        sortActorsPriorityRecentCommand,
+        sortActorsAlphabeticalCommand,
+    );
     void vscode.commands.executeCommand('setContext', 'jarvis.messages.filterPending', false);
     const forceReleaseResourceCommand = resourcesEnabled ? vscode.commands.registerCommand(
         'jarvis.forceReleaseResource',
