@@ -1,8 +1,8 @@
 # Change Contract: eslint-warnings-cleanup
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
-**Current responsibility:** Project Manager@<br>
+**Current responsibility:** Project Manager<br>
 **Assigned crew:** Crew2<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-11<br>
@@ -57,7 +57,7 @@ Developers and Quality get a clean, binary `npm run lint` gate (0 errors, 0 warn
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization to start the change (approved 2026-12-11, 18:22 CET) | approved |
-| Version control | yes | Project Manager | Local branch `feature/eslint-warnings-cleanup`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/eslint-warnings-cleanup`; squash-integrated into `development` as `af5b9f5e`; the branch is retained | merged |
 | Product specification | not applicable: pure code/test lint hygiene and `lint` script hardening with no product behavior, API, or specification change | Architect | not applicable | not applicable |
 | Infrastructure impact | yes | Admin | Updated `package.json` `lint` script from `eslint` to `eslint --max-warnings=0` (`0` errors, `0` warnings); verified `npm run compile:packages`, minified Core bundle (`340.1kb`), `npm test` (`91` files, `1,326` passed / `3` skipped), and strict Sphinx (`0` warnings) | complete |
 | Documentation impact | not applicable: no user-facing documentation is affected by internal lint cleanup | Technical Writer | not applicable | not applicable |
@@ -65,7 +65,7 @@ Developers and Quality get a clean, binary `npm run lint` gate (0 errors, 0 warn
 | Test design | not applicable: no new or changed requirements; existing test assertions remain unchanged while test mocks are typed | Tester | not applicable | not applicable |
 | Quality review and test execution | yes | Quality | Verified zero warnings and warning-only rejection, compiles, 1,326 passing tests (three skipped), strict docs and six VSIXs at `bc89d0bb`. `Open Findings`: `None`. | proceed |
 | User validation | yes | User | User explicitly approved K104 in chat on 2026-12-11 at 19:25 CET. | accepted |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | closed |
 
 ## Resources
 
@@ -162,7 +162,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending
+**Status:** closed
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `eslint-warnings-cleanup`, and integrates `feature/eslint-warnings-cleanup`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/eslint-warnings-cleanup` into `development`.
@@ -170,14 +170,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew2 status --short` is empty and `git -C Crew2 checkout --detach development` succeeds (keeping `Crew2` held and escalating if either check fails) before releasing `development` and `Crew2`, so another Contract never touches `development` or `Crew2` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew2` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew2` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew2` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew2` are released.
 
-**Final outcome:** pending
+**Final outcome:** Accepted by the User (2026-12-11, 19:25 CET). All 212 ESLint warnings cleared without relaxing rules; `lint` enforces `--max-warnings=0`. Squash-integrated into `development` as `af5b9f5e`.
