@@ -1,6 +1,6 @@
 # Process Change Contract: process-change-model-considerations
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Admin<br>
 **Current responsibility:** Project Manager<br>
 **Assigned crew:** Crew1<br>
@@ -57,11 +57,11 @@ The handing-over actor appends one line as the last act before handing over, in 
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, scope, and observable outcome approved (User 2026-12-11 17:12 CET) | approved |
 | Contract release | yes | User | Explicit authorization to start artifact work in autonomous mode (User 2026-12-11 17:12 CET) | approved |
-| Version control | yes | Project Manager | Local branch `feature/process-change-model-considerations` squash-integrated into `development` at closure and commit recorded | pending |
+| Version control | yes | Project Manager | Local branch `feature/process-change-model-considerations` squash-integrated into `development` as `7f813afb` | merged |
 | Changed process documents | yes | Admin | Included documents, rationale, applicable checks (including `src/tests/` sweep on touched process documents), and affected process-owner and described-actor consultations are linked | complete |
 | Quality review | yes | Quality | `proceed` at `3be1503b`: F1-F3 verified; strict docs, five skill tests and 99 matching repository tests pass. | proceed |
 | User validation | yes | User | User accepted the model selection process in chat (2026-12-11 19:40 CET); practical experience remains to be gathered. | accepted |
-| Closure | yes | Project Manager | Closure checklist satisfied | pending |
+| Closure | yes | Project Manager | Closure checklist satisfied | closed |
 
 ## Resources
 
@@ -74,10 +74,10 @@ Shared resources follow Jarvis Core's `jarvis-actor.resources.instructions.md` a
 
 ## Version Control
 
-**Status:** pending<br>
+**Status:** merged<br>
 **Integration target:** `development`<br>
 **Working branch:** `feature/process-change-model-considerations`<br>
-**Integration evidence:** {integrated commit on `development`; record once integrated}
+**Integration evidence:** `7f813afb` (squash, Fast Path)
 
 ## Changed Process Documents
 
@@ -127,19 +127,19 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending
+**Status:** complete
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `process-change-model-considerations`, integrates `feature/process-change-model-considerations` via the Fast Path or Re-Integration Path (keeping `development` held while `Crew1` merges `development`, re-runs applicable checks, and `Quality@Crew1` performs a delta-check when `development` advanced with overlapping changes), runs `syspilot.contract-statistics`, completes the checklist below, sets header Status `closed` and Closure Status `complete`, and commits that closed Contract state on `development` while still holding `development`. Only after the closure commit exists on `development` does `Project Manager@` verify `git -C Crew1 status --short` is empty and `git -C Crew1 checkout --detach development` succeeds (keeping `Crew1` held and escalating if either check fails) before releasing `development` and `Crew1` (and triggering the two-stage crew Retro when more than one crew is active), so another Contract never touches `development` or `Crew1` before closure is committed and the crew worktree is clean.
 
-- [ ] Intent is approved and Contract release is approved.
-- [ ] Every included changed document has completion evidence.
-- [ ] Affected process-owner and described-actor consultations are recorded and addressed.
-- [ ] Quality recorded the peer sets, reading evidence, findings, and all four limits.
-- [ ] Quality's current judgment is `proceed` and Open Findings contains `None`.
-- [ ] The User accepted the observable outcome, or explicit User delegation is recorded in the artifact row.
-- [ ] Every included row is terminal and the current blocker is `none`.
-- [ ] The integration commit on `development` is recorded.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, the final Contract state and owned artifacts are committed together on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
+- [x] Intent is approved and Contract release is approved.
+- [x] Every included changed document has completion evidence.
+- [x] Affected process-owner and described-actor consultations are recorded and addressed.
+- [x] Quality recorded the peer sets, reading evidence, findings, and all four limits.
+- [x] Quality's current judgment is `proceed` and Open Findings contains `None`.
+- [x] The User accepted the observable outcome, or explicit User delegation is recorded in the artifact row.
+- [x] Every included row is terminal and the current blocker is `none`.
+- [x] The integration commit on `development` is recorded.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, the final Contract state and owned artifacts are committed together on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
 
-**Final outcome:** {pending}
+**Final outcome:** Accepted by the User (2026-12-11, 19:40 CET); the process is to prove itself in practice. `docs/model-considerations.md` is owned by Admin with intelligence ranges and the economy rule, the `jarvis.model-costs` skill is added, and peer documents are aligned. Squash-integrated into `development` as `7f813afb`.
