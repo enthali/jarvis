@@ -6,6 +6,7 @@
 .github/instructions/*
 # Project-owned process instructions (Admin)
 !.github/instructions/contract-handling.instructions.md
+!.github/instructions/actor-context-sync.instructions.md
 
 # Actor agent bindings — Jarvis writes them from the actors folder at runtime
 .github/agents/*
