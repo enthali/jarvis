@@ -1,12 +1,12 @@
 # Process Change
 
-Use this process as the governing workflow for process-document-only changes in Jarvis: changes touching only `docs/Jarvis Contracts/`, `docs/Jarvis Actors/`, `.github/instructions/`, `.github/skills/`, or `.syspilot/project.toml`, with no product source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation. Mixed changes that combine process documents with any of those other artifacts run under the [Change process](change.md) instead.
+Use this process as the governing workflow for process-document-only changes in Jarvis: changes touching only `docs/Jarvis Contracts/`, `docs/Jarvis Actors/`, `docs/model-considerations.md`, `.github/instructions/`, `.github/skills/`, or `.syspilot/project.toml`, with no product source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation. Mixed changes that combine process documents with any of those other artifacts run under the [Change process](change.md) instead.
 
 This process applies the [Contract Documents](contract-documents.md) method. The Admin owns this process and maintains the changed process documents; Quality supplies an independent comparison with their same-kind peers.
 
 ## Process Definition
 
-- **Applicability:** Process-document-only changes touching only `docs/Jarvis Contracts/`, `docs/Jarvis Actors/`, `.github/instructions/`, `.github/skills/`, or `.syspilot/project.toml` (no product source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation; mixed changes use [Change](change.md)); enumerate the included paths in each instance.
+- **Applicability:** Process-document-only changes touching only `docs/Jarvis Contracts/`, `docs/Jarvis Actors/`, `docs/model-considerations.md`, `.github/instructions/`, `.github/skills/`, or `.syspilot/project.toml` (no product source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation; mixed changes use [Change](change.md)); enumerate the included paths in each instance.
 - **Process owner:** Admin.
 - **Canonical template:** The `Process Change Contract: {NAME}` section below.
 - **Concrete instances:** `docs/changes/process-change-{name}.md`.
@@ -68,7 +68,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 
 **Goal and value:** {What becomes true, for whom, and why?}
 
-**Scope:** {Affected Contract templates, registry entries, role cards, and governing instructions and skills; enumerate the paths.}
+**Scope:** {Affected Contract templates, registry entries, role cards, `docs/model-considerations.md`, and governing instructions and skills; enumerate the paths.}
 
 **Observable outcome:** {Inspectable documents and evidence that demonstrate the intent.}
 
