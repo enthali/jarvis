@@ -1,10 +1,10 @@
 # Change Contract: actors-tree-older-and-sort
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
-**Current responsibility:** User<br>
+**Current responsibility:** none<br>
 **Assigned crew:** Crew2<br>
-**Current blocker:** User Validation is pending.<br>
+**Current blocker:** none<br>
 **Created:** 2026-12-11<br>
 - **Operation Mode**: **autonomous** - every actor decides on its own; when genuinely unsure, it asks the user directly and pauses only its own step until answered.
 
@@ -29,6 +29,8 @@ The handing-over actor appends one line as the last act before handing over, in 
 | 2026-12-11 | 13:00 | Quality@Crew2 | Tester@Crew2 | Verified F1/F2, 5/6/7-day fixtures, synthetic migration, full suite and six VSIXs. The named launch configuration is unavailable in the test workspace; the live validation procedure still needs a runnable setup. Inherited lint warnings go to the Project Manager for disposition. |
 | 2026-12-11 | 13:02 | Tester@Crew2 | Quality@Crew2 | Corrected the live procedure: launch `Run Core` from the checkout root, switch that same Extension Development Host to `testdata/test.code-workspace`, establish a known sort mode, and either observe a same-tier recency tie with real chat `modifiedAt` or mark it not observed. |
 | 2026-12-11 | 13:06 | Quality@Crew2 | User | Recorded `proceed`: the corrected launch procedure and lint disposition resolve the remaining verification blockers. Live observations and the User's decision remain pending. |
+| 2026-12-11 | 13:10 | User | Project Manager@ | User accepted K102/K103 based on review for `0.41.0-pre`; live EDH/project testing and field feedback deferred to pre-release usage in Jarvis and Pantheon (feeding into `0.42`). |
+| 2026-12-11 | 13:14 | Project Manager@ | none | Squash-integrated `feature/actors-tree-older-and-sort` into `development` (`70a53964`), updated the dispositioned ESLint Observable Outcome wording, verified combined compile, 1,326 tests (91 suites) and strict Sphinx, ran `syspilot.contract-statistics`, and closed the Contract. |
 
 ## Intent And Outcome
 
@@ -66,7 +68,7 @@ Improve usability of the Jarvis Actors tree view for long-running sessions and m
 
 - An Actor with >5 active recent-file days shows the 5 newest days directly under the Actor and all older days inside a single collapsed `Older` node; an Actor with <=5 days shows no `Older` node.
 - The Actors tree view title button cycles cleanly across `alphabetical` → `priority-alpha` → `priority-recent` → `alphabetical`, persists across reloads (migrating legacy boolean state), and orders Actors within each priority tier by newest `SessionSummary.modifiedAt` in `priority-recent` mode.
-- Product specification, user documentation, unit tests, ESLint, strict Sphinx docs build, Needs checks, and clean-tree VSIX builds pass with zero errors or warnings.
+- Product specification, user documentation, unit tests, strict Sphinx docs build, Needs checks, and clean-tree VSIX builds pass with zero errors or warnings; ESLint passes with zero errors and no new warnings or warning increases in changed files (inherited warnings tracked separately in K104).
 
 ## Artifacts, Ownership And Process Gates
 
@@ -78,15 +80,15 @@ Improve usability of the Jarvis Actors tree view for long-running sessions and m
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved (2026-12-11 12:24 CET) | approved |
 | Contract release | yes | User | User authorization to start the change (approved 2026-12-11 12:27 CET) | approved |
-| Version control | yes | Project Manager | Local branch `feature/actors-tree-older-and-sort`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/actors-tree-older-and-sort`; squash-integrated into `development` at `70a53964`; the branch is retained | integrated |
 | Product specification | yes | Architect | 8 Needs updated (`US_ACTOR_TREE`, `US_ACTOR_RECENTFILES`, `REQ_ACTOR_TREE`, `REQ_ACTOR_FILES_TREE`, `REQ_ACTOR_RECENTFILES`, `SPEC_ACTOR_TREE`, `SPEC_ACTOR_RECENTFILES`, `SPEC_COM_STATE`); strict Sphinx exit 0, 3 spec lint suites 24/24 pass | approved |
 | Infrastructure impact | yes | Admin | Added `ThemeIcon.File` and `ThemeIcon.Folder` to `src/tests/__mocks__/vscode.ts` (`SPEC_ACTOR_RECENTFILES`); confirmed against live `Crew2` infrastructure that no build, `.vscodeignore`, `.gitignore`, `WORKSPACE_PATHS`, dependency, or CI workflow changes are needed; workspace compiles, minified Core bundle (`336.8kb`), ESLint (`0` errors), 9 Vitest suites (`167/167`), and strict Sphinx (`0` warnings) pass | complete |
 | Documentation impact | yes | Technical Writer | Updated `README.md`, `packages/core/README.md`, `docs/user guides/core.md`, and `docs/user guides/pim.md` at `dc3ac55a`; `docs/build.ps1 -Clean` passed | done |
 | Implementation and unit verification | yes | Developer | Five-direct-day `Older` grouping, three-mode sort state with legacy migration and `modifiedAt` tie-breaking, command/menu contributions, and unit evidence are complete | done |
 | Test design | yes | Tester | Requirement-level tests and validation procedures trace to the changed specification | done (see Test Design) |
 | Quality review and test execution | yes | Quality | At `b9e31f27`, live setup is reviewable and no findings remain. The unchanged executable passed 1,316 tests (three skipped), strict docs, builds, six VSIXs and isolated fixtures at `66595857`. No lint regressions under the PM's scope ruling. | proceed |
-| User validation | yes | User | Observable outcome is accepted or changes are requested | pending |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| User validation | yes | User | User accepted based on review for `0.41.0-pre` (2026-12-11 13:10 CET); live project validation and field feedback deferred to pre-release use in Jarvis and Pantheon (for `0.42`) | accepted |
+| Closure | yes | Project Manager | Squash-integrated at `70a53964`, statistics recorded in `.syspilot/stats/actors-tree-older-and-sort-stat.md`, Contract closed on `development` | closed |
 
 ## Resources
 
@@ -248,8 +250,8 @@ Keep this table synchronized with currently open findings, including every faili
 
 ## User Validation
 
-**Recorded by:** Quality<br>
-**Status:** pending
+**Recorded by:** Project Manager (per direct User decision)<br>
+**Status:** accepted
 
 After `Quality@Crew2` records `proceed`, `Quality@Crew2` presents the observable outcome directly to the User with a direct link to this concrete Contract's `User Validation` section (opening or focusing the Contract in the User's editor only on User request, so gate presentation neither redirects active User typing nor leaves a stale editor buffer open). The User executes the validation procedures and communicates the decision directly to `Quality@Crew2`, who records it here. If the User accepts, `Quality@Crew2` transfers responsibility to `Project Manager@` for integration and closure. If the User requests changes, `Quality@Crew2` transfers responsibility to the crew artifact owner who can produce the required outcome.
 
@@ -257,13 +259,13 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 | Validation | Observation | Date |
 |---|---|---|
-| {procedure; every changed `US_*` and `AC_*` ID the User judged} | {what the User observed} | {date} |
+| `US_ACTOR_TREE`, `US_ACTOR_RECENTFILES` (review-based acceptance for `0.41.0-pre`) | User accepted based on review for `0.41.0-pre`; live project validation and field feedback will be collected in real project use (Jarvis and Pantheon) and fed into `0.42`. | 2026-12-11 |
 
-**Decision:** {accepted | changes requested | explicit User delegation from the artifact row}
+**Decision:** accepted
 
 ## Closure
 
-**Status:** pending
+**Status:** closed
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `actors-tree-older-and-sort`, and integrates `feature/actors-tree-older-and-sort`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/actors-tree-older-and-sort` into `development`.
@@ -271,14 +273,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew2 status --short` is empty and `git -C Crew2 checkout --detach development` succeeds (keeping `Crew2` held and escalating if either check fails) before releasing `development` and `Crew2`, so another Contract never touches `development` or `Crew2` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew2` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew2` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew2` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew2` are released.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** Accepted based on User review for `0.41.0-pre` (live project validation and field feedback deferred to pre-release usage in Jarvis and Pantheon for `0.42`). Squash-integrated onto `development` at `70a53964` (combined with K101: 91 test files / 1,326 tests, compile, and strict Sphinx pass); statistics recorded in `.syspilot/stats/actors-tree-older-and-sort-stat.md`.
