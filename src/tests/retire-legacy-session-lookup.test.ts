@@ -59,7 +59,7 @@ describe('K75: the session lookup module keeps only the destination validator', 
     });
 
     it('the retired entry points are not referenced by Core or Heartbeat', () => {
-        for (const rel of ['packages/core/src/extension.ts', 'packages/core/src/apps/session/heartbeat.ts']) {
+        for (const rel of ['packages/core/src/extension.ts', 'packages/core/src/apps/session/heartbeatRuntime.ts']) {
             expect(read(rel), rel).not.toMatch(/initSessionLookup|setSessionLookupLogger|lookupSessionUUID|getAllSessions|filterNamedSessions|resolveUserDataPath/);
         }
         expect(fs.existsSync(path.join(root, 'src/tests/sessionLookup-wsl2.test.ts'))).toBe(false);

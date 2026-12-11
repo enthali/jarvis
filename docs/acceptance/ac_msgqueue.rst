@@ -10,12 +10,11 @@ and ``TestSender`` the summary ``UAT messaging sender``. "The chat of X" is open
 the node of X in the ACTORS view; the tester asks the Actor in plain language and names
 the tool, for example "Call jarvis_sendMessage with session TestTarget and text Hello".
 The Messages view is in the Jarvis Explorer. Automatic delivery is off for every Actor
-unless a journey says otherwise. To queue a message for ``TestTarget`` without a
-chat, run ``Jarvis: Run Heartbeat Job`` and select the job ``t8-queue-message`` of
-``testdata/heartbeat/heartbeat.yaml``. A result that could not be observed is recorded
+unless a journey says otherwise. To queue a message for ``TestTarget`` without
+opening that Actor's chat, have ``TestSender`` call ``jarvis_sendMessage``. A result that could not be observed is recorded
 NOT RUN, not PASS.
 
-.. ac:: An Actor finds and messages another Actor; waiting messages are shown, survive a reload and are announced on Play
+.. ac:: An Actor finds and messages another Actor; waiting messages are shown, survive a reload and are delivered directly on Play
    :id: AC_MSG_SEND_JOURNEY
    :status: approved
    :validates: US_COM_FIND; US_COM_SEND; US_COM_SENDER; US_COM_DELIVERY; US_COM_AUTHORITY
@@ -34,23 +33,27 @@ NOT RUN, not PASS.
       **Then** the calls return ``Hello A`` and ``Hello B`` from ``TestSender``, and the
       Messages view shows no waiting message for ``TestTarget``.
 
-   3. **When** the tester queues one message for ``TestTarget`` with the job
-      ``t8-queue-message``, has ``TestSender`` send one message to ``Test1``, opens the
+   3. **When** the tester has ``TestSender`` send one message to ``TestTarget``
+      and one message to ``Test1``, opens the
       Messages view, runs ``Developer: Reload Window``, and then clicks the trash icon on
       the message of ``TestTarget``
       **Then** the view shows ``TestTarget (1)`` and ``Test1 (1)`` before and after the
       reload, and after the click only the message of ``TestTarget`` is gone, the message
       of ``Test1`` remains and the view updates.
 
-   4. **When** the tester queues two further messages for ``TestTarget`` (one of them
-      with the text ``Do the dishes``, sent from the chat of ``TestSender``) so that
-      three wait for it, waits one minute, presses Play on the node ``TestTarget`` in the
-      Messages view, and then watches the chat while ``TestTarget`` handles the
-      announcement
-      **Then** nothing is written into the chat during the minute and the messages keep
-      waiting; after Play the chat shows an announcement; the text ``Do the dishes``
-      appears only as the result of the ``jarvis_receiveMessage`` call that the Actor makes
-      after the announcement, never as a prompt of the User.
+   4. **When** the tester queues two messages for ``TestTarget`` (the first with the
+      text ``Do the dishes``, sent from the chat of ``TestSender``, and a second message
+      after it) so that two wait for it, waits one minute, presses Play on the node
+      ``TestTarget`` in the Messages view, and then watches the chat while ``TestTarget``
+      handles the delivered batch
+      **Then** nothing is written into the chat during the minute and both messages keep
+      waiting; after Play both waiting messages are delivered directly into the chat in
+      one arrival-ordered batch, each framed with the Jarvis message preamble
+      ``[Jarvis Message | from: <sender> | <timestamp>]`` on the first line followed by
+      its text (so ``Do the dishes`` is attributed to ``TestSender`` and never appears as
+      an unframed prompt of the User), without requiring a ``jarvis_receiveMessage``
+      call, and once the turn starts the delivered messages are archived and cleared from
+      the Messages view.
 
    5. **When** the tester has ``TestSender`` call ``jarvis_sendMessage`` once with the
       session array ``["TestTarget", "Test1", "TestSender"]`` and text ``Same note``
@@ -119,14 +122,14 @@ NOT RUN, not PASS.
    1. **When** the tester has ``TestSender`` send ``Test2`` a message and then ticks the
       filter *Created In* ``jarvis-core`` in the Agents window
       **Then** a chat named ``Test2`` exists in the Agents window, its first user turn is
-      the start-up instruction (who the Actor is, where its memory is), and the
-      announcement of the message follows only after that.
+      the start-up instruction (who the Actor is, where its memory is), and the framed
+      direct delivery of the message follows only after that.
 
    2. **When** the tester clicks the node ``TestTarget`` twice with the tab closed in
       between, then marks that chat done (archived) in the Agents window, clicks the node
       again, and queues a message for ``TestTarget`` and presses Play on its node
       **Then** the same chat opens each time; the archived chat is restored and writable
-      (not read-only), and the announcement is delivered into it.
+      (not read-only), and the framed message is delivered directly into it.
 
    3. **When** the tester has the chat of ``TestSender`` in the Agents window call
       ``jarvis_listActors``

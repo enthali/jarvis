@@ -28,11 +28,17 @@ const git = (cwd: string, ...args: string[]): string =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8', windowsHide: true });
 
 const CORE_RULES = ['jarvis-actor.authoring.instructions.md', 'jarvis-actor.kernel.instructions.md', 'jarvis-actor.memory.instructions.md', 'jarvis-actor.resources.instructions.md'];
+const CORE_SKILL = path.join('.github', 'skills', 'jarvis-actor-building-actor-skills', 'SKILL.md');
 const KANBAN_SKILL = path.join('.github', 'skills', 'jarvis-kanban.board', 'SKILL.md');
 const KANBAN_RULE = path.join('.github', 'instructions', 'jarvis-kanban.yaml.instructions.md');
 const USER_FILE = path.join('.github', 'instructions', 'user.local.instructions.md');
 
-const coreConfig = (enabled = true) => ({ namespace: 'jarvis-actor', instructionsSourceDir: path.join(repoRoot, 'packages/core/assets/instructions'), enabled });
+const coreConfig = (enabled = true) => ({
+    namespace: 'jarvis-actor',
+    instructionsSourceDir: path.join(repoRoot, 'packages/core/assets/instructions'),
+    skillsSourceDir: path.join(repoRoot, 'packages/core/assets/skills'),
+    enabled,
+});
 const kanbanConfig = (enabled = true) => ({
     namespace: 'jarvis-kanban',
     skillsSourceDir: path.join(repoRoot, 'packages/kanban/assets/skills'),
@@ -98,7 +104,8 @@ const until = async (cond: () => boolean, what = 'condition'): Promise<void> => 
 };
 const settle = () => new Promise(r => setTimeout(r, 200));
 const has = (folder: string, rel: string): boolean => fs.existsSync(path.join(folder, rel));
-const hasAllCore = (folder: string): boolean => CORE_RULES.every(f => has(folder, path.join('.github', 'instructions', f)));
+const hasAllCore = (folder: string): boolean =>
+    CORE_RULES.every(f => has(folder, path.join('.github', 'instructions', f))) && has(folder, CORE_SKILL);
 const hasKanban = (folder: string): boolean => has(folder, KANBAN_SKILL) && has(folder, KANBAN_RULE);
 
 describe('AC_WORKTREE_ASSET_PROVISION_JOURNEY step 1: startup', () => {
@@ -121,6 +128,9 @@ describe('AC_WORKTREE_ASSET_PROVISION_JOURNEY step 1: startup', () => {
         for (const f of CORE_RULES) {
             expect(fs.readFileSync(path.join(wtA, '.github', 'instructions', f), 'utf8')).toBe(fs.readFileSync(path.join(root, '.github', 'instructions', f), 'utf8'));
         }
+        expect(fs.readFileSync(path.join(wtA, CORE_SKILL), 'utf8')).toBe(
+            fs.readFileSync(path.join(repoRoot, 'packages/core/assets/skills/jarvis-actor-building-actor-skills/SKILL.md'), 'utf8'),
+        );
         expect(fs.readFileSync(path.join(wtA, KANBAN_SKILL), 'utf8')).toBe(fs.readFileSync(path.join(repoRoot, 'packages/kanban/assets/skills/jarvis-kanban.board/SKILL.md'), 'utf8'));
         expect(fs.readFileSync(userRoot, 'utf8')).toBe('mine');
         expect(fs.readFileSync(userWt, 'utf8')).toBe('mine');
@@ -135,14 +145,14 @@ describe('AC_WORKTREE_ASSET_PROVISION_JOURNEY step 1: startup', () => {
         const w = makeWindow(root, actors, state);
         await w.engine.provisionModuleAssets(w.ctx, kanbanConfig());
         expect([...state.keys()]).toEqual(['jarvis.provisioned.jarvis-kanban']);
-        expect(state.get('jarvis.provisioned.jarvis-kanban')).toEqual(['.github/skills/jarvis-kanban.board', '.github/instructions/jarvis-kanban.yaml.instructions.md']);
+        expect(state.get('jarvis.provisioned.jarvis-kanban')).toEqual(['.github/skills/jarvis-kanban.board/SKILL.md', '.github/instructions/jarvis-kanban.yaml.instructions.md']);
 
         await w.scanner.rescan();
         await until(() => hasKanban(wtA), 'worktree provisioning');
         const keys = [...state.keys()].filter(k => k !== 'jarvis.provisioned.jarvis-kanban');
         expect(keys).toHaveLength(1);
         expect(keys[0].startsWith('jarvis.provisioned.jarvis-kanban@')).toBe(true);
-        expect(state.get('jarvis.provisioned.jarvis-kanban')).toEqual(['.github/skills/jarvis-kanban.board', '.github/instructions/jarvis-kanban.yaml.instructions.md']);
+        expect(state.get('jarvis.provisioned.jarvis-kanban')).toEqual(['.github/skills/jarvis-kanban.board/SKILL.md', '.github/instructions/jarvis-kanban.yaml.instructions.md']);
     });
 
     it('handles a worktree folder once per module, however many Actors work in it', async () => {
@@ -255,7 +265,7 @@ describe('AC_WORKTREE_ASSET_PROVISION_JOURNEY step 2: worktree and Actor added a
         await Promise.all([1, 2, 3, 4, 5].map(() => w.engine.provisionWorktree(wtB)));
         expect(hasKanban(wtB)).toBe(true);
         const key = [...state.keys()].find(k => k.includes('@'))!;
-        expect(state.get(key)).toEqual(['.github/skills/jarvis-kanban.board', '.github/instructions/jarvis-kanban.yaml.instructions.md']);
+        expect(state.get(key)).toEqual(['.github/skills/jarvis-kanban.board/SKILL.md', '.github/instructions/jarvis-kanban.yaml.instructions.md']);
     });
 
     it('treats every spelling of one folder as one target', async () => {
@@ -460,6 +470,7 @@ describe('Admin claim: provisioned files are not changes in a worktree of this r
     it('every real bundled file path is ignored by the repository .gitignore', () => {
         const paths = [
             ...CORE_RULES.map(f => `.github/instructions/${f}`),
+            '.github/skills/jarvis-actor-building-actor-skills/SKILL.md',
             '.github/instructions/jarvis-kanban.yaml.instructions.md',
             '.github/skills/jarvis-kanban.board/SKILL.md',
         ];

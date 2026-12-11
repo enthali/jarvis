@@ -4,8 +4,8 @@ MCP Server Acceptance Criteria
 Manual procedure for the embedded MCP server of the Messaging module, executed by the
 User in an Extension Development Host (F5) on the ``testdata`` workspace, as one journey
 in one sitting. A tester needs ``curl`` or an MCP-compatible client to reach
-``http://127.0.0.1:<port>/mcp``; the jobs of ``testdata/heartbeat/heartbeat.yaml`` give
-``jarvis_listJobs`` something to return. The settings are ``jarvis.mcp.enabled`` (default
+``http://127.0.0.1:<port>/mcp``; register a Heartbeat through
+``jarvis_registerJob`` so ``jarvis_listJobs`` has something to return. The settings are ``jarvis.mcp.enabled`` (default
 ``false``) and ``jarvis.mcpPort`` (default ``31415``). If a window does not react to a
 changed setting, the tester runs ``Developer: Reload Window``.
 

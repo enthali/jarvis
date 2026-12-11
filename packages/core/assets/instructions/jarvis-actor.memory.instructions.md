@@ -11,3 +11,4 @@ applyTo: "**"
 - When extracting, move rather than copy; replace the parent entry with one descriptive link and verify it. Delete obsolete child files and their links.
 - Commit changed memory nodes together as soon as possible. Never push unless instructed.
 - Only the owning actor may modify this memory graph.
+- Actor-Skills: store recurring role-specific procedures in `skills/<name>/SKILL.md`, indexed under `## Actor-Skills` in `context.md` (mirroring frontmatter; observed steps only, no secrets; use `.github/skills/` for shared skills).

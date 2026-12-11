@@ -1,5 +1,27 @@
 # Release Notes
 
+## v0.41.0 (Pre-Release) - Native Automations, Direct Message Batching, and Actor Skills
+
+*2026-12-11*
+
+### Changes
+
+- **Native automations:** Reminders and heartbeats now run through VS Code Agent Host and stay scheduled across reloads.
+- **Automations at a glance:** See reminders and heartbeats under each actor or in their dedicated views. Hide them in either place without stopping scheduled delivery.
+- **Fewer interruptions in busy chats:** Actor messages arrive directly in the target chat. If the actor is busy in queued mode, waiting messages arrive together in the next turn.
+- **More activity in Message Flow:** See reminders, heartbeats, and user prompts alongside actor messages. User prompt text stays out of the log by default.
+- **Reusable actor skills:** Capture recurring workflows as private skills, or move them into the shared workspace without reformatting. A bundled authoring skill helps you get started.
+- **A tidier Actors view:** Older activity days are grouped together, and you can now use recent activity to sort actors within each priority group.
+
+### Limits
+
+- Reminders and heartbeats require a connected VS Code Agent Host with automation support in an open folder or workspace. Legacy reminder and heartbeat YAML files and local script, command, or agent step runners are retired and not migrated automatically (see the Core guide for scheduling options).
+- Recent actor file history tracks structured file tool calls only, not files changed solely through shell commands.
+- Shared resource coordination runs through a single main VS Code window per workspace, and interrupted wake-up recovery is at-least-once.
+- Cross-workspace messaging is same-machine only, steering delivery requires provider support, and Jarvis Recorder is Windows-only (reopen finished transcripts on demand after a restart).
+
+---
+
 ## v0.40.0 - Actor Recent Files, Priority Sorting, and Stable Resource Coordination
 
 *2026-12-10*

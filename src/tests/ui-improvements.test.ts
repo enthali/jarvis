@@ -18,7 +18,6 @@ import * as path from 'path';
 
 const coreSrcDir = path.resolve(__dirname, '..', '..', 'packages', 'core', 'src');
 const extensionSrc = fs.readFileSync(path.join(coreSrcDir, 'extension.ts'), 'utf-8');
-const heartbeatSrc = fs.readFileSync(path.join(coreSrcDir, 'apps', 'session', 'heartbeat.ts'), 'utf-8');
 const messageTreeProviderSrc = fs.readFileSync(path.join(coreSrcDir, 'apps', 'session', 'messageTreeProvider.ts'), 'utf-8');
 const corePackageJson = JSON.parse(
     fs.readFileSync(path.resolve(__dirname, '..', '..', 'packages', 'core', 'package.json'), 'utf-8')
@@ -88,10 +87,10 @@ describe('Item 4: Collapse All — showCollapseAll: true at all createTreeView()
         }
     });
 
-    it('packages/core/src/apps/session/heartbeat.ts: jarvisHeartbeat', () => {
-        const idx = heartbeatSrc.indexOf("createTreeView('jarvisHeartbeat'");
+    it('packages/core/src/extension.ts: jarvisHeartbeat', () => {
+        const idx = extensionSrc.indexOf("createTreeView('jarvisHeartbeat'");
         expect(idx).toBeGreaterThan(-1);
-        expect(heartbeatSrc.slice(idx, idx + 150)).toContain('showCollapseAll: true');
+        expect(extensionSrc.slice(idx, idx + 150)).toContain('showCollapseAll: true');
     });
 });
 

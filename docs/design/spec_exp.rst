@@ -84,87 +84,17 @@ Explorer Design Specifications
    * AC-2: A tree view added later also sets ``showCollapseAll: true``.
 
 
-.. spec:: Open Heartbeat Job Command
+.. spec:: Open Actor Chat on Heartbeat Click
    :id: SPEC_EXP_HEARTBEAT_OPENFILE
-   :status: approved
-   :links: REQ_EXP_HEARTBEAT_OPENFILE; SPEC_EXP_EXTENSION; SPEC_CFG_PATHRESOLVER
+   :status: implemented
+   :links: REQ_EXP_HEARTBEAT_OPENFILE; SPEC_EXP_EXTENSION; SPEC_COM_AUTOMATIONS
 
    **Description:**
-   Register ``jarvis.openHeartbeatJob`` in ``extension.ts``. Set as
-   ``TreeItem.command`` on every ``JobNode`` in ``HeartbeatTreeProvider``.
-   Opens ``heartbeat.yaml`` and reveals the line where the job is defined.
-   The path comes from the central resolver, the same one the scheduler
-   reads (``SPEC_CFG_PATHRESOLVER``).
-
-   **Handler:**
-
-   .. code-block:: typescript
-
-      vscode.commands.registerCommand(
-        'jarvis.openHeartbeatJob',
-        async (node: JobNode) => {
-          const configPath = configPaths.getHeartbeatPath();
-          if (!configPath) {
-            vscode.window.showWarningMessage('Jarvis: Cannot open heartbeat config: no workspace open.');
-            return;
-          }
-          const uri = vscode.Uri.file(configPath);
-          let lineIndex = 0;
-          try {
-            const doc = await vscode.workspace.openTextDocument(uri);
-            const target = `name: ${node.job.name}`;
-            for (let i = 0; i < doc.lineCount; i++) {
-              if (doc.lineAt(i).text.includes(target)) {
-                lineIndex = i;
-                break;
-              }
-            }
-            const range = new vscode.Range(lineIndex, 0, lineIndex, 0);
-            const editor = await vscode.window.showTextDocument(doc);
-            editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
-            editor.selection = new vscode.Selection(range.start, range.start);
-          } catch {
-            vscode.window.showWarningMessage(`Jarvis: Cannot open heartbeat config: ${configPath}`);
-          }
-        }
-      );
-
-   **HeartbeatTreeProvider change:**
-
-   In ``getTreeItem``, for ``JobNode``, set ``item.command``:
-
-   .. code-block:: typescript
-
-      item.command = {
-        command: 'jarvis.openHeartbeatJob',
-        title: 'Open in heartbeat.yaml',
-        arguments: [element]
-      };
-
-   **Registration in package.json:**
-
-   * ``contributes.commands``:
-
-     .. code-block:: json
-
-        {
-          "command": "jarvis.openHeartbeatJob",
-          "title": "Jarvis: Open Heartbeat Job"
-        }
-
-   * ``contributes.menus.commandPalette``: hide from Command Palette:
-
-     .. code-block:: json
-
-        { "command": "jarvis.openHeartbeatJob", "when": "false" }
-
-   **Design notes:**
-
-   * ``TreeItem.command`` fires on single-click — no inline button needed
-   * Line search uses ``includes()`` — matches both ``name: JobName`` and
-     ``  - name: JobName`` (any indentation level)
-   * Falls back to ``lineIndex = 0`` if no match is found (fail-open)
-   * Disposable pushed to ``context.subscriptions``
+   ``HeartbeatJobNode`` in ``HeartbeatTreeProvider`` (and heartbeat items in
+   ``ActorTreeProvider``) set ``item.command`` to ``jarvis.openMessageActorChat``
+   with ``[{ destination: entry.actor }]`` so clicking a Heartbeat focuses the
+   target Actor's chat. The legacy ``jarvis.openHeartbeatJob`` command is
+   retired.
 
 
 .. spec:: Open Message File Command
@@ -242,92 +172,14 @@ Explorer Design Specifications
    * Disposable pushed to ``context.subscriptions``
 
 
-.. spec:: Open Reminder File Command
+.. spec:: Open Actor Chat on Reminder Click
    :id: SPEC_EXP_REMINDER_OPENFILE
    :status: implemented
-   :links: REQ_EXP_REMINDER_OPENFILE; SPEC_MSG_REMINDERSVIEW; SPEC_MSG_REMINDERSTORE; REQ_CFG_PATHSINGLESOURCE
+   :links: REQ_EXP_REMINDER_OPENFILE; SPEC_MSG_REMINDERSVIEW; SPEC_COM_AUTOMATIONS
 
    **Description:**
-   ``jarvis.openReminderFile`` is registered in ``extension.ts`` and set as
-   ``TreeItem.command`` on every ``ReminderNode`` in ``RemindersTreeProvider``.
-   It opens ``reminders.yaml`` and reveals the line with the matching reminder
-   id.
-
-   The handler resolves the path through ``configPaths.getRemindersPath()`` —
-   the same accessor the reminder store writes through
-   (``SPEC_MSG_REMINDERSTORE``). Deriving it from the queue path would open a
-   file by a different route from the one that writes it; the two agree only
-   while the layout is flat, and ``REQ_CFG_MSGDIR`` ends that.
-
-   **Handler:**
-
-   .. code-block:: typescript
-
-      vscode.commands.registerCommand(
-        'jarvis.openReminderFile',
-        async (node: ReminderNode) => {
-          const remindersPath = configPaths.getRemindersPath() ?? '';
-          if (!fs.existsSync(remindersPath)) {
-            vscode.window.showWarningMessage(
-              `Jarvis: Cannot open reminders file: ${remindersPath}`
-            );
-            return;
-          }
-          const uri = vscode.Uri.file(remindersPath);
-          let lineIndex = 0;
-          try {
-            const doc = await vscode.workspace.openTextDocument(uri);
-            lineIndex = findReminderLine(
-              Array.from({ length: doc.lineCount }, (_, i) => doc.lineAt(i).text),
-              node.reminder.id
-            );
-            const range = new vscode.Range(lineIndex, 0, lineIndex, 0);
-            const editor = await vscode.window.showTextDocument(doc);
-            editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
-            editor.selection = new vscode.Selection(range.start, range.start);
-          } catch {
-            vscode.window.showWarningMessage(`Jarvis: Cannot open reminders file: ${remindersPath}`);
-          }
-        }
-      );
-
-   ``findReminderLine(lines, reminderId)`` is a pure helper in
-   ``packages/core/src/apps/session/reminderRuntime.ts``: the index of the first
-   line containing ``id: <reminderId>``, or ``0`` when none does.
-
-   **RemindersTreeProvider change:**
-
-   In ``getTreeItem``, set ``item.command``:
-
-   .. code-block:: typescript
-
-      item.command = {
-        command: 'jarvis.openReminderFile',
-        title: 'Open in reminders file',
-        arguments: [element]
-      };
-
-   **Registration in package.json:**
-
-   * ``contributes.commands``:
-
-     .. code-block:: json
-
-        {
-          "command": "jarvis.openReminderFile",
-          "title": "Jarvis: Open Reminder File"
-        }
-
-   * ``contributes.menus.commandPalette``: hide from Command Palette:
-
-     .. code-block:: json
-
-        { "command": "jarvis.openReminderFile", "when": "false" }
-
-   **Design notes:**
-
-   * ``TreeItem.command`` fires on single-click, consistent with messages
-     and heartbeat nodes
-   * Line match uses substring contains of ``id: <uuid>`` — fails open to
-     line 0 if the id is not found
-   * Disposable pushed to ``context.subscriptions``
+   ``ReminderNode`` in ``RemindersTreeProvider`` (and reminder items in
+   ``ActorTreeProvider``) set ``item.command`` to ``jarvis.openMessageActorChat``
+   with ``[{ destination: entry.actor }]`` so clicking a reminder focuses the
+   target Actor's chat. The legacy ``jarvis.openReminderFile`` command is
+   retired.

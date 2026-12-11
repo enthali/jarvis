@@ -148,43 +148,81 @@ Actor Communication Requirements
      and the accepted parameter(s) (or ``{}`` for receiving, which takes no
      arguments).
 
-.. req:: Delivery Announcement
+.. req:: Direct Batch Message Delivery
    :id: REQ_COM_NOTIFY
-   :status: implemented
+   :status: approved
    :priority: required
    :links: US_COM_DELIVERY; US_COM_AUTHORITY; REQ_COM_CAPABILITY
 
    **Description:**
-   When a message is stored for an Actor whose automatic delivery is active
-   (not paused), or when the User asks for manual delivery of waiting messages,
-   Jarvis SHALL tell the chat of that Actor that new messages are waiting, using
-   a single fixed text and without queuing duplicate notifications.
+   When one or more messages are stored for an Actor whose automatic delivery is
+   active (not paused), or when the User asks for manual delivery of waiting
+   messages, Jarvis SHALL deliver the message content directly into the chat of
+   that Actor with a Jarvis preamble naming sender and time, batching waiting
+   messages into a single waiting turn while the chat is busy.
 
    **Acceptance Criteria:**
 
-   * AC-1: The announcement SHALL use the exact fixed text
-     ``[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).``
-     (no message count, no "inbox" wording, no extra instructions).
-   * AC-2: The text is defined by Jarvis. It contains no message content and
-     nothing that the sending Actor wrote.
+   * AC-1: Each delivered message SHALL be formatted with the preamble
+     ``[Jarvis Message | from: <sender> | <timestamp>]`` on its first line
+     followed by the message text, where ``<sender>`` is formatted in the
+     caller-relative address form of ``REQ_ACTOR_ADDRESS`` (so replies reach the
+     true sender) and ``<timestamp>`` is the message's ISO 8601 UTC timestamp.
+     Multiple messages in one batch SHALL be ordered oldest first and separated
+     by a blank line.
+   * AC-2: Every delivered message SHALL carry the Jarvis preamble of AC-1 so
+     the receiving Actor can distinguish Actor messages from User instructions
+     (``US_COM_AUTHORITY`` AC-1, AC-2).
    * AC-3: When automatic delivery is paused for the Actor
-     (``REQ_MSG_AUTODELIVER_CONFIG``), nothing is sent to its chat
+     (``REQ_MSG_AUTODELIVER_CONFIG``), nothing is delivered to its chat
      automatically and ``notified`` SHALL NOT be set (``US_COM_DELIVERY`` AC-2).
-   * AC-4: An announcement SHALL NEVER replace or destroy a running turn
+     Waiting messages remain in ``inbox/`` until the Actor reads them via
+     ``jarvis_receiveMessage``, the User triggers manual delivery, or automatic
+     delivery is resumed.
+   * AC-4: Delivery SHALL NEVER replace or destroy a running turn
      (``turnStarted`` is never used on an existing chat). Delivery mode SHALL be
      configurable via ``jarvis.messages.deliveryMode`` (``"queued"`` default, or
-     ``"steering"``): in ``queued`` mode a busy chat takes the announcement once
-     idle; in ``steering`` mode the announcement is sent with kind ``steering``
-     (starting a turn immediately on an idle chat and steering a busy chat).
-   * AC-5: When the Actor has no chat, Jarvis creates it first (``REQ_COM_CHATNAME``
-     AC-1) and announces the messages only after the chat has received its
-     start-up instruction and its name.
-   * AC-6: Before queuing a new announcement, Jarvis SHALL inspect the target
-     chat's ``state.queuedMessages`` (covering both ``queued`` and ``steering``
-     pending items). If a Jarvis notification is already waiting there (matched
-     by a client-assigned notification ``id`` recorded by this session, or after
-     a restart by the fixed ``[Jarvis Message Service]`` text prefix), Jarvis
-     SHALL NOT queue a duplicate notification.
+     ``"steering"``): in ``queued`` mode a busy chat receives one waiting entry
+     updated in place as further messages arrive and starts a turn once idle; in
+     ``steering`` mode newly eligible messages are delivered directly into the
+     active turn (or start a turn immediately on an idle chat) with kind
+     ``steering`` without queue batching.
+   * AC-5: When the Actor has no chat, Jarvis creates it first
+     (``REQ_COM_CHATNAME`` AC-1) and delivers the waiting messages only after
+     the chat has received its start-up instruction and its name.
+   * AC-6: In ``queued`` mode, before dispatching a batch, Jarvis SHALL inspect
+     the target chat's ``state.queuedMessages``. If a tracked waiting batch
+     ``id`` for that chat is still present in ``state.queuedMessages``, Jarvis
+     SHALL update that entry in place using the same ``id`` with the combined
+     text of all currently waiting ``inbox/`` messages for that Actor (keeping
+     the queued entry count at 1). If no tracked waiting batch ``id`` is present
+     in ``state.queuedMessages`` (idle chat or already consumed), Jarvis SHALL
+     NEVER reuse a consumed ``id`` and SHALL mint a fresh ``id`` carrying only
+     the newly eligible messages. If the host starts the prior waiting payload
+     before an in-place update is applied, Jarvis SHALL archive only the
+     messages in the started payload, remove the stale queued entry, and deliver
+     the remaining undelivered messages under a fresh ``id`` without replaying
+     already-started messages.
+   * AC-7: Messages delivered in ``queued`` mode SHALL stay in ``inbox/`` while
+     waiting in ``state.queuedMessages`` and SHALL be archived to ``archive/``
+     (or unlinked when ``jarvis.messages.logging`` is ``false``) when the Agent
+     Host emits ``chat/turnStarted`` with ``queuedMessageId`` equal to the batch
+     ``id``, archiving only the message IDs committed in that started payload.
+     When a confirmed queued batch starts while Jarvis is unsubscribed (across a
+     warm reconnect or cold restart), Jarvis SHALL reconcile stamped ``inbox/``
+     records against started turn history on reattach and before delivery,
+     retiring only messages confirmed as started (never retiring a batch merely
+     because its ``id`` is absent from ``state.queuedMessages``) and never
+     replaying already-started messages.
+     Messages delivered in ``steering`` mode SHALL be archived (or unlinked when
+     ``jarvis.messages.logging`` is ``false``) only after the Agent Host
+     confirms acceptance of the steering ``chat/pendingMessageSet``; an
+     acknowledgement timeout or rejection SHALL leave the inbox records intact
+     and SHALL NOT report confirmed delivery.
+   * AC-8: ``jarvis_receiveMessage`` SHALL remain registered as a passive legacy
+     tool with unchanged schema and atomic pop semantics
+     (``REQ_COM_CAPABILITY`` AC-11) for manual inbox draining (such as when
+     automatic delivery is paused).
 
 .. req:: Only Jarvis Writes Into an Actor Chat
    :id: REQ_COM_INJECT
@@ -194,17 +232,19 @@ Actor Communication Requirements
 
    **Description:**
    Text that Jarvis writes into an Actor chat in the voice of the User SHALL be
-   one of a fixed set of texts defined by Jarvis.
+   limited to Jarvis-defined start-up instructions and Jarvis-framed Actor
+   message deliveries.
 
    **Acceptance Criteria:**
 
-   * AC-1: The fixed texts are the start-up instruction of the Actor
-     (``US_COM_NAME`` AC-3) and the announcement of ``REQ_COM_NOTIFY``. The name
-     of the chat (``US_COM_NAME`` AC-1) is set directly and is no text written
-     into the chat.
+   * AC-1: The permitted chat writes are the start-up instruction of the Actor
+     (``US_COM_NAME`` AC-3) and direct message deliveries framed with the Jarvis
+     message preamble of ``REQ_COM_NOTIFY`` AC-1. The name of the chat
+     (``US_COM_NAME`` AC-1) is set directly and is no text written into the
+     chat.
    * AC-2: The function that writes into a chat is internal to Jarvis. It is
-     not offered as a tool, command or setting, and its text is chosen from the
-     fixed texts of AC-1.
+     not offered as a tool, command, or setting, and no caller outside the
+     client may inject arbitrary unframed text.
    * AC-3: Each text that Jarvis writes into an Actor chat runs with the agent
      of the Actor.
 
@@ -347,3 +387,101 @@ Actor Communication Requirements
    * AC-7: A click on an Actor in the message-flow diagram behaves as the label
      click of AC-3: it shows the chat when it exists and does nothing when it does
      not (``REQ_FLOW_ACTORCLICK``).
+
+.. req:: Shared AHP Automations Adapter
+   :id: REQ_COM_AUTOMATIONS
+   :status: implemented
+   :priority: optional
+   :links: US_MSG_REMINDERS; US_AUT_HEARTBEAT; REQ_COM_CLIENT; REQ_COM_AGENTHOST
+
+   **Description:**
+   The Jarvis AHP Client SHALL provide one shared adapter for the Agent Host
+   automations catalog (``ahp-automations://``) used by both Reminders and
+   Heartbeats. Both features SHALL schedule, list, remove, and observe
+   automations exclusively through this single interface; a second delivery
+   path, timer loop, or local YAML persistence store for either feature is
+   forbidden.
+
+   **Acceptance Criteria:**
+
+   * AC-1: On connection, the adapter SHALL subscribe to ``ahp-automations://``,
+     parse ``entries``, ``automation/set``, and ``automation/removed`` directly
+     from the Agent Host wire shape (``resource``,
+     ``definition.{title, message, session, enabled, triggers, _meta}``,
+     ``runs[].lifecycle.status``, ``nextRunAt``, ``createdAt``), and expose
+     only Jarvis-tagged entries belonging to this workspace
+     (``definition._meta['jarvis.kind']`` equal to ``'reminder'`` or
+     ``'heartbeat'``, scoped by ``_meta['jarvis.workspace']`` matching the
+     canonical normalized workspace root, or fallback to normalized
+     ``workingDirectories`` when ``jarvis.workspace`` is absent). When a client
+     has no established workspace root (folderless window), it SHALL own zero
+     workspace entries (``list()`` returns ``[]`` and no foreign completions or
+     mutations are processed). Entries from other workspaces and non-Jarvis
+     automations SHALL be ignored so distinct windows sharing one Host never
+     list, replace, update, remove, or re-arm each other's automations.
+   * AC-2: Scheduling an automation SHALL dispatch ``automation/createRequested``
+     on ``ahp-automations://`` with top-level ``{ resource, definition }``
+     (never nested under ``automation``; only inbound ``automation/set``
+     broadcasts wrap the entry under ``automation``), a ``oneTime`` trigger,
+     ``enabled: true``
+     (scheduled chats must be enabled on creation),
+     ``message.origin.kind: 'automation'``,
+     ``_meta['vscode.scheduledChat'].conversation: { session, chat }`` targeting
+     the Actor's existing chat, ``_meta['jarvis.kind']``,
+     ``_meta['jarvis.actor']``, ``_meta['jarvis.id']``,
+     ``_meta['jarvis.workspace']``, and any caller metadata (such as heartbeat
+     name, schedule, and run counter). Message text SHALL carry the kind
+     preamble (``[Jarvis Reminder]`` for reminders, ``[Jarvis Heartbeat]`` for
+     heartbeats, followed by a single space). Updating an existing automation
+     in place (for example Pause/Resume) SHALL dispatch
+     ``automation/updateRequested`` with ``{ resource, changes }`` preserving
+     ``_meta['vscode.scheduledChat']``. ``schedule`` SHALL confirm success via
+     the Host's server-broadcast ``automation/set`` for that ``resource``
+     (which carries no client ``origin``). ``update`` SHALL confirm success
+     only when a non-rejected server-broadcast ``automation/set`` for that
+     ``resource`` actually reflects every requested change (``enabled``,
+     ``triggers`` ``runAt``, and requested ``jarvis.*`` ``_meta`` keys) — an
+     unrelated lifecycle broadcast on the same ``resource`` MUST NOT settle the
+     pending ``update`` waiter before the Host's real acceptance or rejection.
+     Both SHALL update local state from that canonical Host entry; if the Host
+     publishes an action envelope with ``rejectionReason`` matching
+     ``origin.{clientId, clientSeq}`` or fails to confirm before
+     timeout/disconnect, the call SHALL reject with an actionable error, SHALL
+     NOT apply the rejected action to local state, and SHALL NOT leave phantom
+     local state.
+   * AC-3: Removing an automation SHALL dispatch ``automation/removed`` on
+     ``ahp-automations://`` with ``{ resource }``, resolving by ``resource`` or
+     by Jarvis ``id`` within the workspace-scoped catalog, and SHALL confirm
+     success via the Host's non-rejected server-broadcast ``automation/removed``
+     for that ``resource`` (no ``origin``, no ``rejectionReason``). If the Host
+     publishes a ``rejectionReason`` (which carries the original
+     ``automation/removed`` action) or times out, the call SHALL reject and
+     SHALL NOT delete the local catalog entry.
+   * AC-4: The adapter SHALL notify subscribers on catalog changes
+     (``onChanged``) and emit a deduplicated completion notification
+     (``onCompleted``, at most once per ``resource`` per listener per connection)
+     when a workspace-owned entry reports ``runs[].lifecycle.status === 'completed'``
+     — both on live ``automation/set`` notifications AND when recovering
+     already-completed entries present in the initial/reconnect ``subscribe``
+     snapshot. On ``detach()`` / reconnect ``attach()``, the adapter SHALL
+     reset its per-connection completion delivery sets so any completed entry
+     still present in the Host catalog after a failed or interrupted transition
+     is retried on reconnect (while genuinely finished entries were already
+     removed and will not replay). During ``attach()``, the adapter SHALL mark
+     itself available (``isAvailable() === true``) **before** invoking
+     ``onCompleted`` listeners (while buffering completions for listeners that
+     register later), so pre-registered listeners can act immediately without
+     availability errors. For recurring Heartbeat re-arms, the adapter SHALL
+     support a caller-supplied deterministic ``resource`` / ``creationId`` so
+     concurrent windows on the same workspace converge on one single successor
+     automation.
+   * AC-5: When disconnected from the Agent Host or when the host rejects
+     ``subscribe('ahp-automations://')`` (``automation/*`` unsupported), the
+     adapter SHALL mark automations unavailable, log one warning, fail open on
+     reads/views (returning ``[]`` without raising an error dialog), and fail
+     explicitly on writes (``schedule``, ``remove``) with an actionable error
+     message — never falling back to local files or local timers.
+   * AC-6: Both Reminders and Heartbeats SHALL share this one adapter interface
+     (``AhpAutomationsPort``); no second scheduling or delivery path SHALL
+     exist.
+

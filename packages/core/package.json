@@ -2,7 +2,7 @@
   "name": "jarvis-core",
   "displayName": "Jarvis Core",
   "description": "Jarvis core — sessions, messaging, reminders, heartbeat, engine",
-  "version": "0.40.0",
+  "version": "0.41.0",
   "publisher": "enthali",
   "icon": "resources/jarvis-128.png",
   "keywords": [
@@ -93,12 +93,12 @@
         {
           "id": "jarvisReminders",
           "name": "Reminders",
-          "when": "config.jarvis.messages.enabled == true && config.jarvis.reminders.enabled == true"
+          "when": "config.jarvis.messages.enabled == true && config.jarvis.reminders.enabled == true && config.jarvis.reminders.showInView == true"
         },
         {
           "id": "jarvisHeartbeat",
           "name": "Heartbeat",
-          "when": "config.jarvis.heartbeat.enabled == true"
+          "when": "config.jarvis.heartbeat.enabled == true && config.jarvis.heartbeat.showInView == true"
         },
         {
           "id": "jarvisResources",
@@ -108,7 +108,6 @@
       ]
     },
     "commands": [
-      { "command": "jarvis.runHeartbeatJob", "title": "Jarvis: Run Heartbeat Job" },
       { "command": "jarvis.sendMessages", "title": "Jarvis: Send Messages to Chat Session", "icon": "$(debug-start)" },
       { "command": "jarvis.pauseDelivery", "title": "Pause Auto-Delivery", "icon": "$(debug-pause)" },
       { "command": "jarvis.resumeDelivery", "title": "Resume Auto-Delivery", "icon": "$(play)" },
@@ -122,21 +121,21 @@
       { "command": "jarvis.listModels", "title": "Jarvis: List Language Models" },
       { "command": "jarvis.pauseHeartbeatJob", "title": "Jarvis: Pause Heartbeat Job", "icon": "$(debug-pause)" },
       { "command": "jarvis.resumeHeartbeatJob", "title": "Jarvis: Resume Heartbeat Job", "icon": "$(debug-continue)" },
+      { "command": "jarvis.cancelHeartbeatJob", "title": "Jarvis: Cancel Heartbeat Job", "icon": "$(trash)" },
       { "command": "jarvis.refreshHeartbeat", "title": "Jarvis: Refresh Heartbeat", "icon": "$(refresh)" },
       { "command": "jarvis.filterMessagesPendingOn", "title": "Show Only Pending Messages", "icon": "$(filter)" },
       { "command": "jarvis.filterMessagesPendingOff", "title": "Show All Actors", "icon": "$(filter-filled)" },
-      { "command": "jarvis.sortActorsByPriorityOn", "title": "Sort Actors by Priority", "icon": "$(sort-precedence)" },
-      { "command": "jarvis.sortActorsByPriorityOff", "title": "Sort Actors Alphabetically", "icon": "$(case-sensitive)" },
+      { "command": "jarvis.sortActorsPriorityAlpha", "title": "Sort: Alphabetical — Click for Priority + Alphabetical", "icon": "$(case-sensitive)" },
+      { "command": "jarvis.sortActorsPriorityRecent", "title": "Sort: Priority + Alphabetical — Click for Priority + Last Active", "icon": "$(sort-precedence)" },
+      { "command": "jarvis.sortActorsAlphabetical", "title": "Sort: Priority + Last Active — Click for Alphabetical", "icon": "$(clock)" },
       { "command": "jarvis.forceReleaseResource", "title": "Force Release", "icon": "$(unlock)" },
       { "command": "jarvis.removeResourceWaiter", "title": "Remove from Queue", "icon": "$(trash)" },
       { "command": "jarvis.revealInExplorer", "title": "Reveal in Explorer" },
       { "command": "jarvis.revealInOS", "title": "Reveal in File Explorer" },
       { "command": "jarvis.openInTerminal", "title": "Open in Terminal" },
-      { "command": "jarvis.openHeartbeatJob", "title": "Jarvis: Open Heartbeat Job" },
       { "command": "jarvis.openMessageFile", "title": "Jarvis: Open Message File" },
       { "command": "jarvis.openActorFile", "title": "Jarvis: Open Actor File" },
       { "command": "jarvis.openActorRecentFileWith", "title": "Open With..." },
-      { "command": "jarvis.openReminderFile", "title": "Jarvis: Open Reminder File" },
       { "command": "jarvis.cancelReminder", "title": "Jarvis: Cancel Reminder", "icon": "$(trash)" },
       { "command": "jarvis.copyPath", "title": "Copy Path" },
       { "command": "jarvis.copyFullPath", "title": "Copy Full Path" },
@@ -151,21 +150,21 @@
         { "command": "jarvis.runJob", "when": "false" },
         { "command": "jarvis.pauseHeartbeatJob", "when": "false" },
         { "command": "jarvis.resumeHeartbeatJob", "when": "false" },
+        { "command": "jarvis.cancelHeartbeatJob", "when": "false" },
         { "command": "jarvis.refreshHeartbeat", "when": "false" },
         { "command": "jarvis.filterMessagesPendingOn", "when": "false" },
         { "command": "jarvis.filterMessagesPendingOff", "when": "false" },
-        { "command": "jarvis.sortActorsByPriorityOn", "when": "false" },
-        { "command": "jarvis.sortActorsByPriorityOff", "when": "false" },
+        { "command": "jarvis.sortActorsPriorityAlpha", "when": "false" },
+        { "command": "jarvis.sortActorsPriorityRecent", "when": "false" },
+        { "command": "jarvis.sortActorsAlphabetical", "when": "false" },
         { "command": "jarvis.forceReleaseResource", "when": "false" },
         { "command": "jarvis.removeResourceWaiter", "when": "false" },
         { "command": "jarvis.revealInExplorer", "when": "false" },
         { "command": "jarvis.revealInOS", "when": "false" },
         { "command": "jarvis.openInTerminal", "when": "false" },
-        { "command": "jarvis.openHeartbeatJob", "when": "false" },
         { "command": "jarvis.openMessageFile", "when": "false" },
         { "command": "jarvis.openActorFile", "when": "false" },
         { "command": "jarvis.openActorRecentFileWith", "when": "false" },
-        { "command": "jarvis.openReminderFile", "when": "false" },
         { "command": "jarvis.pauseDelivery", "when": "false" },
         { "command": "jarvis.resumeDelivery", "when": "false" },
         { "command": "jarvis.cancelReminder", "when": "false" },
@@ -177,8 +176,9 @@
       "view/title": [
         { "command": "jarvis.newActor", "when": "view == jarvisActors", "group": "navigation@1" },
         { "command": "jarvis.rescan", "when": "view == jarvisActors", "group": "navigation@2" },
-        { "command": "jarvis.sortActorsByPriorityOn", "when": "view == jarvisActors && !jarvis.actors.sortByPriority", "group": "navigation@3" },
-        { "command": "jarvis.sortActorsByPriorityOff", "when": "view == jarvisActors && jarvis.actors.sortByPriority", "group": "navigation@3" },
+        { "command": "jarvis.sortActorsPriorityAlpha", "when": "view == jarvisActors && jarvis.actors.sortMode != 'priority-alpha' && jarvis.actors.sortMode != 'priority-recent'", "group": "navigation@3" },
+        { "command": "jarvis.sortActorsPriorityRecent", "when": "view == jarvisActors && jarvis.actors.sortMode == 'priority-alpha'", "group": "navigation@3" },
+        { "command": "jarvis.sortActorsAlphabetical", "when": "view == jarvisActors && jarvis.actors.sortMode == 'priority-recent'", "group": "navigation@3" },
         { "command": "jarvis.refreshHeartbeat", "when": "view == jarvisHeartbeat", "group": "navigation@1" },
         { "command": "jarvis.filterMessagesPendingOn", "when": "view == jarvisMessages && !jarvis.messages.filterPending", "group": "navigation@1" },
         { "command": "jarvis.filterMessagesPendingOff", "when": "view == jarvisMessages && jarvis.messages.filterPending", "group": "navigation@1" }
@@ -194,6 +194,8 @@
         { "command": "jarvis.runJob", "when": "viewItem == heartbeatJobPaused", "group": "inline" },
         { "command": "jarvis.pauseHeartbeatJob", "when": "viewItem == heartbeatJob", "group": "inline" },
         { "command": "jarvis.resumeHeartbeatJob", "when": "viewItem == heartbeatJobPaused", "group": "inline" },
+        { "command": "jarvis.cancelHeartbeatJob", "when": "viewItem == heartbeatJob", "group": "inline" },
+        { "command": "jarvis.cancelHeartbeatJob", "when": "viewItem == heartbeatJobPaused", "group": "inline" },
         { "command": "jarvis.cancelReminder", "when": "viewItem == jarvisReminder", "group": "inline" },
         { "command": "jarvis.openActorSession", "when": "viewItem == jarvisActor", "group": "open" },
         { "command": "jarvis.revealInExplorer", "when": "viewItem == jarvisActor", "group": "context-actions" },
@@ -248,7 +250,7 @@
           "jarvis.actor.autoProvision": {
             "type": "boolean",
             "default": true,
-            "description": "Automatically provision bundled actor instruction files into the workspace on activation. Default true — set to false in workspaces that do not use Jarvis actors to remove them."
+            "description": "Automatically provision bundled actor instruction files and skills into the workspace on activation. Default true — set to false in workspaces that do not use Jarvis actors to remove them."
           }
         }
       },
@@ -257,7 +259,11 @@
         "properties": {
           "jarvis.messages.enabled": { "type": "boolean", "default": true, "description": "Enable the Messages feature." },
           "jarvis.messages.logging": { "type": "boolean", "default": true, "description": "When enabled, received messages and outgoing messages sent to another workspace are archived in .jarvis/messages/archive/ (used by Message Flow and Log Viewer)." },
-          "jarvis.messages.deliveryMode": { "type": "string", "enum": ["queued", "steering"], "default": "queued", "description": "How automatic message notifications enter Actor chats. Queued waits behind the current turn; steering delivers into an active turn." }
+          "jarvis.messages.deliveryMode": { "type": "string", "enum": ["queued", "steering"], "default": "queued", "description": "How automatic message notifications enter Actor chats. Queued waits behind the current turn; steering delivers into an active turn." },
+          "jarvis.messages.logReminders": { "type": "boolean", "default": true, "description": "When message logging is enabled, archive delivered Reminders in .jarvis/messages/archive/." },
+          "jarvis.messages.logHeartbeats": { "type": "boolean", "default": true, "description": "When message logging is enabled, archive delivered Heartbeats in .jarvis/messages/archive/." },
+          "jarvis.messages.logUserPrompts": { "type": "boolean", "default": true, "description": "When message logging is enabled, archive User prompts sent to an Actor's chat in .jarvis/messages/archive/ (metadata only unless jarvis.messages.logUserPromptContent is enabled)." },
+          "jarvis.messages.logUserPromptContent": { "type": "boolean", "default": false, "description": "Include prompt text when archiving User prompts (jarvis.messages.logUserPrompts). When false, User prompt entries are archived with empty text." }
         }
       },
       {
@@ -276,6 +282,8 @@
         "title": "Heartbeat",
         "properties": {
           "jarvis.heartbeat.enabled": { "type": "boolean", "default": true, "description": "Enable the Heartbeat scheduler." },
+          "jarvis.heartbeat.showInView": { "type": "boolean", "default": true, "description": "Show the Heartbeat sidebar view. Display only — hiding the view does not disable Heartbeats or affect scheduling or delivery." },
+          "jarvis.heartbeat.showInActorTree": { "type": "boolean", "default": true, "description": "Show Heartbeats under each Actor's Automations node. Display only — does not disable Heartbeats or affect scheduling or delivery." },
           "jarvis.heartbeatInterval": { "type": "number", "default": 60, "minimum": 10, "description": "Heartbeat scheduler tick interval in seconds." },
           "jarvis.scanInterval": { "type": "number", "default": 2, "minimum": 0, "description": "Background rescan interval in minutes (0 = disabled)." }
         }
@@ -283,7 +291,9 @@
       {
         "title": "Reminders",
         "properties": {
-          "jarvis.reminders.enabled": { "type": "boolean", "default": true, "description": "Enable the Reminders sub-feature." }
+          "jarvis.reminders.enabled": { "type": "boolean", "default": true, "description": "Enable the Reminders sub-feature." },
+          "jarvis.reminders.showInView": { "type": "boolean", "default": true, "description": "Show the Reminders sidebar view. Display only — hiding the view does not disable Reminders or affect scheduling or delivery." },
+          "jarvis.reminders.showInActorTree": { "type": "boolean", "default": true, "description": "Show Reminders under each Actor's Automations node. Display only — does not disable Reminders or affect scheduling or delivery." }
         }
       },
       {
@@ -326,15 +336,15 @@
       {
         "name": "jarvis_registerJob",
         "displayName": "Register Heartbeat Job",
-        "modelDescription": "jarvis_core: Registers (or updates) a heartbeat job.",
+        "modelDescription": "jarvis_core: Registers or replaces an Actor Heartbeat using an AHP automation.",
         "canBeReferencedInPrompt": true, "toolReferenceName": "jarvis_core_registerJob", "icon": "$(add)",
-        "inputSchema": { "type": "object", "required": ["name", "schedule", "steps"], "properties": { "name": { "type": "string" }, "schedule": { "type": "string" }, "steps": { "type": "array", "items": { "type": "object", "required": ["type"], "properties": { "type": { "type": "string" }, "run": { "type": "string" }, "prompt": { "type": "string" }, "outputFile": { "type": "string" }, "append": { "type": "boolean" }, "outputVar": { "type": "string", "description": "Name under which this step's output is available to later steps as ${NAME}." }, "vendor": { "type": "string", "description": "Agent step: vendor of the language model, exactly as returned by jarvis_listModels." }, "model": { "type": "string", "description": "Agent step: model id, exactly as returned by jarvis_listModels." }, "destination": { "type": "string" }, "sender": { "type": "string" }, "text": { "type": "string" } } } } } }
+        "inputSchema": { "type": "object", "required": ["name", "actor", "text"], "properties": { "name": { "type": "string" }, "actor": { "type": "string" }, "text": { "type": "string" }, "schedule": { "type": "string", "description": "Optional 5-field cron expression." }, "intervalSec": { "type": "integer", "minimum": 10, "description": "Optional interval in seconds; defaults to jarvis.heartbeatInterval." } } }
       },
       {
-        "name": "jarvis_unregisterJob",
-        "displayName": "Unregister Heartbeat Job",
-        "modelDescription": "jarvis_core: Removes a heartbeat job by name.",
-        "canBeReferencedInPrompt": true, "toolReferenceName": "jarvis_core_unregisterJob", "icon": "$(trash)",
+        "name": "jarvis_removeJob",
+        "displayName": "Remove Heartbeat Job",
+        "modelDescription": "jarvis_core: Removes an Actor Heartbeat by name or id.",
+        "canBeReferencedInPrompt": true, "toolReferenceName": "jarvis_core_removeJob", "icon": "$(trash)",
         "inputSchema": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string" } } }
       },
       {

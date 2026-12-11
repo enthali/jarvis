@@ -81,30 +81,23 @@ Explorer Requirements
      folders SHALL trigger a cache update
 
 
-.. req:: Open heartbeat.yaml at Job Line
+.. req:: Open Actor Chat on Heartbeat Click
    :id: REQ_EXP_HEARTBEAT_OPENFILE
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEATTREE; REQ_CFG_FIXEDPATHS
+   :links: US_AUT_HEARTBEATTREE; REQ_COM_AUTOMATIONS
 
    **Description:**
-   Clicking a Heartbeat Job node in the Heartbeat tree view SHALL open
-   ``heartbeat.yaml`` in the VS Code editor and reveal the line where that
-   job's definition begins.
+   Clicking a Heartbeat node in the Heartbeat sidebar view (or under an Actor's
+   ``Automations`` node) SHALL open or focus the target Actor's chat
+   (``jarvis.openMessageActorChat``). Legacy ``heartbeat.yaml`` file navigation
+   is retired.
 
    **Acceptance Criteria:**
 
-   * AC-1: The command is triggered by clicking the job node (``TreeItem.command``)
-   * AC-2: The file opened is the fixed heartbeat file ``.jarvis/heartbeat.yaml``,
-     obtained from the central path resolver (``REQ_CFG_FIXEDPATHS``,
-     ``REQ_CFG_PATHSINGLESOURCE``)
-   * AC-3: The revealed line is the first line in the file that contains the job
-     name (case-sensitive match against ``name:`` YAML key)
-   * AC-4: If the job name is not found in the file, the file opens at line 0
-     (start of file, fail-open)
-   * AC-5: The file is opened read-write (standard editor, no custom editor)
-   * AC-6: If no workspace is open or the file cannot be opened, the command
-     shows a warning notification and returns without opening a file
+   * AC-1: The action is triggered by clicking the Heartbeat node
+     (``TreeItem.command``) and focuses the target Actor's chat without
+     modifying the automation or the tree.
 
 
 .. req:: Open Messages File at Message Position
@@ -131,32 +124,20 @@ Explorer Requirements
      notification and returns without opening a file
 
 
-.. req:: Open Reminders File at Reminder Position
+.. req:: Open Actor Chat on Reminder Click
    :id: REQ_EXP_REMINDER_OPENFILE
    :status: implemented
    :priority: optional
-   :links: US_MSG_REMINDERS; REQ_CFG_PATHSINGLESOURCE
+   :links: US_MSG_REMINDERS; REQ_COM_AUTOMATIONS
 
    **Description:**
-   Clicking a reminder node in the "Reminders" sidebar view SHALL open
-   ``reminders.yaml`` in the VS Code editor and reveal the line of that
-   reminder entry.
+   Clicking a reminder node in the "Reminders" sidebar view (or under an
+   Actor's ``Automations`` node) SHALL open or focus the target Actor's chat
+   (``jarvis.openMessageActorChat``). Legacy ``reminders.yaml`` file navigation
+   is retired.
 
    **Acceptance Criteria:**
 
-   * AC-1: The command is triggered by clicking the reminder node
-     (``TreeItem.command``)
-   * AC-2: The file opened SHALL be the one reminders are persisted to
-     (``REQ_MSG_REMINDERS_PERSIST``), obtained from the central path resolver
-     (``REQ_CFG_PATHSINGLESOURCE``), not derived from the message queue path:
-     a derived path opens a different file from the one the store writes as
-     soon as the two locations differ, and ``REQ_CFG_MSGDIR`` moves the queue
-     into ``.jarvis/messages/`` while ``reminders.yaml`` stays in ``.jarvis/``.
-   * AC-3: The revealed line contains the matching ``id: <uuid>`` entry of
-     the clicked reminder
-   * AC-4: If the matching id cannot be found, the file opens at line 0
-     (fail-open)
-   * AC-5: The file is opened read-write (standard editor, no custom editor)
-   * AC-6: If ``reminders.yaml`` is missing (or no workspace is open), or the
-     file cannot be opened, the command shows a warning notification and
-     returns without opening a file
+   * AC-1: The action is triggered by clicking the reminder node
+     (``TreeItem.command``) and focuses the target Actor's chat without
+     modifying the reminder or the tree.

@@ -6,6 +6,7 @@ import {
     buildFileTree, extractRecentFileTouches, groupRecentFilesByDay, groupRecentFilesFlat,
 } from '../../packages/core/src/engine/ahp/recentFiles';
 import { ActorTreeProvider } from '../../packages/core/src/engine/actors/actorTreeProvider';
+import type { ActorTreeScanner } from '../../packages/core/src/engine/actors/actorTreeProvider';
 import { MessagePath } from '../../packages/core/src/engine/ahp/messagePath';
 import * as vscode from 'vscode';
 
@@ -121,7 +122,7 @@ describe('SPEC_ACTOR_RECENTFILES: pure extraction and grouping', () => {
         it('does not query history when both display toggles are disabled', async () => {
             const actor = { id: 'a1', name: 'Alpha', summary: 'A', folder: '/actor', address: 'Alpha', worktree: undefined };
             let reads = 0;
-            const scanner: any = { actors: [actor], getActor: (id: string) => id === actor.id ? actor : undefined };
+            const scanner: ActorTreeScanner = { actors: [actor], getActor: (id: string) => id === actor.id ? actor : undefined };
             const provider = new ActorTreeProvider(scanner, { state: () => 'idle' }, {
                 readActorChatHistory: async () => { reads++; return undefined; },
                 workingFolder: () => '/ws',
@@ -143,7 +144,7 @@ describe('SPEC_ACTOR_RECENTFILES: pure extraction and grouping', () => {
             [false, true, ['actorRecentDay']],
         ])('applies independent recent-file visibility toggles', async (showTouched, showByDate, expected) => {
             const actor = { id: 'a1', name: 'Alpha', summary: 'A', folder: '/actor', address: 'Alpha', worktree: undefined };
-            const scanner: any = { actors: [actor], getActor: (id: string) => id === actor.id ? actor : undefined };
+            const scanner: ActorTreeScanner = { actors: [actor], getActor: (id: string) => id === actor.id ? actor : undefined };
             const now = Date.now();
             const provider = new ActorTreeProvider(scanner, { state: () => 'idle' }, {
                 readActorChatHistory: async () => ({
@@ -166,7 +167,7 @@ describe('SPEC_ACTOR_RECENTFILES: pure extraction and grouping', () => {
 
         it('expands today, collapses older days, and refreshes a chat only while its Actor is expanded', async () => {
             const actor = { id: 'a1', name: 'Alpha', summary: 'A', folder: '/actor', address: 'Alpha', worktree: undefined };
-            const scanner: any = { actors: [actor], getActor: (id: string) => id === actor.id ? actor : undefined };
+            const scanner: ActorTreeScanner = { actors: [actor], getActor: (id: string) => id === actor.id ? actor : undefined };
             const now = new Date(2026, 11, 9, 12, 0).getTime();
             const file = __filename;
             const provider = new ActorTreeProvider(scanner, { state: () => 'idle' }, {
@@ -208,6 +209,72 @@ describe('SPEC_ACTOR_RECENTFILES: pure extraction and grouping', () => {
             provider.actorExpanded(actorNode, false);
             provider.refreshChat('chat-1');
             expect(refreshed).toHaveLength(2);
+        });
+
+        it('shows five newest days directly and groups older active days under a collapsed Older node', async () => {
+            const actor = { id: 'a1', name: 'Alpha', summary: 'A', folder: '/actor', address: 'Alpha', worktree: undefined };
+            const scanner: ActorTreeScanner = { actors: [actor], getActor: (id: string) => id === actor.id ? actor : undefined };
+            const now = new Date(2026, 11, 9, 12, 0).getTime();
+            const file = __filename;
+            const turns = Array.from({ length: 7 }, (_, index) => ({
+                startedAt: new Date(2026, 11, 9 - index, 12, 0).getTime(),
+                parts: [{ toolName: 'view', toolInput: { path: file } }],
+            }));
+            const provider = new ActorTreeProvider(scanner, { state: () => 'idle' }, {
+                readActorChatHistory: async () => ({ chat: 'chat-1', turns }),
+                workingFolder: () => path.dirname(file),
+                days: () => 14,
+                showTouched: () => false,
+                showByDate: () => true,
+                hideContext: () => false,
+                now: () => now,
+            });
+
+            const children = await provider.getChildren({ kind: 'actor', id: actor.id });
+            const directDays = children.filter(node => node.kind === 'actorRecentDay');
+            const older = children.find(node => node.kind === 'actorRecentOlder');
+
+            expect(directDays.map(node => node.dayKey)).toEqual([
+                '2026-12-09', '2026-12-08', '2026-12-07', '2026-12-06', '2026-12-05',
+            ]);
+            expect(provider.getTreeItem(older!)).toMatchObject({
+                label: 'Older',
+                description: '2 days',
+                collapsibleState: vscode.TreeItemCollapsibleState.Collapsed,
+                contextValue: 'jarvisActorRecentOlder',
+            });
+            expect((await provider.getChildren(older!)).map(node => node.kind === 'actorRecentDay' ? node.dayKey : node.kind))
+                .toEqual(['2026-12-04', '2026-12-03']);
+        });
+
+        it.each([[5, false], [6, true]])('applies the direct-day boundary at %i active days', async (dayCount, hasOlder) => {
+            const actor = { id: 'a1', name: 'Alpha', summary: 'A', folder: '/actor', address: 'Alpha', worktree: undefined };
+            const scanner: ActorTreeScanner = { actors: [actor], getActor: (id: string) => id === actor.id ? actor : undefined };
+            const now = new Date(2026, 11, 9, 12, 0).getTime();
+            const turns = Array.from({ length: dayCount }, (_, index) => ({
+                startedAt: new Date(2026, 11, 9 - index, 12, 0).getTime(),
+                parts: [{ toolName: 'view', toolInput: { path: __filename } }],
+            }));
+            const provider = new ActorTreeProvider(scanner, { state: () => 'idle' }, {
+                readActorChatHistory: async () => ({
+                    chat: 'chat-1',
+                    turns,
+                }),
+                workingFolder: () => path.dirname(__filename),
+                days: () => 14,
+                showTouched: () => false,
+                showByDate: () => true,
+                hideContext: () => false,
+                now: () => now,
+            });
+
+            const children = await provider.getChildren({ kind: 'actor', id: actor.id });
+            expect(children.filter(node => node.kind === 'actorRecentDay')).toHaveLength(5);
+            expect(children.some(node => node.kind === 'actorRecentOlder')).toBe(hasOlder);
+            if (hasOlder) {
+                const older = children.find(node => node.kind === 'actorRecentOlder')!;
+                expect(provider.getTreeItem(older).description).toBe('1 day');
+            }
         });
     });
 

@@ -34,9 +34,9 @@ NOT RUN, not PASS.
 
    3. **When** ``TestSender`` releases ``uat-resource``
       **Then** the Resources view shows ``TestTarget`` as holder with reason
-      ``UAT next``, ``TestTarget`` receives a waiting message from ``Resource``
-      naming the resource and release reminder, and ``jarvis_receiveMessage``
-      returns that message through the standard inbox.
+      ``UAT next``, and ``TestTarget``'s chat receives the framed wake-up message
+      from ``Resource`` naming the resource and release reminder through the
+      standard inbox delivery path.
 
    4. **When** a third Actor queues behind ``TestTarget``, the User clicks
       **Force Release**, and later queues ``TestTarget`` behind another holder

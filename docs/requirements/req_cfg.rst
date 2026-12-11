@@ -45,20 +45,24 @@ Configuration Requirements
      left in ``heartbeat.yaml`` by an earlier version SHALL be removed
 
 
-.. req:: Configurable Heartbeat Tick Interval
+.. req:: Default Heartbeat Interval Setting
    :id: REQ_CFG_HEARTBEATINTERVAL
    :status: implemented
    :priority: optional
-   :links: US_CFG_HEARTBEAT
+   :links: US_CFG_HEARTBEAT; REQ_AUT_SCHEDULER
 
    **Description:**
-   The extension SHALL provide a VS Code setting to control how often the heartbeat
-   scheduler fires.
+   The extension SHALL provide ``jarvis.heartbeatInterval`` as the default
+   re-arm interval (in seconds) for AHP-backed Heartbeats that do not specify
+   an explicit schedule or cron expression.
 
    **Acceptance Criteria:**
 
-   * AC-1: ``jarvis.heartbeatInterval`` accepts integer seconds, minimum 10, default 60
-   * AC-2: A change to the interval takes effect at the start of the next tick cycle
+   * AC-1: ``jarvis.heartbeatInterval`` accepts integer seconds, minimum 10,
+     default 60.
+   * AC-2: When a Heartbeat without an explicit ``schedule``/``intervalSec`` is
+     scheduled or re-armed after completion, the next ``oneTime`` ``runAt``
+     SHALL be computed as ``now + jarvis.heartbeatInterval`` seconds.
 
 .. req:: Update Check Configuration
    :id: REQ_CFG_UPDATECHECK

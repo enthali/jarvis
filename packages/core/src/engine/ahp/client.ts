@@ -9,10 +9,15 @@ import { randomUUID } from 'crypto';
 import { AhpConnection, AhpRpcError } from './connection';
 import { scanRegistry, isPidAlive, describeEndpoint, type AgentHostEntry, type RegistryScan } from './registry';
 import {
-    MessagePath, type ActorChat, type ActorChatRequest, type ActorChatSummary, type MessagePathOptions,
+    MessagePath, type ActorChat, type ActorChatRequest, type ActorChatSummary, type DeliveryMessage, type MessagePathOptions,
 } from './messagePath';
 import { listAllSessions, ROOT, type AhpLog, type AhpSeverity, type HostLink, type SessionSummary } from './protocol';
 import { SessionState } from './sessionState';
+import {
+    AhpAutomationsAdapter,
+    type AhpAutomationsPort,
+    type JarvisAutomationTarget,
+} from './automations';
 
 export type { AhpLog, AhpSeverity };
 
@@ -31,6 +36,8 @@ export interface AhpClientOptions {
     connectTimeoutMs?: number;
     requestTimeoutMs?: number;
     isPidAlive?: (pid: number) => boolean;
+    automationsWorkspace?: string;
+    automationAckTimeoutMs?: number;
 }
 
 /** Versions offered after the one the registry entry names; the host picks the highest it speaks. */
@@ -59,9 +66,17 @@ export class AhpClient {
     private startTimer: NodeJS.Immediate | undefined;
     private readonly path: MessagePath | undefined;
     private readonly sessions = new SessionState();
+    readonly automations: AhpAutomationsPort;
+    private readonly automationAdapter: AhpAutomationsAdapter;
 
     constructor(private readonly options: AhpClientOptions) {
         this.path = options.messagePath ? new MessagePath(options.messagePath, (s, t) => this.log(s, t)) : undefined;
+        this.automationAdapter = new AhpAutomationsAdapter(
+            (s, t) => this.log(s, t),
+            options.automationsWorkspace,
+            options.automationAckTimeoutMs
+        );
+        this.automations = this.automationAdapter;
     }
 
     private log(severity: AhpSeverity, text: string): void {
@@ -86,6 +101,7 @@ export class AhpClient {
         this.wake?.();
         this.ready = false;
         this.path?.detach();
+        this.automationAdapter.detach();
         this.sessions.clear();
         this.connection?.close();
         this.connection = undefined;
@@ -110,13 +126,30 @@ export class AhpClient {
         return this.path.onToolCallComplete(listener);
     }
 
+    onUserPrompt(listener: (event: import('./messagePath').UserPromptEvent) => void): () => void {
+        if (!this.path) { return () => undefined; }
+        return this.path.onUserPrompt(listener);
+    }
+
     async findActorChat(actorName: string, workingFolder: string): Promise<string | undefined> { return this.needPath().findActorChat(actorName, workingFolder); }
 
     /** Finds the chat of an Actor by its name, or creates it. */
     async ensureActorChat(req: ActorChatRequest): Promise<ActorChat> { return this.needPath().ensureActorChat(req); }
 
+    async resolveActorTarget(req: ActorChatRequest): Promise<JarvisAutomationTarget> {
+        const actor = await this.ensureActorChat(req);
+        return this.needPath().resolveActorTarget(req.address, actor.session, req.workingFolder);
+    }
+
     /** Tells the chat of an Actor, creating it first when needed, that messages are waiting. */
-    async deliverAnnouncement(req: ActorChatRequest, count: number): Promise<ActorChat> { return this.needPath().deliverAnnouncement(req, count); }
+    async deliverMessages(req: ActorChatRequest, messages: DeliveryMessage[], allPending: DeliveryMessage[]): Promise<{ session: string; created: boolean; batchId: string; messageIds: string[] }> {
+        return this.needPath().deliverMessages(req, messages, allPending);
+    }
+
+    /** Compatibility seam for code that still requests the legacy waiting-text notification. */
+    async deliverAnnouncement(req: ActorChatRequest, count: number): Promise<ActorChat> {
+        return this.needPath().deliverAnnouncement(req, count);
+    }
 
     /** Publishes the message tools to the existing chats of the Actors of the workspace (again after the Actors changed). */
     async publishTools(): Promise<void> {
@@ -152,6 +185,7 @@ export class AhpClient {
                 const reason = await outcome.closed;
                 this.ready = false;
                 this.path?.detach();
+                this.automationAdapter.detach();
                 this.sessions.clear();
                 this.connection = undefined;
                 if (this.disposed) { return; }
@@ -263,16 +297,17 @@ export class AhpClient {
 
         if (this.disposed) { return; }
 
-        this.ready = true;
+        const link: HostLink = {
+            clientId,
+            request: (method, params) => conn.request(method, params),
+            dispatch: (channel, action) => conn.dispatch(channel, action),
+        };
+        await this.automationAdapter.attach(link);
         if (this.path) {
-            const link: HostLink = {
-                clientId,
-                request: (method, params) => conn.request(method, params),
-                dispatch: (channel, action) => conn.dispatch(channel, action),
-            };
             this.path.attach(link);
             void this.publishTools();
         }
+        this.ready = true;
     }
 
     private recordRoot(root: Record<string, unknown>): void {
@@ -309,6 +344,7 @@ export class AhpClient {
     private onNotification(method: string, params: unknown): void {
         this.sessions.notify(method, params);
         this.path?.handleNotification(method, params);
+        this.automationAdapter.handleNotification(method, params);
         if (method === 'auth/required') {
             this.log('warn', `host asks for authentication: ${compact(params, 800)}`);
         }

@@ -120,11 +120,12 @@ Actor User Stories
    * AC-9: This tree introduces no new setting; the existing
      ``jarvis.actors.folder`` is reused, with its default ``.jarvis/actors/``.
    * AC-10: Actors are sorted alphabetically by their displayed name
-     (case-insensitive) by default, and I can switch for the current session
-     to priority-first ordering (urgent status and add-on signals before
-     idle Actors, then alphabetically within the same priority) within the
-     root list and within each worktree group; the order returns to
-     alphabetical in a new session.
+     (case-insensitive) by default. I can cycle through three ordering modes —
+     alphabetical, priority-first with alphabetical tie-breaking (urgent status
+     and add-on signals before idle Actors), and priority-first with most
+     recently active tie-breaking — within the root list and within each
+     worktree group, and my chosen order is remembered for the workspace across
+     restarts.
    * AC-11: A refresh button in the ACTORS title bar triggers
      ``jarvis.rescan``, so I can force an immediate rescan (e.g. while
      testing) instead of waiting for the periodic one.
@@ -392,7 +393,7 @@ Actor User Stories
 
 .. story:: Actor Recent Files in ACTORS Tree
    :id: US_ACTOR_RECENTFILES
-   :status: approved
+   :status: implemented
    :tracked_by: MOD_ACTOR
    :priority: optional
    :links: US_ACTOR_TREE; US_ACTOR_FILES_TREE
@@ -407,9 +408,13 @@ Actor User Stories
 
    * AC-1: Expanding an Actor shows its Context node followed directly by a
      Touched node (with its own icon and file count, containing all touched
-     files in the window) and one date node per calendar day with touched
+     files in the window) and per-day date nodes for calendar days with touched
      files (newest day first, today expanded, earlier days collapsed, with a
-     calendar icon and file count); each view can be toggled independently.
+     calendar icon and file count); when more than five days have touched
+     files, only the five most recent days appear directly under the Actor and
+     all earlier days are grouped under a single collapsed Older node showing
+     the count of older days (when five or fewer days exist, no Older node
+     appears). Each view can be toggled independently.
    * AC-2: Only files that still exist and were touched within the configured
      day window appear; missing files and files outside the window are
      omitted, and qualifying history remains available after a VS Code
@@ -429,3 +434,39 @@ Actor User Stories
      actions update its recent files live.
    * AC-7: Only structured file actions are listed; files changed solely
      through shell commands are not shown.
+
+
+.. story:: Private Actor-Skills Convention
+   :id: US_ACTOR_SKILLS
+   :status: implemented
+   :tracked_by: MOD_ACTOR
+   :priority: optional
+   :links: US_ACTOR_ACTORS; US_MOD_ACTORRULES
+
+   **As a** Jarvis User,
+   **I want** a clear convention and shared authoring guide for an Actor to
+   turn a recurring, role-specific workflow into a durable private skill
+   compatible with shared skills,
+   **so that** an Actor can reliably repeat role-specific tasks across sessions,
+   adopt or promote skills without reformatting, and never leak personal
+   procedures into shared skills or store secrets.
+
+   **Acceptance Criteria:**
+
+   * AC-1: An Actor can store a recurring, role-specific procedure in its own
+     private skill collection using the same skill format as shared skills
+     (enabling straightforward migration between private and shared use) and
+     index it in its own memory with the skill's name and description so the
+     Actor discovers it on later turns, while only the owning Actor modifies
+     its own files.
+   * AC-2: Every newly authored procedure is captured from a real walkthrough
+     with the user and documents only observed steps, inputs, outputs,
+     pitfalls, and an observable success criterion — never guessed steps or
+     stored secrets — with untested branches explicitly marked.
+   * AC-3: The user can optionally agree to an independent cold test of a
+     captured procedure against a real example task without prior coaching and
+     receive an explicit outcome (skipped, blocked, failed, or passed).
+   * AC-4: Workspaces using Jarvis Actors receive the shared authoring skill
+     for building private Actor-Skills automatically (with opt-out alongside
+     the Actor rule set), while private role-specific skills stay cleanly
+     separated from shared skills intended for multiple Actors.

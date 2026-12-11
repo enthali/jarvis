@@ -152,8 +152,8 @@ Actor Requirements
      ``jarvisActor``.
    * AC-4: By default, Actor nodes SHALL be sorted alphabetically by their
      label, case-insensitive, in the order of ``REQ_ACTOR_WORKTREE`` AC-3.
-     When priority sorting is toggled on (AC-14), Actor nodes SHALL follow
-     the two-level priority order of AC-14.
+     When another sort mode is selected (AC-14), Actor nodes SHALL follow
+     the active sort mode of AC-14.
    * AC-5: Changing ``jarvis.actors.folder`` SHALL trigger an immediate
      rescan of the view (reactive-cache pattern of ``REQ_EXP_REACTIVECACHE``).
    * AC-6: A change to an Actor's ``actor.yaml`` content SHALL be reflected
@@ -180,15 +180,30 @@ Actor Requirements
    * AC-13: The view SHALL use the ``jarvis.actors.folder`` setting
      (default ``.jarvis/actors/``, ``REQ_CFG_FOLDERPATHS``) and introduce no
      further setting.
-   * AC-14: The view's title bar SHALL offer a single toggle button switching
-     between alphabetical order (default, session-only — not persisted across
-     VS Code restarts) and two-level priority order: first by icon/status
-     priority (``error`` > ``waiting`` > ``working`` > ``mark`` > ``indicator``
-     > ``idle``, ranking higher optional ``priority`` first within marks and
-     within indicators per ``REQ_ENG_ACTORMARK`` / ``REQ_ENG_ACTORINDICATOR``),
-     second alphabetically (case-insensitive). Sorting SHALL apply within root
-     Actors and within each worktree group, keeping root Actors above worktree
-     groups.
+   * AC-14: The view's title bar SHALL offer a single cycling button in one
+     slot that rotates through three sort modes — ``alphabetical`` (default),
+     ``priority-alpha``, and ``priority-recent`` — showing a distinct icon and
+     a tooltip that states both the active mode and the mode that clicking
+     switches to:
+
+     a. ``alphabetical``: alphabetical by label (case-insensitive).
+     b. ``priority-alpha``: primary order by icon/status priority
+        (``error`` > ``waiting`` > ``working`` > ``mark`` > ``indicator`` >
+        ``idle``, ranking higher optional ``priority`` first within marks and
+        within indicators per ``REQ_ENG_ACTORMARK`` /
+        ``REQ_ENG_ACTORINDICATOR``), secondary order alphabetical
+        (case-insensitive).
+     c. ``priority-recent``: primary order by the same icon/status priority,
+        secondary order by most recent session activity descending
+        (``SessionSummary.modifiedAt`` tracked per Actor), tertiary order
+        alphabetical (case-insensitive) for missing or equal timestamps.
+
+     Sorting SHALL apply within root Actors and within each worktree group,
+     keeping root Actors above worktree groups (worktree group order
+     unchanged). The active sort mode SHALL persist per workspace in
+     ``workspaceState`` across reloads, migrating any legacy boolean
+     ``sortByPriority`` state (``true`` → ``priority-alpha``; ``false`` or
+     unset → ``alphabetical``).
 
 .. req:: Create Actor Command
    :id: REQ_ACTOR_CREATE
@@ -729,9 +744,12 @@ Actor Requirements
    * AC-1: Every Actor node SHALL have ``collapsibleState = Collapsed``.
    * AC-2: An Actor node's children SHALL be, in order: an "Agent" category
      node (only when AC-4 holds), a "Context" category node (always), an
+     optional "Automations" category node (``REQ_ACTOR_AUTOMATIONS``), an
      optional "Touched" node (``REQ_ACTOR_RECENTFILES``), and optional
-     per-day date nodes (``REQ_ACTOR_RECENTFILES``). "Agent" and "Context"
-     SHALL be ``Collapsed`` and independently expandable.
+     per-day date nodes — up to the five most recent active days directly,
+     followed by a single collapsed "Older" node for any earlier active days
+     (``REQ_ACTOR_RECENTFILES``). "Agent", "Context", and "Automations" SHALL
+     be ``Collapsed`` and independently expandable.
    * AC-3: The "Context" category SHALL list the Actor folder recursively:
      every file and subfolder, sorted alphabetically (files and folders
      interleaved), including hidden (dot-prefixed) entries. Subfolders SHALL
@@ -770,7 +788,7 @@ Actor Requirements
 
 .. req:: Actor Recent Files Nodes
    :id: REQ_ACTOR_RECENTFILES
-   :status: approved
+   :status: implemented
    :priority: optional
    :links: US_ACTOR_RECENTFILES; REQ_ACTOR_TREE; REQ_ACTOR_FILES_TREE; REQ_COM_CLIENT; REQ_CFG_GROUPS
 
@@ -809,12 +827,21 @@ Actor Requirements
         ``collapsibleState = Collapsed``, containing all unique qualifying
         files touched in the window.
      b. ``jarvis.actors.recentFilesShowByDate`` (boolean, default ``true``):
-        appends one date node per local calendar day (``YYYY-MM-DD``, newest
-        day first) after ``Touched`` (or directly after ``Context`` when
+        appends per-day date nodes (``YYYY-MM-DD``, newest day first) after
+        ``Touched`` (or directly after ``Context`` / ``Automations`` when
         ``Touched`` is hidden), using the ``calendar`` codicon, a file-count
         description (including ``Today`` for today's date), and
         ``collapsibleState = Expanded`` for today and ``Collapsed`` for
         earlier days. Days with no remaining existing files SHALL be omitted.
+        When more than five active days exist within the window, only the five
+        most recent active days SHALL appear directly under the Actor node
+        (preserving ``Today`` expanded state), and all remaining older active
+        days (still ordered newest first, each ``Collapsed``) SHALL be grouped
+        under a single collapsed ``Older`` node whose description shows the
+        count of older days (``N day`` / ``N days``). When five or fewer active
+        days exist, all active days SHALL appear directly with no ``Older``
+        node. The five-day threshold is fixed and SHALL NOT introduce a new
+        user setting or transient filter state.
 
    * AC-4: Each candidate file path SHALL be checked for existence on disk on
      expansion; missing files SHALL be omitted. When
@@ -843,3 +870,119 @@ Actor Requirements
      node has been expanded, incoming ``chat/toolCallComplete`` notifications
      for that chat SHALL refresh the Actor's recent-file nodes live without
      introducing a persistent cache.
+
+
+.. req:: Actor Automations Node
+   :id: REQ_ACTOR_AUTOMATIONS
+   :status: implemented
+   :priority: optional
+   :links: US_MSG_REMINDERS; US_AUT_HEARTBEAT; REQ_ACTOR_TREE; REQ_ACTOR_FILES_TREE; REQ_COM_AUTOMATIONS
+
+   **Description:**
+   Each Actor node in the ACTORS tree SHALL show that Actor's Reminders and
+   Heartbeats together under one foldable ``Automations`` node backed by the
+   shared AHP automations adapter (``REQ_COM_AUTOMATIONS``).
+
+   **Acceptance Criteria:**
+
+   * AC-1: When an Actor has at least one Reminder or Heartbeat in
+     ``AhpAutomationsPort`` (matched by canonical Actor address/name), the
+     Actor node SHALL include a foldable ``Automations`` category node
+     (``collapsibleState = Collapsed``, ``contextValue = jarvisActorAutomations``)
+     showing the count of automations in its description. When the Actor has no
+     automations or AHP automations are unavailable, the ``Automations`` node
+     SHALL be omitted with no error.
+   * AC-2: Expanding ``Automations`` SHALL list both Reminders and Heartbeats
+     belonging to that Actor: Reminders with icon ``$(bell)`` and inline cancel
+     action (``contextValue = jarvisReminder``); Heartbeats with icon
+     ``$(pulse)`` (active) or ``$(debug-pause)`` (paused) and inline
+     pause/resume and cancel actions (``contextValue = heartbeatJob`` /
+     ``heartbeatJobPaused``).
+   * AC-3: Changes reported by ``AhpAutomationsPort.onChanged`` SHALL refresh
+     the ACTORS tree live so added, re-armed, paused, resumed, completed, or
+     cancelled automations appear or disappear without manual reload.
+   * AC-4: Inclusion of Reminders and Heartbeats under an Actor's
+     ``Automations`` node SHALL be independently controlled by two boolean
+     settings — ``jarvis.reminders.showInActorTree`` (default ``true``) and
+     ``jarvis.heartbeat.showInActorTree`` (default ``true``). When a setting is
+     ``false``, entries of that kind SHALL be omitted from the ``Automations``
+     node (and the ``Automations`` node itself SHALL be omitted when zero
+     visible entries remain for that Actor). Changing either setting SHALL
+     refresh the ACTORS tree live without reload and SHALL NOT disable either
+     feature or stop, cancel, or suppress scheduling or delivery.
+
+
+.. req:: Private Actor-Skills Convention
+   :id: REQ_ACTOR_SKILLS
+   :status: implemented
+   :priority: optional
+   :links: US_ACTOR_SKILLS; REQ_MOD_ACTORRULES
+
+   **Description:**
+   Jarvis SHALL define a private Actor-Skills layout compatible with standard
+   Copilot skills and SHALL ship a bundled Core meta-skill
+   (``jarvis-actor-building-actor-skills``) provisioned into
+   ``.github/skills/`` so any Actor can capture recurring, role-specific
+   workflows or adopt existing skills without adding Jarvis UI views, commands,
+   or custom runtime skill-execution tools.
+
+   **Acceptance Criteria:**
+
+   * AC-1 (Storage and frontmatter-mirrored index): Each private Actor-Skill
+     SHALL live at ``skills/<name>/SKILL.md`` inside the owning Actor's
+     directory — using standard Copilot skill YAML frontmatter (``name`` and
+     ``description``) and optional sibling folders (such as ``scripts/`` or
+     ``references/``) — and SHALL be indexed under a ``## Actor-Skills``
+     heading in the owning Actor's ``context.md``. Each index entry SHALL be
+     one concise line mirroring the skill's YAML frontmatter (``name`` and
+     ``description``) with a relative link inside the Actor directory
+     (``skills/<name>/SKILL.md``), added only after the file exists and
+     verified to resolve. Only the owning Actor SHALL modify its own directory.
+   * AC-2 (Walkthrough-first authoring): Before writing a new ``SKILL.md``
+     procedure, the Actor SHALL walk through the real task step by step with
+     the user. The procedure SHALL record only actually observed prerequisites,
+     inputs and outputs, URLs, sign-in path, UI labels, commands, output
+     locations, observed failure cases and fallbacks, and an observable success
+     criterion.
+   * AC-3 (Safety and honesty guardrails): The Actor SHALL NOT guess missing
+     steps and SHALL NOT store credentials, session tokens, or personalized
+     sign-in URLs in ``skills/<name>/SKILL.md`` or ``context.md``. Any untested
+     branch SHALL be explicitly marked as untested.
+   * AC-4 (Optional cold test): Cold testing SHALL be optional — a skill is
+     usable once authored and linked even when the cold test is skipped — and
+     SHALL begin only after the user explicitly agrees to both running the test
+     and the real example task. The Actor SHALL give a fresh subagent only the
+     ``SKILL.md`` file and the agreed task (no walkthrough notes or
+     conversation history) and SHALL report the result as ``skipped``,
+     ``blocked``, ``failed``, or ``passed``: ``passed`` ONLY when the subagent
+     meets the stated success criterion without coaching, and ``blocked`` when
+     a required tool or permission is unavailable (never ``passed``). When the
+     subagent gets stuck, the Actor verifies the missing detail, updates the
+     skill, and retests with a fresh subagent within the agreed scope.
+   * AC-5 (Boundary, migration, and commit hygiene): Capabilities intended for
+     multiple Actors SHALL be kept in shared ``.github/skills/`` rather than in
+     an individual Actor's ``skills/`` folder. Because both locations use the
+     same ``<name>/SKILL.md`` + YAML frontmatter shape, migrating a skill
+     between an Actor and shared ``.github/skills/`` SHALL require only moving
+     or copying the skill folder and adding or removing the matching
+     ``## Actor-Skills`` index line in ``context.md``. When an Actor's
+     directory is tracked in Git, changes for a new or updated Actor-Skill
+     SHALL be committed together.
+   * AC-6 (Delivery, provisioning, and user documentation):
+
+     * ``packages/core`` SHALL bundle ``assets/skills/jarvis-actor-building-actor-skills/SKILL.md``
+       encoding AC-1 through AC-5 (using a VS Code-compliant ``[a-z0-9-]+``
+       skill identifier matching its folder name) and SHALL provision it into
+       ``.github/skills/jarvis-actor-building-actor-skills/`` (and worktree
+       targets) via ``provisionModuleAssets`` under namespace ``jarvis-actor``,
+       gated by ``jarvis.actor.autoProvision`` (removing only manifest-owned
+       files cleanly when ``false``; separate per-skill opt-out is deferred to
+       a follow-up Change).
+     * The convention SHALL also be surfaced to every Actor via a concise rule
+       in the bundled ``jarvis-actor.memory.instructions.md`` (within the
+       combined conciseness budget of ``REQ_MOD_ACTORRULES`` AC-9) and
+       documented in full in ``docs/user guides/core.md`` (with a concise
+       summary in ``packages/core/README.md``).
+     * No Jarvis UI views, commands, or custom runtime skill-execution tools
+       SHALL be added beyond ``provisionModuleAssets`` wiring.
+

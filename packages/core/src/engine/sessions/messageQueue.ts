@@ -17,6 +17,7 @@ export interface QueuedMessage {
     text: string;        // message content
     timestamp: string;   // ISO 8601 UTC
     notified?: boolean;  // true after the auto-delivery announcement was handed to the Agent Host (inbox only)
+    batchId?: string;
     resourceWakeUpId?: string;
 }
 
@@ -75,12 +76,53 @@ function release(inbox: string, id: string): void {
 function inboxDir(messagesDir: string): string { return path.join(messagesDir, 'inbox'); }
 function archiveDir(messagesDir: string): string { return path.join(messagesDir, 'archive'); }
 
+function activityHash(dedupeKey: string): string {
+    return crypto.createHash('sha256').update(dedupeKey).digest('hex').slice(0, 16);
+}
+
+function publishActivity(
+    dir: string,
+    destination: string,
+    sender: string,
+    text: string,
+    timestamp: string,
+    dedupeKey: string
+): string {
+    fs.mkdirSync(dir, { recursive: true });
+    const hash = activityHash(dedupeKey);
+    const filename = `act-${hash}.json`;
+    const finalPath = path.join(dir, filename);
+    if (fs.existsSync(finalPath)) { return filename; }
+    const tmp = path.join(dir, `.${filename}.${process.pid}.${crypto.randomUUID()}.tmp`);
+    const message: QueuedMessage = { destination, sender, text, timestamp };
+    try {
+        fs.writeFileSync(tmp, JSON.stringify(message, null, 2));
+        try {
+            fs.linkSync(tmp, finalPath);
+        } catch (err) {
+            const code = (err as NodeJS.ErrnoException).code;
+            if (code === 'EEXIST') { return filename; }
+            throw err;
+        }
+        return filename;
+    } finally {
+        try { fs.unlinkSync(tmp); } catch (err) {
+            if (!isEnoent(err)) { throw err; }
+        }
+    }
+}
+
 /** Atomic publication: a hidden tmp file, then a rename into place. */
 function publish(dir: string, filename: string, content: string): void {
     fs.mkdirSync(dir, { recursive: true });
-    const tmp = path.join(dir, `.${filename}.tmp`);
-    fs.writeFileSync(tmp, content);
-    fs.renameSync(tmp, path.join(dir, filename));
+    const tmp = path.join(dir, `.${filename}.${process.pid}.${crypto.randomUUID()}.tmp`);
+    try {
+        fs.writeFileSync(tmp, content);
+        fs.renameSync(tmp, path.join(dir, filename));
+    } catch (error) {
+        fs.rmSync(tmp, { force: true });
+        throw error;
+    }
 }
 
 function isMessageFile(entry: fs.Dirent): boolean {
@@ -96,6 +138,7 @@ function parseMessage(dir: string, name: string): StoredMessage | undefined {
         }
         const message: StoredMessage = { id: name, destination: raw.destination, sender: raw.sender, text: raw.text, timestamp: raw.timestamp };
         if (raw.notified) { message.notified = true; }
+        if (typeof raw.batchId === 'string' && raw.batchId) { message.batchId = raw.batchId; }
         if (typeof raw.resourceWakeUpId === 'string') { message.resourceWakeUpId = raw.resourceWakeUpId; }
         return message;
     } catch (err) {
@@ -256,8 +299,18 @@ export function readQueue(messagesDir: string): StoredMessage[] {
 }
 
 /** Publishes one message atomically and returns its stored representation. */
-function publishMessage(dir: string, destination: string, sender: string, text: string, timestamp: string, resourceWakeUpId?: string): StoredMessage {
-    const id = `${timestampSafe(timestamp)}-${crypto.randomUUID()}.json`;
+function publishMessage(
+    dir: string,
+    destination: string,
+    sender: string,
+    text: string,
+    timestamp: string,
+    resourceWakeUpId?: string,
+    dedupeKey?: string
+): StoredMessage {
+    const id = dedupeKey
+        ? `act-${activityHash(dedupeKey)}.json`
+        : `${timestampSafe(timestamp)}-${crypto.randomUUID()}.json`;
     const message: QueuedMessage = { destination, sender, text, timestamp };
     if (resourceWakeUpId) { message.resourceWakeUpId = resourceWakeUpId; }
     publish(dir, id, JSON.stringify(message, null, 2));
@@ -277,9 +330,18 @@ export function appendMessageRecord(messagesDir: string, destination: string, se
 }
 
 /** Publishes one already-sent or received message atomically into archive/. */
-export function archiveMessage(messagesDir: string, destination: string, sender: string, text: string, timestamp: string = nextTimestamp()): string {
+export function archiveMessage(
+    messagesDir: string,
+    destination: string,
+    sender: string,
+    text: string,
+    timestamp: string = nextTimestamp(),
+    dedupeKey?: string
+): string {
     if (!messagesDir) { return ''; }
-    return publishMessage(archiveDir(messagesDir), destination, sender, text, timestamp).id;
+    const dir = archiveDir(messagesDir);
+    if (dedupeKey) { return publishActivity(dir, destination, sender, text, timestamp, dedupeKey); }
+    return publishMessage(dir, destination, sender, text, timestamp, undefined, dedupeKey).id;
 }
 
 /** Receives the oldest message of a destination: claimed through an exclusive marker, then moved to archive/ (or unlinked), so a concurrent receive can win it at most once. */
@@ -297,6 +359,7 @@ export function popMessage(messagesDir: string, destination: string, archive: bo
             if (!stored) { continue; } // received or deleted after the scan
             const body: QueuedMessage = { destination: stored.destination, sender: stored.sender, text: stored.text, timestamp: stored.timestamp };
             if (stored.notified) { body.notified = true; }
+            if (stored.batchId) { body.batchId = stored.batchId; }
             if (stored.resourceWakeUpId) { body.resourceWakeUpId = stored.resourceWakeUpId; }
             message = body;
             if (archive) {
@@ -305,6 +368,7 @@ export function popMessage(messagesDir: string, destination: string, archive: bo
             } else {
                 fs.unlinkSync(path.join(inbox, id));
             }
+
         } catch (err) {
             if (isEnoent(err)) { continue; } // the message was received or deleted after the scan
             throw err;
@@ -316,8 +380,40 @@ export function popMessage(messagesDir: string, destination: string, archive: bo
     return { message: null, remaining: 0 };
 }
 
+/** Consumes exact inbox IDs atomically under the same per-message claims used by popMessage. */
+export function consumeMessages(messagesDir: string, ids: readonly string[], archive: boolean = true): string[] {
+    if (!messagesDir || ids.length === 0) { return []; }
+    migrateLegacyMessageStore(messagesDir);
+    const inbox = inboxDir(messagesDir);
+    const consumed: string[] = [];
+    for (const id of new Set(ids)) {
+        assertMessageId(id);
+        if (!claim(inbox, id)) { continue; }
+        try {
+            const stored = parseMessage(inbox, id);
+            if (!stored) { continue; }
+            if (archive) {
+                fs.mkdirSync(archiveDir(messagesDir), { recursive: true });
+                fs.renameSync(path.join(inbox, id), path.join(archiveDir(messagesDir), id));
+            } else {
+                if (stored.batchId && !stored.batchId.startsWith('jarvis:')) {
+                    const hash = crypto.createHash('sha256').update(stored.batchId).digest('hex').slice(0, 16);
+                    fs.writeFileSync(path.join(inbox, `.jarvis-batch-${hash}`), '');
+                }
+                fs.unlinkSync(path.join(inbox, id));
+            }
+            consumed.push(id);
+        } catch (err) {
+            if (!isEnoent(err)) { throw err; }
+        } finally {
+            release(inbox, id);
+        }
+    }
+    return consumed;
+}
+
 /** Marks announced messages one file at a time under the receive claim, so a message that is received meanwhile stays received. */
-export function markNotified(messagesDir: string, ids: string[]): void {
+export function markNotified(messagesDir: string, ids: string[], batchId?: string): void {
     if (!messagesDir) { return; }
     const inbox = inboxDir(messagesDir);
     for (const id of ids) {
@@ -332,6 +428,7 @@ export function markNotified(messagesDir: string, ids: string[]): void {
                 continue;
             }
             body.notified = true;
+            if (batchId) { body.batchId = batchId; }
             const tmp = path.join(inbox, `.${id}.tmp`);
             fs.writeFileSync(tmp, JSON.stringify(body, null, 2));
             try { fs.renameSync(tmp, filePath); }
@@ -341,10 +438,27 @@ export function markNotified(messagesDir: string, ids: string[]): void {
                 const code = (err as NodeJS.ErrnoException).code;
                 if (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY') { throw err; }
             }
+
         } finally {
             release(inbox, id);
         }
     }
+}
+
+/** Returns inbox IDs durably committed to the confirmed queued batch. */
+export function lookupBatchIds(messagesDir: string, batchId: string): string[] {
+    if (!messagesDir || !batchId) { return []; }
+    return scanDir(inboxDir(messagesDir))
+        .filter(message => message.batchId === batchId)
+        .map(message => message.id);
+}
+
+/** Returns whether an archived inbox message was durably committed to the batch. */
+export function hasArchivedBatchId(messagesDir: string, batchId: string): boolean {
+    if (!messagesDir || !batchId) { return false; }
+    const hash = crypto.createHash('sha256').update(batchId).digest('hex').slice(0, 16);
+    if (fs.existsSync(path.join(inboxDir(messagesDir), `.jarvis-batch-${hash}`))) { return true; }
+    return scanDir(archiveDir(messagesDir)).some(message => message.batchId === batchId);
 }
 
 /** Deletes one pending message by id; archive/ is never touched. */
@@ -369,5 +483,6 @@ export function deleteByDestination(messagesDir: string, destination: string): v
 export function readArchive(messagesDir: string): StoredMessage[] {
     if (!messagesDir) { return []; }
     migrateLegacyMessageStore(messagesDir);
-    return scanDir(archiveDir(messagesDir));
+    return scanDir(archiveDir(messagesDir))
+        .sort((left, right) => left.timestamp.localeCompare(right.timestamp) || left.id.localeCompare(right.id));
 }

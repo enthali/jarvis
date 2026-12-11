@@ -34,7 +34,10 @@ function deliverySystem(actorAddresses: string[]) {
             return actorAddresses.filter(address => !paused.has(address));
         },
         isAutoDeliveryEnabled: address => !readDeliveryPaused(pausedPath).includes(address),
-        announce: async (destination, count) => { announced.push({ destination, count }); },
+        announce: async (destination, messages) => {
+            announced.push({ destination, count: messages.length });
+            return { batchId: `batch-${destination}`, messageIds: messages.map(message => message.id) };
+        },
         changed: () => undefined,
         log: () => undefined,
     });

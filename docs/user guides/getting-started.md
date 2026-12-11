@@ -32,9 +32,9 @@ If your project-owned prompts, skills and agent instructions still use the forme
 | `jarvis_listChatSessions` / `#jarvis_core_listChatSessions` | No general session-list tool. Use `jarvis_listActors()` for Actors or the Agents window for chats. |
 | `jarvis_readMessage`, `jarvis_sendToSession` | Removed; use `jarvis_receiveMessage()` and `jarvis_sendMessage(session, text)`. |
 | `jarvis_injectPrompt` / `#jarvis_core_injectPrompt` / **Jarvis: Inject Prompt** | Removed without a general prompt-injection replacement. Open the Actor chat to interact directly. |
-| `jarvis.messages.notificationTemplate` | Removed; inbox announcements use fixed text. |
+| `jarvis.messages.notificationTemplate` | Removed; inbox messages use fixed framing. |
 
-`jarvis_createActorSession(actor)` finds or creates an Actor chat and returns its session address. These four Agent Host messaging tools (and the five resource tools in the [Core guide](core.md)) are not MCP tools. External scripts that previously woke an Actor through MCP messaging must move that work to a heartbeat step. Reminders and heartbeat message steps still write to the inbox.
+`jarvis_createActorSession(actor)` finds or creates an Actor chat and returns its session address. These four Agent Host messaging tools (and the five resource tools in the [Core guide](core.md)) are not MCP tools. External scripts that previously woke an Actor through MCP messaging can register an Actor Heartbeat (`jarvis_registerJob`) or Reminder (`jarvis_setReminder`), which deliver directly to the Actor's chat via Agent Host automations.
 
 With `jarvis.actor.autoProvision` enabled (the default), provisioning refreshes the bundled Actor instructions; owners must update hand-maintained copies themselves. The package-prefixed references of other extension tools, such as `#jarvis_core_createActor` and `#jarvis_pim_task`, remain in use.
 
@@ -48,7 +48,7 @@ The MCP server is disabled by default, including after an upgrade when no explic
 
 ### Updating with Actor instructions on by default
 
-`jarvis.actor.autoProvision` now defaults to `true`. On the first activation after upgrade, a workspace with no explicit setting receives the four bundled files `jarvis-actor.kernel.instructions.md`, `jarvis-actor.memory.instructions.md`, `jarvis-actor.authoring.instructions.md`, and `jarvis-actor.resources.instructions.md` (while `jarvis.resources.enabled` is `true`) in `.github/instructions/`. An explicit `false` stays an opt-out, and Jarvis then removes the files it provisioned; setting `jarvis.resources.enabled` to `false` omits and removes `jarvis-actor.resources.instructions.md` on its own.
+`jarvis.actor.autoProvision` now defaults to `true`. On the first activation after upgrade, a workspace with no explicit setting receives the four bundled files `jarvis-actor.kernel.instructions.md`, `jarvis-actor.memory.instructions.md`, `jarvis-actor.authoring.instructions.md`, and `jarvis-actor.resources.instructions.md` (while `jarvis.resources.enabled` is `true`) in `.github/instructions/`, plus the `jarvis-actor-building-actor-skills` skill in `.github/skills/`. An explicit `false` stays an opt-out, and Jarvis then removes the files it provisioned; setting `jarvis.resources.enabled` to `false` omits and removes `jarvis-actor.resources.instructions.md` on its own.
 
 If a workspace still holds the earlier hyphenated copies (`jarvis-actor-kernel.instructions.md` and siblings), both sets apply (`applyTo: "**"`) and the same rules run twice. Jarvis does not delete files it did not write, so remove the hyphenated copies by hand. `.github/instructions/` is git-ignored, so they are unversioned: save any local edits before removing them, because they cannot be recovered afterwards.
 

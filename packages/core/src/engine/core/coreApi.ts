@@ -4,7 +4,6 @@
 import * as vscode from 'vscode';
 import type { JarvisActor, JarvisCoreApi, ModuleAssetConfig, ToolDescriptor, ToolHandler } from './types';
 import type { HeartbeatJob } from './types';
-import type { HeartbeatScheduler } from '../../apps/session/heartbeat';
 import type { ActorScanner } from '../actors/actorScanner';
 import { ambiguousActorMessage } from '../actors/actorScanner';
 import { appendMessage } from '../sessions/messageQueue';
@@ -20,7 +19,6 @@ export class JarvisEngine implements JarvisCoreApi {
 
     private readonly _tools = new Map<string, { description: string; handler: ToolHandler; disposable: vscode.Disposable }>();
     private readonly _subscriptions: vscode.Disposable[] = [];
-    private _scheduler: HeartbeatScheduler | undefined;
     private _resolveMessagesPath: (() => string) | undefined;
     private _onMessageQueued: (() => void) | undefined;
     private _marker: ((actorId: string, icon: vscode.ThemeIcon, priority?: number) => vscode.Disposable) | undefined;
@@ -42,11 +40,6 @@ export class JarvisEngine implements JarvisCoreApi {
 
     setLogger(log: { warn(message: string): void }): void {
         this._log = log;
-    }
-
-    /** Wire the heartbeat scheduler (called from activation after scheduler creation). */
-    setScheduler(scheduler: HeartbeatScheduler): void {
-        this._scheduler = scheduler;
     }
 
     /** Wire the message queue path resolver + reload callback (SPEC_ENG_API AC-8). */
@@ -121,24 +114,16 @@ export class JarvisEngine implements JarvisCoreApi {
     // --- Heartbeat job API (SPEC_ENG_HEARTBEAT_JOBAPI) ---
 
     async registerJob(job: HeartbeatJob): Promise<void> {
-        if (!this._scheduler) {
-            throw new Error('Heartbeat scheduler is not available');
-        }
-        await this._scheduler.registerJob(job);
+        void job;
+        throw new Error('Heartbeat job registration is retired; use jarvis_registerJob for AHP automations');
     }
 
     async unregisterJob(name: string): Promise<void> {
-        if (!this._scheduler) {
-            throw new Error('Heartbeat scheduler is not available');
-        }
-        await this._scheduler.unregisterJob(name);
+        void name;
     }
 
     listJobs(): HeartbeatJob[] {
-        if (!this._scheduler) {
-            return [];
-        }
-        return this._scheduler.currentJobs;
+        return [];
     }
 
     // --- Tool registry API (SPEC_ENG_TOOLREGISTRY) ---

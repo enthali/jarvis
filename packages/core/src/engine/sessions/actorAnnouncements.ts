@@ -17,13 +17,13 @@ export interface InboxMessage {
 export interface AnnouncerDeps {
     readQueue(): InboxMessage[];
     /** Marks the announced messages one file at a time (SPEC_MSG_QUEUESTORE markNotified). */
-    markNotified(ids: string[]): void;
+    markNotified(ids: string[], batchId: string): void;
     /** Canonical addresses of the Actors whose automatic delivery is currently active (US_COM_DELIVERY). */
     autoDelivery(): string[];
     /** Re-checks one Actor immediately before automatic delivery; the paused state may change during a sweep. */
     isAutoDeliveryEnabled(actorName: string): boolean;
-    /** Announces to the chat of the Actor, creating the chat first when there is none. Resolves when the announcement was handed to the Agent Host. */
-    announce(actorName: string, count: number): Promise<void>;
+    /** Delivers the eligible batch and current full pending set to the Actor. */
+    announce(actorName: string, messages: InboxMessage[], allPending: InboxMessage[]): Promise<{ batchId: string; messageIds: string[] }>;
     changed(): void;
     log(severity: 'debug' | 'info' | 'warn', text: string): void;
 }
@@ -46,11 +46,11 @@ export function createAnnouncer(deps: AnnouncerDeps): Announcer {
     async function announce(name: string, onlyNew: boolean): Promise<number> {
         const pending = deps.readQueue().filter(m => m.destination === name && (!onlyNew || !m.notified));
         if (pending.length === 0) { return 0; }
-        await deps.announce(name, pending.length);
-        // Marked only after the announcement was handed over, and only the messages it counted; a message that is marked is not announced again.
-        deps.markNotified(pending.map(m => m.id));
+        const allPending = deps.readQueue().filter(m => m.destination === name);
+        const delivered = await deps.announce(name, pending, allPending);
+        deps.markNotified(delivered.messageIds, delivered.batchId);
         deps.changed();
-        return pending.length;
+        return delivered.messageIds.length;
     }
 
     return {

@@ -1,10 +1,13 @@
 import * as vscode from 'vscode';
 import type { ToolHandler } from '../../engine/core/types';
-import { addReminder, readReminders, removeReminder, withRemindersLock } from './reminders';
+import type {
+    AhpAutomationsPort,
+    JarvisAutomationTarget,
+} from '../../engine/ahp/automations';
 
 export interface ReminderToolDependencies {
-    remindersPath(): string;
-    reload(): void;
+    automations(): AhpAutomationsPort | undefined;
+    resolveTarget(session: string): Promise<JarvisAutomationTarget>;
     info(message: string): void;
     now(): Date;
 }
@@ -15,24 +18,41 @@ export function createSetReminderHandler(dependencies: ReminderToolDependencies)
         if (new Date(deliverAt) <= dependencies.now()) {
             return result({ error: 'deliverAt must be in the future' });
         }
-        const remindersPath = dependencies.remindersPath();
-        const reminder = await withRemindersLock(remindersPath, () =>
-            addReminder(remindersPath, text, session, deliverAt)
-        );
-        dependencies.info(`[MSG] setReminder: id="${reminder.id}", session="${session}", deliverAt="${deliverAt}"`);
-        dependencies.reload();
-        return result({ id: reminder.id, deliverAt: reminder.deliverAt });
+        if (!Number.isFinite(new Date(deliverAt).getTime())) {
+            return result({ error: 'deliverAt must be a valid ISO 8601 timestamp' });
+        }
+        try {
+            const automations = dependencies.automations();
+            if (!automations?.isAvailable()) {
+                return result({ error: `AHP automations unavailable: ${automations?.unavailableReason() ?? 'not connected to the Agent Host'}` });
+            }
+            const target = await dependencies.resolveTarget(session);
+            const entry = await automations.schedule({
+                kind: 'reminder',
+                title: `Reminder for ${target.actor}`,
+                text,
+                target,
+                runAt: deliverAt,
+            });
+            dependencies.info(`[MSG] setReminder: id="${entry.id}", session="${target.actor}", deliverAt="${entry.runAt}"`);
+            return result({ id: entry.id, deliverAt: entry.runAt });
+        } catch (error) {
+            return result({ error: error instanceof Error ? error.message : String(error) });
+        }
     };
 }
 
 export function createListRemindersHandler(dependencies: ReminderToolDependencies): ToolHandler {
     return async () => {
         const now = dependencies.now().getTime();
-        const reminders = readReminders(dependencies.remindersPath());
+        const reminders = dependencies.automations()?.list({ kind: 'reminder' }) ?? [];
         return result({
             reminders: reminders.map(reminder => ({
-                ...reminder,
-                remainingMs: new Date(reminder.deliverAt).getTime() - now,
+                id: reminder.id,
+                text: reminder.text,
+                session: reminder.actor,
+                deliverAt: reminder.runAt,
+                remainingMs: new Date(reminder.runAt).getTime() - now,
             })),
         });
     };
@@ -41,20 +61,18 @@ export function createListRemindersHandler(dependencies: ReminderToolDependencie
 export function createCancelReminderHandler(dependencies: ReminderToolDependencies): ToolHandler {
     return async options => {
         const { id } = options.input as { id: string };
-        const remindersPath = dependencies.remindersPath();
-        const removed = await withRemindersLock(remindersPath, () =>
-            removeReminder(remindersPath, id)
-        );
-        dependencies.info(`[MSG] cancelReminder: id="${id}", removed=${removed}`);
-        dependencies.reload();
-        return result({ status: removed ? 'cancelled' : 'not_found' });
+        try {
+            const automations = dependencies.automations();
+            if (!automations?.isAvailable()) {
+                return result({ error: `AHP automations unavailable: ${automations?.unavailableReason() ?? 'not connected to the Agent Host'}` });
+            }
+            const removed = await automations.remove(id);
+            dependencies.info(`[MSG] cancelReminder: id="${id}", removed=${removed}`);
+            return result({ status: removed ? 'cancelled' : 'not_found' });
+        } catch (error) {
+            return result({ error: error instanceof Error ? error.message : String(error) });
+        }
     };
-}
-
-export function findReminderLine(lines: readonly string[], reminderId: string): number {
-    const target = `id: ${reminderId}`;
-    const index = lines.findIndex(line => line.includes(target));
-    return index === -1 ? 0 : index;
 }
 
 function result(payload: unknown): vscode.LanguageModelToolResult {

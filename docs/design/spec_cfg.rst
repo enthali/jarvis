@@ -75,7 +75,27 @@ Configuration Design Specifications
             "jarvis.messages.logging": {
               "type": "boolean",
               "default": true,
-              "description": "When enabled, every queued message is also appended to the audit log at .jarvis/messages/log.json (append-only)."
+              "description": "When enabled, received messages, outgoing cross-workspace messages, and enabled activity sources are archived in .jarvis/messages/archive/ (used by Message Flow and Log Viewer)."
+            },
+            "jarvis.messages.logReminders": {
+              "type": "boolean",
+              "default": true,
+              "description": "When message logging is enabled, archive delivered Reminders in .jarvis/messages/archive/."
+            },
+            "jarvis.messages.logHeartbeats": {
+              "type": "boolean",
+              "default": true,
+              "description": "When message logging is enabled, archive delivered Heartbeats in .jarvis/messages/archive/."
+            },
+            "jarvis.messages.logUserPrompts": {
+              "type": "boolean",
+              "default": true,
+              "description": "When message logging is enabled, archive User prompts sent to an Actor's chat in .jarvis/messages/archive/ (metadata only unless jarvis.messages.logUserPromptContent is enabled)."
+            },
+            "jarvis.messages.logUserPromptContent": {
+              "type": "boolean",
+              "default": false,
+              "description": "Include prompt text when archiving User prompts (jarvis.messages.logUserPrompts). When false, User prompt entries are archived with empty text."
             }
           }
         },
@@ -99,6 +119,16 @@ Configuration Design Specifications
               "default": true,
               "description": "Enable the Heartbeat scheduler. When false, no Heartbeat tree view, scheduler, or tools are registered."
             },
+            "jarvis.heartbeat.showInView": {
+              "type": "boolean",
+              "default": true,
+              "description": "Show the Heartbeat sidebar view. Display only — hiding the view does not disable Heartbeats or affect scheduling or delivery."
+            },
+            "jarvis.heartbeat.showInActorTree": {
+              "type": "boolean",
+              "default": true,
+              "description": "Show Heartbeats under each Actor's Automations node in the Actors tree. Display only — does not disable Heartbeats or affect scheduling or delivery."
+            },
             "jarvis.heartbeatInterval": {
               "type": "number",
               "default": 60,
@@ -114,6 +144,26 @@ Configuration Design Specifications
               "type": "boolean",
               "default": true,
               "description": "Enable the Reminders sub-feature. Only effective when jarvis.messages.enabled is true. When false, no Reminders tree view or tools are registered."
+            },
+            "jarvis.reminders.showInView": {
+              "type": "boolean",
+              "default": true,
+              "description": "Show the Reminders sidebar view. Display only — hiding the view does not disable Reminders or affect scheduling or delivery."
+            },
+            "jarvis.reminders.showInActorTree": {
+              "type": "boolean",
+              "default": true,
+              "description": "Show Reminders under each Actor's Automations node in the Actors tree. Display only — does not disable Reminders or affect scheduling or delivery."
+            }
+          }
+        },
+        {
+          "title": "Resources",
+          "properties": {
+            "jarvis.resources.enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Enable the Resource Mutex feature. When false, no Resources tree view, commands, tools, or always-on resource instructions are registered or kept."
             }
           }
         },
@@ -589,9 +639,9 @@ Configuration Design Specifications
       * - ``jarvisMessages``
         - ``config.jarvis.messages.enabled == true``
       * - ``jarvisReminders``
-        - ``config.jarvis.messages.enabled == true && config.jarvis.reminders.enabled == true``
+        - ``config.jarvis.messages.enabled == true && config.jarvis.reminders.enabled == true && config.jarvis.reminders.showInView == true``
       * - ``jarvisHeartbeat``
-        - ``config.jarvis.heartbeat.enabled == true``
+        - ``config.jarvis.heartbeat.enabled == true && config.jarvis.heartbeat.showInView == true``
       * - ``jarvisResources``
         - ``config.jarvis.resources.enabled == true``
       * - ``jarvisCategories``

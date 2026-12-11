@@ -14,6 +14,8 @@ named in each procedure. The Windows Sandbox is an option on Windows, not
 a prerequisite for the procedures below. These groups describe prerequisites,
 not pass records.
 
+* **Documentation and convention review (no live Extension Development Host
+  required):** :doc:`ac_actor_skills`.
 * **Windows with Outlook Classic:** :doc:`ac_actor_mail` and
   :doc:`ac_outlookcategories`. The mail indicator procedure also uses the
   Windows-only Recorder.

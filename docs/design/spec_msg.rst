@@ -36,7 +36,8 @@ Message Queue Design Specifications
         sender: string;      // canonical Actor address, qualified cross-workspace address, or component name
         text: string;        // message content
         timestamp: string;   // ISO 8601 UTC
-        notified?: boolean;  // true after auto-delivery announcement handed to Agent Host (inbox only)
+        notified?: boolean;  // true after direct delivery batch confirmed by Agent Host (inbox only)
+        batchId?: string;    // confirmed queued batch UUID for reconnect/restart turn-start retirement (inbox only)
       }
 
       export interface StoredMessage extends QueuedMessage {
@@ -88,13 +89,26 @@ Message Queue Design Specifications
        advances to the next matching file and retries.
      * After claiming one file, counts remaining matching files in ``inbox/``
        and returns ``{ message, remaining }``.
-   * ``markNotified(messagesDir, ids: string[]): void`` — for each ``id``
-     (validated basename ``*.json``), acquires ``inbox/.<id>.claim``, reads
-     ``inbox/<id>``, sets ``notified: true`` and replaces ``inbox/<id>`` via
-     ``.<id>.tmp`` + ``renameSync``, then removes the claim marker. Ignores
-     failed claims and ``ENOENT`` / ``EPERM`` / ``EACCES`` / ``EBUSY`` silently
-     so it never resurrects a received message or fails on a concurrent Windows
-     receive. Only the owning workspace's serialized ``Announcer`` calls this.
+   * ``markNotified(messagesDir, ids: string[], batchId?: string): void`` — for
+     each ``id`` (validated basename ``*.json``), acquires ``inbox/.<id>.claim``,
+     reads ``inbox/<id>``, sets ``notified: true`` (and ``batchId`` when
+     provided) and replaces ``inbox/<id>`` via ``.<id>.tmp`` + ``renameSync``,
+     then removes the claim marker. Ignores failed claims and ``ENOENT`` /
+     ``EPERM`` / ``EACCES`` / ``EBUSY`` silently so it never resurrects a
+     received message or fails on a concurrent Windows receive. Only the owning
+     workspace's serialized ``Announcer`` calls this.
+   * ``consumeMessages(messagesDir, ids: string[], archive = true): string[]`` —
+     for each ``id`` (validated basename ``*.json``), acquires
+     ``inbox/.<id>.claim``; if ``archive`` is ``true``
+     (``jarvis.messages.logging``), ensures ``archive/`` exists and renames
+     ``inbox/<id>`` to ``archive/<id>``; if ``archive`` is ``false``, unlinks
+     ``inbox/<id>``; removes the claim marker in ``finally``. Skips failed
+     claims and ``ENOENT`` silently (idempotent when a message was already
+     consumed via ``jarvis_receiveMessage``, deleted, or archived on turn
+     start), and returns the ``id``s actually consumed. Used by direct batch
+     delivery (``SPEC_COM_INBOX``, ``SPEC_COM_INJECT``) on ``chat/turnStarted``
+     (``queued`` mode) or after ``chat/pendingMessageSet`` acceptance
+     (``steering`` mode).
    * ``deleteMessage(messagesDir, id: string): void`` — validates basename
      ``*.json`` and unlinks ``inbox/<id>`` (ignoring ``ENOENT``). Never touches
      ``archive/``.
@@ -118,6 +132,11 @@ Message Queue Design Specifications
      ``.tmp`` + ``renameSync`` (creating ``archive/`` lazily), preserves a
      supplied ``timestamp`` verbatim, omits ``notified``, and never writes to
      ``inbox/``.
+   * AC-7: ``consumeMessages`` claims each targeted ``id`` exclusively under
+     ``inbox/.<id>.claim``, moves it to ``archive/`` when ``archive`` is
+     ``true`` or unlinks it when ``false``, skips already-missing or
+     already-claimed IDs idempotently, and never touches untargeted ``inbox/``
+     files.
 
 
 .. spec:: Message Tree Data Provider
@@ -561,7 +580,27 @@ Message Queue Design Specifications
       "jarvis.messages.logging": {
         "type": "boolean",
         "default": true,
-        "description": "When enabled, received messages and outgoing cross-workspace messages are archived in .jarvis/messages/archive/ (used by Message Flow and Log Viewer)."
+        "description": "When enabled, received messages, outgoing cross-workspace messages, and enabled activity sources are archived in .jarvis/messages/archive/ (used by Message Flow and Log Viewer)."
+      },
+      "jarvis.messages.logReminders": {
+        "type": "boolean",
+        "default": true,
+        "description": "When message logging is enabled, archive delivered Reminders in .jarvis/messages/archive/."
+      },
+      "jarvis.messages.logHeartbeats": {
+        "type": "boolean",
+        "default": true,
+        "description": "When message logging is enabled, archive delivered Heartbeats in .jarvis/messages/archive/."
+      },
+      "jarvis.messages.logUserPrompts": {
+        "type": "boolean",
+        "default": true,
+        "description": "When message logging is enabled, archive User prompts sent to an Actor's chat in .jarvis/messages/archive/ (metadata only unless jarvis.messages.logUserPromptContent is enabled)."
+      },
+      "jarvis.messages.logUserPromptContent": {
+        "type": "boolean",
+        "default": false,
+        "description": "Include prompt text when archiving User prompts (jarvis.messages.logUserPrompts). When false, User prompt entries are archived with empty text."
       }
 
 
@@ -572,10 +611,11 @@ Message Queue Design Specifications
 
    **Description:**
    When ``jarvis.messages.logging`` is ``true`` (default), ``popMessage``
-   atomically renames each received message file from
-   ``<workspaceRoot>/.jarvis/messages/inbox/`` into
+   (legacy/manual receive) and ``consumeMessages`` (direct batch delivery on
+   ``chat/turnStarted`` or steering acceptance) atomically rename each consumed
+   message file from ``<workspaceRoot>/.jarvis/messages/inbox/`` into
    ``<workspaceRoot>/.jarvis/messages/archive/`` (``SPEC_MSG_QUEUESTORE``).
-   When ``jarvis.messages.logging`` is ``false``, ``popMessage`` unlinks the
+   When ``jarvis.messages.logging`` is ``false``, both functions unlink the
    inbox file without creating or writing to ``archive/``. Deleting a pending
    message from ``inbox/`` never touches ``archive/``.
 
@@ -596,6 +636,127 @@ Message Queue Design Specifications
    target workspace is the sending workspace itself (``target.entry.id === self.id``),
    or when publishing to the target ``inbox/`` fails, nothing is written to
    ``archive/``.
+
+   **Idempotent activity-capture archival (``archiveMessage``):**
+   ``archiveMessage(messagesDir, destination, sender, text, timestamp?, dedupeKey?)``
+   in ``packages/core/src/engine/sessions/messageQueue.ts`` accepts an optional
+   ``dedupeKey?: string``. When ``dedupeKey`` is provided, compute
+   ``hash = sha256(dedupeKey).slice(0, 16)`` and the single deterministic
+   immutable filename ``act-${hash}.json`` (independent of observation
+   timestamp):
+
+   1. Fast path: if ``archive/act-${hash}.json`` already exists, return
+      ``act-${hash}.json`` without writing.
+   2. Otherwise, ensure ``archive/`` exists, write the complete JSON payload to
+      a hidden temp file ``.act-${hash}.${pid}.${uuid}.tmp`` in ``archive/``,
+      and publish it into ``archive/act-${hash}.json`` via
+      ``fs.linkSync(tmpPath, finalPath)`` (atomic exclusive hard-link on POSIX
+      and Windows NTFS), unlinking ``tmpPath`` in ``finally``.
+   3. If ``fs.linkSync`` fails with ``EEXIST``, another overlapping writer
+      already published the complete immutable record; leave it untouched and
+      return ``act-${hash}.json``.
+   4. If ``fs.linkSync`` fails with any other error (such as ``ENOSYS``,
+      ``EPERM``, or ``EXDEV`` on an unsupported filesystem), do **not** fall
+      back to non-atomic creation of ``finalPath``; clean up ``tmpPath`` in
+      ``finally`` and rethrow the error so no incomplete file is ever exposed
+      at ``finalPath`` (the activity-capture caller catches and logs a warning
+      per ``REQ_MSG_AUDITLOG`` AC-5).
+
+   Because there is no removable ``.claim`` file, no stale-claim takeover, and
+   no non-atomic fallback, any number of overlapping writers with differing
+   fallback timestamps cannot create a second file, overwrite the first winner,
+   or expose an incomplete final file. ``readArchive`` in ``messageQueue.ts``
+   (and ``readMessageLog`` in ``SPEC_FLOW_DATASERVICE``) sorts valid archive
+   entries ascending by ``(timestamp, filename)`` so ``act-${hash}.json``
+   entries interleave chronologically with timestamp-prefixed entries.
+
+   **Reminders and Heartbeats capture (``ahpClient.automations.onCompleted``):**
+   In ``packages/core/src/extension.ts``, on ``ahpClient.automations.onCompleted(entry)``
+   (which already filters to workspace-owned entries and excludes
+   ``jarvis.tombstone === true``):
+
+   * When ``entry.kind === 'reminder'``, ``jarvis.messages.logging === true``,
+     and ``jarvis.messages.logReminders === true``, call
+     ``archiveMessage(messagesDir, entry.actor, 'Reminder', entry.text, entry.lastRunCompletedAt ?? entry.runAt ?? new Date().toISOString(), `automation:${entry.resource}`)``.
+   * When ``entry.kind === 'heartbeat'``, ``jarvis.messages.logging === true``,
+     and ``jarvis.messages.logHeartbeats === true``, call
+     ``archiveMessage(messagesDir, entry.actor, 'Heartbeat', entry.title ? `[${entry.title}] ${entry.text}` : entry.text, entry.lastRunCompletedAt ?? entry.runAt ?? new Date().toISOString(), `automation:${entry.resource}`)``.
+   * Wrap both calls in ``try/catch`` and log warnings on failure so reminder
+     cleanup and heartbeat self-rearm are never disrupted.
+
+   **User prompt capture (``MessagePath`` ``chat/turnStarted`` → ``AhpClient.onUserPrompt``):**
+   Verified against installed VS Code ``1.150.0`` (``agentHostMain.js``): every
+   chat turn emits ``chat/turnStarted`` with ``{ turnId, startedAt, queuedMessageId?, message: { text, origin?: { kind } } }``.
+   The Host sets ``queuedMessageId`` for **both** Jarvis-injected messages and
+   genuine external queued User messages. Positive Jarvis ownership is
+   established independently of subscriber order across multiple windows and
+   restarts:
+
+   * Every ``chat/pendingMessageSet`` dispatched by Jarvis (``createChat``
+     startup prompts, ``deliverAnnouncement``, and ``deliverMessages`` in both
+     ``queued`` and ``steering`` modes) assigns an ``id`` prefixed with
+     ``jarvis:`` (``jarvis:${randomUUID()}``) and records it in
+     ``jarvisQueuedIds: Set<string>``.
+   * During ``chat/turnStarted`` batch handling, whenever ``a.queuedMessageId``
+     matches an active ``pendingBatches`` entry or a non-empty
+     ``lookupBatchIds?.(a.queuedMessageId)`` recovery result (and during
+     ``reconcilePendingBatches`` when a recovered ``message.batchId`` is
+     consumed), ``MessagePath`` records ``a.queuedMessageId`` in
+     ``jarvisQueuedIds`` **before** calling ``consumeBatch`` and **before**
+     running ``captureUserPrompt``.
+   * For non-prefixed/legacy Jarvis batches already retired from ``inbox/`` by
+     another window before this subscriber receives ``chat/turnStarted``:
+
+     * When ``consumeMessages`` retires a message with ``archive === false``
+       (master logging off) whose persisted ``batchId`` does not start with
+       ``jarvis:``, it creates a hidden marker file
+       ``inbox/.jarvis-batch-${sha256(batchId).slice(0, 16)}`` (dot-prefixed so
+       queue scans ignore it; never touching or creating ``archive/``)
+       **before** unlinking the inbox file.
+     * ``MessagePath`` accepts an optional
+       ``hasArchivedBatchId?: (batchId: string) => boolean`` callback (wired in
+       ``extension.ts`` to ``hasArchivedBatchId(resolveMessagesPath(), batchId)``
+       in ``messageQueue.ts``), which returns ``true`` when either
+       ``inbox/.jarvis-batch-${sha256(batchId).slice(0, 16)}`` exists or any
+       archived entry in ``archive/`` carries ``batchId``. Because the marker
+       is created before unlinking and ``archive/`` is moved atomically on
+       ``archive === true``, there is no window in which a second subscriber
+       can lose ownership evidence for a retired legacy batch, regardless of
+       each window's ``jarvis.messages.logging`` setting.
+
+   ``MessagePath`` exposes
+   ``onUserPrompt(listener: (event: UserPromptEvent) => void): () => void``
+   (forwarded by ``AhpClient.onUserPrompt``), where
+   ``UserPromptEvent = { actor: string; text: string; timestamp: string; chat: string; turnId: string }``.
+   On ``chat/turnStarted`` for a subscribed chat channel:
+
+   1. Require ``a.message?.origin?.kind === 'user'`` or ``undefined`` (excludes
+      ``'automation'``, ``'agent'``, ``'tool'``, ``'systemNotification'``).
+   2. Skip Jarvis-owned turns using positive evidence of Jarvis ownership only:
+      if ``typeof a.queuedMessageId === 'string'`` and
+      (``a.queuedMessageId.startsWith('jarvis:')`` or
+      ``jarvisQueuedIds.has(a.queuedMessageId)`` or
+      ``lookupBatchIds?.(a.queuedMessageId)`` is non-empty or
+      ``hasArchivedBatchId?.(a.queuedMessageId) === true``), return; also skip
+      if ``text`` starts with ``[Jarvis Message Service]`` (pre-restart queued
+      announcement fallback). Do **not** consult ``consumedBatchIds`` for prompt
+      classification, because ``chat/turnStarted`` records every
+      ``queuedMessageId`` (including genuine external queued User turns) in
+      ``consumedBatchIds``. Both direct (no ``queuedMessageId``) and queued
+      (external ``queuedMessageId``) User turns are therefore captured
+      identically across all subscribers.
+   3. Resolve ``channel`` → ``session`` (``chatToSession``) → ``tracked.get(session)``
+      (``title``, ``workingFolder``) → matching workspace Actor's canonical
+      ``address`` via ``options.actors()``. Skip when no workspace Actor matches.
+   4. Emit ``{ actor, text, timestamp: a.startedAt ?? new Date().toISOString(), chat: channel, turnId: a.turnId ?? '' }``.
+
+   ``extension.ts`` also invokes ``ahpClient.publishTools()`` when
+   ``ahpClient.onSessionsChanged`` reports sessions not yet tracked so newly
+   opened Actor chats are subscribed promptly. Its ``ahpClient.onUserPrompt``
+   listener checks ``jarvis.messages.logging === true && jarvis.messages.logUserPrompts === true``
+   live and calls
+   ``archiveMessage(messagesDir, ev.actor, 'User', logUserPromptContent ? ev.text : '', ev.timestamp, ev.turnId ? `turn:${ev.chat}:${ev.turnId}` : undefined)``
+   inside ``try/catch``.
 
 
 .. spec:: Scan-Time Legacy Message Store Migration
@@ -866,416 +1027,84 @@ Message Queue Design Specifications
    user with a brand-new chat.
 
 
-.. spec:: Reminder Store Module
+.. spec:: Reminder Store Module (Retired — AHP Automations)
    :id: SPEC_MSG_REMINDERSTORE
    :status: implemented
-   :links: REQ_MSG_REMINDERS_PERSIST; SPEC_MSG_QUEUESTORE; REQ_CFG_FIXEDPATHS; REQ_CFG_PATHSINGLESOURCE
+   :links: REQ_MSG_REMINDERS_PERSIST; SPEC_COM_AUTOMATIONS
 
    **Description:**
-   The module ``packages/core/src/apps/session/reminders.ts`` provides
-   synchronous file-backed read/write operations for the ``reminders.yaml``
-   file. The file path is resolved by ``configPaths.getRemindersPath()``
-   (``packages/core/src/engine/core/configPaths.ts``, see
-   ``SPEC_CFG_PATHRESOLVER``); every caller passes it in as ``filePath``. The
-   file lives at ``<workspaceRoot>/.jarvis/reminders.yaml``; it is not
-   co-located by path derivation from the message queue — both paths are
-   independently resolved by the central path resolver.
+   The legacy file-backed ``packages/core/src/apps/session/reminders.ts`` store
+   and ``.jarvis/reminders.yaml`` persistence are retired. Reminders are stored
+   exclusively in the Agent Host automations catalog via ``AhpAutomationsPort``
+   (``SPEC_COM_AUTOMATIONS``). The shared atomic-write utility
+   ``packages/core/src/engine/core/atomicWrite.ts`` remains in place for
+   kanban and other file-backed stores (``SPEC_KAN_ATOMICWRITE``).
 
-   **File format (reminders.yaml):**
-
-   .. code-block:: yaml
-
-      reminders:
-        - id: "550e8400-e29b-41d4-a716-446655440000"
-          text: "Review PR #42"
-          session: "project-manager"
-          deliverAt: "2026-05-18T15:00:00.000Z"
-          createdAt: "2026-05-18T14:00:00.000Z"
-
-   **Data type:**
-
-   .. code-block:: typescript
-
-      interface Reminder {
-        id: string;          // UUID (crypto.randomUUID())
-        text: string;        // message body
-        session: string;     // target chat tab label
-        deliverAt: string;   // ISO 8601 — delivery time
-        createdAt: string;   // ISO 8601 — registration time
-      }
-
-   **Path resolution:**
-
-   There is no path helper in the module. Callers (the poll loop, the tool
-   handlers' ``remindersPath`` dependency, ``RemindersTreeProvider`` and the
-   ``jarvis.cancelReminder`` / ``jarvis.openReminderFile`` commands) call
-   ``configPaths.getRemindersPath() ?? ''`` and pass the result to the store;
-   an empty path reads as an empty list (no workspace open).
-
-   **Public API:**
-
-   .. code-block:: typescript
-
-      function readReminders(filePath: string): Reminder[] {
-        if (!fs.existsSync(filePath)) { return []; }
-        try {
-          const raw = fs.readFileSync(filePath, 'utf8');
-          const parsed = yaml.load(raw) as { reminders?: Reminder[] } | null;
-          return parsed?.reminders ?? [];
-        } catch {
-          log?.warn('[MSG] reminders.yaml malformed — falling back to empty list');
-          return [];
-        }
-      }
-
-      function writeReminders(filePath: string, list: Reminder[]): void {
-        writeFileAtomicSync(filePath, yaml.dump({ reminders: list }));
-      }
-
-      function addReminder(
-        filePath: string,
-        text: string,
-        session: string,
-        deliverAt: string
-      ): Reminder {
-        const reminder: Reminder = {
-          id: crypto.randomUUID(),
-          text,
-          session,
-          deliverAt,
-          createdAt: new Date().toISOString(),
-        };
-        const list = readReminders(filePath);
-        list.push(reminder);
-        writeReminders(filePath, list);
-        return reminder;
-      }
-
-      function removeReminder(filePath: string, id: string): boolean {
-        const list = readReminders(filePath);
-        const next = list.filter(r => r.id !== id);
-        if (next.length === list.length) { return false; }
-        writeReminders(filePath, next);
-        return true;
-      }
-
-      function popDueReminders(filePath: string, now: Date): Reminder[] {
-        const list = readReminders(filePath);
-        const due = list.filter(r => new Date(r.deliverAt) <= now);
-        if (due.length === 0) { return []; }
-        const remaining = list.filter(r => new Date(r.deliverAt) > now);
-        writeReminders(filePath, remaining);
-        return due;
-      }
-
-   **Dependencies:**
-
-   * ``js-yaml`` (already a runtime dependency via ``actorScanner.ts``) —
-     ``import * as yaml from 'js-yaml'``
-   * Node.js built-in ``crypto.randomUUID()`` — no new dependency
-
-   **Design notes:**
-
-   * Path resolution is delegated to ``configPaths.getRemindersPath()``; the
-     old ``resolveRemindersPath(messagesPath)`` helper (which derived the path
-     from the queue file's directory) is replaced by this delegation.
-     **This holds for every caller** — the store, the poll loop, the language
-     model tools, the tree provider and any future consumer — not only for the
-     call sites this element happens to name. The earlier wording named
-     ``extension.ts`` as *the* caller; ``remindersTreeProvider.ts`` then kept
-     the derivation, and nothing flagged it, because a spec that names one call
-     site says nothing about the second (``REQ_CFG_PATHSINGLESOURCE`` AC-3).
-     The helper itself is removed, so the derivation cannot be reintroduced by
-     calling it.
-   * ``reminders.yaml`` stays directly under ``.jarvis/`` after the message
-     files move into ``.jarvis/messages/`` (``REQ_CFG_MSGDIR`` AC-4). This is
-     what turns the dormant disagreement into a permanent one: the derived path
-     would become ``.jarvis/messages/reminders.yaml``, which nothing writes, so
-     the view would show an empty list and report no error.
-   * ``popDueReminders`` completes in one synchronous step: it reads, separates
-     due from remaining, writes remaining, then returns due — no separate
-     ``removeReminder`` call needed from the poll loop; the extension host is
-     single-threaded, so no other tick can interleave
-   * ``log`` is the shared ``LogOutputChannel`` set via a module-level setter
-     ``setRemindersLogger(log)`` called once during ``activate()``; the
-     malformed-file warning is skipped when no logger is set
-   * **Atomic writes & per-path mutex (``REQ_MSG_REMINDERS_PERSIST`` AC-7):**
-     Core provides ``packages/core/src/engine/core/atomicWrite.ts`` exporting:
-
-     * ``canonicalPath(filePath: string): string`` — resolves symlinks and
-       Windows directory junctions via ``fs.realpathSync.native`` (resolving
-       the nearest existing ancestor directory and re-attaching remaining
-       segments when the leaf does not yet exist) so aliases pointing to the
-       same physical file share one canonical path; lock keys lowercase the
-       canonical path on ``win32``.
-     * ``withPathLock<T>(filePath: string, fn: () => Promise<T> | T): Promise<T>``
-       — in-process FIFO promise-chain mutex keyed by canonical real path
-       (case-folded on ``win32``); releases the slot in ``finally`` so an error
-       never deadlocks subsequent callers on that file, while distinct files
-       execute concurrently.
-     * ``writeFileAtomicSync(filePath: string, content: string, options?: { replaceFile?: (src: string, dst: string) => void; removeTemp?: (tempPath: string) => void }): void``
-       — checks ``lstatSync`` on ``filePath`` (and on the canonicalized parent
-       plus leaf name) when ``realpathSync.native`` cannot resolve it: if an
-       entry exists there as a symbolic link (dangling or cyclic), rejects
-       explicitly without modifying or replacing the link. Otherwise resolves
-       ``targetPath = canonicalPath(filePath)``, rejects explicitly if
-       ``targetPath`` exists with ``lstatSync(targetPath).nlink > 1`` (so
-       hard-linked files are never silently detached), creates parent
-       directories if needed, writes ``content`` as UTF-8 to a unique sibling
-       temporary file ``.<basename>.<pid>.<uuid>.tmp`` in
-       ``path.dirname(targetPath)``, and atomically renames it over
-       ``targetPath`` (via ``options.replaceFile`` or ``fs.renameSync``). On
-       any write or rename error, removes the temporary file (via
-       ``options.removeTemp`` or ``fs.unlinkSync``): if removal succeeds or
-       fails with ``ENOENT``, rethrows the original error; if removal fails
-       with any other error, throws an ``Error`` whose message names both the
-       original failure and the cleanup failure with ``tempPath`` (and sets
-       ``cause`` to the original error).
-     * ``writeReminders`` delegates to ``writeFileAtomicSync`` while preserving
-       the synchronous public signatures of ``readReminders``,
-       ``writeReminders``, ``addReminder``, ``removeReminder``, and
-       ``popDueReminders`` (``REQ_MSG_REMINDERS_PERSIST`` AC-5, AC-6).
-     * Async reminder mutation entry points (``createSetReminderHandler`` and
-       ``createCancelReminderHandler`` in
-       ``packages/core/src/apps/session/reminderRuntime.ts``, plus an exported
-       ``withRemindersLock`` wrapper in ``reminders.ts`` for any async
-       read-modify-write caller) serialize per-file mutations through
-       ``withPathLock(filePath, ...)``.
-
-   **Acceptance Criteria:**
-
-   * AC-1: ``writeReminders`` writes to a unique sibling ``.tmp`` file in the
-     canonical target directory and atomically renames it over
-     ``reminders.yaml``; hard-linked targets (``nlink > 1``) and dangling or
-     cyclic symbolic links are rejected explicitly without modifying or
-     replacing the link. When write or rename fails, existing
-     ``reminders.yaml`` bytes remain intact, the temporary file is removed when
-     permitted, and any non-``ENOENT`` cleanup failure is surfaced alongside
-     the original error and temporary path.
-   * AC-2: Parallel in-process mutations against the same underlying
-     ``reminders.yaml`` file (including symlink/junction aliases, through
-     ``withRemindersLock`` or concurrent reminder tool calls) serialize cleanly
-     without losing updates, and a rejected mutation does not block subsequent
-     calls on the same file.
-   * AC-3: Existing synchronous ``readReminders``, ``writeReminders``,
-     ``addReminder``, ``removeReminder``, and ``popDueReminders`` signatures
-     and behaviour remain intact.
+   **Legacy file notice:** On activation, if ``.jarvis/reminders.yaml`` exists
+   on disk, ``extension.ts`` logs one warning noting that reminders now use AHP
+   automations and legacy YAML entries are not migrated automatically; the file
+   is never modified or deleted.
 
 
-.. spec:: Reminder Poll Loop Integration
+.. spec:: Reminder Delivery via AHP Automations
   :id: SPEC_MSG_REMINDERSLOOP
   :status: implemented
-  :links: REQ_MSG_REMINDERS_DELIVER; SPEC_COM_INBOX; SPEC_MSG_REMINDERSTORE; SPEC_MSG_AUTODELIVER_STORE; SPEC_MSG_QUEUESTORE
+  :links: REQ_MSG_REMINDERS_DELIVER; SPEC_COM_AUTOMATIONS
 
   **Description:**
-  The existing 5-second ``setInterval`` poll loop in ``extension.ts`` checks
-  for due reminders after it has started the auto-delivery pass
-  (``announcer.runAuto()``, run only while the AHP client is connected; the
-  reminder check runs on every tick regardless). Due
-  reminders are enqueued as regular messages without changing their target's
-  auto-delivery preference. Existing message delivery decides whether the
-  queued message is notified automatically or awaits manual notification.
+  ``packages/core/src/apps/session/reminderDelivery.ts`` and the reminder branch
+  of the 5-second poll loop in ``extension.ts`` are retired. Delivery is
+  executed by the Agent Host directly into the target Actor's chat at ``runAt``
+  with preamble ``[Jarvis Reminder]`` followed by a single space.
 
-  **Reminder processing in the tick body.** The tick calls
-  ``processDueReminders`` (``packages/core/src/apps/session/reminderDelivery.ts``),
-  which takes its collaborators as a dependency object so that it runs in a
-  unit test with a fixed clock and a fake ``popDue``:
-
-   .. code-block:: typescript
-
-      processDueReminders({
-        remindersPath: configPaths.getRemindersPath() ?? '',
-        messagesPath,
-        now: new Date(),
-        reloadReminders: () => remindersProvider?.reload(),
-        reloadMessages: () => messageProvider.reload(),
-        info: message => log.info(message),
-        warn: message => log.warn(message),
-      });
-
-   The helper's body:
-
-   .. code-block:: typescript
-
-      let due: Reminder[];
-      try {
-        due = popDueReminders(remindersPath, now);
-      } catch (error) {
-        warn(`[MSG] Reminder scan failed: ${error}`);
-        return [];
-      }
-      for (const reminder of due) {
-        try {
-          appendMessage(messagesPath, reminder.session, 'Reminder', reminder.text);
-          info(`[MSG] Reminder "${reminder.id}" queued for session "${reminder.session}"`);
-        } catch (error) {
-          warn(`[MSG] Reminder delivery failed for "${reminder.id}": ${error}`);
-        }
-      }
-      if (due.length > 0) {
-        // Refresh both views so the new message and removed reminder are visible
-        reloadReminders();
-        reloadMessages();
-      }
-      return due;
-
-   **Design decisions:**
-
-   * **Preserve delivery preference**: The reminder tick only appends to the
-     message queue. The existing auto-delivery poll picks up a target already
-     enabled for auto-delivery on a subsequent tick; otherwise the message
-     remains queued for manual notification. A reminder does not enroll its
-     target in auto-delivery.
-   * **No UI interaction in reminder tick**: The reminder poll block does NOT
-     attempt to open the chat session directly; automatic or manual message
-     delivery handles notification according to the existing preference.
-   * **popDueReminders atomicity**: The reminder is removed from ``reminders.yaml``
-     inside ``popDueReminders`` before ``appendMessage`` is called. If
-     ``appendMessage`` fails, the reminder is already gone — this is acceptable
-     (guaranteed at-most-once delivery is preferable to a delivery retry loop).
-   * **Pop errors**: If ``popDueReminders`` fails (including a failed write to
-     ``reminders.yaml``), warn and end this reminder tick without stopping the
-     interval. The next tick may try again; no due entries were returned for
-     enqueueing. The ``processDueReminders`` helper keeps this guard inside
-     itself and returns ``[]``.
-   * **Tree refresh**: A single ``reloadReminders()`` plus ``reloadMessages()``
-     (``remindersProvider.reload()`` and ``messageProvider.reload()``) after all
-     due reminders in a tick is sufficient — both views update together.
+  **One-shot cleanup:** ``extension.ts`` subscribes to
+  ``ahpClient.automations.onCompleted(entry => ...)``; when
+  ``entry.kind === 'reminder'``, it calls
+  ``ahpClient.automations.remove(entry.resource)`` (catching and logging any
+  error as a warning) so completed one-shot reminders are cleared from the
+  catalog and sidebar views.
 
 
 .. spec:: Reminder LM and MCP Tools Registration
    :id: SPEC_MSG_REMINDERSTOOLS
    :status: implemented
-   :links: REQ_MSG_REMINDERS_TOOLS; SPEC_MSG_REMINDERSTORE; SPEC_ENG_REGISTER_TOOL; SPEC_MOD_MCP_PKG; REQ_ENG_TOOLREF
+   :links: REQ_MSG_REMINDERS_TOOLS; SPEC_COM_AUTOMATIONS; SPEC_ENG_REGISTER_TOOL; SPEC_MOD_MCP_PKG; REQ_ENG_TOOLREF
 
    **Description:**
-   Register three tools through ``engine.registerTool()`` in ``extension.ts``:
    ``jarvis_setReminder``, ``jarvis_listReminders``, and
-   ``jarvis_cancelReminder``. Each is registered once, with a name, a
-   description and a handler; it is a VS Code LM Tool because the manifest
-   declares it (``contributes.languageModelTools``, ``REQ_MSG_REMINDERS_TOOLS``
-   AC-5) and an MCP Tool because the MCP extension enumerates the engine's tool
-   registry and reads the same manifest ``inputSchema`` (``SPEC_MOD_MCP_PKG``,
-   ``SPEC_ENG_TOOLREGISTRY``). There is no second handler and no Zod schema per
-   tool: a tool-specific MCP registration would be a second copy that could
-   diverge from the manifest.
+   ``jarvis_cancelReminder`` are registered once through
+   ``engine.registerTool()`` in ``extension.ts`` (serving both LM and MCP).
+   Their handler factories in ``packages/core/src/apps/session/reminderRuntime.ts``
+   depend on ``AhpAutomationsPort`` and a ``resolveTarget(session)`` callback
+   backed by ``AhpClient.resolveActorTarget`` (zero local file I/O):
 
-   The handlers are factories in ``src/apps/session/reminderRuntime.ts``
-   (``createSetReminderHandler``, ``createListRemindersHandler``,
-   ``createCancelReminderHandler``). Each takes the same dependency object:
-   the reminders path from the central resolver, a ``reload`` callback for the
-   Reminders view, a logger and a clock. The factories keep the handlers free
-   of VS Code state, so they run in a unit test with a fixed clock.
-
-   **Registration:**
-
-   .. code-block:: typescript
-
-      const reminderToolDependencies = {
-        remindersPath: () => configPaths.getRemindersPath() ?? '',
-        reload: () => remindersProvider?.reload(),
-        info: (message: string) => log.info(message),
-        now: () => new Date(),
-      };
-
-      const setReminderTool = engine.registerTool('jarvis_setReminder',
-        'Registers a time-scheduled reminder.',
-        createSetReminderHandler(reminderToolDependencies));
-      const listRemindersTool = engine.registerTool('jarvis_listReminders',
-        'Returns all pending reminders.',
-        createListRemindersHandler(reminderToolDependencies));
-      const cancelReminderTool = engine.registerTool('jarvis_cancelReminder',
-        'Cancels a pending reminder by id.',
-        createCancelReminderHandler(reminderToolDependencies));
-
-   **Handler results** (each handler returns a ``LanguageModelToolResult`` with
-   one text part holding the JSON; MCP clients receive the parsed JSON):
-
-   * ``jarvis_setReminder``: ``{ error: 'deliverAt must be in the future' }`` when
-     ``deliverAt`` is not after ``now()``; otherwise the reminder is stored with
-     ``addReminder`` and ``{ id, deliverAt }`` is returned.
-   * ``jarvis_listReminders``: ``{ reminders: [...] }`` where each entry carries
-     ``remainingMs`` (``deliverAt`` minus ``now()``, negative when overdue).
-   * ``jarvis_cancelReminder``: ``{ status: 'cancelled' }`` when ``removeReminder``
-     found the id, otherwise ``{ status: 'not_found' }``.
-
-   The set and cancel handlers log one ``[MSG]`` line and reload the Reminders
-   view; the list handler changes nothing.
-
-
-   **Registration in package.json (``contributes.languageModelTools``):**
-
-   .. code-block:: json
-
-      [
-        {
-          "name": "jarvis_setReminder",
-          "displayName": "Set Reminder",
-          "modelDescription": "jarvis_core: Registers a time-scheduled reminder. Delivers a message to the named chat session at deliverAt (ISO 8601). Returns { id, deliverAt }.",
-          "canBeReferencedInPrompt": true,
-          "toolReferenceName": "jarvis_core_setReminder",
-          "icon": "$(bell)",
-          "inputSchema": {
-            "type": "object",
-            "properties": {
-              "text":      { "type": "string", "description": "Message to deliver" },
-              "session":   { "type": "string", "description": "Target chat session name" },
-              "deliverAt": { "type": "string", "description": "ISO 8601 delivery timestamp (must be in the future)" }
-            },
-            "required": ["text", "session", "deliverAt"]
-          }
-        },
-        {
-          "name": "jarvis_listReminders",
-          "displayName": "List Reminders",
-          "modelDescription": "jarvis_core: Returns all pending reminders: { reminders: [{ id, text, session, deliverAt, remainingMs }] }.",
-          "canBeReferencedInPrompt": true,
-          "toolReferenceName": "jarvis_core_listReminders",
-          "icon": "$(bell)",
-          "inputSchema": { "type": "object", "properties": {} }
-        },
-        {
-          "name": "jarvis_cancelReminder",
-          "displayName": "Cancel Reminder",
-          "modelDescription": "jarvis_core: Cancels a pending reminder by id. Returns { status: 'cancelled' | 'not_found' }.",
-          "canBeReferencedInPrompt": true,
-          "toolReferenceName": "jarvis_core_cancelReminder",
-          "icon": "$(bell-slash)",
-          "inputSchema": {
-            "type": "object",
-            "properties": {
-              "id": { "type": "string", "description": "Reminder UUID to cancel" }
-            },
-            "required": ["id"]
-          }
-        }
-      ]
-
-   **Design notes:**
-
-   * ``deliverAt`` validation (must be in the future) is enforced in the one
-     handler that serves both the LM and the MCP path; it returns an ``{ error }``
-     object rather than throwing, for graceful LM tool error surfacing
-   * ``remainingMs`` is computed at call time; negative values indicate an
-     overdue reminder that has not yet been popped by the poll loop
-   * The set and cancel tools reload the Reminders view after a mutation, through
-     the ``reload`` dependency (``remindersProvider.reload()``)
+   * ``jarvis_setReminder({ text, session, deliverAt })``: validates
+     ``deliverAt`` is a valid ISO 8601 timestamp after ``now()``; verifies
+     ``automations.isAvailable()``; resolves the target Actor's
+     ``{ session, chat, provider, workingDirectories }``; calls
+     ``automations.schedule({ kind: 'reminder', title, text, target, runAt: deliverAt })``;
+     returns ``{ id: entry.id, deliverAt: entry.runAt }``.
+   * ``jarvis_listReminders()``: reads
+     ``automations.list({ kind: 'reminder' })`` (filtering out already-completed
+     entries) and returns
+     ``{ reminders: entries.map(e => ({ id: e.id, text: e.text, session: e.actor, deliverAt: e.runAt, remainingMs })) }``.
+   * ``jarvis_cancelReminder({ id })``: verifies ``automations.isAvailable()``;
+     calls ``automations.remove(id)`` and returns ``{ status: 'cancelled' }``
+     or ``{ status: 'not_found' }``.
 
 
 .. spec:: Reminders Tree View
    :id: SPEC_MSG_REMINDERSVIEW
    :status: implemented
-   :links: REQ_MSG_REMINDERS_VIEW; SPEC_MSG_REMINDERSTORE; REQ_MSG_REMINDERS_PERSIST
+   :links: REQ_MSG_REMINDERS_VIEW; SPEC_COM_AUTOMATIONS; REQ_MSG_REMINDERS_PERSIST
 
    **Description:**
    ``RemindersTreeProvider`` in
    ``packages/core/src/apps/session/remindersTreeProvider.ts`` backs the
-   top-level sidebar view ``jarvisReminders`` (label ``"Reminders"``). The view
-   sits next to ``jarvisMessages`` in the Jarvis Activity Bar container
-   (``jarvis-explorer``). Reminders do not appear inside the Messages tree.
-   The view is created in the Messages feature block of ``activate()`` only
-   while ``jarvis.reminders.enabled`` is true, with ``showCollapseAll: true``
-   (``US_MSG_TREE`` AC-4).
+   top-level sidebar view ``jarvisReminders`` (label ``"Reminders"``) and reads
+   live from ``AhpAutomationsPort.list({ kind: 'reminder' })``. It subscribes to
+   ``automations.onChanged`` to refresh automatically and returns ``[]`` when
+   AHP automations are unavailable.
 
    **Node type:**
 
@@ -1326,8 +1155,12 @@ Message Queue Design Specifications
       {
         "id": "jarvisReminders",
         "name": "Reminders",
-        "when": "config.jarvis.messages.enabled == true && config.jarvis.reminders.enabled == true"
+        "when": "config.jarvis.messages.enabled == true && config.jarvis.reminders.enabled == true && config.jarvis.reminders.showInView == true"
       }
+
+   ``jarvis.reminders.showInView`` (boolean, default ``true``) gates only the
+   ``when`` clause above; ``extension.ts`` never checks ``showInView`` when
+   activating reminder tools, ``onCompleted`` cleanup, or commands.
 
    Add ``"onView:jarvisReminders"`` to ``activationEvents``. The view is
    declared in the ``jarvis-explorer`` container.

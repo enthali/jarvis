@@ -434,15 +434,17 @@ confirm** are assumptions that no run has checked yet.
      with ``isError: true`` without queuing any message (``US_COM_SENDER``
      AC-1).
 
-.. spec:: Inbox and Announcement
+.. spec:: Inbox and Direct Batch Delivery
    :id: SPEC_COM_INBOX
-   :status: implemented
+   :status: approved
    :links: REQ_COM_NOTIFY; REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_QUEUE; SPEC_ACTOR_ADDRESS; US_COM_DELIVERY; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE; SPEC_MSG_QUEUESTORE
 
    **Description:**
    The inbox is the directory ``<workspace>/.jarvis/messages/inbox/`` holding
    one JSON file per pending message (``SPEC_MSG_QUEUESTORE``):
-   ``destination``, ``sender``, ``text``, ``timestamp`` and ``notified``.
+   ``destination``, ``sender``, ``text``, ``timestamp``, ``notified``, and
+   optional ``batchId`` (inbox-only, written alongside ``notified: true`` once
+   the Agent Host confirms a queued batch).
    ``destination`` holds the canonical address of an Actor in this workspace
    (``SPEC_ACTOR_ADDRESS``); ``sender`` holds either a local canonical address,
    a qualified cross-workspace address (``<actor>[@<worktree>]:<workspace>``),
@@ -451,52 +453,114 @@ confirm** are assumptions that no run has checked yet.
    ``<workspace>/.jarvis/messages/delivery-paused.json``
    (``SPEC_MSG_AUTODELIVER_STORE``).
 
-   **Announcement:**
+   **Direct Batch Delivery:**
 
    1. The extension watches ``<workspace>/.jarvis/messages/inbox/*.json`` (for
       create/change/delete events, reloading the Messages view and triggering
       ``runAuto`` on arrival) and runs an initial check once connected so
-      messages queued while the workspace was closed are announced on startup.
+      messages queued while the workspace was closed are delivered on startup.
       For each discovered addressable Actor whose canonical address is NOT in
       ``delivery-paused.json`` and that has at least one message whose
-      ``notified`` is not set, the extension asks the client to announce. The
-      automatic sweep MUST re-check whether the next Actor is currently eligible
-      (not paused in ``delivery-paused.json``) immediately before announcing it,
-      so pausing Actor B while Actor A's announcement is in flight prevents B
-      from being announced or marked ``notified``. The announcement goes to the
-      chat of that Actor, found from its address (``SPEC_COM_BINDING``). The
-      User can ask for the same delivery for any Actor by hand (the manual send
-      action of the Messages view).
+      ``notified`` is not set, the extension asks the client to deliver waiting
+      messages to that Actor's chat. The automatic sweep MUST re-check whether
+      the next Actor is currently eligible (not paused in
+      ``delivery-paused.json``) immediately before delivering to it, so pausing
+      Actor B while Actor A's delivery is in flight prevents B from receiving
+      automatic delivery or being marked ``notified``. The User can ask for the
+      same delivery for any Actor by hand (the manual send action of the
+      Messages view, which ignores ``notified`` and does not change paused
+      state).
    2. When the Actor has no chat, the client creates it first
-      (``SPEC_COM_BINDING`` Creating the chat). The announcement is queued only
+      (``SPEC_COM_BINDING`` Creating the chat). Messages are delivered only
       after the start-up instruction and the name were handed over
       (``REQ_COM_NOTIFY`` AC-5).
-   3. The announcement goes to the chat of that Actor (``SPEC_COM_INJECT``)
-      with the exact fixed text
-      ``[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).``
-      (no count, no "inbox", nothing that a sender wrote; ``REQ_COM_NOTIFY``
-      AC-1, AC-2). Before sending, ``deliverAnnouncement`` checks the target
-      chat's ``state.queuedMessages`` for an already queued Jarvis notification
-      and skips sending a duplicate (``REQ_COM_NOTIFY`` AC-6).
-   4. After the client has handled the announcement (sent or deduplicated),
-      only the pending message files counted in this pass are marked
-      ``notified: true`` individually via ``markNotified(messagesDir, ids)``
-      (``SPEC_MSG_QUEUESTORE``), ignoring any file already claimed by receipt.
-      A message that is already marked is not announced again.
-   5. An Actor listed in ``delivery-paused.json`` gets no automatic
-      announcement, no chat creation, and no ``notified: true`` flag unless the
-      User asks for manual delivery (``REQ_COM_NOTIFY`` AC-3). The messages
-      wait until the Actor receives them or auto-delivery is resumed.
-      messages wait until the Actor receives them.
+   3. Each message is formatted with the preamble
+      ``[Jarvis Message | from: <sender> | <timestamp>]`` on the first line
+      followed by ``\n<text>``, where ``<sender>`` is
+      ``relativeAddress(message.sender, <worktree of the receiving Actor>)``
+      (preserving cross-workspace ``sender:workspace`` and component names such as
+      ``Resource``) and ``<timestamp>`` is ``message.timestamp`` (ISO 8601 UTC).
+      Multiple messages in a batch are ordered oldest first (FIFO) and joined by
+      ``\n\n`` (``REQ_COM_NOTIFY`` AC-1, AC-2).
+   4. ``Announcer`` passes the Actor's waiting messages (all pending ``inbox/``
+      messages for that Actor, plus the subset that are newly eligible when
+      ``onlyNew`` is ``true``) to ``MessagePath.deliverMessages``
+      (``SPEC_COM_INJECT``):
+
+      * In ``queued`` mode: if the chat already has a tracked waiting batch in
+        ``state.queuedMessages``, ``MessagePath`` updates that batch in place
+        with all currently waiting ``inbox/`` messages for that Actor;
+        otherwise it dispatches a fresh batch carrying the newly eligible
+        messages (or all pending messages on manual delivery). Committed batch
+        membership is promoted only on confirmed host echo (never overwritten
+        before acceptance; ``SPEC_COM_INJECT``). After confirmed acceptance, the
+        delivered message IDs remain in ``inbox/`` and are marked
+        ``notified: true`` with their confirmed ``batchId`` via
+        ``markNotified(messagesDir, ids, batchId)`` (``SPEC_MSG_QUEUESTORE``) so
+        ``runAuto`` does not re-dispatch unchanged messages while ``inbox/``
+        remains truthful and preserves exact committed batch membership across
+        reconnects and restarts. When ``chat/turnStarted`` arrives with
+        ``queuedMessageId === batchId``, ``MessagePath`` resolves the committed
+        message IDs (from in-memory ``pendingBatches`` or, after a restart, from
+        ``inbox/`` files stamped with ``batchId`` via ``lookupBatchIds``) and
+        invokes its consume callback, which calls
+        ``consumeMessages(messagesDir, committedIds, logging)``
+        (``SPEC_MSG_QUEUESTORE``) to move those messages to ``archive/`` (or
+        unlink when ``jarvis.messages.logging`` is ``false``) and notifies the
+        Messages view (``changed()``). When a confirmed batch starts while
+        Jarvis is unsubscribed (warm reconnect or cold restart), ``MessagePath``
+        reconciles stamped ``inbox/`` records against ``state.activeTurn`` and
+        ``state.turns`` both on reattach (``publishToExistingSessions`` /
+        ``track``, without creating any chat) and inside ``deliverMessages``
+        before dispatching (including manual delivery): messages whose
+        ``batchId`` is absent from ``state.queuedMessages`` and whose exact
+        framed block appears in a started turn are retired via
+        ``consumeMessages`` and excluded from delivery (never replayed, and
+        ``Announcer`` skips ``markNotified`` when zero messages remain to
+        deliver), whereas messages absent from both ``state.queuedMessages`` and
+        started turns remain in ``inbox/`` so undelivered records stay
+        recoverable (``SPEC_COM_INJECT``). If a waiting batch starts before an
+        in-place update is applied, ``MessagePath`` archives only the prior
+        committed IDs, removes the stale queued entry via
+        ``chat/pendingMessageRemoved``, and delivers only the remaining
+        undelivered messages under a fresh UUID (``SPEC_COM_INJECT``).
+      * In ``steering`` mode: ``MessagePath`` dispatches the newly eligible
+        messages (or all pending messages on manual delivery) with a fresh UUID
+        and ``kind: 'steering'`` without queue batching, requiring confirmed
+        host echo acceptance (``SPEC_COM_INJECT``). Only after confirmed
+        acceptance are those message IDs consumed via
+        ``consumeMessages(messagesDir, ids, logging)`` (idempotent if
+        ``chat/turnStarted`` also fired on an idle chat) and ``changed()`` is
+        called; a rejection or acknowledgement timeout throws without archiving
+        or marking ``notified``.
+   5. An Actor listed in ``delivery-paused.json`` gets no automatic delivery,
+      no chat creation, and no ``notified: true`` flag unless the User asks for
+      manual delivery (``REQ_COM_NOTIFY`` AC-3). Its messages wait in ``inbox/``
+      until the Actor calls ``jarvis_receiveMessage``, the User triggers manual
+      delivery, or automatic delivery is resumed.
+   6. ``jarvis_receiveMessage`` remains registered as a passive legacy tool
+      (``SPEC_COM_TOOLS``). If an Actor or User consumes or deletes a message
+      from ``inbox/`` while a batch is waiting, ``consumeMessages`` safely skips
+      already-missing IDs.
 
    **No connection:** While the client has no connection to the Agent Host, for
    example in a remote window that finds no host, or before the host has
-   started, nothing is announced and no chat is created. The messages stay in
-   the inbox and are announced after the connection (the old chat UI path is
+   started, nothing is delivered and no chat is created. The messages stay in
+   the inbox and are delivered after the connection (the old chat UI path is
    removed, User, 2026-10-28).
 
-   **Record:** The history of ``REQ_COM_RECORD`` is not part of the next step.
-   It will use the message log file of today.
+   **Bundled Actor Instructions:** The product instruction assets
+   ``packages/core/assets/instructions/jarvis-actor.kernel.instructions.md`` and
+   ``packages/core/assets/instructions/jarvis-actor.resources.instructions.md``
+   state that incoming Actor messages (including ``Resource`` wake-up messages)
+   are delivered directly into the chat with the
+   ``[Jarvis Message | from: <sender> | <timestamp>]`` preamble, while
+   ``jarvis_receiveMessage`` remains available for manual inbox draining (for
+   example when automatic delivery is paused).
+
+   **Record:** The history of ``REQ_COM_RECORD`` uses ``archive/`` populated on
+   receipt/consumption when ``jarvis.messages.logging`` is ``true``
+   (``SPEC_MSG_AUDITLOG``).
 
 .. spec:: Writing Into an Actor Chat
    :id: SPEC_COM_INJECT
@@ -506,18 +570,20 @@ confirm** are assumptions that no run has checked yet.
    **Description:**
    One private function of the client, ``queue()``, writes text into a chat in
    the voice of the User. Only the creation of an Actor chat (the start-up
-   instruction) and the announcement call it. It is not a tool, a command or a
-   setting, and nothing outside the module passes it message content
-   (``REQ_COM_INJECT`` AC-2).
+   instruction) and direct message delivery call it. It is not a tool, a command
+   or a setting, and nothing outside the module may inject arbitrary unframed
+   text (``REQ_COM_INJECT`` AC-2).
 
-   **Callers and texts:** There are two callers, each with a text that Jarvis
-   defines:
+   **Callers and texts:** There are two callers, each with Jarvis-defined
+   framing:
 
    * Creating the chat of an Actor: the start-up instruction, built as today
-     (``SPEC_ACTOR_INITPROMPT``), always dispatched with ``kind: 'queued'``.
-   * Announcing messages (``SPEC_COM_INBOX``): the fixed count-free text
-     ``[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).``
-     (prefix constant ``[Jarvis Message Service]``).
+     (``SPEC_ACTOR_INITPROMPT``), always dispatched with ``kind: 'queued'`` and
+     a fresh UUID.
+   * Direct message delivery (``SPEC_COM_INBOX``): one or more queued inbox
+     messages formatted with the preamble
+     ``[Jarvis Message | from: <sender> | <timestamp>]\n<text>`` joined by
+     ``\n\n`` in oldest-first order (prefix constant ``[Jarvis Message | from:``).
 
    The name of the chat is set by the client directly with
    ``session/titleChanged``, not by text. Typing ``/rename`` into the chat also
@@ -526,12 +592,12 @@ confirm** are assumptions that no run has checked yet.
 
    **Agent:** Each message that the function hands over carries ``message.agent``
    with the address of the agent file of the Actor. The host does not keep the
-   agent for later messages, so the start-up instruction and every announcement
-   carry it (``FI-2026-10-28``). The address comes from the ``customizations``
-   of the session, which list the agent files of its working folder about three
-   seconds after the session was created; the client waits up to eight seconds
-   for it. The host lists an agent file only when
-   its frontmatter has a ``description``; for a file without one the address is
+   agent for later messages, so the start-up instruction and every message
+   delivery carry it (``FI-2026-10-28``). The address comes from the
+   ``customizations`` of the session, which list the agent files of its working
+   folder about three seconds after the session was created; the client waits up
+   to eight seconds for it. The host lists an agent file only when its
+   frontmatter has a ``description``; for a file without one the address is
    accepted and the model ignores the agent. When the agent of the Actor is not
    listed, the function writes the text without an agent and logs a warning that
    names the Actor and the missing ``description``. **Open:** Whether the
@@ -542,40 +608,205 @@ confirm** are assumptions that no run has checked yet.
    files with a non-empty description (``REQ_COM_CHATNAME`` AC-5,
    ``SPEC_ACTOR_WHOAMI`` step 5).
 
-   **Delivery & deduplication:** ``queue()`` hands the text to the Agent Host
-   with ``chat/pendingMessageSet`` and a client-generated UUID ``id``. It never
+   **Delivery, In-Place Batching & Turn-Start Archiving:** ``queue()`` hands the
+   text to the Agent Host with ``chat/pendingMessageSet`` and a client-supplied
+   UUID ``id`` (either a fresh UUID or an active waiting ``batchId``). It never
    uses ``turnStarted`` on an existing chat, because that replaces the running
-   turn and removes it from the history (``REQ_COM_NOTIFY`` AC-4).
+   turn and removes it from the history (``REQ_COM_NOTIFY`` AC-4). Verified live
+   against VS Code 1.150 / Agent Host protocol 1.2.0 / ``copilotcli``
+   (``FI-2026-12-10-k98-pending-message-inplace-batch.md``):
 
    * **Delivery mode (``jarvis.messages.deliveryMode``):** configured in
      ``packages/core/package.json`` under the ``Messages`` settings group as a
      string enum ``"queued" | "steering"`` with default ``"queued"`` and read
      live via an injected ``deliveryMode?: () => 'queued' | 'steering'``
-     callback on ``MessagePathOptions``. ``deliverAnnouncement`` passes
-     ``kind: deliveryMode()`` to ``chat/pendingMessageSet``. Verified at runtime
-     against VS Code Agent Host protocol 1.2.0 / ``copilotcli``
-     (``FI-2026-12-04-ahp-steering-pending-message.md``): ``kind: 'steering'``
-     starts a turn immediately on an idle chat (no idle fallback required) and
-     steers a busy chat without destroying the running turn, appearing in
-     ``state.queuedMessages`` as ``{ id, kind: "steering" }``. A provider that
-     does not implement ``sendSteeringMessage`` rejects ``kind: 'steering'``
-     with ``"The session provider does not support steering messages."``
-     (logged/propagated without silent fallback).
-   * **Queued notification deduplication (``REQ_COM_NOTIFY`` AC-6):**
-     ``MessagePath`` retains the ``id`` of each announcement it dispatches
-     **per chat channel** (e.g. ``Map<string, Set<string>>``) so pruning
-     completed IDs against one chat's snapshot never evicts still-pending IDs
-     belonging to another chat. Before ``deliverAnnouncement`` dispatches a new
-     ``chat/pendingMessageSet``, it reads ``state.queuedMessages`` of the target
-     chat (``await this.snapshot(chatChannel)``), prunes only that chat's
-     retained IDs that are no longer present, and checks whether any entry in
-     ``state.queuedMessages`` matches a retained notification ``id`` for that
-     chat OR (after a Jarvis restart, when retained IDs are empty) has
-     ``message.text`` starting with ``[Jarvis Message Service]``. If matched,
-     ``deliverAnnouncement`` skips sending a duplicate and logs at ``info``
-     level. Because ``state.queuedMessages`` contains both ``kind: 'queued'``
-     and ``kind: 'steering'`` entries, this single check deduplicates both
-     modes.
+     callback on ``MessagePathOptions``.
+
+     * In ``steering`` mode, ``deliverMessages`` dispatches only the newly
+       eligible messages (or all pending messages on manual delivery) with a
+       fresh UUID and ``kind: 'steering'`` without queue batching, requiring
+       confirmed host acceptance (matching echo with ``origin.clientId ===
+       link.clientId``, ``origin.clientSeq === seq``, and no
+       ``rejectionReason``). Verified at runtime
+       (``FI-2026-12-04-ahp-steering-pending-message.md``): ``kind: 'steering'``
+       starts a turn immediately on an idle chat and steers a busy chat without
+       destroying the running turn. Only after confirmed acceptance are the
+       dispatched message IDs consumed via the ``onBatchConsumed`` callback
+       (idempotent if ``chat/turnStarted`` also fired on an idle chat). An
+       acknowledgement timeout (``no echo``) or host rejection (such as
+       ``"The session provider does not support steering messages."``) throws
+       without calling ``onBatchConsumed`` and without marking ``notified``
+       (``REQ_COM_NOTIFY`` AC-7).
+     * In ``queued`` mode, **Host Ordering Guarantee** (verified against VS Code
+       1.150 ``agentHostMain.js``, protocol 1.2.0): the Agent Host
+       ``_stateManager`` applies every client ``chat/pendingMessageSet`` and
+       server ``chat/turnStarted`` on a chat channel sequentially and emits
+       action envelopes to subscribers in exact application order, and
+       ``chat/pendingMessageRemoved`` (``kind: 'queued'``) is a
+       client-dispatchable action (since protocol 0.4.0) that removes a waiting
+       entry by ``id`` (no-op if already absent). Therefore:
+
+       * If an in-place ``chat/pendingMessageSet`` is applied **before** the
+         host starts the waiting batch, the accepted echo arrives **before**
+         ``chat/turnStarted(queuedMessageId === batchId)`` and the started turn
+         carries the extended payload.
+       * If the host starts the prior waiting payload **before** applying the
+         in-place ``chat/pendingMessageSet``,
+         ``chat/turnStarted(queuedMessageId === batchId)`` arrives **before**
+         the echo, the started turn carries only the prior committed payload,
+         and the late ``chat/pendingMessageSet`` lands in ``state.queuedMessages``
+         behind the now-running turn.
+
+       To uphold ``REQ_COM_NOTIFY`` AC-6 and AC-7 across both orderings,
+       reconnects, and restarts, ``MessagePath`` maintains:
+
+       * Two-phase per-chat batch state
+         ``pendingBatches: Map<string, { batchId: string; committedIds: string[]; inFlight?: { clientSeq: number; candidateIds: string[]; isExtension: boolean; supersededByStart: boolean } }>``
+         keyed by chat channel;
+       * ``consumedBatchIds: Set<string>`` recording every ``queuedMessageId``
+         observed in ``chat/turnStarted`` (plus ``consumedMessageIds: Set<string>``
+         recording message IDs already retired by ``consumeBatch``) so a stale
+         ``subscribe`` snapshot can never re-select a consumed batch ID or
+         replay already-retired messages;
+       * Durable recovery across reconnect and restart: ``detach()`` clears
+         only ``inFlight`` (removing entries whose ``committedIds`` is empty)
+         and retains committed ``pendingBatches`` entries and
+         ``consumedBatchIds`` across in-process reconnects; for cold restarts
+         (new ``MessagePath`` instance), an injected
+         ``lookupBatchIds?: (batchId: string) => string[]`` callback reads the
+         exact ``inbox/*.json`` IDs stamped with ``batchId`` by
+         ``markNotified(messagesDir, ids, batchId)``, and an injected
+         ``lookupPendingMessages?: (actorName: string, workingFolder: string) => DeliveryMessage[]``
+         callback returns stamped ``inbox/*.json`` records (carrying
+         ``batchId``) for turn-history reconciliation on reattach.
+
+       Delivery steps in ``queued`` mode:
+
+       1. Before dispatching, ``deliverMessages`` resolves ``chatChannel``
+          (``defaultChat``) and reads the chat snapshot via
+          ``await this.snapshot(chatChannel)``. Any entry in
+          ``state.queuedMessages`` whose ``id`` is in ``consumedBatchIds`` is
+          ignored immediately (stale snapshot guard). Next, ``deliverMessages``
+          runs missed turn-start reconciliation (step 8) against
+          ``state.queuedMessages``, ``state.activeTurn``, and ``state.turns`` on
+          the stamped records in ``allPending``; any newly retired IDs are
+          excluded from both ``allPending`` and ``messages``, and if no
+          undelivered messages remain, ``deliverMessages`` returns
+          ``{ ...chat, batchId: '', messageIds: [] }`` without dispatching.
+       2. ``deliverMessages`` selects:
+
+          * **In-session extension:** if ``existing = pendingBatches.get(chatChannel)``
+            is present, ``!consumedBatchIds.has(existing.batchId)``, and
+            ``state.queuedMessages.some(q => q.id === existing.batchId)``;
+          * **Reconnect/restart recovery:** else if ``state.queuedMessages``
+            contains a ``queued`` entry whose ``id`` is NOT in
+            ``consumedBatchIds`` and whose ``message.text`` starts with
+            ``[Jarvis Message | from:``, recover its exact ``committedIds`` via
+            ``lookupBatchIds(entry.id)`` (never assuming an empty committed set
+            when persisted membership exists) and extend ``entry.id``;
+          * **Fresh batch:** otherwise mint ``randomUUID()`` carrying only the
+            newly eligible messages (filtered to exclude any ID already in
+            ``consumedMessageIds``), never reusing a consumed ``id``.
+       3. **Synchronous pre-dispatch guard (zero ``await`` before dispatch):**
+          Immediately before ``link.dispatch`` (with no ``await`` in between),
+          when attempting an extension of ``batchId``, ``MessagePath`` re-checks
+          ``!consumedBatchIds.has(batchId)`` (and for in-session extension,
+          ``pendingBatches.get(chatChannel)?.batchId === batchId``). If
+          ``chat/turnStarted`` already consumed ``batchId`` while ``snapshot``
+          was awaiting, ``MessagePath`` aborts the extension, filters out
+          ``consumedMessageIds``, and dispatches a fresh UUID carrying only the
+          remaining undelivered messages.
+       4. **Two-phase tracking (never overwrite ``committedIds`` before
+          acceptance):** For a fresh batch, ``MessagePath`` inserts
+          ``{ batchId, committedIds: [], inFlight: { clientSeq, candidateIds, isExtension: false, supersededByStart: false } }``
+          before awaiting echo. For an extension (in-session or recovered),
+          ``MessagePath`` preserves ``committedIds`` unchanged and attaches
+          ``inFlight: { clientSeq, candidateIds, isExtension: true, supersededByStart: false }``.
+          ``chat/pendingMessageSet`` requires confirmed host echo acceptance
+          (acknowledgement timeout ``no echo`` or rejection throws).
+       5. **Synchronous promotion on accepted echo:** Inside
+          ``handleNotification``, when an accepted echo arrives
+          (``origin.clientId === link.clientId && origin.clientSeq === inFlight.clientSeq && !env.rejectionReason``)
+          and ``!inFlight.supersededByStart``, ``MessagePath`` synchronously
+          promotes ``batch.committedIds = inFlight.candidateIds`` and clears
+          ``batch.inFlight`` before any subsequent ``chat/turnStarted`` envelope
+          is processed. After confirmed acceptance, ``deliverMessages`` returns
+          the committed ``batchId`` so ``Announcer`` persists
+          ``markNotified(messagesDir, ids, batchId)``. On rejection or timeout,
+          ``MessagePath`` clears ``inFlight`` (deleting the entry if
+          ``committedIds`` is empty, or preserving the prior ``committedIds`` if
+          an extension failed) and throws without consuming messages.
+       6. **Turn-start archiving & ``supersededByStart`` recovery
+          (``REQ_COM_NOTIFY`` AC-6, AC-7):** Inside ``handleNotification``, on
+          ``case 'chat/turnStarted':`` for ``channel`` where
+          ``typeof a.queuedMessageId === 'string'``:
+
+          * Record ``consumedBatchIds.add(a.queuedMessageId)``.
+          * Look up ``batch = pendingBatches.get(channel)`` matching
+            ``batch.batchId === a.queuedMessageId``.
+          * Determine ``idsToConsume``: if ``batch`` matches and
+            ``batch.committedIds.length > 0``, use ``batch.committedIds`` (never
+            unconfirmed ``inFlight.candidateIds``); else if ``batch?.inFlight && !batch.inFlight.isExtension``,
+            use ``batch.inFlight.candidateIds``; else fall back to
+            ``lookupBatchIds(a.queuedMessageId)`` (retiring exact committed IDs
+            after a cold restart even when no new message arrived).
+          * If ``batch?.inFlight && batch.inFlight.isExtension``, set
+            ``batch.inFlight.supersededByStart = true``.
+          * If ``batch`` matched, remove ``channel`` from ``pendingBatches``;
+            when ``idsToConsume.length > 0``, record them in
+            ``consumedMessageIds``, invoke ``onBatchConsumed(idsToConsume)``,
+            and log at ``info`` level (metadata only — never message text;
+            ``SPEC_COM_LOGGING``).
+       7. **Cancelling stale replacement after ``supersededByStart``:** When the
+          in-flight extension's ``send()`` completes and sees
+          ``inFlight.supersededByStart === true``, ``MessagePath`` dispatches
+          ``{ type: 'chat/pendingMessageRemoved', kind: 'queued', id: staleBatchId }``
+          to remove the stale queued entry from ``state.queuedMessages`` (never
+          replaying already-started messages and never leaving the consumed ID
+          queued), and then dispatches a fresh UUID (``kind: 'queued'``)
+          containing only the remaining undelivered messages
+          (``candidateIds`` minus ``committedIds`` and ``consumedMessageIds``).
+       8. **Missed turn-start reconciliation (warm reconnect & cold restart;
+          ``REQ_COM_NOTIFY`` AC-7):** Verified against VS Code 1.150
+          ``agentHostMain.js`` (protocol 1.2.0): ``chat/turnStarted`` copies
+          ``pendingMessage.message`` verbatim into ``activeTurn.message``, and
+          turn completion (``chat/turnComplete``, ``chat/turnCancelled``,
+          ``chat/error``) preserves ``message`` on the appended entry of
+          ``state.turns``; by contrast, host ``reconnect`` replay
+          (``lastSeenServerSeq``) applies only within the client grace window
+          and cannot cover cold restarts or evicted sequence windows.
+          Therefore, ``MessagePath`` reconciles stamped ``inbox/`` records
+          (``typeof m.batchId === 'string' && m.batchId.length > 0``) against
+          chat snapshots in two places: (a) inside ``track(session)`` on every
+          connect/reattach (``publishToExistingSessions``), using
+          ``lookupPendingMessages(tracked.title, tracked.workingFolder)``
+          without creating any chat, and (b) inside ``deliverMessages`` right
+          after ``snapshot(chatChannel)`` (and in ``steering`` mode before
+          dispatch when any pending message carries a ``batchId``). For each
+          stamped candidate ``m``:
+
+          * If ``m.batchId`` is still present in active
+            ``state.queuedMessages`` (excluding IDs in ``consumedBatchIds``),
+            leave ``m`` waiting (do not retire).
+          * Otherwise inspect every turn in
+            ``[...(state.turns ?? []), ...(state.activeTurn ? [state.activeTurn] : [])]``
+            whose ``turn.message?.text`` starts with
+            ``[Jarvis Message | from:``. Compute ``block = formatDeliveryBatch([m], () => formatSender(m.sender, m.destination))``
+            and match ``block`` strictly at framed block boundaries: preceded by
+            start-of-string or ``\n\n``, and followed by end-of-string or
+            ``\n\n[Jarvis Message | from:`` (plus space).
+          * For each matched message ``m``: record ``m.batchId`` in
+            ``consumedBatchIds``, remove any matching ``pendingBatches`` entry
+            for ``chatChannel``, record ``m.id`` in ``consumedMessageIds``,
+            invoke ``onBatchConsumed(matchedIds)`` to archive it and notify the
+            Messages view, and log at ``info`` level (metadata only).
+          * If ``m.batchId`` is absent from ``state.queuedMessages`` and ``m``
+            does NOT match any started turn (for example, the queued entry was
+            cancelled or dropped without starting), do NOT retire ``m`` (keeping
+            it recoverable in ``inbox/``); clear only any stale in-memory
+            ``pendingBatches`` entry whose ``batchId`` is no longer queued.
+          * Unnotified messages without a ``batchId`` are never retired by
+            reconciliation.
 
 .. spec:: Actor Session Binding
    :id: SPEC_COM_BINDING
@@ -739,7 +970,7 @@ confirm** are assumptions that no run has checked yet.
    ``root/sessionAdded``, ``root/sessionSummaryChanged`` and
    ``root/sessionRemoved``. A change arrives about 100 ms after the action. The
    module offers ``onSessionsChanged(listener)``; the listener receives the
-   sessions with address, title, working folders and status.
+   sessions with address, title, working folders, status, and ``modifiedAt``.
 
    **Status to state:** The status of a session is a set of bits: ``Idle`` 1,
    ``Error`` 2, ``InProgress`` 8, ``InputNeeded`` 24; ``IsRead`` 32 and
@@ -754,10 +985,14 @@ confirm** are assumptions that no run has checked yet.
    the state of an Actor is the state of its own chats only, also when another
    location has an Actor of the same name. When
    several sessions carry the name of an Actor, the strongest state shows (Error,
-   Waiting, Working, Idle). A session of no Actor is ignored.
+   Waiting, Working, Idle), and ``ActorActivity.lastActiveAt(id)`` records the
+   maximum ``modifiedTime(session)`` across those sessions (``0`` when no
+   matching session or valid ``modifiedAt`` exists) for ``priority-recent``
+   sorting in ``SPEC_ACTOR_TREE``. A session of no Actor is ignored.
 
-   **Tree:** The extension passes the state per Actor to ``ActorTreeProvider``,
-   which refreshes only when the state of an Actor changes. The icons are a red
+   **Tree:** The extension passes the state and ``lastActiveAt`` per Actor to
+   ``ActorTreeProvider``, which refreshes only when the state or ``lastActiveAt``
+   of an Actor changes. The icons are a red
    ``error`` (circle with a cross) for Error, a blue ``question`` for Waiting and
    an animated ``loading~spin`` for Working (the spin modifier animates the icon
    of a tree node, User run, 2026-10-28); Idle sets no icon. The state is shown
@@ -765,3 +1000,202 @@ confirm** are assumptions that no run has checked yet.
    AC-6). While the client has no connection the extension passes no state.
 
    **Replaces:** the former ``ActivityTracker``; nothing else supplies the state.
+
+.. spec:: Shared AHP Automations Adapter
+   :id: SPEC_COM_AUTOMATIONS
+   :status: implemented
+   :links: REQ_COM_AUTOMATIONS; SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING
+
+   **Description:**
+   ``packages/core/src/engine/ahp/automations.ts`` (zero ``vscode`` imports,
+   attached to ``AhpClient`` alongside ``MessagePath``) implements the single
+   shared interface ``AhpAutomationsPort`` for both Reminders (Goal 1) and
+   Heartbeats (Goal 2).
+
+   **Shared interface (``packages/core/src/engine/ahp/automations.ts``):**
+
+   .. code-block:: typescript
+
+      export const AUTOMATIONS_CHANNEL = 'ahp-automations://';
+      export type JarvisAutomationKind = 'reminder' | 'heartbeat';
+
+      export interface JarvisAutomationTarget {
+          actor: string;                 // canonical Actor address/name
+          session: string;               // AHP session channel (e.g. copilotcli:/<uuid>)
+          chat: string;                  // AHP chat channel inside the session
+          provider: string;              // e.g. 'copilotcli'
+          workingDirectories: string[];  // file:// URIs for definition.session
+      }
+
+      export interface ScheduleAutomationRequest {
+          kind: JarvisAutomationKind;
+          title: string;
+          text: string;                  // preamble '[Jarvis Reminder] ' or '[Jarvis Heartbeat] ' prepended if absent
+          target: JarvisAutomationTarget;
+          runAt: string;                 // ISO 8601 future timestamp
+          enabled?: boolean;             // defaults to true (false used for paused heartbeats)
+          id?: string;                   // optional stable Jarvis id; defaults to generated UUID
+          resource?: string;             // optional deterministic resource URI (e.g. Heartbeat successor dedupe)
+          creationId?: string;           // optional deterministic vscode.automationCreationId
+          meta?: Record<string, unknown>;
+      }
+
+      export interface JarvisAutomationEntry {
+          resource: string;              // ahp-automation:/scheduled-chat-<uuid>
+          id: string;                    // _meta['jarvis.id'] or creation UUID
+          kind: JarvisAutomationKind;
+          workspace?: string;            // canonical normalized workspace root (_meta['jarvis.workspace'])
+          title: string;
+          text: string;                  // message text without Jarvis preamble
+          rawText: string;               // full definition.message.text
+          actor: string;                 // _meta['jarvis.actor']
+          session: string;               // _meta['vscode.scheduledChat'].conversation.session
+          chat: string;                  // _meta['vscode.scheduledChat'].conversation.chat
+          provider: string;
+          workingDirectories: string[];
+          runAt: string;
+          nextRunAt?: string;
+          createdAt?: string;
+          enabled: boolean;
+          lastRunStatus?: string;        // runs[].lifecycle.status
+          lastRunCompletedAt?: string;   // runs[].lifecycle.completedAt
+          meta: Record<string, unknown>;
+      }
+
+      export interface UpdateAutomationChanges {
+          enabled?: boolean;
+          triggers?: Array<{ id: string; kind: 'oneTime'; runAt: string }>;
+          _meta?: Record<string, unknown>;
+      }
+
+      export interface AhpAutomationsPort {
+          isAvailable(): boolean;
+          unavailableReason(): string | undefined;
+          list(filter?: { kind?: JarvisAutomationKind; actor?: string; session?: string }): JarvisAutomationEntry[];
+          schedule(req: ScheduleAutomationRequest): Promise<JarvisAutomationEntry>;
+          update(resourceOrId: string, changes: UpdateAutomationChanges): Promise<JarvisAutomationEntry>;
+          remove(resourceOrId: string): Promise<boolean>;
+          onChanged(listener: (entries: JarvisAutomationEntry[]) => void): () => void;
+          onCompleted(listener: (entry: JarvisAutomationEntry) => void): () => void;
+      }
+
+   **Production wire-shape parser:** ``parseAutomationEntry(raw: unknown):
+   JarvisAutomationEntry | undefined`` is exported from ``automations.ts`` and
+   reads the installed Agent Host wire shape directly (``resource``,
+   ``definition.{title, message.text, session.{provider, workingDirectories},
+   enabled, triggers[], _meta}``, ``runs[].lifecycle.{status, completedAt}``,
+   ``nextRunAt``, ``createdAt``). Entries whose ``_meta['jarvis.kind']`` is not
+   ``'reminder'`` or ``'heartbeat'`` return ``undefined`` and are ignored.
+
+   **Attach, subscribe, and notifications:**
+
+   * ``AhpClient`` holds one ``AhpAutomationsAdapter`` instance (configured
+     with ``workspaceKey = canonicalWorkspaceKey(workingFolder)`` and optional
+     ``ackTimeoutMs``, default ``5000``) exposed via
+     ``client.automations: AhpAutomationsPort`` and wires
+     ``attach(link)`` / ``detach()`` / ``handleNotification(method, params)``
+     alongside ``MessagePath``.
+   * **Workspace ownership filter (F4):** ``belongsToWorkspace(entry)`` returns
+     ``false`` whenever ``this.workspaceKey`` is undefined or empty (a
+     folderless window owns zero workspace automations). Otherwise it returns
+     ``true`` when ``entry.workspace === this.workspaceKey``, or (when
+     ``entry.workspace`` is absent on a legacy/external entry) when any
+     normalized ``workingDirectories`` URI matches ``this.workspaceKey``. Every
+     snapshot entry, incoming ``automation/set``, ``list()``, ``update()``,
+     ``remove()``, and ``onCompleted`` dispatch ignores entries that fail
+     ``belongsToWorkspace``.
+   * **Snapshot completion recovery & reconnect retry (F3):** On ``detach()``
+     and at the start of ``attach(link)``, reset the per-connection completion
+     delivery sets (``completed``, ``pendingCompleted``, and
+     ``listenerCompleted``) so any completed entry that was NOT removed before
+     disconnect (for example after a rejected create or mid-transition drop) is
+     delivered again on the next reconnect snapshot, while already-removed
+     entries are absent from the snapshot and never replay. During
+     ``attach(link)``, populate ``this.entries`` from
+     ``unwrapSnapshot(res).entries`` (filtered by ``belongsToWorkspace``) and
+     collect any entries with ``runs[].lifecycle.status === 'completed'`` into
+     a temporary list. Set ``this.reason = ''`` (making
+     ``isAvailable() === true``) and call ``this.notifyChanged()`` **before**
+     calling ``this.notifyCompleted(entry)`` for the collected snapshot
+     completions, so listeners already registered before ``attach()`` can
+     immediately dispatch ``schedule``/``remove`` without seeing
+     ``subscription pending``. Late listeners registering after ``attach()``
+     drain ``pendingCompleted``; per-listener tracking guarantees each
+     ``resource`` emits at most once per listener within one connection.
+   * **Installed Host write confirmation & rejection handling (F5):** On VS
+     Code ``1.150.0``, accepted ``automation/createRequested``,
+     ``automation/updateRequested``, and ``automation/removed`` mutations are
+     confirmed by **server-broadcast** actions (no ``origin``, no
+     ``rejectionReason``) carrying ``automation/set`` (with the canonical Host
+     automation) or ``automation/removed`` (with ``resource``). Only rejected
+     writes arrive with ``rejectionReason`` (plus ``origin.{clientId, clientSeq}``
+     and the original dispatched ``action``). Therefore ``handleNotification``
+     MUST inspect ``typeof envelope.rejectionReason === 'string'`` **first**:
+     resolve any matching pending write (by ``origin.{clientId, clientSeq}``)
+     with ``rejected: ${envelope.rejectionReason}`` and ``return`` immediately
+     without applying the rejected ``action`` to ``this.entries``.
+   * ``schedule(req)``, ``update(resourceOrId, changes)``, and
+     ``remove(resourceOrId)`` each register a pending write keyed by
+     ``(clientSeq, resource, expectedType, matcher?)`` before dispatching:
+
+     - ``schedule`` resolves with the canonical ``JarvisAutomationEntry``
+       parsed from the matching non-rejected ``automation/set`` (updating
+       ``this.entries`` and calling ``onChanged`` only on that canonical Host
+       payload).
+     - ``update`` resolves with the canonical ``JarvisAutomationEntry`` from a
+       non-rejected ``automation/set`` for ``resource`` **only when**
+       ``matchesUpdateChanges(entry, changes)`` holds (``entry.enabled === changes.enabled``
+       when specified, ``entry.runAt === changes.triggers[0]?.runAt`` when
+       specified, and every requested ``jarvis.*`` key in ``changes._meta``
+       matches ``entry.meta``). Any unrelated ``automation/set`` on the same
+       ``resource`` (such as a run-started lifecycle update) updates
+       ``this.entries`` and ``onChanged`` but leaves the pending ``update``
+       waiter open for the real acceptance or ``rejectionReason``.
+     - ``remove`` resolves ``true`` on the matching non-rejected
+       ``automation/removed`` (removing from ``this.entries`` and calling
+       ``onChanged`` only on that confirmed Host broadcast).
+     - On ``rejectionReason``, timeout (``ackTimeoutMs``, default ``5000``), or
+       ``detach()``, the pending write rejects with an actionable error and
+       ``this.entries`` remains untouched (zero false success, zero phantom
+       state).
+   * ``schedule(req)`` stamps ``_meta['jarvis.workspace'] = this.workspaceKey``
+     (requiring a configured ``workspaceKey``), sets ``enabled: true`` for
+     scheduled chats, uses ``req.resource`` / ``req.creationId`` when provided
+     (falling back to a generated UUID), and dispatches
+     ``automation/createRequested`` with **top-level** ``{ type: 'automation/createRequested', resource, definition }``
+     (matching installed VS Code ``1.150.0`` ``_handleCreate(e, t)``, which
+     reads ``e.resource`` and ``e.definition`` at the action root, NOT nested
+     under an ``automation`` wrapper; only inbound ``automation/set``
+     broadcasts carry ``{ automation }``).
+   * ``update(resourceOrId, changes)`` resolves only within workspace-owned
+     entries in ``this.entries``, preserves ``_meta['vscode.scheduledChat']``
+     unchanged when ``changes._meta`` is supplied, dispatches
+     ``automation/updateRequested`` with ``{ resource, changes }``, and returns
+     the canonical Host entry from the resulting ``automation/set``.
+   * ``remove(resourceOrId)`` resolves only within workspace-owned entries in
+     ``this.entries`` (returning ``false`` if not present) and awaits the
+     confirmed non-rejected ``automation/removed`` broadcast.
+
+   **Phased delivery constraint:** Goal 1 (this adapter + Reminders + Actors
+   tree ``Automations`` node) MUST be implemented, tested, and committed before
+   Goal 2 (Heartbeats on this same ``AhpAutomationsPort`` + retiring
+   ``heartbeat.ts``) starts.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``parseAutomationEntry`` parses real host wire payloads
+     (``automation/set``, snapshot ``entries``, ``runs[].lifecycle.status``)
+     and ignores non-Jarvis automations.
+   * AC-2: ``schedule`` dispatches ``automation/createRequested`` with
+     top-level ``resource`` and ``definition`` (never nested under
+     ``automation``), ``oneTime`` trigger, ``origin.kind: 'automation'``,
+     ``_meta['vscode.scheduledChat'].conversation``, and Jarvis preamble +
+     metadata; ``update`` dispatches ``automation/updateRequested`` with
+     top-level ``resource`` and ``changes``; ``remove`` dispatches
+     ``automation/removed`` with top-level ``resource``.
+   * AC-3: ``onCompleted`` fires at most once per ``resource`` when
+     ``runs[].lifecycle.status === 'completed'``.
+   * AC-4: When disconnected or when ``subscribe('ahp-automations://')`` is
+     rejected, ``list()`` returns ``[]`` without error and ``schedule()`` /
+     ``remove()`` reject with a clear error message.
+

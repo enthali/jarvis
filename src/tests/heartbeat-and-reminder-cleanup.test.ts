@@ -1,21 +1,14 @@
 // heartbeat-and-reminder-cleanup CR (K53, K54, K28, K29), written from the specification.
 // REQ_AUT_JOBREG AC-5, SPEC_ENG_API AC-11, REQ_CFG_FIXEDPATHS, REQ_MSG_REMINDERS_TOOLS AC-4/5,
 // REQ_MSG_REMINDERS_VIEW AC-2, REQ_MSG_REMINDERS_DELIVER AC-7.
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
-import * as yaml from 'js-yaml';
-import * as vscode from 'vscode';
-import { HeartbeatJob, HeartbeatScheduler } from '../../packages/core/src/apps/session/heartbeat';
 
 const root = path.resolve(__dirname, '../..');
 const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
 const pkg = JSON.parse(read('packages/core/package.json'));
 const tool = (name: string) => pkg.contributes.languageModelTools.find((t: { name: string }) => t.name === name);
-
-// Step fields REQ_AUT_JOBCONFIG defines
-const stepFields = ['type', 'run', 'prompt', 'outputFile', 'append', 'outputVar', 'vendor', 'model', 'destination', 'sender', 'text'];
 
 function rstFiles(dir: string): string[] {
     return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {
@@ -32,40 +25,6 @@ const needBlock = (id: string): string => {
     const next = rest.search(/\n\.\. (req|spec|story)::/);
     return next < 0 ? rest : rest.slice(0, next);
 };
-
-describe('REQ_AUT_JOBREG AC-5 / SPEC_ENG_API AC-11: registerJob accepts every step field', () => {
-    const roots: string[] = [];
-    afterEach(() => { roots.splice(0).forEach(d => fs.rmSync(d, { recursive: true, force: true })); });
-
-    it('the jarvis_registerJob schema declares every step field the YAML accepts, outputVar as a string', () => {
-        const items = tool('jarvis_registerJob').inputSchema.properties.steps.items;
-        expect(Object.keys(items.properties).sort()).toEqual([...stepFields].sort());
-        expect(items.properties.outputVar.type).toBe('string');
-        expect(items.required).toEqual(['type']);
-    });
-
-    it('SPEC_ENG_API names outputVar in the HeartbeatStep block', () => {
-        expect(needBlock('SPEC_ENG_API')).toMatch(/outputVar\?/);
-    });
-
-    it('a registered job keeps outputVar on its steps in heartbeat.yaml and upserts by name', async () => {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-cleanup-'));
-        roots.push(dir);
-        (vscode.workspace as any).workspaceFolders = [{ uri: { fsPath: dir } }];
-        const scheduler = new HeartbeatScheduler();
-        const job: HeartbeatJob = {
-            name: 'chain', schedule: 'manual',
-            steps: [{ type: 'python', run: 'a.py', outputVar: 'A' }, { type: 'queue', destination: 'x', sender: 's', text: '${A}' }],
-        };
-        await scheduler.registerJob(job);
-        await scheduler.registerJob({ ...job, schedule: '0 * * * *' });
-        const data = yaml.load(fs.readFileSync(path.join(dir, '.jarvis', 'heartbeat.yaml'), 'utf8')) as { jobs: HeartbeatJob[] };
-        expect(data.jobs).toHaveLength(1);
-        expect(data.jobs[0].schedule).toBe('0 * * * *');
-        expect(data.jobs[0].steps[0].outputVar).toBe('A');
-        expect(data.jobs[0].steps[1].text).toBe('${A}');
-    });
-});
 
 describe('K54: jarvis.heartbeatConfigFile is no longer a live setting', () => {
     it('no manifest declares it', () => {
@@ -109,25 +68,53 @@ describe('K28: reminder tools go through the shared registry', () => {
         expect(view.when).toMatch(/jarvis\.reminders\.enabled/);
         expect(view.when).not.toMatch(/messagesFile/);
     });
+
+    it('the four automation display visibility settings are default-on and view-only', () => {
+        const configuration = Array.isArray(pkg.contributes.configuration)
+            ? pkg.contributes.configuration.flatMap((section: { properties: Record<string, unknown> }) =>
+                Object.entries(section.properties)
+            )
+            : Object.entries(pkg.contributes.configuration.properties);
+        const properties = Object.fromEntries(configuration);
+        for (const name of [
+            'jarvis.reminders.showInView',
+            'jarvis.reminders.showInActorTree',
+            'jarvis.heartbeat.showInView',
+            'jarvis.heartbeat.showInActorTree',
+        ]) {
+            expect(properties[name]).toMatchObject({ type: 'boolean', default: true });
+            expect((properties[name] as { description: string }).description).toMatch(/display only/i);
+        }
+        const views = pkg.contributes.views[Object.keys(pkg.contributes.views)[0]];
+        expect(views.find((view: { id: string }) => view.id === 'jarvisReminders').when)
+            .toContain('config.jarvis.reminders.showInView == true');
+        expect(views.find((view: { id: string }) => view.id === 'jarvisHeartbeat').when)
+            .toContain('config.jarvis.heartbeat.showInView == true');
+    });
 });
 
-describe('K29: reminder delivery wording matches queue delivery', () => {
-    it('REQ_MSG_REMINDERS_DELIVER AC-7 states fire-once, no notification of its own', () => {
-        expect(needBlock('REQ_MSG_REMINDERS_DELIVER')).toMatch(/AC-7[\s\S]*fire once[\s\S]*no VS Code\s+notification of its own/);
+describe('AHP reminder delivery wording', () => {
+    it('specifies Agent Host delivery, completion cleanup and no local poll', () => {
+        const need = needBlock('REQ_MSG_REMINDERS_DELIVER');
+        expect(need).toMatch(/Agent Host directly/);
+        expect(need).toMatch(/AhpAutomationsPort\.onCompleted/);
+        expect(need).toMatch(/SHALL NOT scan or pop/);
     });
 
-    it('the Core guide and README no longer call reminders cron-based or claim a notification', () => {
-        const guide = read('docs/user guides/core.md');
-        const readme = read('packages/core/README.md');
-        const line = (t: string) => t.split('\n').filter(l => /reminder/i.test(l)).join('\n');
-        for (const t of [line(guide), line(readme)]) {
-            expect(t).not.toMatch(/cron/i);
-            expect(t).toMatch(/queued as a message/);
-            expect(t).toMatch(/no VS Code notification/);
-        }
+    describe('message activity capture settings', () => {
+        it('declares all four live settings with privacy-preserving defaults', () => {
+            const sections = Array.isArray(pkg.contributes.configuration)
+                ? pkg.contributes.configuration
+                : [pkg.contributes.configuration];
+            const properties = Object.assign({}, ...sections.map((section: { properties: object }) => section.properties));
+            expect(properties['jarvis.messages.logReminders']).toMatchObject({ type: 'boolean', default: true });
+            expect(properties['jarvis.messages.logHeartbeats']).toMatchObject({ type: 'boolean', default: true });
+            expect(properties['jarvis.messages.logUserPrompts']).toMatchObject({ type: 'boolean', default: true });
+            expect(properties['jarvis.messages.logUserPromptContent']).toMatchObject({ type: 'boolean', default: false });
+        });
     });
 
-    it('the delivery code appends a message and raises no VS Code notification', () => {
-        expect(read('packages/core/src/apps/session/reminderDelivery.ts')).not.toMatch(/show(Information|Warning|Error)Message/);
+    it('the legacy delivery module is retired', () => {
+        expect(() => read('packages/core/src/apps/session/reminderDelivery.ts')).toThrow();
     });
 });

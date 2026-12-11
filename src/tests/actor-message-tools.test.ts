@@ -348,7 +348,12 @@ describe('SPEC_COM_INBOX: the announcer', () => {
             markNotified: ids => { for (const m of queue) { if (ids.includes(m.id)) { m.notified = true; } } },
             autoDelivery: () => ['Dev'],
             isAutoDeliveryEnabled: () => true,
-            announce: async (name, count) => { if (delay) { await new Promise(r => setTimeout(r, delay)); } if (fail) { throw new Error('host down'); } announced.push({ name, count }); },
+            announce: async (name, messages) => {
+                if (delay) { await new Promise(r => setTimeout(r, delay)); }
+                if (fail) { throw new Error('host down'); }
+                announced.push({ name, count: messages.length });
+                return { batchId: 'batch', messageIds: messages.map(message => message.id) };
+            },
             changed: () => undefined,
             log: (_s, t) => logs.push(t),
         });
@@ -394,6 +399,30 @@ describe('SPEC_COM_INBOX: the announcer', () => {
         expect(t.announced.map(a => a.count)).toEqual([1, 1]);
     });
 
+    it('marks the exact accepted payload when a concurrent message joins after eligibility selection', async () => {
+        const queue: InboxMessage[] = [
+            { id: 'one.json', destination: 'Dev', sender: 'Arch', text: 'one', timestamp: 't1' },
+        ];
+        const marked: Array<{ ids: string[]; batchId: string }> = [];
+        const announcer = createAnnouncer({
+            readQueue: () => queue.map(message => ({ ...message })),
+            markNotified: (ids, batchId) => marked.push({ ids, batchId }),
+            autoDelivery: () => ['Dev'],
+            isAutoDeliveryEnabled: () => true,
+            announce: async (_name, eligible) => {
+                queue.push({ id: 'two.json', destination: 'Dev', sender: 'Arch', text: 'two', timestamp: 't2' });
+                const accepted = [...eligible, queue.at(-1)!];
+                return { batchId: 'confirmed-batch', messageIds: accepted.map(message => message.id) };
+            },
+            changed: () => undefined,
+            log: () => undefined,
+        });
+
+        await announcer.runAuto();
+
+        expect(marked).toEqual([{ ids: ['one.json', 'two.json'], batchId: 'confirmed-batch' }]);
+    });
+
     it('re-checks pause eligibility before the next Actor of an automatic sweep', async () => {
         const queue: InboxMessage[] = [
             { id: 'a.json', destination: 'A', sender: 'Sender', text: 'a', timestamp: 't1' },
@@ -410,6 +439,7 @@ describe('SPEC_COM_INBOX: the announcer', () => {
             announce: async name => {
                 announced.push(name);
                 if (name === 'A') { await new Promise<void>(resolve => { releaseA = resolve; }); }
+                return { batchId: `batch-${name}`, messageIds: queue.filter(message => message.destination === name).map(message => message.id) };
             },
             changed: () => undefined,
             log: () => undefined,

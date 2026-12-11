@@ -27,9 +27,10 @@ one JSON file per entry from PowerShell in ``testdata``:
 
 The qualified-label fixture
 ``message-log-flow-long-label/`` is already in archive format: copy its ``*.json``
-files directly into the archive. New messages for the live steps come from the job ``t8-queue-message`` of
-``testdata/heartbeat/heartbeat.yaml``, run with ``Jarvis: Run Heartbeat Job``; they add
-the node ``TestTarget``. A result that could not be observed is recorded NOT RUN, not
+files directly into the archive. New messages for the live steps come from
+``jarvis_sendMessage`` to ``TestTarget`` and are archived when ``TestTarget``
+receives them; they add the node ``TestTarget`` after that receive. A result
+that could not be observed is recorded NOT RUN, not
 PASS.
 
 .. ac:: The diagram opens as one tab, explains a missing log, draws Actors and messages, and a click on an Actor node shows its chat
@@ -60,7 +61,7 @@ PASS.
       shows the message count (3), the earliest and latest time, and a sample of one
       message text.
 
-   4. **When** the tester runs the job ``t8-queue-message`` (messages to ``TestTarget``),
+   4. **When** the tester schedules a near-future reminder to ``TestTarget``,
       has ``TestSender`` send a message to ``Test2`` while ``Test2`` has no chat, waits
       until the nodes ``TestTarget`` and ``Test2`` are in the diagram (closing and
       reopening the diagram if they do not appear), clicks ``TestTarget`` with its chat
@@ -94,14 +95,14 @@ PASS.
       "+30" the displayed window looks unchanged, and dragging the end handle further now
       reaches older messages (ranks 31 to 60).
 
-   2. **When** the tester runs the job ``t8-queue-message`` once and waits about five
-      seconds
+   2. **When** the tester has ``TestSender`` send one message to ``TestTarget`` and
+      receives it, then waits about five seconds
       **Then** the node ``TestTarget`` and its edge appear without any action in the
       diagram, and the start handle stays at rank 1 on the new latest message.
 
    3. **When** the tester drags the start handle to rank 5 and then the end handle to
-      another rank, and then runs the job ``t8-queue-message`` three to five times and
-      waits for the diagram to pick them up
+      another rank, then sends and receives three to five messages to/from
+      ``TestTarget`` and waits for the diagram to pick them up
       **Then** during each drag a tooltip shows the timestamp of the message at the handle
       and the window and the fading update while the handle moves; after the new messages
       the number shown at the start handle has grown (for example from 5 to 8) while the

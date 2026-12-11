@@ -144,10 +144,11 @@ Modular Delivery Requirements
      ``instructionsSourceDir`` (absolute path to a bundled instructions folder),
      and optional ``enabled`` (boolean, default ``true``; see
      ``REQ_MOD_SKILL_OPTOUT``).
-   * AC-2: Every skill folder name in the bundle MUST start with ``<namespace>.``;
-     every instructions filename MUST start with ``<namespace>.``. The function
-     SHALL log a warning and skip any asset that violates this constraint —
-     it SHALL NOT write the file.
+   * AC-2: Every skill folder name in the bundle MUST start with ``<namespace>-``
+     (matching VS Code Agent Skills' ``[a-z0-9-]+`` naming rule) or legacy
+     ``<namespace>.``; every instructions filename MUST start with
+     ``<namespace>.``. The function SHALL log a warning and skip any asset that
+     violates this constraint — it SHALL NOT write the file.
    * AC-3: A skill folder is written to ``.github/skills/<foldername>/`` only if
      it is absent or any file within it differs from the bundled version (content
      comparison; no unnecessary writes).
@@ -184,17 +185,25 @@ Modular Delivery Requirements
 
    **Acceptance Criteria:**
 
-   * AC-1: The set of files and folders written in the previous invocation SHALL be
+   * AC-1: The set of files written in the previous invocation SHALL be
      persisted in ``ExtensionContext.workspaceState`` under the key
-     ``jarvis.provisioned.<namespace>``.
-   * AC-2: On invocation, any entry present in the persisted set but absent from the
-     current bundle SHALL be removed from its target directory
-     (``.github/skills/`` or ``.github/instructions/``).
-   * AC-3: Files and folders in the target directories that are NOT in the persisted
-     set SHALL NEVER be removed — regardless of whether their name matches the
-     namespace prefix.
-   * AC-4: The persisted set SHALL be updated to exactly the current bundle's file
-     list after every invocation (write phase complete, cleanup phase complete).
+     ``jarvis.provisioned.<namespace>`` at file granularity (each provisioned
+     file recorded individually, including files inside skill folders).
+   * AC-2: On invocation, any file entry present in the persisted set but absent
+     from the current bundle SHALL be removed from its target directory
+     (``.github/skills/`` or ``.github/instructions/``), and any resulting empty
+     skill subdirectory SHALL be pruned without removing non-empty directories
+     containing unowned files.
+   * AC-3: Files and folders in the target directories that are NOT in the
+     persisted set SHALL NEVER be overwritten, claimed into the manifest, or
+     removed — regardless of whether their name matches the namespace prefix or
+     sits inside a provisioned skill directory. When a bundled destination file
+     already exists on disk and is not owned in the previous manifest, the
+     helper SHALL log a warning, leave the existing file untouched, and omit it
+     from the manifest.
+   * AC-4: The persisted set SHALL be updated to exactly the set of files owned
+     and written by the helper in the current invocation (write phase complete,
+     cleanup phase complete).
    * AC-5: Manifest persistence and orphan cleanup SHALL be scoped per target
      folder — the workspace root keeps ``jarvis.provisioned.<namespace>`` and
      each worktree target uses its own target-scoped key — so provisioning,
@@ -263,60 +272,70 @@ Modular Delivery Requirements
    :links: US_MOD_ACTORRULES; REQ_MOD_SKILL_PROVISION; REQ_MOD_SKILL_OPTOUT; REQ_MOD_CORE
 
    **Description:**
-   ``packages/core`` SHALL bundle the four actor behavioural rule files and
-   provision them through the existing ``provisionModuleAssets`` helper. This
-   requirement adds a *consumer* of that mechanism; it changes nothing about the
-   mechanism itself.
+   ``packages/core`` SHALL bundle the four actor behavioural rule files and the
+   bundled Actor-Skills authoring meta-skill and provision them through the
+   existing ``provisionModuleAssets`` helper. This requirement adds a
+   *consumer* of that mechanism; it changes nothing about the mechanism itself.
 
    **Asset set:**
 
-   Source of truth is ``packages/core/assets/instructions/``, tracked in git via
-   the ``!packages/*/assets/**`` negation (``.gitignore``), which exempts it from
+   Source of truth is ``packages/core/assets/instructions/`` and
+   ``packages/core/assets/skills/``, tracked in git via the
+   ``!packages/*/assets/**`` negation (``.gitignore``), which exempts them from
    the repository-wide ``jarvis-*`` ignore.
 
    .. list-table::
       :header-rows: 1
 
-      * - File
+      * - Asset
         - Content baseline
-      * - ``jarvis-actor.kernel.instructions.md``
+      * - ``instructions/jarvis-actor.kernel.instructions.md``
         - Concise actor kernel rules: local memory ownership, messaging
           (``jarvis_sendMessage`` / ``jarvis_receiveMessage``), clean-tree
           commit discipline, escalation, and all four culture principles
           (``REQ_MOD_ACTORRULES`` AC-9)
-      * - ``jarvis-actor.memory.instructions.md``
+      * - ``instructions/jarvis-actor.memory.instructions.md``
         - Concise actor memory checklist: memory-first lookup, storage bar,
           format, recursive scaling under ``memory/``, graph hygiene, commit
-          discipline, and own-memory-only ownership
-          (``REQ_MOD_ACTORRULES`` AC-9)
-      * - ``jarvis-actor.authoring.instructions.md``
+          discipline, own-memory-only ownership, and the private Actor-Skills
+          convention (``REQ_MOD_ACTORRULES`` AC-9, ``REQ_ACTOR_SKILLS``)
+      * - ``instructions/jarvis-actor.authoring.instructions.md``
         - Concise Core-generic authoring rules: settled facts, reasons with
           claims, artifacts before claims, specification exit, empty sections,
           inclusive boundaries, and asking when unsure
           (``REQ_MOD_ACTORRULES`` AC-9)
-      * - ``jarvis-actor.resources.instructions.md``
+      * - ``instructions/jarvis-actor.resources.instructions.md``
         - Static resource mutex coordination rules (``REQ_RES_INSTRUCTIONS``)
+      * - ``skills/jarvis-actor-building-actor-skills/SKILL.md``
+        - Shared meta-skill guiding Actors to author, index, and optionally
+          cold-test private Actor-Skills in ``skills/<name>/SKILL.md``
+          (``REQ_ACTOR_SKILLS``)
 
    **Acceptance Criteria:**
 
-   * AC-1: The namespace SHALL be ``jarvis-actor``, and every bundled filename
-     SHALL begin ``jarvis-actor.`` so it satisfies
-     ``REQ_MOD_SKILL_PROVISION`` AC-2 without any change to that rule.
-   * AC-2: The filenames SHALL also begin ``jarvis-`` so the repository-wide
-     ``jarvis-*`` ignore continues to classify the provisioned copies as
-     product-generated rather than user source. Both conventions are satisfied
-     by the single shape ``jarvis-<namespace-tail>.<topic>.instructions.md``.
+   * AC-1: The namespace SHALL be ``jarvis-actor``; every bundled instruction
+     filename SHALL begin ``jarvis-actor.`` and every bundled skill folder name
+     SHALL begin ``jarvis-actor-`` (satisfying both ``REQ_MOD_SKILL_PROVISION``
+     AC-2 and VS Code Agent Skills' ``[a-z0-9-]+`` naming rule).
+   * AC-2: Every bundled entry name SHALL also begin ``jarvis-`` so the
+     repository-wide ``jarvis-*`` ignore continues to classify the provisioned
+     copies as product-generated rather than user source. Both conventions are
+     satisfied by ``jarvis-<namespace-tail>.<topic>.instructions.md`` for
+     instructions and ``jarvis-<namespace-tail>-<slug>/`` for skills.
    * AC-3: ``packages/core`` SHALL contribute
      ``jarvis.actor.autoProvision`` (boolean, **default** ``true``) per
      ``REQ_MOD_SKILL_OPTOUT`` AC-4/AC-4a, and pass it as ``enabled``. The
      runtime fallback when the setting is unread SHALL equal the contributed
-     default. Default ``true`` so users receive the rules without per-workspace
-     setup; workspaces that do not run actors opt out by setting ``false``
-     (``US_MOD_ACTORRULES`` AC-3).
-   * AC-4: Core's ``activate()`` SHALL call ``provisionModuleAssets`` with
-     ``instructionsSourceDir`` only — this set ships no skills.
-   * AC-5: With the setting ``false``, no file SHALL be written into the
-     workspace, and any previously provisioned file SHALL be removed
+     default. Default ``true`` so users receive the actor rules and bundled
+     meta-skill without per-workspace setup; workspaces that do not run actors
+     opt out by setting ``false`` (``US_MOD_ACTORRULES`` AC-3).
+   * AC-4: Core's ``activate()`` SHALL call ``provisionModuleAssets`` with both
+     ``instructionsSourceDir`` (``assets/instructions``) and
+     ``skillsSourceDir`` (``assets/skills``) under namespace ``jarvis-actor``,
+     gated together by ``jarvis.actor.autoProvision``.
+   * AC-5: With the setting ``false``, no file or skill folder SHALL be written
+     into the workspace, and any previously provisioned ``jarvis-actor.*``
+     instruction file or skill folder SHALL be removed
      (``REQ_MOD_SKILL_OPTOUT`` AC-2).
    * AC-6: The ``jarvis-actor.*`` rule files SHALL NOT duplicate
      ``jarvis-actor-memory-repository.instructions.md``, which stays
@@ -368,7 +387,10 @@ Modular Delivery Requirements
        ``context.md``, relative links inside the actor directory with no ``..``
        escapes, removing obsolete nodes, moving rather than copying), commit
        discipline (commit changed nodes together, no push unless instructed),
-       and own-memory-only ownership.
+       own-memory-only ownership, and the concise private Actor-Skills rule
+       (``skills/<name>/SKILL.md`` indexed under ``## Actor-Skills`` in
+       ``context.md``, observed steps only, no secrets, ``.github/skills/``
+       for shared multi-actor skills; ``REQ_ACTOR_SKILLS``).
      * ``jarvis-actor.authoring.instructions.md``: uses Core-generic phrasing
        (not Syspilot-specific) and covers recording settled facts (and marking
        open items with who decides), writing the reason alongside each claim

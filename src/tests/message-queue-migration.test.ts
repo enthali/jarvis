@@ -56,6 +56,36 @@ const names = (dir: string): string[] => fs.existsSync(dir) ? fs.readdirSync(dir
 const msg = (text: string, timestamp: string, destination = 'A', sender = 'B') => ({ destination, sender, text, timestamp });
 
 describe('SPEC_MSG_QUEUESTORE: inbox and archive', () => {
+    it('consumeMessages atomically consumes exact IDs and skips already-missing IDs', async () => {
+        const { appendMessage, consumeMessages, readArchive, readQueue } = await store();
+        const first = appendMessage(messagesDir, 'A', 'B', 'one', '2026-01-01T00:00:00.000Z');
+        const second = appendMessage(messagesDir, 'A', 'B', 'two', '2026-01-02T00:00:00.000Z');
+
+        expect(consumeMessages(messagesDir, [second, 'missing.json', second])).toEqual([second]);
+        expect(readQueue(messagesDir).map(message => message.id)).toEqual([first]);
+        expect(readArchive(messagesDir).map(message => message.id)).toEqual([second]);
+        expect(consumeMessages(messagesDir, [second])).toEqual([]);
+    });
+
+    it('persists and looks up confirmed batch membership', async () => {
+        const { appendMessage, lookupBatchIds, markNotified, readQueue } = await store();
+        const first = appendMessage(messagesDir, 'A', 'B', 'one');
+        const second = appendMessage(messagesDir, 'A', 'B', 'two');
+        markNotified(messagesDir, [first, second], 'batch-1');
+
+        expect(lookupBatchIds(messagesDir, 'batch-1')).toEqual([first, second]);
+        expect(readQueue(messagesDir).every(message => message.batchId === 'batch-1')).toBe(true);
+    });
+
+    it('consumeMessages unlinks without creating archive when logging is off', async () => {
+        const { appendMessage, consumeMessages, readQueue } = await store();
+        const id = appendMessage(messagesDir, 'A', 'B', 'one');
+
+        expect(consumeMessages(messagesDir, [id], false)).toEqual([id]);
+        expect(readQueue(messagesDir)).toEqual([]);
+        expect(fs.existsSync(path.join(messagesDir, 'archive'))).toBe(false);
+    });
+
     it('appendMessage publishes one file per message into inbox/ without a tmp leftover and never writes archive/', async () => {
         const { appendMessage, readQueue } = await store();
         const id1 = appendMessage(messagesDir, 'A', 'B', 'one', '2026-01-01T00:00:00.000Z');

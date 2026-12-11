@@ -16,7 +16,7 @@ export interface LoggedMessage {
 export const DEFAULT_CAP = 30;
 
 /**
- * Tolerant reader for the archive directory: one JSON file per message, oldest first by filename.
+ * Tolerant reader for the archive directory: one JSON file per message, oldest first by timestamp and filename.
  * Hidden `.tmp` files, malformed files and a missing directory never throw (AC-1).
  * Read-only: it never writes to or removes files in archive/.
  */
@@ -30,16 +30,18 @@ function readMessageLog(archiveDir: string): LoggedMessage[] {
     } catch {
         return [];
     }
-    const entries: LoggedMessage[] = [];
+    const entries: Array<LoggedMessage & { filename: string }> = [];
     for (const name of names) {
         try {
             const m = JSON.parse(fs.readFileSync(path.join(archiveDir, name), 'utf8')) as Partial<LoggedMessage>;
             if (typeof m.destination === 'string' && typeof m.sender === 'string' && typeof m.text === 'string' && typeof m.timestamp === 'string') {
-                entries.push({ destination: m.destination, sender: m.sender, text: m.text, timestamp: m.timestamp });
+                entries.push({ destination: m.destination, sender: m.sender, text: m.text, timestamp: m.timestamp, filename: name });
             }
         } catch { /* skipped: malformed or removed during the scan */ }
     }
-    return entries;
+    return entries
+        .sort((left, right) => left.timestamp.localeCompare(right.timestamp) || left.filename.localeCompare(right.filename))
+        .map(({ filename: _filename, ...entry }) => entry);
 }
 
 /**

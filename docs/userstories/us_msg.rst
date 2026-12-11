@@ -46,21 +46,33 @@ Messaging User Stories
    :links: US_COM_SEND
 
    **As a** Jarvis User,
-   **I want** an optional append-only audit log of all queued messages,
-   **so that** I can review the full history of messages sent through Jarvis
-   even after they have been consumed or deleted from the active queue.
+   **I want** a persistent archive of delivered inter-actor messages, outgoing
+   cross-workspace messages, reminders, heartbeats, and user prompts directed
+   at Actors, with independent controls over what is recorded,
+   **so that** I can review the full communication history across Actors and
+   channels while keeping personal prompt text opt-in.
 
    **Acceptance Criteria:**
 
-   * AC-1: When message logging is enabled via a setting, every message appended
-     to the queue is also written to a persistent audit log file
-   * AC-2: The audit log is never modified or truncated by read or delete
-     operations — it grows monotonically
-   * AC-3: The audit log is stored with the other message state, so it can be
+   * AC-1: Message archiving is enabled by default; when enabled, delivered
+     inter-actor messages and outgoing cross-workspace messages are recorded in
+     the persistent message archive, while deleting an undelivered pending
+     message does not create an archive entry
+   * AC-2: Recorded archive entries are never modified or truncated by read,
+     receive, or delete operations — the archive grows monotonically until
+     cleared by the User
+   * AC-3: The archive is stored with the other message state, so it can be
      found, backed up, or cleared together with it
      (``US_CFG_RUNTIMELAYOUT``). Its exact location is owned by
      ``US_CFG_FIXEDPATHS``, not by this story
-   * AC-4: Message logging is disabled by default (opt-in)
+   * AC-4: When message archiving is enabled, recording of delivered reminders,
+     delivered heartbeats, and user prompts directed at an Actor can each be
+     controlled independently (all on by default); user prompts are recorded
+     with metadata only by default, and including user prompt text is
+     separately opt-in (off by default)
+   * AC-5: Turning message archiving off stops recording all sources
+     (inter-actor messages, cross-workspace sends, reminders, heartbeats, and
+     user prompts) without affecting delivery or execution
 
 
 .. story:: Predictable Editor-Group Placement with Focus Restore
@@ -111,30 +123,29 @@ Messaging User Stories
 
   **As a** Jarvis User,
   **I want** to register a time-stamped reminder so that a message is
-  queued for a named destination at a specified point in time,
+  delivered to a named Actor at a specified point in time,
   **so that** I can schedule future notifications without having to monitor the
   clock myself.
 
   **Acceptance Criteria:**
 
-   * AC-1: An LM agent (or the user through an MCP client) can register a
-     reminder by giving the message text, the target Actor or chat, and a
-     future delivery time; the system returns a unique id for it
-   * AC-2: At the delivery time (within ±5 s) the message is queued for the
-     target; the existing message-delivery preference alone determines whether
-     its notification is automatic or awaits manual delivery. The reminder does
-     not enable auto-delivery for its target.
-   * AC-3: After queueing, the reminder no longer exists: it fires once and
-     never again
-   * AC-4: An LM agent can list the open reminders and see for each its id,
-     text, target, delivery time, and remaining time
-   * AC-5: An LM agent can cancel a reminder by id before it fires
-   * AC-6: A dedicated "Reminders" sidebar view shows all pending reminders
-     with target session, scheduled time, and countdown
-   * AC-7: Reminders survive VS Code restarts — a reminder that came due while
-     VS Code was closed is delivered once Jarvis is active again
-   * AC-8: Clicking a reminder node opens the reminders file in the editor
-     and reveals the line of that entry, enabling manual inspection or edit
+   * AC-1: A reminder can be registered with message text, a target Actor, and
+     a future delivery time, returning a unique identifier for it
+   * AC-2: At the scheduled delivery time, the reminder message is delivered
+     into the target Actor's chat with a clear reminder label
+   * AC-3: After delivery, the reminder fires once and no longer appears as a
+     pending reminder
+   * AC-4: Open reminders can be listed with their identifier, text, target
+     Actor, scheduled delivery time, and remaining time
+   * AC-5: A pending reminder can be cancelled by identifier before it fires
+   * AC-6: Pending reminders are visible both in the dedicated "Reminders"
+     sidebar view and under the target Actor's foldable "Automations" node in
+     the Actors view (each surface independently showable or hideable without
+     affecting scheduling or delivery), with target, scheduled time, countdown,
+     and cancel action
+   * AC-7: Pending reminders survive VS Code restarts and are delivered once
+     their scheduled time arrives
+   * AC-8: Clicking a reminder opens or focuses the target Actor's chat
 
 
 .. story:: Messages and Reminders in the Jarvis Explorer
@@ -162,9 +173,11 @@ Messaging User Stories
       start, without an error dialog. Clicking only navigates: the queue and the
       tree stay unchanged.
     * AC-3: The Messages view is shown only while the Messages feature is
-      enabled; the Reminders view is shown only while both the Messages and the
-      Reminders features are enabled (``US_CFG_FEATURETOGGLES``). The content of
-      the Reminders view is specified by ``US_MSG_REMINDERS``.
+      enabled; the Reminders view is shown while both the Messages and the
+      Reminders features are enabled (``US_CFG_FEATURETOGGLES``) and the
+      Reminders view is not hidden by the User (hiding the view does not
+      disable Reminders). The content of the Reminders view is specified by
+      ``US_MSG_REMINDERS``.
     * AC-4: A "Collapse All" button in the title bar of the Messages view and of
       the Reminders view collapses every expanded node in one click. It only
       changes what is expanded: no node is removed, reordered, or reloaded, and
