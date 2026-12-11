@@ -43,7 +43,7 @@ capability modules. Install only what you need.
 - **Messaging, reminders & LM tools** — an inter-actor inbox (also between workspaces on the same machine) with direct framed delivery (active by default, pauseable per Actor, batched in place while busy) or manual delivery, Agent Host-backed reminders (`jarvis_setReminder`, `jarvis_listReminders`, `jarvis_cancelReminder`), and the Agent Host messaging tools (`jarvis_sendMessage`, `jarvis_receiveMessage`, `jarvis_listActors`, `jarvis_createActorSession`). Extension tools remain available under package-prefixed references such as `#jarvis_core_listModels`, `#jarvis_core_createActor`, and `#jarvis_kanban_openKanbanBoard` while the chat is open in a window running Jarvis.
 - **Resources** — deterministic exclusive-resource mutex across workspace Actors and worktrees, with FIFO waiting, `Resource` inbox wake-ups, five Agent Host tools (`jarvis_acquireResource`, `jarvis_releaseResource`, `jarvis_listResources`, `jarvis_createResource`, `jarvis_deleteResource`), a generated resource catalog instruction, and a **Resources** sidebar view with **Force Release** and **Remove from Queue** (enabled by default; disable with `jarvis.resources.enabled: false`)
 - **Module asset provisioning** — `provisionModuleAssets(context, config)` lets any add-on self-install its own bundled Copilot Skills/Instructions into the workspace's `.github/skills/` and `.github/instructions/` on activation; namespaced, idempotent, and orphan-safe, without touching user-authored or other modules' files
-- **Actor kernel instructions** — core ships four bundled Copilot Instructions files (`jarvis-actor.kernel`, `jarvis-actor.memory`, `jarvis-actor.authoring`, `jarvis-actor.resources`) that teach AI assistants the Jarvis actor behavioral contract; provisioned by default, opt out via `jarvis.actor.autoProvision: false` (or omit `jarvis-actor.resources` alone via `jarvis.resources.enabled: false`)
+- **Actor kernel instructions & meta-skill** — core ships four bundled Copilot Instructions files (`jarvis-actor.kernel`, `jarvis-actor.memory`, `jarvis-actor.authoring`, `jarvis-actor.resources`) and the `jarvis-actor-building-actor-skills` skill (for creating private Actor-Skills under `skills/<name>/SKILL.md`); provisioned by default, opt out via `jarvis.actor.autoProvision: false` (or omit `jarvis-actor.resources` alone via `jarvis.resources.enabled: false`)
 
 ### Jarvis PIM
 
@@ -77,7 +77,7 @@ capability modules. Install only what you need.
 | `jarvis.heartbeatInterval` | Default re-arm interval in seconds for Heartbeat automations (min 10) | 60 |
 | `jarvis.gitignore.autoManage` | Maintain a marked region in the workspace `.gitignore` listing Jarvis transient runtime paths. Set to `false` to remove the region. | `true` |
 | `jarvis.releaseNotes.showOnUpdate` | Open the release notes in the editor the first time a newly installed Jarvis version runs. | `true` |
-| `jarvis.actor.autoProvision` | Provision bundled Actor Kernel Copilot Instructions files into `.github/instructions/`. Installed by default; set to `false` to remove them. | `true` |
+| `jarvis.actor.autoProvision` | Provision bundled Actor Kernel Copilot Instructions files into `.github/instructions/` and the `jarvis-actor-building-actor-skills` skill into `.github/skills/`. Installed by default; set to `false` to remove them. | `true` |
 
 ## Installation
 

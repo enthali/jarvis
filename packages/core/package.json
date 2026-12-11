@@ -247,7 +247,7 @@
           "jarvis.actor.autoProvision": {
             "type": "boolean",
             "default": true,
-            "description": "Automatically provision bundled actor instruction files into the workspace on activation. Default true — set to false in workspaces that do not use Jarvis actors to remove them."
+            "description": "Automatically provision bundled actor instruction files and skills into the workspace on activation. Default true — set to false in workspaces that do not use Jarvis actors to remove them."
           }
         }
       },

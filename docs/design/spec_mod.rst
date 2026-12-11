@@ -343,9 +343,9 @@ Modular Delivery Design Specifications
       packages/<name>/
         assets/
           skills/
-            <namespace>.<slug>/          -> .github/skills/<namespace>.<slug>/
-              SKILL.md
-              scripts/...                 (subfolders copied recursively)
+            <namespace>-<slug>/          -> .github/skills/<namespace>-<slug>/
+              SKILL.md                      (legacy <namespace>.<slug>/ also accepted)
+              scripts/...                 (subfolders copied recursively, tracked per file)
           instructions/
             <namespace>.<slug>.instructions.md
                                           -> .github/instructions/<same name>
@@ -400,15 +400,22 @@ Modular Delivery Design Specifications
       and immediate files of ``instructionsSourceDir`` (excluding any filename
       listed in ``excludeInstructions``). A missing source directory yields an
       empty list — not an error.
-   5. **Validate** each entry's name starts with ``<namespace>.``. On violation,
-      log a warning naming the offending entry and exclude it — it is never
-      written. This makes the manifest's namespace guarantee structural rather
-      than conventional.
-   6. **Write** each valid entry to ``targetDir/.github/skills/`` or
+   5. **Validate** each entry's name: skill folder names must start with
+      ``<namespace>-`` (VS Code Agent Skills ``[a-z0-9-]+`` compliant) or
+      legacy ``<namespace>.``; instruction filenames must start with
+      ``<namespace>.``. On violation, log a warning naming the offending entry
+      and exclude it — it is never written. This makes the manifest's namespace
+      guarantee structural rather than conventional.
+   6. **Write** each valid bundled file to ``targetDir/.github/skills/`` or
       ``targetDir/.github/instructions/``, creating parent directories as
-      needed. A file is written only if it is absent or its bytes differ from
-      the bundled file. Skill folders are copied recursively; each contained
-      file is compared individually.
+      needed. Before writing a destination file, check ownership against the
+      previous manifest (either an exact file-path match or a legacy parent
+      directory entry). If the destination file already exists on disk and is
+      **not** owned, log a warning, leave it untouched, and omit it from the
+      new manifest (``REQ_MOD_SKILL_ORPHAN`` AC-3). Otherwise, write the file
+      only if it is absent or its bytes differ from the bundled file, and
+      record the file's target-relative POSIX path in the new manifest. Skill
+      folders are traversed recursively and tracked file by file.
    7. **Clean up** orphans and **persist** the target-scoped manifest
       (``SPEC_MOD_SKILL_MANIFEST``).
 
@@ -462,8 +469,10 @@ Modular Delivery Design Specifications
      the only published entry point for provisioning.
    * AC-2: With ``skillsSourceDir`` omitted, no skills are provisioned and no
      error occurs; likewise for ``instructionsSourceDir``.
-   * AC-3: An entry whose name does not start with ``<namespace>.`` is logged
-     and skipped — never written, never recorded in the manifest.
+   * AC-3: A skill folder whose name does not start with ``<namespace>-`` (or
+     legacy ``<namespace>.``), or an instruction filename that does not start
+     with ``<namespace>.``, is logged and skipped — never written, never
+     recorded in the manifest.
    * AC-4: A second invocation with an unchanged bundle performs zero writes
      and zero removals.
    * AC-5: With no workspace folder open, the function logs a warning and
@@ -506,8 +515,9 @@ Modular Delivery Design Specifications
             jarvis-actor.memory.instructions.md
             jarvis-actor.authoring.instructions.md
             jarvis-actor.resources.instructions.md
-
-   No ``skills/`` directory — this set ships instructions only.
+          skills/
+            jarvis-actor-building-actor-skills/
+              SKILL.md
 
    **Call site** (``packages/core/src/extension.ts``, in ``activate()``,
    mirroring ``packages/kanban/src/extension.ts``):
@@ -520,11 +530,12 @@ Modular Delivery Design Specifications
       const resourcesEnabled = vscode.workspace
           .getConfiguration('jarvis')
           .get<boolean>('resources.enabled', true); // default true — REQ_CFG_TOGGLES AC-5
-      void provisionModuleAssets(context, {
+      void engine.provisionModuleAssets(context, {
           namespace: 'jarvis-actor',
           instructionsSourceDir: context.asAbsolutePath('assets/instructions'),
+          skillsSourceDir: context.asAbsolutePath('assets/skills'),
           enabled: actorRules,
-          ...(resourcesEnabled ? {} : { excludeInstructions: ['jarvis-actor.resources.instructions.md'] }),
+          excludeInstructions: resourcesEnabled ? [] : ['jarvis-actor.resources.instructions.md'],
       });
 
    Core calls the helper directly rather than through ``JarvisCoreApi`` — it
@@ -569,31 +580,37 @@ Modular Delivery Design Specifications
       "jarvis.actor.autoProvision": {
         "type": "boolean",
         "default": true,
-        "description": "Automatically provision bundled actor instruction files into the workspace on activation. Default true — set to false in workspaces that do not use Jarvis actors to remove them."
+        "description": "Automatically provision bundled actor instruction files and skills into the workspace on activation. Default true — set to false in workspaces that do not use Jarvis actors to remove them."
       }
 
    **Acceptance Criteria:**
 
    * AC-1: With ``jarvis.actor.autoProvision`` unset, activation writes the
-     four files into ``.github/instructions/``; with it explicitly ``false``,
-     activation writes nothing there.
-   * AC-2: With it ``true`` or unset, the four files appear with content
-     byte-identical to the bundled sources.
-   * AC-3: Setting it to ``false`` removes exactly those four files and
-     leaves every other file in the directory untouched — including
-     ``mermaid.instructions.md``, which is owned by the MermaidChart extension
-     and appears in no Jarvis manifest.
+     four instruction files into ``.github/instructions/`` and
+     ``jarvis-actor-building-actor-skills/SKILL.md`` into ``.github/skills/``;
+     with it explicitly ``false``, activation writes nothing there.
+   * AC-2: With it ``true`` or unset, the four instruction files and the
+     bundled skill appear with content byte-identical to the bundled sources.
+   * AC-3: Setting it to ``false`` removes only the manifest-owned
+     ``jarvis-actor`` instruction files and skill files (pruning empty skill
+     directories) and leaves every other file or skill untouched — including
+     ``mermaid.instructions.md``, any unowned pre-existing collision, and any
+     user-created sibling inside a skill folder.
    * AC-4: A second activation with the setting unchanged writes nothing
      (idempotent, ``SPEC_MOD_SKILL_PROVISION`` AC-4).
    * AC-5: ``packages/core/.vscodeignore`` does not exclude ``assets/**``.
-   * AC-6: The bundled filenames each start with ``jarvis-actor.``, so
-     none is skipped by the namespace check.
+   * AC-6: The bundled instruction filenames each start with ``jarvis-actor.``
+     and the bundled skill folder starts with ``jarvis-actor-`` (matching VS
+     Code's ``[a-z0-9-]+`` skill-name rule), so none is skipped by the
+     namespace check.
    * AC-7: ``jarvis-actor.kernel.instructions.md``,
      ``jarvis-actor.memory.instructions.md``, and
      ``jarvis-actor.authoring.instructions.md`` each begin with
      ``applyTo: "**"`` frontmatter, match the direct bullet style of
      ``jarvis-actor.resources.instructions.md`` with a combined size of
-     ~3–4 KB (at most 4,500 bytes), satisfy ``REQ_MOD_ACTORRULES`` AC-9,
+     ~3–4 KB (at most 4,500 bytes, including the concise private Actor-Skills
+     rule in ``jarvis-actor.memory.instructions.md`` per ``SPEC_ACTOR_SKILLS``),
+     satisfy ``REQ_MOD_ACTORRULES`` AC-9, ``REQ_ACTOR_SKILLS`` AC-6,
      ``REQ_COM_CAPABILITY`` AC-5, and ``SPEC_ACTOR_WHOAMI`` AC-10
      (headings ``## 1. Local Memory``, ``## 2. Messaging``,
      ``## 3. Escalation``, ``## 4. Culture``; no identity section; no
@@ -631,10 +648,10 @@ Modular Delivery Design Specifications
       //          (normalizedTargetKey: normalised absolute path, POSIX slashes,
       //           no trailing slash, lowercased on Windows)
       // scope: the CALLING module's ExtensionContext.workspaceState
-      // value: target-relative POSIX paths, e.g.
+      // value: target-relative POSIX file paths, e.g.
       [
-        ".github/skills/jarvis-kanban.board",
-        ".github/instructions/jarvis-kanban.yaml.instructions.md"
+        ".github/skills/jarvis-actor-building-actor-skills/SKILL.md",
+        ".github/instructions/jarvis-actor.memory.instructions.md"
       ]
 
    ``workspaceState`` is per-extension and per-workspace, so one module can
@@ -642,22 +659,58 @@ Modular Delivery Design Specifications
    not leak between workspaces. Scoping the key by target folder ensures that
    orphan cleanup or de-provisioning in one target folder never removes assets
    or alters the manifest of another target folder (``REQ_MOD_SKILL_ORPHAN``
-   AC-5). Skill folders are recorded as the folder path; removal is recursive
-   on that folder.
+   AC-5). Skill assets are recorded at **file granularity** (never as a whole
+   folder path), so cleanup unlinks only manifest-owned files and prunes parent
+   subdirectories strictly below ``.github/skills/`` only when empty — any
+   user-created sibling file inside a skill folder survives intact.
+
+   **Legacy directory manifest compatibility:**
+   If a persisted manifest from an earlier release contains a directory path
+   (e.g. ``.github/skills/jarvis-kanban.board``), the helper SHALL NEVER infer
+   ownership of arbitrary files below that directory. Only files whose path
+   matches a bundled file under that same directory are treated as demonstrably
+   owned (migrated to file-level entries when ``enabled`` is true, or unlinked
+   individually with empty-parent pruning when ``enabled`` is false, preserving
+   any user-created siblings). If a legacy directory entry has no matching
+   current bundle files (for example, a renamed or removed legacy skill), no
+   unverified child file is deleted; the helper logs a warning and leaves the
+   directory's unverified files untouched.
+
+   **Unowned collision protection:**
+   If a bundled file's destination already exists on disk and is not owned in
+   the previous manifest (neither directly nor as a bundle-matched file under a
+   legacy directory entry), the helper logs a warning, skips writing it, and
+   does not add it to the new manifest.
 
    **Cleanup phase (``enabled`` true):**
 
-   1. Read the previous manifest (empty array if absent).
-   2. For each entry not present in the current valid bundle set, remove it from
-      the workspace. A missing target is not an error — the user may have
-      deleted it, which is a legitimate outcome to converge on.
-   3. Write the current valid bundle set as the new manifest.
+   1. Read the previous manifest (empty array if absent) and resolve each entry
+      inside its own per-entry try/catch (``statSync`` etc.). On a non-``ENOENT``
+      metadata-read error, log a warning naming the path, retain the unresolved
+      manifest entry for retry, and continue resolving all remaining entries.
+   2. For each owned file entry not present in the new manifest, unlink it
+      inside a per-file try/catch and prune any empty ancestor subdirectories
+      strictly below ``.github/skills/``. A missing target (``ENOENT``) is not
+      an error — the user may have deleted it, which is a legitimate outcome to
+      converge on. On any other filesystem error (e.g. ``EACCES``), log a
+      warning naming the path, retain that entry in the persisted manifest so
+      ownership evidence is preserved for retry, and continue processing all
+      remaining entries (``SPEC_MOD_SKILL_PROVISION`` AC-6).
+   3. Write the persisted manifest (newly provisioned owned files plus any
+      failed-to-inspect or failed-to-remove owned entries retained for retry).
 
    **De-provision path (``enabled`` false):**
 
-   1. Remove every entry in the manifest from the workspace.
-   2. Clear the manifest (store an empty array).
-   3. Perform no writes.
+   1. Resolve and unlink every owned file entry in the manifest inside a
+      per-entry try/catch and prune any resulting empty ancestor subdirectories
+      strictly below ``.github/skills/`` (leaving any unowned sibling files and
+      their non-empty directories intact). On any non-``ENOENT`` filesystem
+      error during inspection (``statSync``) or removal, log a warning naming
+      the path, retain that entry in the persisted manifest, and continue
+      processing all remaining entries.
+   2. Persist the manifest as empty when all removals succeeded, or containing
+      only the entries whose inspection or removal failed.
+   3. Perform no writes to workspace assets.
 
    No "disabled" flag is persisted: the next invocation with ``enabled`` true
    sees an empty manifest and a full bundle, and provisions everything. Re-enable
@@ -666,18 +719,25 @@ Modular Delivery Design Specifications
    **Acceptance Criteria:**
 
    * AC-1: The manifest is stored in the calling module's ``workspaceState``
-     under ``jarvis.provisioned.<namespace>``.
-   * AC-2: An asset present in the manifest but absent from the current bundle
-     is removed from the workspace on the next invocation.
+     under ``jarvis.provisioned.<namespace>`` at file granularity.
+   * AC-2: A file present in the manifest but absent from the current bundle
+     is removed from the workspace on the next invocation, and empty skill
+     subdirectories are pruned.
    * AC-3: A file in ``.github/skills/`` or ``.github/instructions/`` that is
-     absent from the manifest is never removed — including a file whose name
-     matches ``<namespace>.``.
-   * AC-4: After every invocation the manifest equals exactly the set of assets
-     in the current valid bundle (or the empty set when ``enabled`` is false).
+     absent from the manifest is never overwritten, claimed, or removed —
+     including an unowned same-name collision or a user-created sibling inside
+     a provisioned skill directory.
+   * AC-4: After every invocation the manifest equals the set of files owned
+     and provisioned from the current valid bundle (or the empty set when
+     ``enabled`` is false), plus any previously owned entries whose inspection
+     or removal failed with a non-``ENOENT`` filesystem error and are retained
+     for retry.
    * AC-5: Removing an asset whose target file no longer exists succeeds
      silently and does not abort the remaining removals.
-   * AC-6: With ``enabled: false``, all manifest entries are removed, the
-     manifest is emptied, and no file is written.
+   * AC-6: With ``enabled: false``, every removable manifest entry is unlinked
+     (with empty skill subdirectories pruned), no file is written, and the
+     manifest is emptied (retaining only entries whose inspection or removal
+     failed with a non-``ENOENT`` filesystem error for retry).
    * AC-7: Setting ``enabled`` back to ``true`` restores the full asset set on
      the next activation, with no manual step.
    * AC-8: Provisioning, orphan cleanup, or de-provisioning in one target

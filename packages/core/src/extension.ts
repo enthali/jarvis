@@ -186,6 +186,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     void engine.provisionModuleAssets(context, {
         namespace: 'jarvis-actor',
         instructionsSourceDir: context.asAbsolutePath('assets/instructions'),
+        skillsSourceDir: context.asAbsolutePath('assets/skills'),
         enabled: actorProvisionEnabled,
         excludeInstructions: resourcesEnabled ? [] : ['jarvis-actor.resources.instructions.md'],
     });

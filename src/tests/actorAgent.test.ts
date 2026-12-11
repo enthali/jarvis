@@ -327,6 +327,8 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
             'Delete obsolete child files', 'cue to move a topic', 'do not turn the cue into a quota',
             'Commit changed memory nodes together',
             'Never push unless instructed', 'Only the owning actor',
+            'skills/<name>/SKILL.md', '## Actor-Skills', 'mirroring frontmatter', 'observed steps only',
+            'no secrets', '`.github/skills/`',
         ]) {
             expect(memory, invariant).toContain(invariant);
         }
@@ -338,6 +340,37 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
             'Define a boundary by what belongs inside it', 'When genuinely unsure',
         ]) {
             expect(authoring, invariant).toContain(invariant);
+        }
+    });
+
+    it('ships the complete private Actor-Skills meta-skill', () => {
+        const file = path.resolve(
+            __dirname, '..', '..', 'packages', 'core', 'assets', 'skills',
+            'jarvis-actor-building-actor-skills', 'SKILL.md',
+        );
+        const skill = fs.readFileSync(file, 'utf8');
+        const folderName = path.basename(path.dirname(file));
+        const declaredName = skill.match(/^name:\s*(\S+)\s*$/m)?.[1];
+
+        expect(declaredName).toBe(folderName);
+        expect(declaredName).toMatch(/^[a-z0-9-]+$/);
+        for (const invariant of [
+            'name: jarvis-actor-building-actor-skills',
+            'description:',
+            '<actor>/skills/<name>/SKILL.md',
+            'walkthrough',
+            'Never guess',
+            'credentials',
+            'session tokens',
+            'untested',
+            '## Actor-Skills',
+            'fresh subagent',
+            'explicit User agreement',
+            '`skipped`', '`blocked`', '`failed`', '`passed`',
+            '.github/skills/',
+            'Commit',
+        ]) {
+            expect(skill, invariant).toContain(invariant);
         }
     });
 });
