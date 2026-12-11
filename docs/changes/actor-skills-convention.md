@@ -1,10 +1,10 @@
 # Change Contract: actor-skills-convention
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
-**Current responsibility:** User<br>
+**Current responsibility:** none<br>
 **Assigned crew:** Crew1<br>
-**Current blocker:** User Validation pending, including live Copilot discovery.<br>
+**Current blocker:** none<br>
 **Created:** 2026-12-10<br>
 - **Operation Mode**: **user-guided** - every actor involves the user in its decision-making before proceeding. *(For this scope revision: `Architect@Crew1` coordinates the `skills/<name>/SKILL.md` layout, bundled Core meta-skill, and provisioning toggle design interactively with the User; downstream roles may proceed autonomously once Product Specification is approved.)*
 
@@ -49,6 +49,8 @@ The handing-over actor appends one line as the last act before handing over, in 
 | 2026-12-11 | 12:48 | Architect@Crew1 | Developer@Crew1 | Confirmed no specification change is needed: `SPEC_MOD_SKILL_MANIFEST` AC-6 already requires clearing every successfully removed or confirmed absent file-level entry on opt-out (retaining only failed inspections/removals or unresolved legacy directory entries). Handed over for F4 stale-ownership fix and consecutive opt-out replacement test. |
 | 2026-12-11 | 12:50 | Developer@Crew1 | Quality@Crew1 | Fixed disabled-mode retention so unreadable bundle traversal never re-retains successfully removed file paths. Consecutive opt-out coverage proves a User replacement survives after the first removal clears ownership. Focused 65/65, full 1,320 pass / 3 skips, lint 0 errors, strict Sphinx, all compiles and six VSIXs pass. |
 | 2026-12-11 | 12:53 | Quality@Crew1 | User | Independently verified opt-out ownership clearing and failure retries; recorded `proceed` with no open findings. User Validation, including live Copilot discovery, is next. |
+| 2026-12-11 | 13:10 | User | Project Manager@ | User accepted K101 based on review for `0.41.0-pre`; live Copilot discovery and field feedback deferred to pre-release usage in Jarvis and Pantheon (feeding into `0.42`). |
+| 2026-12-11 | 13:12 | Project Manager@ | none | Squash-integrated `feature/actor-skills-convention` into `development` (`29889579`), ran compile/focused tests (58/58) and `syspilot.contract-statistics`, and closed the Contract. |
 
 ## Intent And Outcome
 
@@ -94,15 +96,15 @@ Aligns private Actor-Skills 1:1 with the standard Copilot skill folder format (`
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Widened scope (`skills/<name>/SKILL.md`, bundled Core meta-skill, toggle design) approved by User (2026-12-11 10:20 CET) | approved |
 | Contract release | yes | User | User authorization to start the change (approved 2026-12-10 19:17 CET) | approved |
-| Version control | yes | Project Manager | Local branch `feature/actor-skills-convention`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/actor-skills-convention`; squash-integrated into `development` at `29889579`; the branch is retained | integrated |
 | Product specification | yes | Architect | Revised `US_ACTOR_SKILLS`, `REQ_ACTOR_SKILLS`, `SPEC_ACTOR_SKILLS`, `AC_ACTOR_SKILLS_CONVENTION`, `REQ_MOD_ACTORRULES`, `SPEC_MOD_ACTORRULES`, `REQ_MOD_SKILL_PROVISION`, `REQ_MOD_SKILL_ORPHAN`, `SPEC_MOD_SKILL_PROVISION`, and `SPEC_MOD_SKILL_MANIFEST` for User-confirmed F2/F3 fixes (`jarvis-actor-building-actor-skills`, `<namespace>-` skill prefix, file-level manifest & unowned-collision skip); strict Sphinx 0 warnings, 24/24 spec tests pass | approved |
 | Infrastructure impact | yes | Admin | Reassessed for widened scope: no `.gitignore`, `WORKSPACE_PATHS`, `.vscodeignore`, dependency, or CI workflow changes needed; confirmed `assets/skills/jarvis-actor.building-actor-skills/SKILL.md` and all 4 `assets/instructions/*` files ship in `packages/core` (`vsce ls`), `{kernel,memory,authoring}` stays within the `<= 4,500`-byte cap (`4,422` bytes), and compiles, Core bundle, ESLint (`0` errors), 89/89 targeted tests (`7` files), and strict Sphinx (`0` warnings) pass | complete |
 | Documentation impact | yes | Technical Writer | Updated `docs/user guides/core.md`, `packages/core/README.md`, `README.md`, and `docs/user guides/getting-started.md` for revised scope; `docs/build.ps1 -Clean` passed (0 warnings) | complete |
 | Implementation and unit verification | yes | Developer | F2/F3 complete: file-level manifests preserve unowned files, legacy directory manifests migrate safely, empty parents prune, hyphen/legacy skill prefixes coexist, and the renamed Core skill ships with full/build verification | complete |
 | Test design | yes | Tester | Standard private skill layout, frontmatter-mirrored index, meta-skill content, Option-A root/worktree provisioning, clean de-provisioning, foreign-file preservation and manual content review trace the revised `REQ_ACTOR_SKILLS`; focused tests pass | complete |
 | Quality review and test execution | yes | Quality | `proceed` at `0cf15fe0`; independent opt-out probes pass and F4 is closed. Regression, strict docs and all six VSIX pass. | complete |
-| User validation | yes | User | Observable outcome is accepted or changes are requested | pending |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| User validation | yes | User | User accepted based on review for `0.41.0-pre` (2026-12-11 13:10 CET); live Copilot discovery and field feedback deferred to pre-release use in Jarvis and Pantheon (for `0.42`) | accepted |
+| Closure | yes | Project Manager | Squash-integrated at `29889579`, statistics recorded in `.syspilot/stats/actor-skills-convention-stat.md`, Contract closed on `development` | closed |
 
 ## Resources
 
@@ -284,8 +286,8 @@ Keep this table synchronized with currently open findings, including every faili
 
 ## User Validation
 
-**Recorded by:** Quality<br>
-**Status:** pending
+**Recorded by:** Project Manager (per direct User decision)<br>
+**Status:** accepted
 
 After `Quality@Crew1` records `proceed`, `Quality@Crew1` presents the observable outcome directly to the User with a direct link to this concrete Contract's `User Validation` section (opening or focusing the Contract in the User's editor only on User request, so gate presentation neither redirects active User typing nor leaves a stale editor buffer open). The User executes the validation procedures and communicates the decision directly to `Quality@Crew1`, who records it here. If the User accepts, `Quality@Crew1` transfers responsibility to `Project Manager@` for integration and closure. If the User requests changes, `Quality@Crew1` transfers responsibility to the crew artifact owner who can produce the required outcome.
 
@@ -293,13 +295,13 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 | Validation | Observation | Date |
 |---|---|---|
-| {procedure; every changed `US_*` and `AC_*` ID the User judged} | {what the User observed} | {date} |
+| `US_ACTOR_SKILLS`, `AC_ACTOR_SKILLS_CONVENTION` (review-based acceptance for `0.41.0-pre`) | User accepted based on review for `0.41.0-pre`; live Copilot discovery and field feedback will be collected in real project use (Jarvis and Pantheon) and fed into `0.42`. | 2026-12-11 |
 
-**Decision:** {accepted | changes requested | explicit User delegation from the artifact row}
+**Decision:** accepted
 
 ## Closure
 
-**Status:** pending
+**Status:** closed
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `actor-skills-convention`, and integrates `feature/actor-skills-convention`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/actor-skills-convention` into `development`.
@@ -307,14 +309,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew1 status --short` is empty and `git -C Crew1 checkout --detach development` succeeds (keeping `Crew1` held and escalating if either check fails) before releasing `development` and `Crew1`, so another Contract never touches `development` or `Crew1` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** Accepted based on User review for `0.41.0-pre` (live Copilot discovery and field feedback deferred to pre-release usage in Jarvis and Pantheon for `0.42`). Squash-integrated onto `development` at `29889579`; statistics recorded in `.syspilot/stats/actor-skills-convention-stat.md`.
