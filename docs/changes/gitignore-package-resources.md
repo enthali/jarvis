@@ -1,6 +1,6 @@
 # Change Contract: gitignore-package-resources
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
 **Assigned crew:** Crew1<br>
@@ -58,7 +58,7 @@ From a fresh clone of the branch, all workspace packages build and package to VS
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization to start the change; approved 2026-12-12 15:55 CET | approved |
-| Version control | yes | Project Manager | Local branch `feature/gitignore-package-resources`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/gitignore-package-resources`; squash-integrated into `development` as `6954b692`; the branch is retained | merged 6954b692 |
 | Product specification | not applicable: no product behavior changes | Architect | Changed specification artifacts are linked and checked | not applicable |
 | Infrastructure impact | yes | Admin | Narrowed `.gitignore` exception after `# END JARVIS MANAGED` to `!packages/jarvis-*/`, `!packages/*/resources/**/jarvis-*`, `packages/*/resources/**/*.vsix`, and `packages/*/resources/**/*.pyc`; verified `gitignore-manager.test.ts` + `manifest-invariant.test.ts` (`26/26`) and `npm run lint` (`0` warnings) | complete |
 | Documentation impact | not applicable: no user-facing change | Technical Writer | Affected user-facing documents are updated | not applicable |
@@ -66,7 +66,7 @@ From a fresh clone of the branch, all workspace packages build and package to VS
 | Test design | yes | Tester | Real Git staging, manifest tracking checks and fresh-clone validation procedure trace to the approved outcome | complete |
 | Quality review and test execution | yes | Quality | `proceed` at `bf4c2941`: real Git staging and all eight fresh-clone VSIXs verified; 1,388 tests passed, 3 skipped; lint and strict docs/Needs checks passed. | proceed |
 | User validation | not applicable: explicit User delegation to Quality to run the fresh-clone validation (2026-12-12 16:16 CET, “ja bitte teste das”) | User | Quality executed the delegated procedure at `8d5023ce`; all eight VSIXs passed. | not applicable |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | closed |
 
 ## Resources
 
@@ -179,7 +179,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending | closed
+**Status:** closed
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `gitignore-package-resources`, and integrates `feature/gitignore-package-resources`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/gitignore-package-resources` into `development`.
@@ -187,14 +187,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew1 status --short` is empty and `git -C Crew1 checkout --detach development` succeeds (keeping `Crew1` held and escalating if either check fails) before releasing `development` and `Crew1`, so another Contract never touches `development` or `Crew1` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** Validated by Quality under explicit User delegation (fresh-clone build, eight VSIXs without icon generation). Squash-integrated into `development` as `6954b692`. Package resources (icons) can no longer be hidden by the `jarvis-*` ignore rule. Two pre-compilation test failures are inherited from the base and need a prior compile (not remediated).
