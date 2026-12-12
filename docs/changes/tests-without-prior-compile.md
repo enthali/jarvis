@@ -1,6 +1,6 @@
 # Change Contract: tests-without-prior-compile
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
 **Assigned crew:** Crew2<br>
@@ -52,7 +52,7 @@ On a fresh clone without `out/` directories, `npm test` passes, including both t
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization to start the change; set by the User only | approved |
-| Version control | yes | Project Manager | Local branch `feature/tests-without-prior-compile`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/tests-without-prior-compile`; squash-integrated into `development` at closure; the branch is retained | merged 6bb5e95e |
 | Product specification | not applicable: no product behavior or specification changes | Architect | Changed specification artifacts are linked and checked | not applicable |
 | Infrastructure impact | not applicable: the test scripts are part of the Developer's artifact; no CI or workflow file changes (the Developer re-opens this row if one must change) | Admin | Affected infrastructure artifacts are updated, or none is affected; workflow, CI and packaging impacts are confirmed against the infrastructure, not inferred from a Needs-only impact query | not applicable |
 | Documentation impact | not applicable: `CONTRIBUTING.md` changes only if its check commands change (the Developer re-opens this row then) | Technical Writer | Affected user-facing documents are updated | not applicable |
@@ -60,7 +60,7 @@ On a fresh clone without `out/` directories, `npm test` passes, including both t
 | Test design | not applicable: the change makes two existing tests independent of a prior compile; it adds no requirement-level test | Tester | Requirement-level tests and validation procedures trace to the changed specification | not applicable |
 | Quality review and test execution | yes | Quality | At `c8d93b8e`, exact `npm test` passes in a fresh clone without `out/` and again with compiled output; lint, strict Sphinx and all eight release VSIX inspections pass. | proceed |
 | User validation | yes | User | User accepted the fresh-clone result and the compile-on-test approach by review. | accepted |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | closed |
 
 ## Resources
 
@@ -142,7 +142,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending
+**Status:** closed
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `tests-without-prior-compile`, and integrates `feature/tests-without-prior-compile`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/tests-without-prior-compile` into `development`.
@@ -150,14 +150,15 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew2 status --short` is empty and `git -C Crew2 checkout --detach development` succeeds (keeping `Crew2` held and escalating if either check fails) before releasing `development` and `Crew2`.
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew2` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew2` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew2` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew2` are released.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** Accepted by the User through Quality's review (proceed, no findings). 
+pm test passes from a fresh clone without prior compile and on a compiled tree (1,392 passed / 3 skipped each). Squash-integrated into `development` as `6bb5e95e` (Fast Path, closed 17:09). Quality noted a separate dependency-audit report outside this delta; triage is open with the User.
