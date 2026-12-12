@@ -26,6 +26,20 @@ describe('REQ_ACTOR_SCHEMA AC-9: ActorEntry carries no agent field', () => {
 });
 
 describe('REQ_ACTOR_SCHEMA / REQ_ACTOR_TREE: ActorScanner', () => {
+    it('skips the shared skills directory even when it contains Actor-shaped files', async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-actors-'));
+        roots.push(root);
+        writeActor(root, 'SkIlLs/example', 'name: Hidden\n');
+        writeActor(root, 'skills-extra/Actor', 'name: Visible\n');
+        const scanner = new ActorScanner(() => root, () => {});
+
+        await scanner.rescan();
+        expect(scanner.actors.map(actor => actor.name)).toEqual(['Visible@skills-extra']);
+        writeActor(root, 'SkIlLs', 'name: Hidden root\n');
+        await scanner.rescan();
+        expect(scanner.actors.map(actor => actor.name)).toEqual(['Visible@skills-extra']);
+    });
+
     it('discovers only direct child actors and uses the absolute actor.yaml path as id', async () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-actors-'));
         roots.push(root);

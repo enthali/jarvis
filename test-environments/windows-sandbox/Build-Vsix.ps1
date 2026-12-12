@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-Builds the VSIX files that the Windows Sandbox test installs (core, pim, recorder, mcp, flow, kanban).
+Builds the VSIX files that the Windows Sandbox test installs (core, pim, pim-outlook-com, recorder, mcp, flow, kanban).
 
 .DESCRIPTION
 Sandbox tool, called by Start-Sandbox.ps1, which reads the build-manifest.json written here.
 It is not the packaging step of the Change Contract: Quality packages with the platform-neutral recipe
-in docs/Jarvis Contracts/change.md. enthali.jarvis (core-gh) is built by release.yml, not by this script.
+in docs/Jarvis Contracts/change.md.
 Windows only (PowerShell, node.exe, npm.cmd).
 #>
 [CmdletBinding()]
@@ -58,7 +58,7 @@ function Invoke-Checked {
 Invoke-Checked -FilePath $npm -Arguments @('run', 'compile') -WorkingDirectory $repoRoot
 Invoke-Checked -FilePath $node -Arguments @('packages/core/build.js', '--minify') -WorkingDirectory $repoRoot
 
-$packages = @('core', 'pim', 'recorder', 'mcp', 'flow', 'kanban')
+$packages = @('core', 'pim', 'pim-outlook-com', 'recorder', 'mcp', 'flow', 'kanban')
 $artifacts = @()
 foreach ($packageName in $packages) {
     $packageDirectory = Join-Path $repoRoot ("packages\{0}" -f $packageName)

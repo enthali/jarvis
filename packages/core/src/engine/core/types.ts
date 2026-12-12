@@ -44,6 +44,10 @@ export interface ModuleAssetConfig {
     instructionsSourceDir?: string;
     /** Instruction filenames to omit and remove from previously provisioned manifests. */
     excludeInstructions?: string[];
+    /** Skill folder names to omit and remove from previously provisioned manifests. */
+    excludeSkills?: string[];
+    /** Directly toggled asset names whose unowned files should be reported. */
+    notifyUnownedAssets?: readonly string[];
     /** Default true. False de-provisions — see SPEC_MOD_SKILL_MANIFEST. */
     enabled?: boolean;
 }
@@ -127,5 +131,8 @@ export interface JarvisCoreApi {
     // --- Module asset provisioning (SPEC_MOD_SKILL_PROVISION) ---
 
     provisionModuleAssets(context: vscode.ExtensionContext, config: ModuleAssetConfig): Promise<void>;
+
+    /** Resolve a folder to the main repository root for linked Git worktrees. */
+    resolveWorkspaceRoot(folderPath?: string): string | undefined;
 }
 

@@ -1,4 +1,4 @@
-# Implementation: SPEC_REL_RELEASEACTION, SPEC_REL_MKTPUBLISH, SPEC_REL_COREGH, SPEC_REL_CHANNEL
+# Implementation: SPEC_REL_RELEASEACTION, SPEC_REL_MKTPUBLISH, SPEC_REL_CHANNEL
 # Requirements: REQ_REL_RELEASEACTION, REQ_REL_VSCEPKG, REQ_REL_MKTPUBLISH, REQ_REL_CHANNEL
 
 name: Release Extension
@@ -40,15 +40,11 @@ jobs:
       - name: Package enthali.jarvis-core
         run: cd packages/core && npx vsce package --no-dependencies $CHANNEL_FLAG
 
-      # ── Package enthali.jarvis (legacy GitHub Release) ───────────────────────
-      # core-gh is now a self-contained shim with its own src/ and build.js;
-      # vsce package triggers vscode:prepublish which runs the bundle step.
-      - name: Package enthali.jarvis (legacy)
-        run: cd packages/core-gh && npx vsce package --no-dependencies
-
       # ── Package add-ons (each has own vscode:prepublish compile step) ────────
       - name: Package enthali.jarvis-pim
         run: cd packages/pim && npx vsce package --no-dependencies $CHANNEL_FLAG
+      - name: Package enthali.jarvis-pim-outlook-com
+        run: cd packages/pim-outlook-com && npx vsce package --no-dependencies $CHANNEL_FLAG
       - name: Package enthali.jarvis-recorder
         run: cd packages/recorder && npx vsce package --no-dependencies $CHANNEL_FLAG
       - name: Package enthali.jarvis-mcp
@@ -73,8 +69,8 @@ jobs:
           generate_release_notes: false
           files: |
             packages/core/*.vsix
-            packages/core-gh/*.vsix
             packages/pim/*.vsix
+            packages/pim-outlook-com/*.vsix
             packages/recorder/*.vsix
             packages/mcp/*.vsix
             packages/flow/*.vsix
@@ -94,13 +90,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/${{ steps.create_release.outputs.id }}" -F draft=false
-      # ── Marketplace publish — jarvis-core + add-ons (NOT legacy jarvis) ──────
+      # ── Marketplace publish — jarvis-core + add-ons ──────────────────────────
       # Authenticates with OIDC Trusted Publishing (policy on the enthali publisher
       # bound to this repository and workflow); no stored PAT. Each step mints its own token.
       - name: Publish enthali.jarvis-core to Marketplace
         run: npx vsce publish --oidc --packagePath packages/core/jarvis-core-*.vsix --no-dependencies $CHANNEL_FLAG
       - name: Publish enthali.jarvis-pim to Marketplace
         run: npx vsce publish --oidc --packagePath packages/pim/jarvis-pim-*.vsix --no-dependencies $CHANNEL_FLAG
+      - name: Publish enthali.jarvis-pim-outlook-com to Marketplace
+        run: npx vsce publish --oidc --packagePath packages/pim-outlook-com/jarvis-pim-outlook-com-*.vsix --no-dependencies $CHANNEL_FLAG
       - name: Publish enthali.jarvis-recorder to Marketplace
         run: npx vsce publish --oidc --packagePath packages/recorder/jarvis-recorder-*.vsix --no-dependencies $CHANNEL_FLAG
       - name: Publish enthali.jarvis-mcp to Marketplace

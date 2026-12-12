@@ -148,7 +148,7 @@ describe('REQ_CFG_HOOKCLEANUP AC-6 / SPEC_CFG_HOOKCLEANUP AC-5: no hook function
         await scanner.rescan();
         const provider = new ActorTreeProvider(scanner, { state: () => 'idle' });
         const children = await provider.getChildren({ kind: 'actor', id: scanner.actors[0].id });
-        const categories = children.map((c: any) => c.category);
+        const categories = children.map(c => 'category' in c ? c.category : undefined);
         expect(categories).not.toContain('touched');
         expect(categories).toEqual(['context']);
         provider.dispose();

@@ -123,9 +123,9 @@ export async function checkForUpdates(
         // Selective install: map each installed enthali.jarvis* extension to its
         // expected VSIX filename in the release (SPEC_REL_UPDATENOTIFY).
         const idToVsix: Record<string, string> = {
-            'enthali.jarvis':          `jarvis-${newVersion}.vsix`,
             'enthali.jarvis-core':     `jarvis-core-${newVersion}.vsix`,
             'enthali.jarvis-pim':      `jarvis-pim-${newVersion}.vsix`,
+            'enthali.jarvis-pim-outlook-com': `jarvis-pim-outlook-com-${newVersion}.vsix`,
             'enthali.jarvis-recorder': `jarvis-recorder-${newVersion}.vsix`,
             'enthali.jarvis-mcp':      `jarvis-mcp-${newVersion}.vsix`,
             'enthali.jarvis-flow':     `jarvis-flow-${newVersion}.vsix`,

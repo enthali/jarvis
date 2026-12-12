@@ -36,7 +36,7 @@ export interface CreateActorHandlerDependencies {
 /** SPEC_ACTOR_CREATETOOL: shared with `jarvis.newActor` via actorCreation.ts. */
 export function createActorHandler(
     deps: CreateActorHandlerDependencies,
-): (options: vscode.LanguageModelToolInvocationOptions<any>, token: vscode.CancellationToken) => Promise<vscode.LanguageModelToolResult> {
+): (options: vscode.LanguageModelToolInvocationOptions<unknown>, token: vscode.CancellationToken) => Promise<vscode.LanguageModelToolResult> {
     return async (options) => {
         const { name, summary, model, initialMessage, worktree: worktreeInput, createWorktree } = options.input as {
             name: string; summary: string; model?: string; initialMessage?: string; worktree?: string; createWorktree?: boolean;

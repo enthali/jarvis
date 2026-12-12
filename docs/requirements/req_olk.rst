@@ -36,22 +36,28 @@ Outlook Requirements
    :id: REQ_OLK_ENABLE
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_CATEGORIES; US_PIM_TASKS; REQ_CFG_GROUPS; REQ_ACTOR_MAIL
+   :links: US_PIM_CATEGORIES; US_PIM_TASKS; US_PIM_PROVIDER_API; REQ_PIM_API; REQ_CFG_GROUPS; REQ_ACTOR_MAIL
 
    **Description:**
-   The extension SHALL provide a boolean setting ``jarvis.outlook.enabled`` that
-   controls whether the Outlook COM provider is instantiated and whether the Actor mail
-   indicators read Outlook (``REQ_ACTOR_MAIL``).
+   The ``enthali.jarvis-pim-outlook-com`` extension SHALL provide a boolean
+   setting ``jarvis.outlook.enabled`` in its ``"Connection"`` settings group
+   (under the ``"Jarvis PIM — Outlook COM"`` extension entry) that controls
+   whether the Outlook COM category, task, and actor-mail providers are
+   registered with ``JarvisPimApi`` (``REQ_PIM_API``).
 
    **Acceptance Criteria:**
 
    * AC-1: ``jarvis.outlook.enabled`` SHALL be a boolean setting with default
-     ``false``
+     ``false``, declared in ``packages/pim-outlook-com/package.json`` under
+     the ``"Connection"`` settings group, with a description stating that it
+     enables Outlook Classic COM integration and also enables Actor mail
+     indicators
    * AC-2: When ``false``, no COM calls SHALL be made, no Outlook providers
-     SHALL be instantiated and no Actor mail indicator SHALL be read or shown
-   * AC-3: Changing ``jarvis.outlook.enabled`` SHALL require a window reload for the
-     Outlook providers; the Actor mail indicators SHALL follow the change without a
-     reload (``REQ_ACTOR_MAIL`` AC-5)
+     SHALL be registered with ``JarvisPimApi``, and no Outlook Actor mail
+     indicator SHALL be read or shown
+   * AC-3: Changing ``jarvis.outlook.enabled`` SHALL take effect immediately
+     without requiring a window reload by dynamically registering or disposing
+     the Outlook providers through ``JarvisPimApi`` (``REQ_PIM_API`` AC-2)
 
 
 .. req:: Outlook Task Provider (COM Bridge)
@@ -91,54 +97,56 @@ Outlook Requirements
    :id: REQ_OLK_TASKENABLE
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_TASKS; REQ_OLK_ENABLE; REQ_CFG_GROUPS
+   :links: US_PIM_TASKS; US_PIM_PROVIDER_API; REQ_PIM_API; REQ_OLK_ENABLE; REQ_CFG_GROUPS
 
    **Description:**
-   The extension SHALL provide a boolean setting ``jarvis.outlook.tasks.enabled``
-   that controls whether the Outlook task provider is instantiated, independent
-   of the category provider.
+   The ``enthali.jarvis-pim-outlook-com`` extension SHALL provide a boolean
+   setting ``jarvis.outlook.tasks.enabled`` that controls whether the Outlook
+   task provider is registered with ``JarvisPimApi``, independent of the
+   category provider.
 
    **Acceptance Criteria:**
 
    * AC-1: ``jarvis.outlook.tasks.enabled`` SHALL be a boolean setting with
-     default ``true``
-   * AC-2: The tasks feature SHALL only be active when BOTH
-     ``jarvis.outlook.enabled === true`` AND
+     default ``true``, declared in ``packages/pim-outlook-com/package.json``
+     under the ``"Features"`` settings group
+   * AC-2: The Outlook task provider SHALL be registered with ``JarvisPimApi``
+     only when BOTH ``jarvis.outlook.enabled === true`` AND
      ``jarvis.outlook.tasks.enabled === true``
    * AC-3: When either toggle is ``false``, no task COM calls SHALL be made and
-     no task provider SHALL be instantiated
-   * AC-4: All ``when``-clauses referencing the tasks feature SHALL use the
-     explicit form ``config.jarvis.outlook.tasks.enabled == true``
+     no Outlook task provider SHALL be registered
+   * AC-4: Changing ``jarvis.outlook.tasks.enabled`` SHALL take effect
+     immediately without requiring a window reload by dynamically registering
+     or disposing the Outlook task provider through ``JarvisPimApi``
 
 
 .. req:: Categories Feature Sub-Toggle
    :id: REQ_OLK_CATENABLE
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_CATVIEW; REQ_OLK_ENABLE; REQ_CFG_GROUPS
+   :links: US_PIM_CATVIEW; US_PIM_PROVIDER_API; REQ_PIM_API; REQ_OLK_ENABLE; REQ_CFG_GROUPS
 
    **Description:**
-   The extension SHALL provide a boolean setting
-   ``jarvis.outlook.categories.enabled`` that controls whether the Outlook
-   category provider is instantiated and whether the Categories view is shown,
-   in the same way ``jarvis.outlook.tasks.enabled`` controls the task provider.
-   It replaces the setting ``jarvis.pim.showCategories``, which SHALL no longer
-   exist.
+   The ``enthali.jarvis-pim-outlook-com`` extension SHALL provide a boolean
+   setting ``jarvis.outlook.categories.enabled`` that controls whether the
+   Outlook category provider is registered with ``JarvisPimApi`` (which in turn
+   drives ``jarvis.pim.hasCategoryProviders`` and Categories view visibility in
+   ``REQ_PIM_CATVIEW``). It replaces the legacy setting
+   ``jarvis.pim.showCategories``, which SHALL no longer exist.
 
    **Acceptance Criteria:**
 
    * AC-1: ``jarvis.outlook.categories.enabled`` SHALL be a boolean setting with
-     default ``false``, declared in the "Jarvis PIM" settings group
-   * AC-2: The categories feature SHALL only be active when BOTH
-     ``jarvis.outlook.enabled === true`` AND
+     default ``false``, declared in ``packages/pim-outlook-com/package.json``
+     under the ``"Features"`` settings group
+   * AC-2: The Outlook category provider SHALL be registered with
+     ``JarvisPimApi`` only when BOTH ``jarvis.outlook.enabled === true`` AND
      ``jarvis.outlook.categories.enabled === true``
-   * AC-3: When either toggle is ``false``, no category COM calls SHALL be made,
-     no Outlook category provider SHALL be instantiated and the Categories view
-     SHALL NOT be shown
-   * AC-4: All ``when``-clauses referencing the categories feature SHALL use the
-     explicit form ``config.jarvis.outlook.categories.enabled == true``
-   * AC-5: Changing ``jarvis.outlook.categories.enabled`` SHALL require a window
-     reload to take effect for the provider (same behaviour as
-     ``REQ_OLK_ENABLE``)
-   * AC-6: The setting ``jarvis.pim.showCategories`` SHALL NOT be declared in
+   * AC-3: When either toggle is ``false``, no category COM calls SHALL be made
+     and no Outlook category provider SHALL be registered (so the Categories
+     view is not shown unless another category provider is registered)
+   * AC-4: Changing ``jarvis.outlook.categories.enabled`` SHALL take effect
+     immediately without requiring a window reload by dynamically registering
+     or disposing the Outlook category provider through ``JarvisPimApi``
+   * AC-5: The setting ``jarvis.pim.showCategories`` SHALL NOT be declared in
      any manifest; no automatic migration of a previous value SHALL take place

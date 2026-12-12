@@ -7,25 +7,25 @@ Modular Delivery Design Specifications
   :links: REQ_MOD_CORE; REQ_MOD_ADDONS; REQ_MOD_READINESS
 
    **Description:**
-   The repository is an npm-workspaces monorepo producing the extension
+   The repository is an npm-workspaces monorepo producing the seven extension
    packages listed below plus shared internals (``message-flow-diagram`` CR added
    ``packages/flow``; ``retire-jarvis-syspilot`` CR removed
-   ``packages/syspilot``). Internal module seams created before
-   the physical split match the future package boundaries, so no throwaway
-   structure is needed.
+   ``packages/syspilot``; the legacy ``enthali.jarvis`` shim package is removed).
+   Internal module seams created before the physical split match the future
+   package boundaries, so no throwaway structure is needed.
 
    **Target layout:**
 
    .. code-block:: text
 
       packages/
-        core/        -> enthali.jarvis-core  (engine + session app + shared runtime; marketplace)
-        core-gh/     -> enthali.jarvis        (legacy GitHub Releases packaging; no src/)
-        pim/         -> enthali.jarvis-pim
-        recorder/    -> enthali.jarvis-recorder
-        mcp/         -> enthali.jarvis-mcp
-        flow/        -> enthali.jarvis-flow
-        kanban/      -> enthali.jarvis-kanban
+        core/             -> enthali.jarvis-core            (engine + session app + shared runtime; marketplace)
+        pim/              -> enthali.jarvis-pim             (provider-agnostic PIM orchestration + JarvisPimApi)
+        pim-outlook-com/  -> enthali.jarvis-pim-outlook-com (classic Outlook COM provider for JarvisPimApi)
+        recorder/         -> enthali.jarvis-recorder
+        mcp/              -> enthali.jarvis-mcp
+        flow/             -> enthali.jarvis-flow
+        kanban/           -> enthali.jarvis-kanban
 
    **Acceptance Criteria:**
 
@@ -38,7 +38,7 @@ Modular Delivery Design Specifications
 
 .. spec:: Core Package
    :id: SPEC_MOD_CORE_PKG
-   :status: approved
+   :status: implemented
    :links: REQ_MOD_CORE; REQ_MOD_NOMIGRATION; REQ_MOD_ZEROTRACE; SPEC_REL_PKGCONTRACT
 
    **Description:**
@@ -46,11 +46,6 @@ Modular Delivery Design Specifications
    marketplace identity. Its ``package.json`` contributes only core surfaces
    (sessions view, messaging, reminders, heartbeat, core settings, core commands,
    core tools) and exports ``JarvisCoreApi``.
-
-   ``packages/core-gh`` is a thin packaging-only companion that produces the
-   legacy ``enthali.jarvis`` VSIX for GitHub Releases, sharing the same compiled
-   bundle from ``packages/core/out/``. It has no ``src/`` of its own.
-   See ``SPEC_REL_COREGH`` for the packaging mechanism.
 
    Add-ons obtain the engine API via:
    ``vscode.extensions.getExtension('enthali.jarvis-core')!.exports``
@@ -62,8 +57,9 @@ Modular Delivery Design Specifications
      views, settings, commands, or tools.
    * AC-3: Settings keep their existing ``jarvis.*`` keys.
    * AC-4: ``activate()`` returns ``JarvisCoreApi`` (per ``SPEC_ENG_API``).
-   * AC-5: ``packages/core-gh/package.json`` name is ``jarvis`` (id ``enthali.jarvis``);
-     its ``out/extension.js`` is a CI copy of ``packages/core/out/extension.js``.
+   * AC-5: No legacy ``enthali.jarvis`` shim package exists in the repository;
+     ``enthali.jarvis-core`` is the sole Core extension package (supported
+     add-on packages remain governed by ``SPEC_MOD_MONOREPO``).
    * AC-6 (``module-skill-provisioning`` CR): ``JarvisCoreApi`` exposes
      ``provisionModuleAssets`` so any add-on can self-install its bundled Copilot
      assets — see ``SPEC_MOD_SKILL_PROVISION``.
@@ -72,16 +68,18 @@ Modular Delivery Design Specifications
 .. spec:: PIM Package
    :id: SPEC_MOD_PIM_PKG
    :status: implemented
-   :links: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_ENG_TOOLNS; SPEC_REL_PKGCONTRACT; SPEC_ENG_API; SPEC_ACTOR_MAIL; SPEC_ENG_ACTORINDICATOR
+   :links: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_ENG_TOOLNS; REQ_PIM_API; SPEC_REL_PKGCONTRACT; SPEC_ENG_API; SPEC_PIM_API; SPEC_ACTOR_MAIL; SPEC_ENG_ACTORINDICATOR
 
    **Description:**
    ``packages/pim`` builds ``enthali.jarvis-pim`` with
    ``extensionDependencies: ["enthali.jarvis-core"]``. On activation it checks
-   ``api.version === 2`` and registers the PIM tools (``jarvis_pim_*``), the
-   Categories view and the task editor, and starts the Actor mail indicators
-   (``SPEC_ACTOR_MAIL``). It registers no entity kind and no
-   tree decorator. All PIM views, settings, commands, and tools live in this
-   manifest only.
+   ``api.version === 2``, registers the PIM tools (``jarvis_pim_*``), the
+   Categories view (gated on ``jarvis.pim.hasCategoryProviders``), and the task
+   editor, starts ``ActorMailStatus`` (``SPEC_ACTOR_MAIL``), and returns
+   ``JarvisPimApi`` (v1, ``SPEC_PIM_API``) so separate provider extensions can
+   register category, task, and mail providers. It contains zero Outlook COM
+   code, zero ``jarvis.outlook.*`` settings, and contributes no configuration
+   group. It registers no entity kind and no tree decorator.
 
    **Acceptance Criteria:**
 
@@ -89,11 +87,48 @@ Modular Delivery Design Specifications
    * AC-2: PIM registers its tools via ``registerTool`` and uses no other
      engine registration, except that the Actor mail indicators use ``listActors``,
      ``onDidScanActors`` and ``indicateActor`` (``SPEC_ACTOR_MAIL``).
-   * AC-3: PIM settings use existing ``jarvis.*`` keys (``jarvis.pim.*``,
-     ``jarvis.outlook.*``); ``jarvis.projects.*`` and ``jarvis.events.*`` do
-     not exist.
+   * AC-3: ``activate()`` exports ``JarvisPimApi`` (``version: 1``); ``packages/pim``
+     contains zero Outlook COM code, zero ``jarvis.outlook.*`` settings, and
+     zero ``jarvis.projects.*`` / ``jarvis.events.*`` settings.
    * AC-4: When PIM is not installed, none of its contributions exist (per
      ``REQ_MOD_ZEROTRACE``).
+
+
+.. spec:: PIM Outlook COM Provider Package
+   :id: SPEC_MOD_PIM_OLK_PKG
+   :status: implemented
+   :links: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_OLK_ENABLE; REQ_PIM_API; SPEC_REL_PKGCONTRACT; SPEC_PIM_API; SPEC_OLK_SETTINGS; SPEC_OLK_ACTORMAIL
+
+   **Description:**
+   ``packages/pim-outlook-com`` builds ``enthali.jarvis-pim-outlook-com`` with
+   ``extensionDependencies: ["enthali.jarvis-pim"]`` and
+   ``activationEvents: ["onStartupFinished"]``. It owns all classic Outlook COM
+   providers (``OutlookCategoryProvider``, ``OutlookTaskProvider``,
+   ``OutlookActorMail``) and contributes two configuration groups under its
+   ``"Jarvis PIM — Outlook COM"`` extension entry: ``"Connection"``
+   (``jarvis.outlook.enabled``) and ``"Features"``
+   (``jarvis.outlook.categories.enabled``, ``jarvis.outlook.tasks.enabled``).
+   It contributes no views, commands, tools, or custom editors; on activation
+   it verifies ``JarvisPimApi.version === 1`` and dynamically registers/disposes
+   its providers in response to ``jarvis.outlook.*`` configuration changes and
+   deactivation.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Manifest declares ``extensionDependencies: ["enthali.jarvis-pim"]``
+     and ``activationEvents: ["onStartupFinished"]``.
+   * AC-2: Manifest contributes only the ``"Connection"``
+     (``jarvis.outlook.enabled``) and ``"Features"``
+     (``jarvis.outlook.categories.enabled``, ``jarvis.outlook.tasks.enabled``)
+     configuration groups under its ``"Jarvis PIM — Outlook COM"`` extension
+     entry, and zero views, commands, tools, or custom editors.
+   * AC-3: Activation checks ``pimApi?.version === 1`` and logs an error
+     without throwing if unavailable or incompatible.
+   * AC-4: Follows ``SPEC_REL_PKGCONTRACT`` (``build.js``, ``icon``,
+     ``README.md`` marked ``EXPERIMENTAL``, ``LICENSE``, ``.vscodeignore``) and
+     ``SPEC_MOD_ADDON_ONBOARDING``.
+   * AC-5: When ``enthali.jarvis-pim-outlook-com`` is not installed, zero
+     Outlook settings or COM calls exist (per ``REQ_MOD_ZEROTRACE``).
 
 
 .. spec:: Recorder Package
@@ -166,21 +201,31 @@ Modular Delivery Design Specifications
      manifest contribution's visibility to a runtime version check (PIM,
      Kanban, Recorder use only config/context ``when`` clauses); Flow does
      not introduce that mechanism either.
+   * AC-7: Manifest declares ``"capabilities": { "agentsWindow": { "supported": true } }``
+     and ``activationEvents`` includes ``onView:jarvisMessages``,
+     ``onCommand:jarvis.openMessageFlow``,
+     ``onCommand:jarvis.openMessageLog``,
+     ``onWebviewPanel:jarvisMessageFlow``, and
+     ``onWebviewPanel:jarvisMessageLog`` (``REQ_FLOW_PACKAGE`` AC-5), so both
+     commands activate, run, and restore serialized panels in the VS Code
+     Agents Window and in classic editor windows without requiring
+     ``jarvisMessages`` to open first.
 
 
 .. spec:: Extension Readiness Disclosures
   :id: SPEC_MOD_READINESS
-  :status: approved
-  :links: REQ_MOD_READINESS; SPEC_MOD_SUITE; SPEC_REL_MKTPUBLISH; SPEC_REL_COREGH
+  :status: implemented
+  :links: REQ_MOD_READINESS; SPEC_MOD_SUITE; SPEC_REL_MKTPUBLISH
 
    **Description:**
     User-facing readiness claims are consistent across the root README, affected extension pages, and Marketplace descriptions. The exact warning and capability boundary are governed by ``REQ_MOD_READINESS``. Complete Suite retirement is specified by ``SPEC_MOD_SUITE``.
 
    **Acceptance Criteria:**
 
-   * AC-1: PIM is prominently marked ``EXPERIMENTAL``; its materials do not
-     imply that Jarvis PIM provides email triage or includes the external
-     email-triage skill in a PIM release.
+   * AC-1: PIM and PIM Outlook COM (``enthali.jarvis-pim-outlook-com``) are
+     prominently marked ``EXPERIMENTAL``; their materials do not imply that
+     Jarvis PIM provides email triage or includes the external email-triage
+     skill in a PIM release.
    * AC-2: The Syspilot package is removed from the repository, and future
      release workflows neither package it nor upload or publish a Syspilot
      VSIX. The User unpublishes the Marketplace listing in a later Release
@@ -283,9 +328,10 @@ Modular Delivery Design Specifications
 
    **Checklist items:**
 
-   1. **Release CI** (``SPEC_REL_COREGH``): ``.github/workflows/release.yml``
-      has a ``vsce package`` step for the add-on, lists its VSIX in the
-      GitHub Release ``files`` and has a Marketplace ``vsce publish`` step.
+   1. **Release CI** (``SPEC_REL_RELEASEACTION``, ``SPEC_REL_MKTPUBLISH``):
+      ``.github/workflows/release.yml`` has a ``vsce package`` step for the
+      add-on, lists its VSIX in the GitHub Release ``files`` and has a
+      Marketplace ``vsce publish`` step.
    2. **Self-update VSIX mapping — requirement** (``REQ_REL_UPDATEINSTALL``):
       The add-on's extension ID → VSIX filename row is present in the
       mapping table.
@@ -368,6 +414,15 @@ Modular Delivery Design Specifications
           /** Optional instruction filenames to omit from provisioning (excluded
            *  entries are removed by orphan cleanup if previously provisioned). */
           excludeInstructions?: string[];
+          /** Optional skill folder names to omit from provisioning (excluded
+           *  entries are removed by orphan cleanup if previously provisioned). */
+          excludeSkills?: string[];
+          /** Optional asset names (instruction filenames or skill folder names)
+           *  directly toggled by the user in this invocation; when an existing
+           *  unowned file blocks provisioning or removal of a listed asset,
+           *  emit a single visible warning naming the untouched path(s).
+           *  Stripped before storing in JarvisEngine._provisioned. */
+          notifyUnownedAssets?: readonly string[];
           /** Default true. False de-provisions — see SPEC_MOD_SKILL_MANIFEST. */
           enabled?: boolean;
       }
@@ -396,10 +451,22 @@ Modular Delivery Design Specifications
       race on file copies or manifest updates.
    3. If ``enabled === false``, run the de-provision path
       (``SPEC_MOD_SKILL_MANIFEST``) for this target folder and return.
-   4. **Enumerate** the bundle: immediate subdirectories of ``skillsSourceDir``
-      and immediate files of ``instructionsSourceDir`` (excluding any filename
-      listed in ``excludeInstructions``). A missing source directory yields an
-      empty list — not an error.
+   4. **Enumerate and filter** the bundle: immediate subdirectories of
+      ``skillsSourceDir`` (excluding any folder name listed in
+      ``excludeSkills``) and immediate files of ``instructionsSourceDir``
+      (excluding any filename listed in ``excludeInstructions``). Read the
+      central override map ``jarvis.provisioning.assets`` via
+      ``readAssetProvisioningOverrides()`` (extracting trimmed non-empty keys
+      whose values have ``typeof v === 'boolean'``). For each candidate
+      instruction filename or skill folder name, evaluate
+      ``isAssetEnabled(name, config.namespace, overrides)``: if ``name`` is an
+      own key in ``overrides``, use ``overrides[name]``; else if
+      ``config.namespace`` is an own key in ``overrides``, use
+      ``overrides[config.namespace]``; else ``true``. Omit every entry for
+      which ``isAssetEnabled`` returns ``false`` so Step 7 orphan cleanup
+      removes any previously manifest-owned files (and prunes empty skill
+      directories) without touching unowned user files. A missing source
+      directory yields an empty list — not an error.
    5. **Validate** each entry's name: skill folder names must start with
       ``<namespace>-`` (VS Code Agent Skills ``[a-z0-9-]+`` compliant) or
       legacy ``<namespace>.``; instruction filenames must start with
@@ -450,6 +517,40 @@ Modular Delivery Design Specifications
      ``actor.yaml`` were created by hand after startup. Failures log a warning
      and never block session creation.
 
+   * **Trigger 3 (live configuration change & collision feedback):**
+     ``JarvisEngine`` exposes ``reprovisionAll(notifyUnownedAssets?: readonly string[]): Promise<void>``,
+     which re-runs ``provisionModuleAssets`` for every registered
+     ``(ctx, config)`` entry in ``this._provisioned`` against the workspace
+     root and every discovered worktree folder
+     (``this._discoveredWorktreeFolders()``). In
+     ``packages/core/src/extension.ts``, a
+     ``vscode.workspace.onDidChangeConfiguration`` listener tracks the previous
+     ``jarvis.provisioning.assets`` snapshot, computes any changed exact asset
+     keys on ``e.affectsConfiguration('jarvis.provisioning.assets')``, and
+     calls ``void engine.reprovisionAll(changedKeys)``, so enabling or
+     disabling any Core or add-on asset or namespace in the central map takes
+     effect immediately without a window reload. In addition, each provisioning
+     package listens for changes to its own
+     ``jarvis.<namespace-tail>.autoProvision`` (runtime backwards
+     compatibility) and ``jarvis.<namespace-tail>.provision.*`` settings,
+     computes the toggled asset name(s) for ``notifyUnownedAssets``, and
+     re-invokes ``provisionModuleAssets(context, config)`` with recomputed
+     ``enabled``, ``excludeInstructions``, and ``excludeSkills``.
+     ``JarvisEngine.provisionModuleAssets`` strips ``notifyUnownedAssets``
+     before storing ``config`` in ``this._provisioned`` so background
+     activation, worktree discovery, and ``provisionWorktree`` never re-fire
+     notifications (preserving AC-6). When ``notifyUnownedAssets`` is non-empty,
+     ``provisionTarget`` collects every target-relative POSIX path belonging to
+     a listed asset that exists on disk without manifest ownership — whether
+     skipped during write (enable) or left on disk because the asset was
+     disabled/excluded (disable) — and emits one deduplicated
+     ``vscode.window.showWarningMessage`` formatted as:
+     ``Jarvis left these existing files untouched: <paths>. To use the versions bundled with Jarvis, move or rename these files, then enable the assets again.``
+     (triggered strictly by manifest ownership, without implying a content
+     comparison). ``JarvisCoreApi`` remains ``version: 2`` (additive optional
+     ``excludeSkills`` and ``notifyUnownedAssets`` fields only; no breaking
+     change for add-ons).
+
    **Failure handling:**
    Every filesystem operation is wrapped per-asset. A failure logs a warning
    naming the asset and processing continues with the next one; the function
@@ -492,6 +593,33 @@ Modular Delivery Design Specifications
      startup.
    * AC-10: Concurrent provisioning calls for the same ``(namespace, target)``
      are serialized so they cannot race on writes or manifest updates.
+   * AC-11: ``jarvis.provisioning.assets`` overrides apply uniformly to Core
+     and add-on modules in ``assetProvisioning.ts`` with exact precedence
+     (``config.enabled === false`` > ``excludeInstructions`` /
+     ``excludeSkills`` > exact asset name key > ``config.namespace`` key >
+     default ``true``; non-boolean values ignored). Disabling an asset or
+     namespace removes only manifest-owned copies (and prunes empty skill
+     folders) while preserving unowned files; re-enabling restores them when
+     no higher-precedence gate disables them.
+   * AC-12: Changing ``jarvis.provisioning.assets`` invokes
+     ``engine.reprovisionAll()`` via ``onDidChangeConfiguration``, and
+     changing a module's ``jarvis.<namespace-tail>.autoProvision`` or
+     ``jarvis.<namespace-tail>.provision.*`` setting re-invokes
+     ``provisionModuleAssets`` with the updated config, updating the workspace
+     root and all discovered worktrees without requiring a reload.
+   * AC-13: ``ModuleAssetConfig.excludeSkills`` omits matching skill folder
+     names with the same precedence as ``excludeInstructions``
+     (``REQ_MOD_SKILL_OPTOUT`` AC-6 step 2), triggering manifest-owned orphan
+     cleanup and empty skill-directory pruning while preserving unowned files.
+   * AC-14: When a direct per-asset toggle (``jarvis.<ns>.provision.<slug>``
+     or a per-asset key in ``jarvis.provisioning.assets``) leaves an existing
+     unowned file (not in the manifest) untouched on either enable or disable,
+     Jarvis displays one deduplicated ``vscode.window.showWarningMessage``:
+     ``Jarvis left these existing files untouched: <paths>. To use the versions bundled with Jarvis, move or rename these files, then enable the assets again.``
+     (naming the untouched relative path(s), triggered by manifest ownership
+     without implying a content comparison); startup, worktree discovery, and
+     unrelated asset toggles display no collision notification (AC-6
+     preserved).
 
 
 .. spec:: Actor Rule Set Provisioning
@@ -574,23 +702,28 @@ Modular Delivery Design Specifications
    rule needing relaxing.
 
    **Settings contribution** (``packages/core/package.json``):
-
-   .. code-block:: json
-
-      "jarvis.actor.autoProvision": {
-        "type": "boolean",
-        "default": true,
-        "description": "Automatically provision bundled actor instruction files and skills into the workspace on activation. Default true — set to false in workspaces that do not use Jarvis actors to remove them."
-      }
+   ``jarvis.actor.autoProvision`` is omitted from ``contributes.configuration``
+   so it does not compete with the five ``jarvis.actor.provision.*``
+   checkboxes in the Settings UI (``SPEC_CFG_MANIFEST``), while still read at
+   runtime (default ``true``) to honour any existing explicit ``false`` opt-out
+   in ``settings.json`` (``REQ_MOD_ACTORRULES`` AC-3).
 
    **Acceptance Criteria:**
 
-   * AC-1: With ``jarvis.actor.autoProvision`` unset, activation writes the
-     four instruction files into ``.github/instructions/`` and
+   * AC-1: With ``jarvis.actor.autoProvision`` unset (and no feature exclusion,
+     unchecked ``jarvis.actor.provision.*`` checkbox, or
+     ``jarvis.provisioning.assets`` override disabling an asset per
+     ``REQ_MOD_SKILL_OPTOUT`` AC-6..AC-9), activation writes the four
+     instruction files into ``.github/instructions/`` and
      ``jarvis-actor-building-actor-skills/SKILL.md`` into ``.github/skills/``;
-     with it explicitly ``false``, activation writes nothing there.
-   * AC-2: With it ``true`` or unset, the four instruction files and the
-     bundled skill appear with content byte-identical to the bundled sources.
+     with ``jarvis.actor.autoProvision`` explicitly ``false``, activation writes
+     nothing there regardless of ``jarvis.actor.provision.*`` or
+     ``jarvis.provisioning.assets``.
+   * AC-2: For every bundled instruction and skill permitted by
+     ``jarvis.actor.autoProvision``, feature exclusions,
+     ``jarvis.actor.provision.*``, and effective ``jarvis.provisioning.assets``
+     settings, the provisioned file appears with content byte-identical to its
+     bundled source.
    * AC-3: Setting it to ``false`` removes only the manifest-owned
      ``jarvis-actor`` instruction files and skill files (pruning empty skill
      directories) and leaves every other file or skill untouched — including
@@ -608,13 +741,26 @@ Modular Delivery Design Specifications
      ``jarvis-actor.authoring.instructions.md`` each begin with
      ``applyTo: "**"`` frontmatter, match the direct bullet style of
      ``jarvis-actor.resources.instructions.md`` with a combined size of
-     ~3–4 KB (at most 4,500 bytes, including the concise private Actor-Skills
-     rule in ``jarvis-actor.memory.instructions.md`` per ``SPEC_ACTOR_SKILLS``),
-     satisfy ``REQ_MOD_ACTORRULES`` AC-9, ``REQ_ACTOR_SKILLS`` AC-6,
-     ``REQ_COM_CAPABILITY`` AC-5, and ``SPEC_ACTOR_WHOAMI`` AC-10
-     (headings ``## 1. Local Memory``, ``## 2. Messaging``,
-     ``## 3. Escalation``, ``## 4. Culture``; no identity section; no
-     ``jarvis_whoAmI``).
+     ~3–4 KB (at most 4,500 bytes, including the concise two-level Actor-Skills
+     and external-link / write-boundary rules in
+     ``jarvis-actor.memory.instructions.md`` per ``SPEC_ACTOR_SKILLS``),
+     contain no Git commit or push rules in
+     ``jarvis-actor.kernel.instructions.md`` or
+     ``jarvis-actor.memory.instructions.md``, and satisfy
+     ``REQ_MOD_ACTORRULES`` AC-9, ``REQ_ACTOR_SKILLS`` AC-6,
+     ``REQ_COM_CAPABILITY`` AC-5, and ``SPEC_ACTOR_WHOAMI`` AC-10 (headings
+     ``## 1. Local Memory``, ``## 2. Messaging``, ``## 3. Escalation``,
+     ``## 4. Culture``; no identity section; no ``jarvis_whoAmI``).
+   * AC-8: ``packages/core/package.json`` contributes the five boolean
+     per-asset settings (default ``true``) under ``Actors``
+     (``jarvis.actor.provision.kernel``, ``jarvis.actor.provision.memory``,
+     ``jarvis.actor.provision.authoring``, ``jarvis.actor.provision.resources``,
+     and ``jarvis.actor.provision.buildingActorSkills``) and omits
+     ``jarvis.actor.autoProvision`` from ``contributes.configuration`` while
+     continuing to honour an explicit ``"jarvis.actor.autoProvision": false``
+     in ``settings.json`` at runtime; toggling any of them live re-invokes
+     ``engine.provisionModuleAssets`` across the workspace root and all
+     discovered worktrees without requiring a window reload.
 
 
 .. spec:: Provisioning Manifest & Orphan Cleanup

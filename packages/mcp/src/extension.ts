@@ -29,7 +29,7 @@ function buildToolDescriptors(api: JarvisCoreApi): McpToolDescriptor[] {
             invoke: async (args: Record<string, unknown>) => {
                 const options: vscode.LanguageModelToolInvocationOptions<unknown> = {
                     input: args,
-                    toolInvocationToken: undefined as any,
+                    toolInvocationToken: undefined,
                 };
                 const tokenSource = new vscode.CancellationTokenSource();
                 try {

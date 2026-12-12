@@ -70,8 +70,8 @@ describe('SPEC_ACTOR_RECENTFILES: pure extraction and grouping', () => {
             fs.mkdirSync(actorFolder, { recursive: true });
             fs.mkdirSync(path.dirname(filePath), { recursive: true });
             fs.writeFileSync(filePath, 'x');
-            const actor = { id: 'a1', name: 'Alpha', summary: 'A', folder: actorFolder, address: 'Alpha', worktree: undefined };
-            const scanner: any = {
+            const actor = { id: 'a1', name: 'Alpha', localName: 'Alpha', summary: 'A', folder: actorFolder, address: 'Alpha', worktree: undefined };
+            const scanner: ActorTreeScanner = {
                 actors: [actor],
                 getActor: (id: string) => id === actor.id ? actor : undefined,
             };
@@ -108,7 +108,7 @@ describe('SPEC_ACTOR_RECENTFILES: pure extraction and grouping', () => {
             const file = (await provider.getChildren(folder))[0];
             const fileItem = provider.getTreeItem(file);
             expect(fileItem.contextValue).toBe('jarvisActorRecentFile');
-            expect((fileItem.resourceUri as any).fsPath).toBe(filePath);
+            expect(fileItem.resourceUri!.fsPath).toBe(filePath);
             expect(fileItem.tooltip).toContain(filePath);
             expect(fileItem.tooltip).toContain('edit');
             expect(fileItem.command?.command).toBe('vscode.open');
@@ -281,17 +281,16 @@ describe('SPEC_ACTOR_RECENTFILES: pure extraction and grouping', () => {
     describe('SPEC_ACTOR_RECENTFILES: AHP history bridge', () => {
         it('reads the newest non-archived Actor chat without creating or restoring and emits tool-complete chats', async () => {
             const path = new MessagePath({ actors: () => [], tools: [] }, () => undefined);
-            const instance = path as any;
-            instance.listActorChatSessions = async () => [
+            path.listActorChatSessions = async () => [
                 { session: 'old', title: 'Alpha', modifiedAt: 1, archived: false, folders: [] },
                 { session: 'archived', title: 'Alpha', modifiedAt: 3, archived: true, folders: [] },
                 { session: 'new', title: 'Alpha', modifiedAt: 2, archived: false, folders: [] },
             ];
-            instance.snapshot = async (channel: string) => channel === 'new'
+            Object.assign(path, { snapshot: async (channel: string) => channel === 'new'
                 ? { defaultChat: 'chat-new' }
                 : channel === 'chat-new'
                 ? { turns: [{ id: 'turn' }], activeTurn: { id: 'active' } }
-                : { turns: [{ id: 'turn' }] };
+                : { turns: [{ id: 'turn' }] } });
 
             await expect(path.readActorChatHistory('Alpha', '/ws')).resolves.toEqual({
                 chat: 'chat-new',

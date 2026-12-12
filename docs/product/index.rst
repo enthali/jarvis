@@ -110,7 +110,7 @@ Modules
    How Jarvis reaches its users and stays current: modular installation and
    readiness, Copilot asset provisioning, packaged behavioural rules, tool
    naming, the package contract, versioning, release, self-update, release
-   notes, marketplace presence, legacy retirement, and documentation publishing.
+   notes, marketplace presence, and documentation publishing.
 
 .. mod:: Development
    :id: MOD_DEV

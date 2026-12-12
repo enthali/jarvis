@@ -4,7 +4,15 @@ Jarvis Message Flow (`enthali.jarvis-flow`) is an interactive D3 chord diagram o
 
 ## Open the diagram
 
-Use the icon button **Jarvis: Open Message Flow** in the title bar of the Messages view, or run **Jarvis: Open Message Flow** from the Command Palette. The diagram opens as an editor tab in the same column that holds entity documents (`context.md`, YAML files, agent files).
+Use the icon button **Jarvis: Open Message Flow** in the title bar of the Messages view, or run **Jarvis: Open Message Flow** from the Command Palette (including in the VS Code Agents Window, where the Messages sidebar view is not shown). The diagram opens as an editor tab in the same column that holds entity documents (`context.md`, YAML files, agent files).
+
+## Agents Window and workspace following
+
+In the VS Code Agents Window, panels are saved per session in VS Code's working set:
+
+- **Per-session restoration.** Open **Jarvis: Open Message Flow** or **Jarvis: Open Message Log** on demand in a fresh session (a session without saved panels starts with them closed). Returning to a session that previously had either panel open restores it automatically with that session's resolved workspace.
+- **Folder changes while open.** While a panel remains open and the active workspace folder changes, it reloads automatically—resolving linked Git worktrees to the main repository root so the diagram, log viewer, and **Requeue** use the shared `.jarvis/messages/archive/` and `.jarvis/messages/inbox/`. Switching to a different repository resets the diagram's **+30** cap and **time lens** (and resets the log viewer's scroll position and resumes live refresh), while switching between worktrees of the same repository refreshes data without resetting your lens or scroll position.
+- **No workspace.** Sessions without an accessible workspace show a clean empty state without errors.
 
 ## Read the diagram
 

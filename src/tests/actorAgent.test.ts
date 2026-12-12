@@ -14,14 +14,14 @@ afterEach(() => {
     for (const root of roots.splice(0)) {
         fs.rmSync(root, { recursive: true, force: true });
     }
-    (vscodeMock.workspace as any).workspaceFolders = undefined;
+    Object.assign(vscodeMock.workspace, { workspaceFolders: undefined });
     vi.restoreAllMocks();
 });
 
 function makeRoot(): string {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-actor-agent-'));
     roots.push(root);
-    (vscodeMock.workspace as any).workspaceFolders = [{ uri: { fsPath: root } }];
+    Object.assign(vscodeMock.workspace, { workspaceFolders: [{ uri: { fsPath: root } }] });
     return root;
 }
 
@@ -31,7 +31,7 @@ function agentsDir(root: string): string {
 
 describe('ensureActorAgent: noWorkspace', () => {
     it('returns skipped/noWorkspace when there is no workspace folder', async () => {
-        (vscodeMock.workspace as any).workspaceFolders = [];
+        Object.assign(vscodeMock.workspace, { workspaceFolders: [] });
         const result = await ensureActorAgent({ name: 'Solo Actor', folder: '/does/not/matter' });
         expect(result).toEqual({ status: 'skipped', reason: 'noWorkspace' });
     });
@@ -130,7 +130,7 @@ describe('ensureActorAgent: nameMismatch and duplicateAgent', () => {
         const root = makeRoot();
         fs.mkdirSync(agentsDir(root), { recursive: true });
         fs.writeFileSync(path.join(agentsDir(root), 'Mismatched.agent.md'), '---\nname: "Someone Else"\n---\nBody.\n', 'utf8');
-        const warnSpy = vi.spyOn(vscodeMock.window, 'showWarningMessage').mockResolvedValue(undefined as any);
+        const warnSpy = vi.spyOn(vscodeMock.window, 'showWarningMessage').mockResolvedValue(undefined);
 
         const result = await ensureActorAgent({ name: 'Mismatched', folder: path.join(root, 'Mismatched') });
 
@@ -143,7 +143,7 @@ describe('ensureActorAgent: nameMismatch and duplicateAgent', () => {
         fs.mkdirSync(agentsDir(root), { recursive: true });
         fs.writeFileSync(path.join(agentsDir(root), 'one.agent.md'), '---\nname: "Dup Actor"\n---\nBody.\n', 'utf8');
         fs.writeFileSync(path.join(agentsDir(root), 'two.agent.md'), '---\nname: "Dup Actor"\n---\nBody.\n', 'utf8');
-        const warnSpy = vi.spyOn(vscodeMock.window, 'showWarningMessage').mockResolvedValue(undefined as any);
+        const warnSpy = vi.spyOn(vscodeMock.window, 'showWarningMessage').mockResolvedValue(undefined);
 
         const result = await ensureActorAgent({ name: 'Dup Actor', folder: path.join(root, 'Dup Actor') });
 
@@ -157,7 +157,7 @@ describe('ensureActorAgent: nameMismatch and duplicateAgent', () => {
         const filePath = path.join(agentsDir(root), 'Mismatched2.agent.md');
         const content = '---\nname: "Someone Else"\n---\nBody.\n';
         fs.writeFileSync(filePath, content, 'utf8');
-        vi.spyOn(vscodeMock.window, 'showWarningMessage').mockResolvedValue(undefined as any);
+        vi.spyOn(vscodeMock.window, 'showWarningMessage').mockResolvedValue(undefined);
 
         await ensureActorAgent({ name: 'Mismatched2', folder: path.join(root, 'Mismatched2') });
 
@@ -168,7 +168,7 @@ describe('ensureActorAgent: nameMismatch and duplicateAgent', () => {
         const root = makeRoot();
         fs.mkdirSync(agentsDir(root), { recursive: true });
         fs.writeFileSync(path.join(agentsDir(root), 'Repeat.agent.md'), '---\nname: "Someone Else"\n---\nBody.\n', 'utf8');
-        const warnSpy = vi.spyOn(vscodeMock.window, 'showWarningMessage').mockResolvedValue(undefined as any);
+        const warnSpy = vi.spyOn(vscodeMock.window, 'showWarningMessage').mockResolvedValue(undefined);
 
         await ensureActorAgent({ name: 'Repeat', folder: path.join(root, 'Repeat') });
         await ensureActorAgent({ name: 'Repeat', folder: path.join(root, 'Repeat') });
@@ -311,8 +311,8 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
 
         for (const invariant of [
             'jarvis_sendMessage', 'jarvis_receiveMessage', '**RECEIVE:**', 'remaining === 0',
-            'preserve each sender', '**SEND:**', '**RESPOND:**', 'commit your own files',
-            'push is only backup', 'Escalate blockers', 'Do not improvise',
+            'preserve each sender', '**SEND:**', '**RESPOND:**',
+            'Escalate blockers', 'Do not improvise',
             "Never change another actor's state directly",
             'involve the user', 'No blame', 'Respect collaborators', 'Reflect before responding',
             'potentially stale context', 'constructive dissent', 'reasoning and evidence', 'even without certainty',
@@ -323,15 +323,17 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
             'Memory first', 'add a qualifying answer that is missing', 'at least two weeks',
             'watch items', 'lessons/patterns that change future work', 'one concise line', 'replace outdated entries',
             'companion nodes', 'routing files', 'reachable from `context.md`', 'relative links',
-            'never absolute paths or `..` escapes', 'move rather than copy',
+            'outside the actor directory', 'resolved against the file containing the link', 'move rather than copy',
             'Delete obsolete child files', 'cue to move a topic', 'do not turn the cue into a quota',
-            'Commit changed memory nodes together',
-            'Never push unless instructed', 'Only the owning actor',
+            'Only the owning actor', 'except under a Contract or on explicit User instruction',
             'skills/<name>/SKILL.md', '## Actor-Skills', 'mirroring frontmatter', 'observed steps only',
+            '<actors-folder>/skills/<name>/SKILL.md', 'single source', 'duplicate names resolved by the link',
             'no secrets', '`.github/skills/`',
         ]) {
             expect(memory, invariant).toContain(invariant);
         }
+        expect(kernel).not.toMatch(/\b(commit|push)\b/i);
+        expect(memory).not.toMatch(/\b(commit|push)\b/i);
         for (const invariant of [
             'settled facts', 'open points as open', 'who decides',
             'reason beside each material claim', 'Make an artifact before claiming it exists',
@@ -343,7 +345,7 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
         }
     });
 
-    it('ships the complete private Actor-Skills meta-skill', () => {
+    it('ships the shared and private Actor-Skills meta-skill', () => {
         const file = path.resolve(
             __dirname, '..', '..', 'packages', 'core', 'assets', 'skills',
             'jarvis-actor-building-actor-skills', 'SKILL.md',
@@ -358,6 +360,12 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
             'name: jarvis-actor-building-actor-skills',
             'description:',
             '<actor>/skills/<name>/SKILL.md',
+            '<actors-folder>/skills/<name>/SKILL.md',
+            '../skills/<name>/SKILL.md',
+            '../../skills/<name>/SKILL.md',
+            'single source',
+            'duplicate',
+            'under a Contract or on explicit User instruction',
             'walkthrough',
             'Never guess',
             'credentials',

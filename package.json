@@ -2,7 +2,7 @@
   "name": "jarvis",
   "displayName": "Jarvis",
   "description": "Personal assistant for managing projects and events in VS Code",
-  "version": "0.41.0",
+  "version": "0.42.0",
   "publisher": "enthali",
   "workspaces": [
     "packages/*"
@@ -22,7 +22,8 @@
     "compile:packages": "npm run compile --workspaces --if-present",
     "build": "npm run compile:packages",
     "watch": "tsc -watch -p packages/core",
-    "lint": "eslint",
+    "lint": "eslint --max-warnings=0",
+    "pretest": "npm run compile:packages",
     "test": "vitest run",
     "package": "cd packages/core && npx vsce package --no-dependencies",
     "generate-icons": "node scripts/generate-icons.mjs"

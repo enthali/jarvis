@@ -36,7 +36,7 @@ If your project-owned prompts, skills and agent instructions still use the forme
 
 `jarvis_createActorSession(actor)` finds or creates an Actor chat and returns its session address. These four Agent Host messaging tools (and the five resource tools in the [Core guide](core.md)) are not MCP tools. External scripts that previously woke an Actor through MCP messaging can register an Actor Heartbeat (`jarvis_registerJob`) or Reminder (`jarvis_setReminder`), which deliver directly to the Actor's chat via Agent Host automations.
 
-With `jarvis.actor.autoProvision` enabled (the default), provisioning refreshes the bundled Actor instructions; owners must update hand-maintained copies themselves. The package-prefixed references of other extension tools, such as `#jarvis_core_createActor` and `#jarvis_pim_task`, remain in use.
+With default provisioning active, Jarvis refreshes the bundled Actor instructions; owners must update hand-maintained copies themselves. The package-prefixed references of other extension tools, such as `#jarvis_core_createActor` and `#jarvis_pim_task`, remain in use.
 
 ### Updating from a hook-based version
 
@@ -48,7 +48,7 @@ The MCP server is disabled by default, including after an upgrade when no explic
 
 ### Updating with Actor instructions on by default
 
-`jarvis.actor.autoProvision` now defaults to `true`. On the first activation after upgrade, a workspace with no explicit setting receives the four bundled files `jarvis-actor.kernel.instructions.md`, `jarvis-actor.memory.instructions.md`, `jarvis-actor.authoring.instructions.md`, and `jarvis-actor.resources.instructions.md` (while `jarvis.resources.enabled` is `true`) in `.github/instructions/`, plus the `jarvis-actor-building-actor-skills` skill in `.github/skills/`. An explicit `false` stays an opt-out, and Jarvis then removes the files it provisioned; setting `jarvis.resources.enabled` to `false` omits and removes `jarvis-actor.resources.instructions.md` on its own.
+On the first activation after upgrade, a workspace with no explicit opt-out receives the four Git-agnostic bundled files `jarvis-actor.kernel.instructions.md`, `jarvis-actor.memory.instructions.md`, `jarvis-actor.authoring.instructions.md`, and `jarvis-actor.resources.instructions.md` (while `jarvis.resources.enabled` is `true`) in `.github/instructions/`, plus the `jarvis-actor-building-actor-skills` skill in `.github/skills/`. Any existing explicit `"jarvis.actor.autoProvision": false` in `settings.json` continues to work as an opt-out (removing the provisioned files), setting `jarvis.resources.enabled` to `false` omits and removes `jarvis-actor.resources.instructions.md` on its own, and the `jarvis.actor.provision.*` checkboxes under **Actors** (as well as the central `jarvis.provisioning.assets` map) let you disable or re-enable individual assets per workspace (with a warning if you directly toggle an asset whose target path holds an unowned file).
 
 If a workspace still holds the earlier hyphenated copies (`jarvis-actor-kernel.instructions.md` and siblings), both sets apply (`applyTo: "**"`) and the same rules run twice. Jarvis does not delete files it did not write, so remove the hyphenated copies by hand. `.github/instructions/` is git-ignored, so they are unversioned: save any local edits before removing them, because they cannot be recovered afterwards.
 
@@ -71,7 +71,7 @@ Actors are folders with an `actor.yaml` file. By default, new actors are created
 
 Click **+** in the ACTORS view title bar. Jarvis asks for three things in turn:
 
-1. **A name.** Empty names, path characters and Windows reserved names are rejected, and so is a name that an existing Actor or folder already uses.
+1. **A name.** Empty names, path characters, Windows reserved names, and `skills` (case-insensitive, reserved for shared Actor-Skills) are rejected, and so is a name that an existing Actor or folder already uses.
 2. **A short description** of the Actor. You must enter one; a blank description is rejected. It becomes the Actor's `summary` and the description of its agent in the agent picker.
 3. **A model:** **No model**, or one of the language models available now. Pick **No model** to let the chat use whatever model is selected. Jarvis writes the model you pick as the `model` line of the Actor's agent file. If VS Code does not offer that model to the chat, it ignores the line without an error and the chat's own model is used.
 
@@ -85,16 +85,15 @@ Click an existing Actor or choose **Open** to find its chat or create one.
 
 In the Agents window, tick **Created In > jarvis-core** to include Jarvis-created chats. **Mark done** archives a chat and makes it read-only; Jarvis restores it on opening or message delivery. Only **Delete** removes it. A workspace in a repository subfolder may be labelled **Worktree** without creating a Git worktree.
 
-Jarvis supports Actor chats, messaging and Kanban in the Agents window since 0.32.0. Flow, status-bar and tree features, the PIM mail notification and Recorder do not work there yet; a solution is on the roadmap, with no plan yet. For other module tools, keep the Actor chat open in an editor window running Jarvis. See the [Core guide](core.md) for the observed results, delivery controls and full limitations.
+Jarvis supports Actor chats, messaging, Kanban, and Message Flow (via the Command Palette) in the Agents window. Status-bar and tree features, the PIM mail notification and Recorder do not work there yet; a solution is on the roadmap, with no plan yet. For other module tools, keep the Actor chat open in an editor window running Jarvis. See the [Core guide](core.md) for the observed results, delivery controls and full limitations.
 
 ## Where to go next
 
 Each package has its own guide:
 
 - [Core](core.md) — actors, messaging, reminders, heartbeat
-- [PIM](pim.md) — Outlook categories and tasks
+- [PIM](pim.md) — categories, tasks, and Actor mail indicators
 - [Recorder](recorder.md) — meeting recording and transcripts
 - [MCP](mcp.md) — Jarvis tools for external MCP clients
 - [Message Flow](flow.md) — message traffic visualization
 - [Kanban](kanban.md) — kanban boards for actors
-- [Migration Shim](core-gh.md) — deprecated package

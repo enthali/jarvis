@@ -24,7 +24,7 @@ describe('REQ_ACTOR_AGENT_DISCOVERY AC-6 / SPEC_ACTOR_FILES: no persistent cache
     it('a newly added agent file is resolved on the very next call, no restart needed', async () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-agentdiscovery-'));
         roots.push(root);
-        (vscodeMock.workspace as any).workspaceFolders = [{ uri: { fsPath: root } }];
+        Object.assign(vscodeMock.workspace, { workspaceFolders: [{ uri: { fsPath: root } }] });
 
         // Before the file exists: no agent file resolves (fail-open).
         expect(await resolveAgentFile({ name: 'syspilot.fresh' })).toBeUndefined();
@@ -42,7 +42,7 @@ describe('REQ_ACTOR_AGENT_DISCOVERY AC-6 / SPEC_ACTOR_FILES: no persistent cache
     it('a removed agent file stops resolving on the next call', async () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-agentdiscovery-'));
         roots.push(root);
-        (vscodeMock.workspace as any).workspaceFolders = [{ uri: { fsPath: root } }];
+        Object.assign(vscodeMock.workspace, { workspaceFolders: [{ uri: { fsPath: root } }] });
         const agentsDir = path.join(root, '.github', 'agents');
         fs.mkdirSync(agentsDir, { recursive: true });
         const agentFile = path.join(agentsDir, 'syspilot.temp.agent.md');

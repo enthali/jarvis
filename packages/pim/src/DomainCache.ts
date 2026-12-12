@@ -4,6 +4,7 @@
 export class DomainCache<T> {
     private _data: T | undefined;
     private _refreshFn: () => Promise<T>;
+    private _generation = 0;
 
     constructor(refreshFn: () => Promise<T>) {
         this._refreshFn = refreshFn;
@@ -14,11 +15,16 @@ export class DomainCache<T> {
     }
 
     invalidate(): void {
+        this._generation++;
         this._data = undefined;
     }
 
     async refresh(): Promise<T> {
-        this._data = await this._refreshFn();
-        return this._data;
+        const generation = this._generation;
+        const data = await this._refreshFn();
+        if (generation === this._generation) {
+            this._data = data;
+        }
+        return data;
     }
 }

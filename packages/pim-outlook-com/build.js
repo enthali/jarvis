@@ -1,15 +1,11 @@
-// Bundles the Jarvis legacy migration shim into out/extension.js.
-// Implementation: SPEC_REL_COREGH, SPEC_REL_PKGCONTRACT
-
 const esbuild = require('esbuild');
 const path = require('path');
 
-/** @type {import('esbuild').BuildOptions} */
 const options = {
     entryPoints: [path.join(__dirname, 'src', 'extension.ts')],
     bundle: true,
     outfile: path.join(__dirname, 'out', 'extension.js'),
-    external: ['vscode'],
+    external: ['vscode', 'jarvis-pim'],
     format: 'cjs',
     platform: 'node',
     target: 'node20',
@@ -18,8 +14,4 @@ const options = {
     logLevel: 'info',
 };
 
-async function main() {
-    await esbuild.build(options);
-}
-
-main().catch((e) => { console.error(e); process.exit(1); });
+esbuild.build(options).catch(error => { console.error(error); process.exit(1); });

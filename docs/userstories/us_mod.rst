@@ -83,6 +83,21 @@ Modular Delivery User Stories
    * AC-7: When Actors work in Git worktrees of the workspace, the module's
      bundled assets are also available in those worktrees without manual setup,
      respecting opt-out and leaving user files in every location untouched.
+   * AC-8: Users can selectively enable or disable individual provisioned
+     instructions, skills, or entire asset namespaces per workspace through a
+     central setting without turning off all provisioning globally; disabling
+     an asset removes any Jarvis-managed copy and leaves user files untouched,
+     and re-enabling it restores the provisioned asset.
+   * AC-9: Every available provisioned instruction and skill from Core and
+     installed add-on modules is directly discoverable and individually
+     toggleable in the workspace settings without needing to know or type
+     asset identifiers.
+   * AC-10: When a user toggles an individual provisioned asset whose
+     destination already holds a user-owned file, Jarvis leaves that file
+     untouched and surfaces a visible explanation; Core and add-on settings do
+     not present redundant namespace-wide Auto Provision toggles competing with
+     the individual asset controls, while existing explicit opt-outs remain
+     honoured.
 
 
 .. story:: Actor Behavioural Rules Delivered With the Product
@@ -125,6 +140,9 @@ Modular Delivery User Stories
      anything it did not install untouched.
    * AC-5: The rules are recognisable as product-managed rather than
      hand-authored, so nobody edits the workspace copy expecting it to survive.
+   * AC-6: The core actor behavioural rules are version-control agnostic and
+     impose no Git commit or push requirements, so they apply equally in Git
+     and non-Git workspaces.
 
 
 .. story:: Know the Readiness of Jarvis Extensions

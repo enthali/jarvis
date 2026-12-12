@@ -17,7 +17,7 @@ import { JarvisEngine } from '../../packages/core/src/engine/core/coreApi';
 import { ActorScanner } from '../../packages/core/src/engine/actors/actorScanner';
 import { ActorTreeProvider } from '../../packages/core/src/engine/actors/actorTreeProvider';
 import { ActorMailStatus } from '../../packages/pim/src/ActorMailStatus';
-import { READ_SCRIPT, parseFolderMail } from '../../packages/pim/src/outlookIntegration/OutlookActorMail';
+import { OutlookActorMail, READ_SCRIPT, parseFolderMail } from '../../packages/pim-outlook-com/src/OutlookActorMail';
 
 const root = path.resolve(__dirname, '../..');
 const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -41,8 +41,9 @@ describe('REQ_ACTOR_MAIL AC-15 / SPEC_ENG_ACTORINDICATOR: Core reads no mail', (
         }
     });
 
-    it('the setting jarvis.outlook.enabled is declared by PIM and not by Core', () => {
-        expect(read('packages/pim/package.json')).toContain('"jarvis.outlook.enabled"');
+    it('the setting jarvis.outlook.enabled is declared by Outlook COM and not by PIM or Core', () => {
+        expect(read('packages/pim/package.json')).not.toContain('jarvis.outlook.enabled');
+        expect(read('packages/pim-outlook-com/package.json')).toContain('"jarvis.outlook.enabled"');
         expect(read('packages/core/package.json')).not.toContain('outlook.enabled');
     });
 
@@ -61,10 +62,11 @@ describe('REQ_ACTOR_MAIL AC-15 / SPEC_ACTOR_MAIL: PIM uses only three Core API m
         expect([...used].sort()).toEqual(['indicateActor', 'listActors', 'onDidScanActors']);
     });
 
-    it('PIM extension.ts constructs ActorMailStatus once and calls requestRead on jarvis.outlook.enabled changes', () => {
+    it('PIM extension.ts constructs ActorMailStatus once and exposes mail-provider registration', () => {
         const src = read('packages/pim/src/extension.ts');
         expect(src.match(/new ActorMailStatus\(/g)).toHaveLength(1);
-        expect(src).toMatch(/affectsConfiguration\('jarvis\.outlook\.enabled'\)\) \{ actorMail\.requestRead\(\); \}/);
+        expect(src).toContain('registerMailProvider');
+        expect(src).not.toContain('jarvis.outlook');
         expect(src).toMatch(/context\.subscriptions\.push\(\s*actorMail,/);
     });
 
@@ -79,8 +81,9 @@ describe('REQ_ACTOR_MAIL AC-15 / SPEC_ACTOR_MAIL: PIM uses only three Core API m
     });
 
     it('no other PIM file reads the mail folders', () => {
-        const hits = tsFiles('packages/pim/src').filter(f => /UnReadItemCount/.test(read(f)));
-        expect(hits).toEqual(['packages/pim/src/outlookIntegration/OutlookActorMail.ts']);
+        const hits = tsFiles('packages/pim/src').filter(f => /UnReadItemCount|Outlook\.Application/.test(read(f)));
+        expect(hits).toEqual([]);
+        expect(read('packages/pim-outlook-com/src/OutlookActorMail.ts')).toMatch(/UnReadItemCount/);
     });
 });
 
@@ -146,6 +149,10 @@ describe('Journey AC_ACTOR_MAIL_FLAG_JOURNEY: PIM status over the real engine, s
     it('flag, flag over unread, completion reveals unread, clearing removes the icon', async () => {
         const { scanner, engine, iconOf } = await rig(['Test1', 'Test2']);
         const status = new ActorMailStatus(engine, { warn: () => {} }, false);
+        outlookReturns([]);
+        status.addProvider(new OutlookActorMail({ warn: () => {} }));
+        await flush();
+        execFile.mockReset();
         const states: [object[], string | undefined, string | undefined][] = [
             [[{ name: 'Test1', unread: 0, flagged: false, checked: true }, { name: 'Test2', unread: 0, flagged: true, checked: true }], undefined, 'flag'],
             [[{ name: 'Test1', unread: 0, flagged: false, checked: true }, { name: 'Test2', unread: 1, flagged: true, checked: true }], undefined, 'flag'],
@@ -166,6 +173,10 @@ describe('Journey AC_ACTOR_MAIL_FLAG_JOURNEY: PIM status over the real engine, s
     it('chat activity keeps precedence and the flag returns when it ends', async () => {
         const { scanner, engine, iconOf } = await rig(['Test2'], 'working');
         const status = new ActorMailStatus(engine, { warn: () => {} }, false);
+        outlookReturns([]);
+        status.addProvider(new OutlookActorMail({ warn: () => {} }));
+        await flush();
+        execFile.mockReset();
         outlookReturns([{ name: 'Test2', unread: 0, flagged: true, checked: true }]);
         await scanner.rescan();
         await flush();
@@ -177,6 +188,10 @@ describe('Journey AC_ACTOR_MAIL_FLAG_JOURNEY: PIM status over the real engine, s
     it('disposing PIM status removes the indicator from the tree (Core without PIM shows none)', async () => {
         const { scanner, engine, iconOf } = await rig(['Test2']);
         const status = new ActorMailStatus(engine, { warn: () => {} }, false);
+        outlookReturns([]);
+        status.addProvider(new OutlookActorMail({ warn: () => {} }));
+        await flush();
+        execFile.mockReset();
         outlookReturns([{ name: 'Test2', unread: 2, flagged: false, checked: true }]);
         await scanner.rescan();
         await flush();

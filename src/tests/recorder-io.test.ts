@@ -16,11 +16,45 @@ import {
     activate as activateRecorder, dictationModelDir, MODEL_MISSING_MESSAGE, notifyPickItems, openNotifyOverview,
 } from '../../packages/recorder/src/extension';
 import { Emitter } from '../../packages/recorder/src/emitter';
-import { PendingNotificationStore } from '../../packages/recorder/src/pendingNotifications';
+import { PendingNotificationStore, type PendingNotification, type PendingNotificationDispatcher } from '../../packages/recorder/src/pendingNotifications';
+import type { RecordedActor, RecordingSession, RecordingState } from '../../packages/recorder/src/session';
 import * as vscode from 'vscode';
 
 const pkgDir = path.resolve(__dirname, '../../packages/recorder');
 const read = (rel: string): string => fs.readFileSync(path.join(pkgDir, rel), 'utf8');
+
+function makePanel(title?: string) {
+    let disposed: (() => void) | undefined;
+    return {
+        title,
+        webview: {
+            cspSource: 'csp',
+            html: '',
+            postMessage: vi.fn<(message: unknown) => void>(),
+            onDidReceiveMessage: vi.fn<(handler: (message: { type: string }) => void) => void>(),
+        },
+        reveal: vi.fn(),
+        dispose: vi.fn(() => disposed?.()),
+        onDidDispose: vi.fn((callback: () => void) => { disposed = callback; return { dispose: vi.fn() }; }),
+    };
+}
+
+interface RecordingFixture {
+    state: RecordingState;
+    actor: RecordedActor | undefined;
+    text: string;
+    wordCount: number;
+    transcriptPath: string | undefined;
+    lastPendingId: string | undefined;
+    isActive: boolean;
+    isShuttingDown: boolean;
+    startedAt?: number;
+    endedAt?: number;
+    onDidChange: Emitter<void>['event'];
+    onDidAppend: Emitter<{ delta: string; words: number }>['event'];
+    elapsedMs(): number;
+    end: ReturnType<typeof vi.fn>;
+}
 
 class FakeChild extends EventEmitter {
     stdout = new PassThrough();
@@ -370,54 +404,42 @@ describe('extension wiring (SPEC_REC_SETTINGS, SPEC_REC_COMPONENTS)', () => {
         fs.mkdirSync(path.dirname(transcriptPath), { recursive: true });
         fs.writeFileSync(transcriptPath, 'Actor tree transcript');
         const handlers = new Map<string, (target?: unknown) => unknown>();
-        const panels: any[] = [];
+        const panels: ReturnType<typeof makePanel>[] = [];
         const subscriptions: { dispose(): void }[] = [];
         const actor = { id: 'a1', name: 'Alpha', address: 'Alpha', folder: actorFolder, summary: 'A' };
         const pending = { id: 'p1', actorId: 'a1', actorName: 'Alpha', transcriptPath, startedAt: 1 };
         const old = {
-            getExtension: (vscode.extensions as any).getExtension,
-            registerCommand: (vscode.commands as any).registerCommand,
-            executeCommand: (vscode.commands as any).executeCommand,
-            createOutputChannel: (vscode.window as any).createOutputChannel,
-            createStatusBarItem: (vscode.window as any).createStatusBarItem,
-            createWebviewPanel: (vscode.window as any).createWebviewPanel,
-            tabGroups: (vscode.window as any).tabGroups,
-            StatusBarAlignment: (vscode as any).StatusBarAlignment,
+            getExtension: vscode.extensions.getExtension,
+            registerCommand: vscode.commands.registerCommand,
+            executeCommand: vscode.commands.executeCommand,
+            createOutputChannel: vscode.window.createOutputChannel,
+            createStatusBarItem: vscode.window.createStatusBarItem,
+            createWebviewPanel: vscode.window.createWebviewPanel,
+            tabGroups: vscode.window.tabGroups,
+            StatusBarAlignment: vscode.StatusBarAlignment,
         };
 
         try {
-            (vscode.extensions as any).getExtension = vi.fn(() => ({ exports: {
+            Object.assign(vscode.extensions, { getExtension: vi.fn(() => ({ exports: {
                 version: 2,
                 unregisterJob: vi.fn(),
                 listActors: () => [actor],
                 sendMessage: vi.fn(),
-            } }));
-            (vscode.commands as any).registerCommand = vi.fn((id: string, handler: (target?: unknown) => unknown) => {
+            } })) });
+            Object.assign(vscode.commands, { registerCommand: vi.fn((id: string, handler: (target?: unknown) => unknown) => {
                 handlers.set(id, handler);
                 return { dispose: vi.fn() };
-            });
-            (vscode.commands as any).executeCommand = vi.fn();
-            (vscode.window as any).createOutputChannel = () => ({
+            }), executeCommand: vi.fn() });
+            Object.assign(vscode.window, { createOutputChannel: () => ({
                 dispose: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(),
-            });
-            (vscode.window as any).createStatusBarItem = () => ({
+            }), createStatusBarItem: () => ({
                 command: undefined, text: '', tooltip: '', show: vi.fn(), hide: vi.fn(), dispose: vi.fn(),
-            });
-            (vscode.window as any).createWebviewPanel = vi.fn((_type, title) => {
-                const panel = {
-                    title,
-                    webview: {
-                        cspSource: 'csp', html: '', postMessage: vi.fn(),
-                        onDidReceiveMessage: vi.fn(),
-                    },
-                    reveal: vi.fn(), dispose: vi.fn(),
-                    onDidDispose: vi.fn(() => ({ dispose: vi.fn() })),
-                };
+            }), createWebviewPanel: vi.fn((_type, title) => {
+                const panel = makePanel(title);
                 panels.push(panel);
                 return panel;
-            });
-            (vscode.window as any).tabGroups = { all: [{}, {}] };
-            (vscode as any).StatusBarAlignment = { Right: 2 };
+            }), tabGroups: { all: [{}, {}] } });
+            Object.assign(vscode, { StatusBarAlignment: { Right: 2 } });
 
             activateRecorder({
                 extensionPath: pkgDir,
@@ -427,7 +449,7 @@ describe('extension wiring (SPEC_REC_SETTINGS, SPEC_REC_COMPONENTS)', () => {
                     update: vi.fn(),
                 },
                 subscriptions,
-            } as any);
+            } as unknown as vscode.ExtensionContext);
 
             await handlers.get('jarvis.openTranscriptInRecorder')!({ filePath: transcriptPath });
             expect(panels).toHaveLength(1);
@@ -438,14 +460,13 @@ describe('extension wiring (SPEC_REC_SETTINGS, SPEC_REC_COMPONENTS)', () => {
             }));
         } finally {
             for (const subscription of subscriptions.splice(0)) { subscription.dispose(); }
-            (vscode.extensions as any).getExtension = old.getExtension;
-            (vscode.commands as any).registerCommand = old.registerCommand;
-            (vscode.commands as any).executeCommand = old.executeCommand;
-            (vscode.window as any).createOutputChannel = old.createOutputChannel;
-            (vscode.window as any).createStatusBarItem = old.createStatusBarItem;
-            (vscode.window as any).createWebviewPanel = old.createWebviewPanel;
-            (vscode.window as any).tabGroups = old.tabGroups;
-            (vscode as any).StatusBarAlignment = old.StatusBarAlignment;
+            Object.assign(vscode.extensions, { getExtension: old.getExtension });
+            Object.assign(vscode.commands, { registerCommand: old.registerCommand, executeCommand: old.executeCommand });
+            Object.assign(vscode.window, {
+                createOutputChannel: old.createOutputChannel, createStatusBarItem: old.createStatusBarItem,
+                createWebviewPanel: old.createWebviewPanel, tabGroups: old.tabGroups,
+            });
+            Object.assign(vscode, { StatusBarAlignment: old.StatusBarAlignment });
             fs.rmSync(dir, { recursive: true, force: true });
         }
     });
@@ -492,7 +513,7 @@ describe('transcript view (SPEC_REC_LIVEVIEW)', () => {
     it('keeps three recording tabs, reinitializes active tabs from current state, and show() targets only the active recording', async () => {
         const changes = new Emitter<void>();
         const appends = new Emitter<{ delta: string; words: number }>();
-        const state: any = {
+        const state: RecordingFixture = {
             state: 'idle', actor: undefined, text: '', wordCount: 0, transcriptPath: undefined,
             lastPendingId: undefined, isActive: false, isShuttingDown: false,
             startedAt: undefined, endedAt: undefined,
@@ -503,28 +524,16 @@ describe('transcript view (SPEC_REC_LIVEVIEW)', () => {
             load: () => [{ id: 'p1', actorId: 'a1', actorName: 'Alpha', transcriptPath: path.join(pkgDir, 'one.txt'), startedAt: 1 }],
             save: async () => undefined,
         });
-        const panels: any[] = [];
-        (vscode.window as any).tabGroups = { all: [{}, {}] };
-        (vscode.window as any).createWebviewPanel = vi.fn((_type, title, _options) => {
-            let disposed: (() => void) | undefined;
-            const panel = {
-                title,
-                webview: {
-                    cspSource: 'csp',
-                    html: '',
-                    postMessage: vi.fn(),
-                    onDidReceiveMessage: vi.fn(),
-                },
-                reveal: vi.fn(),
-                dispose: vi.fn(() => disposed?.()),
-                onDidDispose: vi.fn((callback: () => void) => { disposed = callback; return { dispose: vi.fn() }; }),
-            };
+        const panels: ReturnType<typeof makePanel>[] = [];
+        Object.assign(vscode.window, { tabGroups: { all: [{}, {}] }, createWebviewPanel: vi.fn((_type, title, _options) => {
+            void _options;
+            const panel = makePanel(title);
             panels.push(panel);
             return panel;
-        });
-        const view = new LiveView(state, store, async () => undefined);
+        }) });
+        const view = new LiveView(state as unknown as RecordingSession, store, async () => undefined);
 
-        state.state = 'running'; state.isActive = true; state.actor = { id: 'a1', name: 'Alpha' };
+        state.state = 'running'; state.isActive = true; state.actor = { id: 'a1', name: 'Alpha', folder: '' };
         state.transcriptPath = path.join(pkgDir, 'one.txt'); state.text = 'first'; state.wordCount = 1;
         changes.fire();
         state.text = 'first and more'; state.wordCount = 3;
@@ -543,14 +552,14 @@ describe('transcript view (SPEC_REC_LIVEVIEW)', () => {
             type: 'init', state: 'done', pendingId: 'p1', pending: true, text: 'first and more', words: 3,
         }));
 
-        state.state = 'running'; state.isActive = true; state.actor = { id: 'a2', name: 'Beta' };
+        state.state = 'running'; state.isActive = true; state.actor = { id: 'a2', name: 'Beta', folder: '' };
         state.transcriptPath = path.join(pkgDir, 'two.txt'); state.text = 'second'; state.lastPendingId = undefined;
         changes.fire();
         expect(panels).toHaveLength(2);
         state.state = 'finishing'; changes.fire();
         state.state = 'idle'; state.isActive = false; state.lastPendingId = 'p2'; changes.fire();
 
-        state.state = 'running'; state.isActive = true; state.actor = { id: 'a3', name: 'Gamma' };
+        state.state = 'running'; state.isActive = true; state.actor = { id: 'a3', name: 'Gamma', folder: '' };
         state.transcriptPath = path.join(pkgDir, 'three.txt'); state.text = 'third'; state.lastPendingId = undefined;
         changes.fire();
         expect(panels).toHaveLength(3);
@@ -575,7 +584,7 @@ describe('transcript view (SPEC_REC_LIVEVIEW)', () => {
         fs.writeFileSync(sentPath, 'sent words');
         const changes = new Emitter<void>();
         const appends = new Emitter<{ delta: string; words: number }>();
-        const session: any = {
+        const session: RecordingFixture = {
             state: 'idle', actor: undefined, text: '', wordCount: 0, transcriptPath: undefined,
             lastPendingId: undefined, isActive: false, isShuttingDown: false,
             onDidChange: changes.event, onDidAppend: appends.event,
@@ -585,21 +594,13 @@ describe('transcript view (SPEC_REC_LIVEVIEW)', () => {
             load: () => [{ id: 'pending', actorId: 'a1', actorName: 'Alpha', transcriptPath: pendingPath, startedAt: 1 }],
             save: async () => undefined,
         });
-        const panels: any[] = [];
-        (vscode.window as any).tabGroups = { all: [{}, {}] };
-        (vscode.window as any).createWebviewPanel = vi.fn(() => {
-            const panel = {
-                webview: {
-                    cspSource: 'csp', html: '', postMessage: vi.fn(),
-                    onDidReceiveMessage: vi.fn(),
-                },
-                reveal: vi.fn(), dispose: vi.fn(),
-                onDidDispose: vi.fn(() => ({ dispose: vi.fn() })),
-            };
+        const panels: ReturnType<typeof makePanel>[] = [];
+        Object.assign(vscode.window, { tabGroups: { all: [{}, {}] }, createWebviewPanel: vi.fn(() => {
+            const panel = makePanel();
             panels.push(panel);
             return panel;
-        });
-        const view = new LiveView(session, store, async () => undefined);
+        }) });
+        const view = new LiveView(session as unknown as RecordingSession, store, async () => undefined);
 
         try {
             await view.openFinished(pendingPath);
@@ -615,7 +616,7 @@ describe('transcript view (SPEC_REC_LIVEVIEW)', () => {
             }));
             const sentReady = panels[1].webview.onDidReceiveMessage.mock.calls[0][0];
             sentReady({ type: 'ready' });
-            const sentInit = panels[1].webview.postMessage.mock.calls.at(-1)![0];
+            const sentInit = panels[1].webview.postMessage.mock.calls.at(-1)![0] as { pendingId?: string };
             expect(sentInit).toMatchObject({ type: 'init', pending: false });
             expect(sentInit.pendingId).toBeUndefined();
         } finally {
@@ -630,31 +631,21 @@ describe('transcript view (SPEC_REC_LIVEVIEW)', () => {
         fs.writeFileSync(transcriptPath, 'partial words');
         const changes = new Emitter<void>();
         const appends = new Emitter<{ delta: string; words: number }>();
-        const state: any = {
-            state: 'running', actor: { id: 'a1', name: 'Alpha' }, text: 'partial words',
+        const state: RecordingFixture = {
+            state: 'running', actor: { id: 'a1', name: 'Alpha', folder: '' }, text: 'partial words',
             wordCount: 2, transcriptPath, lastPendingId: undefined,
             isActive: true, isShuttingDown: false,
             onDidChange: changes.event, onDidAppend: appends.event,
             elapsedMs: () => 1000, end: vi.fn(),
         };
         const store = new PendingNotificationStore({ load: () => [], save: async () => undefined });
-        const panels: any[] = [];
-        (vscode.window as any).tabGroups = { all: [{}, {}] };
-        (vscode.window as any).createWebviewPanel = vi.fn(() => {
-            let disposed: (() => void) | undefined;
-            const panel = {
-                webview: {
-                    cspSource: 'csp', html: '', postMessage: vi.fn(),
-                    onDidReceiveMessage: vi.fn(),
-                },
-                reveal: vi.fn(),
-                dispose: vi.fn(() => disposed?.()),
-                onDidDispose: vi.fn((callback: () => void) => { disposed = callback; return { dispose: vi.fn() }; }),
-            };
+        const panels: ReturnType<typeof makePanel>[] = [];
+        Object.assign(vscode.window, { tabGroups: { all: [{}, {}] }, createWebviewPanel: vi.fn(() => {
+            const panel = makePanel();
             panels.push(panel);
             return panel;
-        });
-        const view = new LiveView(state, store, async () => undefined);
+        }) });
+        const view = new LiveView(state as unknown as RecordingSession, store, async () => undefined);
 
         try {
             changes.fire();
@@ -675,7 +666,7 @@ describe('transcript view (SPEC_REC_LIVEVIEW)', () => {
             state.state = 'idle';
             state.isActive = false;
             state.lastPendingId = 'pending';
-            (store as any).entries.push({ id: 'pending', actorId: 'a1', actorName: 'Alpha', transcriptPath, startedAt: 1 });
+            (Reflect.get(store, 'entries') as PendingNotification[]).push({ id: 'pending', actorId: 'a1', actorName: 'Alpha', transcriptPath, startedAt: 1 });
             changes.fire();
 
             await view.openFinished(transcriptPath);
@@ -699,24 +690,25 @@ describe('transcript view (SPEC_REC_LIVEVIEW)', () => {
         const store = new PendingNotificationStore({ load: () => [entry], save: async () => undefined });
         const dispatcher = { notify: vi.fn() };
         const view = { openFinished: vi.fn().mockResolvedValue(undefined) };
-        let triggerButton: ((event: any) => void) | undefined;
-        const quickPick: any = {
-            title: '', placeholder: '', items: [], selectedItems: [],
+        type PickItem = { entry?: PendingNotification; buttons?: unknown[] };
+        let triggerButton: ((event: { item: PickItem }) => void) | undefined;
+        const quickPick = {
+            title: '', placeholder: '', items: [] as PickItem[], selectedItems: [] as PickItem[],
             onDidAccept: vi.fn(() => ({ dispose: vi.fn() })),
             onDidHide: vi.fn(() => ({ dispose: vi.fn() })),
-            onDidTriggerItemButton: vi.fn((listener: (event: any) => void) => {
+            onDidTriggerItemButton: vi.fn((listener: (event: { item: PickItem }) => void) => {
                 triggerButton = listener;
                 return { dispose: vi.fn() };
             }),
             show: vi.fn(), dispose: vi.fn(),
         };
-        const previousCreateQuickPick = (vscode.window as any).createQuickPick;
-        const previousQuickPickItemKind = (vscode as any).QuickPickItemKind;
-        (vscode.window as any).createQuickPick = vi.fn(() => quickPick);
-        (vscode as any).QuickPickItemKind = { Separator: -1 };
+        const previousCreateQuickPick = vscode.window.createQuickPick;
+        const previousQuickPickItemKind = vscode.QuickPickItemKind;
+        Object.assign(vscode.window, { createQuickPick: vi.fn(() => quickPick) });
+        Object.assign(vscode, { QuickPickItemKind: { Separator: -1 } });
 
         try {
-            const opened = openNotifyOverview([entry], store, dispatcher as any, view as any);
+            const opened = openNotifyOverview([entry], store, dispatcher as unknown as PendingNotificationDispatcher, view as unknown as LiveView);
             await vi.waitFor(() => expect(quickPick.show).toHaveBeenCalled());
             expect(quickPick.title).toBe('Pending Recording Notifications (1)');
             expect(quickPick.placeholder).toContain('open in Recorder View');
@@ -728,8 +720,8 @@ describe('transcript view (SPEC_REC_LIVEVIEW)', () => {
             expect(view.openFinished).toHaveBeenCalledWith(entry.transcriptPath, entry.actorName);
             expect(dispatcher.notify).not.toHaveBeenCalled();
         } finally {
-            (vscode.window as any).createQuickPick = previousCreateQuickPick;
-            (vscode as any).QuickPickItemKind = previousQuickPickItemKind;
+            Object.assign(vscode.window, { createQuickPick: previousCreateQuickPick });
+            Object.assign(vscode, { QuickPickItemKind: previousQuickPickItemKind });
         }
     });
 

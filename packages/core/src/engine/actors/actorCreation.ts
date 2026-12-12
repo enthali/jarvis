@@ -18,6 +18,7 @@ export function validateActorName(name: string): void {
     if (INVALID_PATH_CHARS.test(trimmed)) { throw new Error('invalid actor name: contains forbidden character (/ \\ : * ? " < > |)'); }
     if (CONTROL_CHARS.test(trimmed)) { throw new Error('invalid actor name: contains null or control character'); }
     if (WINDOWS_RESERVED.test(trimmed)) { throw new Error(`invalid actor name: "${trimmed}" is a reserved Windows device name`); }
+    if (trimmed.toLowerCase() === 'skills') { throw new Error(`invalid actor name: "${trimmed}" is reserved for shared Actor-Skills`); }
 }
 
 /** The rules of validateActorName for a worktree folder name, plus: no actor.yaml may sit in `<actorsFolder>/<worktree>` (that would be a root Actor). */

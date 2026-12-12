@@ -6,8 +6,7 @@
  *
  * Generates:
  *   - packages/core/resources/jarvis.svg (copy)
- *   - packages/core-gh/resources/jarvis.svg (copy)
- *   - packages/{core,core-gh,mcp,pim,recorder}/resources/jarvis-128.png (marketplace: blue triangle + white J)
+ *   - packages/{core,mcp,pim,pim-outlook-com,recorder}/resources/jarvis-128.png (marketplace: blue triangle + white J)
  */
 
 import { readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs';
@@ -23,15 +22,14 @@ const SOURCE_SVG = resolve(root, 'resources/jarvis.svg');
 // SVG copies — only packages that reference the activity bar icon
 const TARGETS_SVG = [
   resolve(root, 'packages/core/resources/jarvis.svg'),
-  resolve(root, 'packages/core-gh/resources/jarvis.svg'),
 ];
 
 // PNG copies — all packages that declare an icon in package.json
 const TARGETS_PNG = [
   resolve(root, 'packages/core/resources/jarvis-128.png'),
-  resolve(root, 'packages/core-gh/resources/jarvis-128.png'),
   resolve(root, 'packages/mcp/resources/jarvis-128.png'),
   resolve(root, 'packages/pim/resources/jarvis-128.png'),
+  resolve(root, 'packages/pim-outlook-com/resources/jarvis-128.png'),
   resolve(root, 'packages/recorder/resources/jarvis-128.png'),
 ];
 

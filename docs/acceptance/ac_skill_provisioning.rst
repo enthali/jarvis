@@ -7,8 +7,9 @@ User in an Extension Development Host with ``packages/core`` and
 visible. ``packages/kanban`` is the first adopter: its bundle holds
 ``packages/kanban/assets/skills/jarvis-kanban.board/SKILL.md`` and
 ``packages/kanban/assets/instructions/jarvis-kanban.yaml.instructions.md``, and
-the setting ``jarvis.kanban.autoProvision`` (default ``true``) switches
-provisioning off. The workspace is a single folder with a writable ``.github/``.
+the hidden legacy opt-out ``jarvis.kanban.autoProvision`` (omitted from Settings
+UI; runtime fallback ``true``) switches provisioning off when set in
+``settings.json``. The workspace is a single folder with a writable ``.github/``.
 
 .. ac:: A module's skill and instructions arrive, follow a module update, leave on opting out and return, and other files stay untouched
    :id: AC_SKILL_PROVISION_JOURNEY
@@ -41,8 +42,9 @@ provisioning off. The workspace is a single folder with a writable ``.github/``.
       **Then** the skill is back with the bundle content and without the appended
       comment.
 
-   4. **When** the tester sets ``jarvis.kanban.autoProvision`` to ``false`` and
-      reloads the window, and later sets it to ``true`` and reloads again
+   4. **When** the tester sets ``"jarvis.kanban.autoProvision": false`` in
+      ``settings.json`` and reloads the window, and later sets it to ``true``
+      (or removes the key) in ``settings.json`` and reloads again
       **Then** after the first reload ``.github/skills/jarvis-kanban.board/`` and
       ``.github/instructions/jarvis-kanban.yaml.instructions.md`` are gone and both
       pre-created skills are present with unchanged content, and after the second
@@ -75,8 +77,8 @@ provisioning off. The workspace is a single folder with a writable ``.github/``.
       **Then** before each session starts, Core instructions and Kanban skill
       and instructions exist under that worktree's ``.github/``, with no
       separate VS Code window or ``.code-workspace`` entry.
-   3. **When** I set ``jarvis.kanban.autoProvision`` to ``false`` and reload the
-      window
+   3. **When** I set ``"jarvis.kanban.autoProvision": false`` in
+      ``settings.json`` and reload the window
       **Then** Kanban's provisioned files are removed from ``repo`` and the
       provisioned worktrees, while the user-authored files and Core's actor
       instructions remain untouched.

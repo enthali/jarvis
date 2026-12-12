@@ -92,12 +92,12 @@ describe('US_COM_SENDER / REQ_COM_CAPABILITY AC-5: the bundled Actor instruction
 describe('REQ_ACTOR_BINDING AC-1: existing actor.yaml and context.md are never changed by Jarvis functions or session lifecycle', () => {
     it('scanning, agent provisioning, duplicate creation attempts, message tools and session close/restart leave existing actor.yaml and context.md untouched', async () => {
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-actor-binding-'));
-        const prevFolders = (vscode.workspace as any).workspaceFolders;
+        const prevFolders = vscode.workspace.workspaceFolders;
         cleanups.push(() => {
-            (vscode.workspace as any).workspaceFolders = prevFolders;
+            Object.assign(vscode.workspace, { workspaceFolders: prevFolders });
             fs.rmSync(tmp, { recursive: true, force: true });
         });
-        (vscode.workspace as any).workspaceFolders = [{ uri: { fsPath: tmp } }];
+        Object.assign(vscode.workspace, { workspaceFolders: [{ uri: { fsPath: tmp } }] });
 
         const actorsDir = path.join(tmp, '.jarvis', 'actors');
         const actorFolder = path.join(actorsDir, 'Keeper');
@@ -123,7 +123,7 @@ describe('REQ_ACTOR_BINDING AC-1: existing actor.yaml and context.md are never c
             openSessionOnCreate: () => false,
             log: { info: () => {}, warn: () => {} },
         });
-        const res = await handler({ input: { name: 'Keeper', summary: 'Attempted overwrite' }, toolInvocationToken: undefined as any }, undefined as any);
+        const res = await handler({ input: { name: 'Keeper', summary: 'Attempted overwrite' }, toolInvocationToken: undefined }, undefined!);
         const parsed = JSON.parse((res.content[0] as vscode.LanguageModelTextPart).value);
         expect(parsed.created).toBe(false);
 

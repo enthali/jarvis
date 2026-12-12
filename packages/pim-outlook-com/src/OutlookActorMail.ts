@@ -2,17 +2,11 @@
 // Requirements: REQ_ACTOR_MAIL, REQ_OLK_ENABLE
 
 import * as childProcess from 'child_process';
+import type { FolderMail, IMailProvider } from 'jarvis-pim';
 
 const READ_TIMEOUT_MS = 10_000;
 
 export interface Log { warn(message: string): void; debug?(message: string): void; }
-
-export interface FolderMail {
-    name: string;      // Inbox subfolder name
-    unread: number;    // UnReadItemCount
-    flagged: boolean;  // at least one item with FlagStatus 2; false when not looked up
-    checked: boolean;  // false when the flag lookup was skipped or failed
-}
 
 /**
  * Attach to a running Outlook only (never start it); read the direct Inbox subfolders (SPEC_ACTOR_MAIL).
@@ -67,6 +61,7 @@ export function parseFolderMail(stdout: string): FolderMail[] | undefined {
  * non-Windows platform, non-zero exit, timeout or output that is not a JSON array.
  */
 export function readActorMail(actorNames: string[], _log: Log): Promise<FolderMail[]> {
+    void _log;
     if (process.platform !== 'win32') {
         return Promise.reject(new Error('platform is not Windows'));
     }
@@ -97,4 +92,14 @@ export function readActorMail(actorNames: string[], _log: Log): Promise<FolderMa
             },
         );
     });
+}
+
+export class OutlookActorMail implements IMailProvider {
+    readonly source = 'outlook';
+
+    constructor(private readonly log: Log) {}
+
+    readActorMail(actorNames: string[]): Promise<FolderMail[]> {
+        return readActorMail(actorNames, this.log);
+    }
 }

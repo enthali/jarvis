@@ -3,7 +3,7 @@
 
 import * as vscode from 'vscode';
 import * as childProcess from 'child_process';
-import { Category, ICategoryProvider } from '../ICategoryProvider';
+import type { Category, ICategoryProvider } from 'jarvis-pim';
 
 function escapePs(s: string): string {
     return s.replace(/'/g, "''");

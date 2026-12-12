@@ -34,7 +34,28 @@ interface FakeSession {
     activeTurn?: { message: { text: string } };
 }
 
-interface Dispatched { channel: string; action: any; clientSeq: number }
+interface FakeAction {
+    type: string;
+    title: string;
+    activeClient: { clientId: string; tools: { name: string; handler?: unknown }[] };
+    isArchived: boolean;
+    id: string;
+    kind: string;
+    message: { text: string; agent?: { uri: string }; origin?: { kind: string } };
+    result: { success: boolean; content: { text: string }[] };
+}
+interface FakeParams {
+    channel: string;
+    action: FakeAction;
+    clientSeq: number;
+    clientId: string;
+    protocolVersions: string[];
+    provider: string;
+    config: object;
+    workingDirectories: string[];
+    activeClient: FakeAction['activeClient'];
+}
+interface Dispatched { channel: string; action: FakeAction; clientSeq: number }
 
 function devQueued(host: RichHost, name: string): FakeSession['queuedMessages'] {
     return [...host.sessions.values()].find(session => session.title === name)!.queuedMessages;
@@ -43,7 +64,7 @@ function devQueued(host: RichHost, name: string): FakeSession['queuedMessages'] 
 class RichHost {
     sessions = new Map<string, FakeSession>();
     dispatched: Dispatched[] = [];
-    createParams: any[] = [];
+    createParams: FakeParams[] = [];
     clientIds: string[] = [];
     /** Names of the agent files the host lists in the customizations of a session; `undefined` list means none. */
     agents: { name: string; uri: string }[] = [];
@@ -105,7 +126,7 @@ class RichHost {
         return this.agents.length ? [{ type: 'directory', name: 'agents', children: this.agents.map(a => ({ type: 'agent', ...a })) }] : [];
     }
 
-    private onMessage(msg: { id?: number; method: string; params: any }): void {
+    private onMessage(msg: { id?: number; method: string; params: FakeParams }): void {
         if (msg.method === 'dispatchAction') {
             const { channel, action, clientSeq } = msg.params;
             this.dispatched.push({ channel, action, clientSeq });
@@ -269,13 +290,13 @@ describe('SPEC_COM_BINDING: finding the chat of an Actor (REQ_COM_CHATNAME AC-2,
             hasArchivedBatchId: id => id === 'queued-jarvis-archived',
             onBatchConsumed: () => { recoveredBatchIds = []; },
         }, () => {});
-        (path as any).tracked.set('copilotcli:/session', {
+        (Reflect.get(path, 'tracked') as Map<string, object>).set('copilotcli:/session', {
             title: 'Developer',
             workingFolder: WORKSPACE,
             chats: new Set(['agent-host-session://chat']),
             defaultChat: 'agent-host-session://chat',
         });
-        (path as any).chatToSession.set('agent-host-session://chat', 'copilotcli:/session');
+        (Reflect.get(path, 'chatToSession') as Map<string, string>).set('agent-host-session://chat', 'copilotcli:/session');
         path.attach({ clientId: 'client', request: async () => ({}), dispatch: () => 1 });
 
         path.handleNotification('action', { channel: 'agent-host-session://chat', action: {
@@ -297,7 +318,7 @@ describe('SPEC_COM_BINDING: finding the chat of an Actor (REQ_COM_CHATNAME AC-2,
             startedAt: '2026-12-10T12:01:00.000Z',
             message: { text: '[Jarvis Heartbeat] Check', origin: { kind: 'automation' } },
         } });
-        (path as any).jarvisQueuedIds.add('queued-jarvis');
+        (Reflect.get(path, 'jarvisQueuedIds') as Set<string>).add('queued-jarvis');
         path.handleNotification('action', { channel: 'agent-host-session://chat', action: {
             type: 'chat/turnStarted',
             turnId: 'turn-jarvis',
@@ -342,7 +363,7 @@ describe('SPEC_COM_BINDING: finding the chat of an Actor (REQ_COM_CHATNAME AC-2,
                 turnId: 'turn-user-queued',
             },
         ]);
-        expect((path as any).jarvisQueuedIds.has('queued-jarvis-batch')).toBe(true);
+        expect((Reflect.get(path, 'jarvisQueuedIds') as Set<string>).has('queued-jarvis-batch')).toBe(true);
         expect(prompts).toHaveLength(2);
     });
 
@@ -353,17 +374,17 @@ describe('SPEC_COM_BINDING: finding the chat of an Actor (REQ_COM_CHATNAME AC-2,
             tools: [],
             onUserPrompt: event => prompts.push(event),
         }, () => {});
-        (path as any).tracked.set('copilotcli:/session', {
+        (Reflect.get(path, 'tracked') as Map<string, object>).set('copilotcli:/session', {
             title: 'Developer',
             workingFolder: WORKSPACE,
             chats: new Set(['agent-host-session://chat']),
             defaultChat: 'agent-host-session://chat',
         });
-        (path as any).chatToSession.set('agent-host-session://chat', 'copilotcli:/session');
+        (Reflect.get(path, 'chatToSession') as Map<string, string>).set('agent-host-session://chat', 'copilotcli:/session');
         path.attach({ clientId: 'client', request: async () => ({}), dispatch: () => 1 });
         const text = '[Jarvis Message | from: Architect | 2026-12-10T12:00:00Z]\nRecovered';
 
-        (path as any).reconcileStartedMessages(
+        (Reflect.get(path, 'reconcileStartedMessages') as (chat: string, state: object, pending: DeliveryMessage[]) => void).call(path,
             'agent-host-session://chat',
             { activeTurn: { message: { text } } },
             [{
@@ -387,7 +408,7 @@ describe('SPEC_COM_BINDING: finding the chat of an Actor (REQ_COM_CHATNAME AC-2,
         });
 
         expect(prompts).toEqual([]);
-        expect((path as any).jarvisQueuedIds.has('recovered-batch')).toBe(true);
+        expect((Reflect.get(path, 'jarvisQueuedIds') as Set<string>).has('recovered-batch')).toBe(true);
     });
 
     it('finds the chat by Actor name in the folder of the window and creates nothing', async () => {
@@ -588,7 +609,10 @@ describe('SPEC_COM_INBOX / SPEC_COM_INJECT: the announcement (REQ_COM_NOTIFY)', 
 
     it('retains committed batch membership across detach and drops only in-flight state', () => {
         const path = new MessagePath({ actors: () => [], tools: [] }, () => undefined);
-        const batches = (path as any).pendingBatches as Map<string, any>;
+        const batches = Reflect.get(path, 'pendingBatches') as Map<string, {
+            batchId: string; committedIds: string[];
+            inFlight?: { clientSeq: number; candidateIds: string[]; isExtension: boolean; supersededByStart: boolean };
+        }>;
         batches.set('chat-1', {
             batchId: 'batch-1',
             committedIds: ['one.json'],
@@ -654,9 +678,9 @@ describe('SPEC_COM_INBOX / SPEC_COM_INJECT: the announcement (REQ_COM_NOTIFY)', 
         const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
         host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
         const { client } = await connected(host, { deliveryMode: () => 'queued' });
-        const path = (client as any).path;
+        const path = Reflect.get(client, 'path') as MessagePath;
         const consumedBatchId = 'consumed-batch';
-        (path as any).consumedBatchIds.add(consumedBatchId);
+        (Reflect.get(path, 'consumedBatchIds') as Set<string>).add(consumedBatchId);
         dev.queuedMessages.push({
             id: consumedBatchId,
             kind: 'queued',

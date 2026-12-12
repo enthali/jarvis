@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { actorNameProblem, existingActorFolder, validateActorName, writeActorFiles } from '../../packages/core/src/engine/actors/actorCreation';
+import { actorNameProblem, existingActorFolder, validateActorName, validateWorktreeName, writeActorFiles } from '../../packages/core/src/engine/actors/actorCreation';
 import { ActorScanner } from '../../packages/core/src/engine/actors/actorScanner';
 
 const roots: string[] = [];
@@ -39,6 +39,15 @@ describe('REQ_ACTOR_CREATE: validateActorName', () => {
     it('rejects Windows-reserved device names', () => {
         expect(() => validateActorName('CON')).toThrow(/reserved Windows device name/);
         expect(() => validateActorName('con')).toThrow(/reserved Windows device name/);
+    });
+
+    it('reserves skills case-insensitively for Actor and worktree names', async () => {
+        for (const name of ['skills', 'SkIlLs', ' SKILLS ']) {
+            expect(() => validateActorName(name)).toThrow(/^invalid actor name: .*reserved for shared Actor-Skills/);
+            expect(actorNameProblem(name)).toMatch(/^invalid actor name: .*reserved for shared Actor-Skills/);
+            await expect(validateWorktreeName(name, '')).rejects.toThrow(/^invalid worktree name: .*reserved for shared Actor-Skills/);
+        }
+        expect(() => validateActorName('skills-team')).not.toThrow();
     });
 });
 

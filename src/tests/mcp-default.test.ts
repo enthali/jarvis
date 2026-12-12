@@ -8,11 +8,11 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
-const startSpy = vi.fn(async () => {});
-const stopSpy = vi.fn(async () => {});
+const startSpy = vi.fn(async (..._args: unknown[]) => { void _args; });
+const stopSpy = vi.fn(async (..._args: unknown[]) => { void _args; });
 vi.mock('../../packages/mcp/src/mcpServer', () => ({
-    startMcpServer: (...args: unknown[]) => (startSpy as any)(...args),
-    stopMcpServer: (...args: unknown[]) => (stopSpy as any)(...args),
+    startMcpServer: (...args: unknown[]) => startSpy(...args),
+    stopMcpServer: (...args: unknown[]) => stopSpy(...args),
 }));
 
 import { activate } from '../../packages/mcp/src/extension';
@@ -53,22 +53,22 @@ describe('REQ_CFG_MCPDEFAULTOFF: the MCP server is off by default', () => {
         const stored: Record<string, unknown> = { mcpEnabled: true };
         let configListener: ((e: { affectsConfiguration: (k: string) => boolean }) => Promise<void>) | undefined;
         const statusBar = { text: '', tooltip: '', shown: false, show() { this.shown = true; }, hide() { this.shown = false; } };
-        (vscode as any).StatusBarAlignment = { Right: 2 };
-        (vscode.window as any).createStatusBarItem = () => statusBar;
+        Object.assign(vscode, { StatusBarAlignment: { Right: 2 } });
+        Object.assign(vscode.window, { createStatusBarItem: () => statusBar });
         vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue({
             exports: { version: 2, getRegisteredTools: () => [], invokeTool: async () => ({ content: [] }) },
-        } as any);
+        } as vscode.Extension<unknown>);
         vi.spyOn(vscode.workspace, 'getConfiguration').mockImplementation((() => ({
             get: <T>(key: string, defaultValue?: T): T | undefined =>
                 (key in stored ? (stored[key] as T) : defaultValue),
-        })) as any);
-        vi.spyOn(vscode.workspace, 'onDidChangeConfiguration').mockImplementation(((cb: any) => {
+        })) as typeof vscode.workspace.getConfiguration);
+        vi.spyOn(vscode.workspace, 'onDidChangeConfiguration').mockImplementation(((cb: (e: vscode.ConfigurationChangeEvent) => Promise<void>) => {
             configListener = cb;
             return { dispose: () => {} };
-        }) as any);
+        }) as typeof vscode.workspace.onDidChangeConfiguration);
 
         const subscriptions: { dispose: () => void }[] = [];
-        activate({ subscriptions } as any);
+        activate({ subscriptions } as vscode.ExtensionContext);
         await new Promise(r => setTimeout(r, 10));
 
         // Unset jarvis.mcp.enabled (with legacy mcpEnabled: true) must NOT start the server.

@@ -66,9 +66,9 @@ export class Disposable {
 }
 
 export const Uri = {
-    file: (path: string) => ({ fsPath: path, scheme: 'file', path, toString: (skipEncoding?: boolean) => `file://${path}` }),
-    parse: (s: string) => ({ fsPath: s.replace(/^file:\/\//, ''), scheme: 'file', path: s, toString: (skipEncoding?: boolean) => s }),
-    joinPath: (base: any, ...parts: string[]) => {
+    file: (path: string) => ({ fsPath: path, scheme: 'file', path, toString: (skipEncoding?: boolean) => { void skipEncoding; return `file://${path}`; } }),
+    parse: (s: string) => ({ fsPath: s.replace(/^file:\/\//, ''), scheme: 'file', path: s, toString: (skipEncoding?: boolean) => { void skipEncoding; return s; } }),
+    joinPath: (base: { fsPath?: string; path?: string }, ...parts: string[]) => {
         const basePath = base.fsPath ?? base.path ?? '';
         const joined = [basePath, ...parts].join('/');
         return { fsPath: joined, scheme: 'file', path: joined, toString: () => `file://${joined}` };
@@ -93,8 +93,8 @@ export class FileSystemError extends Error {
 
 export const workspace = {
     workspaceFolders: [
-        { uri: { fsPath: mockWorkspaceRoot, scheme: 'file', toString: (_skip?: boolean) => pathToFileURL(mockWorkspaceRoot).toString() } },
-        { uri: { fsPath: '/ws', scheme: 'file', toString: (_skip?: boolean) => 'file:///ws' } },
+        { uri: { fsPath: mockWorkspaceRoot, scheme: 'file', toString: (_skip?: boolean) => { void _skip; return pathToFileURL(mockWorkspaceRoot).toString(); } } },
+        { uri: { fsPath: '/ws', scheme: 'file', toString: (_skip?: boolean) => { void _skip; return 'file:///ws'; } } },
     ],
     getConfiguration: () => ({
         get: () => undefined,
@@ -108,9 +108,9 @@ export const workspace = {
 export const window = {
     createTreeView: () => ({ dispose: () => {} }),
     createOutputChannel: () => ({ dispose: () => {}, info: () => {}, warn: () => {}, error: () => {} }),
-    showInformationMessage: (..._args: unknown[]) => Promise.resolve(undefined),
-    showWarningMessage: (..._args: unknown[]) => Promise.resolve(undefined),
-    showErrorMessage: (..._args: unknown[]) => Promise.resolve(undefined),
+    showInformationMessage: (..._args: unknown[]) => { void _args; return Promise.resolve(undefined); },
+    showWarningMessage: (..._args: unknown[]) => { void _args; return Promise.resolve(undefined); },
+    showErrorMessage: (..._args: unknown[]) => { void _args; return Promise.resolve(undefined); },
 };
 
 export class CancellationTokenSource {
@@ -125,11 +125,11 @@ export const commands = {
 };
 
 export const lm = {
-    registerTool: (_name: string, _impl: unknown) => ({ dispose: () => {} }),
+    registerTool: (_name: string, _impl: unknown) => { void _name; void _impl; return { dispose: () => {} }; },
 };
 
 export const extensions = {
-    getExtension: (_id: string) => undefined as { exports: unknown } | undefined,
+    getExtension: (_id: string) => { void _id; return undefined as { exports: unknown } | undefined; },
 };
 
 export const ViewColumn = {

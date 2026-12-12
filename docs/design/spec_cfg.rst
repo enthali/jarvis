@@ -11,8 +11,10 @@ Configuration Design Specifications
    ``packages/core/package.json``. Eight named groups in the order mandated by
    ``REQ_CFG_GROUPS``: Actors, Messages, Prompt Templates, Heartbeat,
    Reminders, Resources, Gitignore, Updates. Add-ons contribute their own groups
-   in their own manifests: PIM ("Jarvis PIM", ``SPEC_PIM_*``), recorder
-   ("Jarvis Recorder"), MCP ("Jarvis MCP"), kanban ("Jarvis Kanban").
+   in their own manifests: PIM Outlook COM ("Connection" and "Features" under
+   "Jarvis PIM — Outlook COM", ``SPEC_OLK_SETTINGS``; ``enthali.jarvis-pim``
+   contributes no configuration group), recorder ("Jarvis Recorder"), MCP
+   ("Jarvis MCP"), kanban ("Jarvis Kanban").
 
    .. code-block:: json
 
@@ -57,10 +59,36 @@ Configuration Design Specifications
               "minimum": 0,
               "description": "Background rescan interval for the Actors in minutes (0 = disabled)."
             },
-            "jarvis.actor.autoProvision": {
+            "jarvis.actor.provision.kernel": {
               "type": "boolean",
               "default": true,
-              "description": "Automatically provision bundled actor instruction files into the workspace on activation. Default true — set to false in workspaces that do not use Jarvis actors to remove them."
+              "description": "Provision jarvis-actor.kernel.instructions.md (Actor Kernel behavioral rules). Unchecking removes any Jarvis-managed copy."
+            },
+            "jarvis.actor.provision.memory": {
+              "type": "boolean",
+              "default": true,
+              "description": "Provision jarvis-actor.memory.instructions.md (Actor Memory Discipline rules). Unchecking removes any Jarvis-managed copy."
+            },
+            "jarvis.actor.provision.authoring": {
+              "type": "boolean",
+              "default": true,
+              "description": "Provision jarvis-actor.authoring.instructions.md (Actor Authoring Discipline rules). Unchecking removes any Jarvis-managed copy."
+            },
+            "jarvis.actor.provision.resources": {
+              "type": "boolean",
+              "default": true,
+              "description": "Provision jarvis-actor.resources.instructions.md (Resource Mutex rules; also requires jarvis.resources.enabled). Unchecking removes any Jarvis-managed copy."
+            },
+            "jarvis.actor.provision.buildingActorSkills": {
+              "type": "boolean",
+              "default": true,
+              "description": "Provision the jarvis-actor-building-actor-skills meta-skill into .github/skills/. Unchecking removes any Jarvis-managed copy."
+            },
+            "jarvis.provisioning.assets": {
+              "type": "object",
+              "default": {},
+              "additionalProperties": { "type": "boolean" },
+              "description": "Enable or disable individual provisioned instructions, skills, or entire asset namespaces (true = enabled, false = disabled). Keys are asset names (e.g. \"jarvis-actor.memory.instructions.md\", \"jarvis-actor-building-actor-skills\", \"jarvis-kanban.yaml.instructions.md\") or namespaces (e.g. \"jarvis-kanban\"). Setting an entry to false de-provisions manifest-owned copies unless overridden by a higher-precedence setting (an exact asset true overrides a namespace false); setting an entry to true restores copies whenever no higher-precedence setting disables them (module-level gates and per-asset provision.* checkboxes override both exact and namespace entries); removing a key falls back to the next applicable setting (enclosing namespace entry or default) and restores only when effective provisioning permits it."
             }
           }
         },
@@ -645,7 +673,7 @@ Configuration Design Specifications
       * - ``jarvisResources``
         - ``config.jarvis.resources.enabled == true``
       * - ``jarvisCategories``
-        - ``config.jarvis.outlook.enabled == true && config.jarvis.outlook.categories.enabled == true`` *(Categories has only Outlook as backend; see SPEC_OLK_CATENABLE)*
+        - ``jarvis.pim.hasCategoryProviders`` *(provider-neutral PIM context key; see ``SPEC_PIM_CATVIEW`` and ``SPEC_PIM_API``)*
 
    **``contributes.menus`` items to update:**
 

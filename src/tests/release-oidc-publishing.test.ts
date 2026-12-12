@@ -25,21 +25,20 @@ const atLeast = (v: string, min: number[]): boolean => {
     return true;
 };
 
-describe('REQ_REL_MKTPUBLISH AC-1/AC-2/AC-3: six OIDC publish steps', () => {
-    const expected = ['core', 'pim', 'recorder', 'mcp', 'flow', 'kanban'];
+describe('REQ_REL_MKTPUBLISH AC-1/AC-2/AC-3: seven OIDC publish steps', () => {
+    const expected = ['core', 'pim', 'pim-outlook-com', 'recorder', 'mcp', 'flow', 'kanban'];
 
-    it('has exactly one publish step per published extension and none for core-gh', () => {
-        expect(publishSteps).toHaveLength(6);
+    it('has exactly one publish step per supported extension', () => {
+        expect(publishSteps).toHaveLength(7);
         for (const pkg of expected) {
             expect(publishSteps.filter(s => s.run!.includes(`packages/${pkg}/`))).toHaveLength(1);
         }
-        expect(publishSteps.some(s => s.run!.includes('packages/core-gh'))).toBe(false);
     });
 
     it('every publish step uses --oidc and a pre-built --packagePath', () => {
         for (const s of publishSteps) {
             expect(s.run).toMatch(/\bvsce publish --oidc\b/);
-            expect(s.run).toMatch(/--packagePath packages\/\w+\/jarvis-\w+-\*\.vsix/);
+            expect(s.run).toMatch(/--packagePath packages\/[\w-]+\/jarvis-[\w-]+-\*\.vsix/);
         }
     });
 
@@ -65,7 +64,7 @@ describe('REQ_REL_MKTPUBLISH AC-4: GitHub Release precedes publishing', () => {
         }
         const files = String(steps[releaseIdx].with?.files).split('\n').map(l => l.trim()).filter(Boolean);
         expect(files.sort()).toEqual(
-            ['core', 'core-gh', 'pim', 'recorder', 'mcp', 'flow', 'kanban'].map(p => `packages/${p}/*.vsix`).sort());
+            ['core', 'pim', 'pim-outlook-com', 'recorder', 'mcp', 'flow', 'kanban'].map(p => `packages/${p}/*.vsix`).sort());
     });
 });
 

@@ -436,7 +436,7 @@ Actor User Stories
      through shell commands are not shown.
 
 
-.. story:: Private Actor-Skills Convention
+.. story:: Actor-Skills Convention (Shared and Private)
    :id: US_ACTOR_SKILLS
    :status: implemented
    :tracked_by: MOD_ACTOR
@@ -444,21 +444,24 @@ Actor User Stories
    :links: US_ACTOR_ACTORS; US_MOD_ACTORRULES
 
    **As a** Jarvis User,
-   **I want** a clear convention and shared authoring guide for an Actor to
-   turn a recurring, role-specific workflow into a durable private skill
-   compatible with shared skills,
-   **so that** an Actor can reliably repeat role-specific tasks across sessions,
-   adopt or promote skills without reformatting, and never leak personal
-   procedures into shared skills or store secrets.
+   **I want** a clear convention and authoring guide for Actors to maintain and
+   use repeatable skills at two levels — shared across Actors and private to a
+   single Actor — with each Actor's own memory index as its single source of
+   known skills,
+   **so that** projects can maintain shared procedures once and reuse them from
+   many Actors while each Actor keeps its own private workflows, resolves any
+   name collision explicitly through its own index, adopts or promotes skills
+   without reformatting, and never stores secrets or modifies external files
+   without authorization.
 
    **Acceptance Criteria:**
 
-   * AC-1: An Actor can store a recurring, role-specific procedure in its own
-     private skill collection using the same skill format as shared skills
-     (enabling straightforward migration between private and shared use) and
-     index it in its own memory with the skill's name and description so the
-     Actor discovers it on later turns, while only the owning Actor modifies
-     its own files.
+   * AC-1: An Actor can use repeatable procedures at both a private level (owned
+     by that Actor) and a shared level (reusable across Actors) using the same
+     skill format (enabling straightforward migration between levels); every
+     skill the Actor knows is indexed in its own memory with the skill's name
+     and description as its single discovery source, and any duplicate skill
+     name is resolved by what the Actor links in its own index.
    * AC-2: Every newly authored procedure is captured from a real walkthrough
      with the user and documents only observed steps, inputs, outputs,
      pitfalls, and an observable success criterion — never guessed steps or
@@ -466,7 +469,8 @@ Actor User Stories
    * AC-3: The user can optionally agree to an independent cold test of a
      captured procedure against a real example task without prior coaching and
      receive an explicit outcome (skipped, blocked, failed, or passed).
-   * AC-4: Workspaces using Jarvis Actors receive the shared authoring skill
-     for building private Actor-Skills automatically (with opt-out alongside
-     the Actor rule set), while private role-specific skills stay cleanly
-     separated from shared skills intended for multiple Actors.
+   * AC-4: Workspaces using Jarvis Actors receive the shared authoring guide
+     automatically (with opt-out alongside the Actor rule set); Actor memory
+     may reference documents outside the Actor's own area while an Actor
+     modifies only its own area unless acting under an authorized contract or
+     explicit user instruction.

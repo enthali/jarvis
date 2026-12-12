@@ -20,7 +20,7 @@ afterEach(() => {
 
 describe('SPEC_MOD_FLOW_PKG / REQ_MOD_ZEROTRACE: core API version guard', () => {
     it('registers both jarvis.openMessageFlow and jarvis.openMessageLog when core reports version 2', () => {
-        vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue({ exports: { version: 2 } } as any);
+        vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue({ exports: { version: 2 } } as vscode.Extension<unknown>);
         const registerSpy = vi.spyOn(vscode.commands, 'registerCommand');
 
         activate(makeContext());
@@ -31,10 +31,10 @@ describe('SPEC_MOD_FLOW_PKG / REQ_MOD_ZEROTRACE: core API version guard', () => 
     });
 
     it('registers neither command and logs an error when core reports the retired version 1', () => {
-        vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue({ exports: { version: 1 } } as any);
+        vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue({ exports: { version: 1 } } as vscode.Extension<unknown>);
         const registerSpy = vi.spyOn(vscode.commands, 'registerCommand');
         const errorLog = vi.fn();
-        vi.spyOn(vscode.window, 'createOutputChannel').mockReturnValue({ dispose: () => {}, info: () => {}, warn: () => {}, error: errorLog } as any);
+        vi.spyOn(vscode.window, 'createOutputChannel').mockReturnValue({ dispose: () => {}, info: () => {}, warn: () => {}, error: errorLog } as unknown as vscode.LogOutputChannel);
 
         activate(makeContext());
 

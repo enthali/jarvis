@@ -28,7 +28,8 @@ Explorer Requirements
    ACTORS view (``REQ_ACTOR_TREE``), "Messages", "Reminders", "Heartbeat",
    "Resources" (``REQ_RES_VIEW``), and "Categories". The Messages view displays
    message destinations and queued messages per ``REQ_MSG_EXPLORER``. The
-   Categories view displays Outlook categories (see ``REQ_PIM_CATVIEW``).
+   Categories view displays categories from registered PIM providers (see
+   ``REQ_PIM_CATVIEW``).
    Visibility of Messages and Heartbeat follows their feature toggles
    (``REQ_CFG_TOGGLES``).
 

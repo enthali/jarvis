@@ -69,7 +69,10 @@ and write `kanban.yaml` boards.
 
 | Setting | Description | Default |
 |---------|-------------|---------|
-| `jarvis.kanban.autoProvision` | Automatically provision (and keep current) the bundled Copilot Skill/Instructions files. Set to `false` to remove them. | `true` |
+| `jarvis.kanban.provision.yaml` | Provision `jarvis-kanban.yaml.instructions.md`. Unchecking removes any Jarvis-managed copy and overrides `jarvis.provisioning.assets` (warns without touching unowned files). | `true` |
+| `jarvis.kanban.provision.board` | Provision the `jarvis-kanban.board` skill. Unchecking removes any Jarvis-managed copy and overrides `jarvis.provisioning.assets` (warns without touching unowned files). | `true` |
+
+(Any existing explicit `"jarvis.kanban.autoProvision": false` entry in `settings.json` continues to work as an opt-out, though it is omitted from the Settings UI.)
 
 ## Requirements
 

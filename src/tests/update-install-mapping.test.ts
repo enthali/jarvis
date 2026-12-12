@@ -1,9 +1,15 @@
 // REQ_REL_UPDATEINSTALL AC-1, AC-2: selective install maps only supported extension IDs
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Readable } from 'stream';
+import * as os from 'os';
+import * as path from 'path';
+import type * as vscode from 'vscode';
 
 const VERSION = '99.0.0';
-const assetNames = ['core', 'pim', 'suite', 'syspilot'].map(n => `jarvis-${n}-${VERSION}.vsix`);
+const assetNames = [
+    `jarvis-${VERSION}.vsix`,
+    ...['core', 'pim', 'pim-outlook-com', 'recorder', 'mcp', 'flow', 'kanban', 'suite', 'syspilot'].map(n => `jarvis-${n}-${VERSION}.vsix`),
+];
 
 let installedIds: string[] = [];
 const downloadedUrls: string[] = [];
@@ -16,11 +22,11 @@ vi.mock('vscode', () => ({
     Uri: { parse: (s: string) => ({ toString: () => s }), file: (s: string) => ({ fsPath: s }) },
     ProgressLocation: { Notification: 15 },
     extensions: { get all() { return installedIds.map(id => ({ id })); } },
-    commands: { executeCommand: (...a: any[]) => mockExecuteCommand(...a) },
-    env: { openExternal: (...a: any[]) => mockOpenExternal(...a) },
+    commands: { executeCommand: (...args: unknown[]) => mockExecuteCommand(...args) },
+    env: { openExternal: (...args: unknown[]) => mockOpenExternal(...args) },
     window: {
-        showInformationMessage: (...a: any[]) => mockShowInformationMessage(...a),
-        showErrorMessage: (...a: any[]) => mockShowErrorMessage(...a),
+        showInformationMessage: (...args: unknown[]) => mockShowInformationMessage(...args),
+        showErrorMessage: (...args: unknown[]) => mockShowErrorMessage(...args),
         withProgress: (_o: unknown, task: () => Promise<void>) => task(),
     },
 }));
@@ -36,9 +42,9 @@ vi.mock('https', () => {
             assets: assetNames.map(name => ({ name, browser_download_url: `https://example.test/${name}` })),
         };
         queueMicrotask(() => {
-            const res = Readable.from([isApi ? JSON.stringify(release) : 'vsix']) as any;
-            res.statusCode = 200;
-            res.headers = {};
+            const res = Object.assign(Readable.from([isApi ? JSON.stringify(release) : 'vsix']), {
+                statusCode: 200, headers: {},
+            });
             cb(res);
         });
         return { on: () => ({}) };
@@ -48,7 +54,7 @@ vi.mock('https', () => {
 
 import { checkForUpdates } from '../../packages/core/src/engine/core/updateCheck';
 
-const context = { extension: { packageJSON: { version: '1.0.0' } } } as any;
+const context = { extension: { packageJSON: { version: '1.0.0' } } } as vscode.ExtensionContext;
 
 beforeEach(() => {
     downloadedUrls.length = 0;
@@ -66,14 +72,32 @@ describe('REQ_REL_UPDATEINSTALL: installed extension mapping', () => {
             'workbench.extensions.installExtension', expect.anything());
     });
 
-    it('AC-1: an installed Suite or Syspilot is not updated, other matches are unaffected', async () => {
-        installedIds = ['enthali.jarvis-suite', 'enthali.jarvis-syspilot', 'enthali.jarvis-pim'];
+    it('AC-1: retired extensions are not updated, other matches are unaffected', async () => {
+        installedIds = ['enthali.jarvis', 'enthali.jarvis-suite', 'enthali.jarvis-syspilot', 'enthali.jarvis-pim', 'enthali.jarvis-pim-outlook-com'];
         await checkForUpdates(context, true);
-        expect(downloadedUrls).toEqual([`https://example.test/jarvis-pim-${VERSION}.vsix`]);
+        expect(downloadedUrls).toEqual([
+            `https://example.test/jarvis-pim-${VERSION}.vsix`,
+            `https://example.test/jarvis-pim-outlook-com-${VERSION}.vsix`,
+        ]);
+    });
+
+    it('AC-1..AC-4: updates all seven supported extensions without installing or removing the retired shim', async () => {
+        const supported = ['core', 'pim', 'pim-outlook-com', 'recorder', 'mcp', 'flow', 'kanban'];
+        installedIds = ['enthali.jarvis', ...supported.map(name => `enthali.jarvis-${name}`)];
+        await checkForUpdates(context, true);
+
+        expect(downloadedUrls).toEqual(supported.map(name => `https://example.test/jarvis-${name}-${VERSION}.vsix`));
+        expect(mockExecuteCommand.mock.calls).toEqual(supported.map(name => [
+            'workbench.extensions.installExtension',
+            { fsPath: path.join(os.tmpdir(), `jarvis-${name}-${VERSION}.vsix`) },
+        ]));
+        expect(mockShowInformationMessage).toHaveBeenCalledWith(
+            `Jarvis has been updated. Reload to activate v${VERSION}.`, 'Reload Now',
+        );
     });
 
     it('AC-1: with only retired extensions installed nothing is downloaded or uninstalled; the release page opens', async () => {
-        installedIds = ['enthali.jarvis-suite', 'enthali.jarvis-syspilot'];
+        installedIds = ['enthali.jarvis', 'enthali.jarvis-suite', 'enthali.jarvis-syspilot'];
         await checkForUpdates(context, true);
         expect(downloadedUrls).toEqual([]);
         expect(mockExecuteCommand).not.toHaveBeenCalledWith(

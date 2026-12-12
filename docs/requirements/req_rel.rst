@@ -61,9 +61,9 @@ Release Requirements
 
    **Description:**
    A GitHub Actions workflow SHALL trigger on ``push: tags: v*``, build the
-   extension package, and create a GitHub Release with the ``.vsix`` as an asset.
-   The workflow SHALL produce both ``enthali.jarvis-core`` (marketplace) and the
-   legacy ``enthali.jarvis`` (GitHub Releases only) VSIXs and upload both to the
+   extension packages, and create a GitHub Release with the ``.vsix`` files as
+   assets. The workflow SHALL produce the seven supported extension VSIXs
+   (``enthali.jarvis-core`` and all supported add-ons) and upload them to the
    GitHub Release.
 
    **Acceptance Criteria:**
@@ -72,9 +72,9 @@ Release Requirements
    * AC-2: Trigger is ``push: tags: v*``
    * AC-3: The ``.vsix`` file is attached to the GitHub Release as a downloadable asset
    * AC-4: The GitHub Release name equals the tag name (e.g. ``v0.1.0``)
-   * AC-5: Both ``enthali.jarvis`` (legacy) and ``enthali.jarvis-core`` VSIXs are
-     uploaded to the GitHub Release; ``enthali.jarvis`` is NOT published to the
-     marketplace
+   * AC-5: All seven supported extension VSIXs (``enthali.jarvis-core``, PIM,
+     PIM Outlook COM, Recorder, MCP, Flow, Kanban) are uploaded to the GitHub
+     Release; no legacy ``enthali.jarvis`` VSIX is built, uploaded, or published
    * AC-6: The workflow SHALL source the GitHub Release body from the matching
      version and channel entry of ``docs/releasenotes.md`` in the tagged commit
      (``REQ_REL_CHANNEL`` AC-7) and SHALL NOT generate release notes from GitHub
@@ -248,7 +248,7 @@ Release Requirements
 
 .. req:: Selective Download and Install
   :id: REQ_REL_UPDATEINSTALL
-  :status: approved
+  :status: implemented
   :priority: mandatory
   :links: US_REL_SELFUPDATE; REQ_MOD_READINESS
 
@@ -260,17 +260,17 @@ Release Requirements
 
    **Extension ID → VSIX filename mapping:**
 
-   =============================== ======================================
-   Extension ID                    VSIX filename (``{id}-{ver}.vsix``)
-   =============================== ======================================
-    ``enthali.jarvis``              ``jarvis-{version}.vsix``
-   ``enthali.jarvis-core``         ``jarvis-core-{version}.vsix``
-   ``enthali.jarvis-pim``          ``jarvis-pim-{version}.vsix``
-   ``enthali.jarvis-recorder``     ``jarvis-recorder-{version}.vsix``
-   ``enthali.jarvis-mcp``          ``jarvis-mcp-{version}.vsix``
-   ``enthali.jarvis-flow``         ``jarvis-flow-{version}.vsix``
-    ``enthali.jarvis-kanban``       ``jarvis-kanban-{version}.vsix``
-   =============================== ======================================
+   ================================== ===========================================
+   Extension ID                       VSIX filename (``{id}-{ver}.vsix``)
+   ================================== ===========================================
+   ``enthali.jarvis-core``            ``jarvis-core-{version}.vsix``
+   ``enthali.jarvis-pim``             ``jarvis-pim-{version}.vsix``
+   ``enthali.jarvis-pim-outlook-com`` ``jarvis-pim-outlook-com-{version}.vsix``
+   ``enthali.jarvis-recorder``        ``jarvis-recorder-{version}.vsix``
+   ``enthali.jarvis-mcp``             ``jarvis-mcp-{version}.vsix``
+   ``enthali.jarvis-flow``            ``jarvis-flow-{version}.vsix``
+   ``enthali.jarvis-kanban``          ``jarvis-kanban-{version}.vsix``
+   ================================== ===========================================
 
    **Acceptance Criteria:**
 
@@ -600,12 +600,11 @@ Release Requirements
 
    **Description:**
    The GitHub Actions release workflow SHALL publish the packaged ``.vsix`` of
-   ``enthali.jarvis-core`` and of each supported add-on (PIM, Recorder, MCP, Flow,
-   Kanban) to the VS Code Marketplace after creating the GitHub Release. The workflow
-   SHALL authenticate to the Marketplace by OIDC Trusted Publishing: the run proves its
-   identity with a short-lived GitHub OIDC token and no Personal Access Token is stored
-   in the repository. The legacy ``enthali.jarvis`` shim SHALL NOT be published to the
-   Marketplace.
+   ``enthali.jarvis-core`` and of each supported add-on (PIM, PIM Outlook COM,
+   Recorder, MCP, Flow, Kanban) to the VS Code Marketplace after creating the
+   GitHub Release. The workflow SHALL authenticate to the Marketplace by OIDC
+   Trusted Publishing: the run proves its identity with a short-lived GitHub
+   OIDC token and no Personal Access Token is stored in the repository.
 
    **Acceptance Criteria:**
 
@@ -615,8 +614,7 @@ Release Requirements
    * AC-3: Each publish step authenticates with ``vsce publish --oidc``; no publish step
      passes a token, and ``release.yml`` references no ``VSCE_PAT`` secret
    * AC-4: The GitHub Release step precedes the publish steps and uploads every
-     ``.vsix``, including the legacy shim, so a Marketplace failure cannot prevent
-     the GitHub Release
+     ``.vsix``, so a Marketplace failure cannot prevent the GitHub Release
    * AC-5: The workflow grants ``id-token: write``, the permission GitHub requires
      before it issues an OIDC token to the run, in addition to ``contents: write``
    * AC-6: ``@vscode/vsce`` is declared as a devDependency at version ``4.1.1`` or
@@ -658,14 +656,14 @@ Release Requirements
      name and its trigger on ``v*`` tags
    * AC-2: The version in every ``package.json`` is plain ``MAJOR.MINOR.PATCH``,
      with no pre-release suffix
-   * AC-3: For a tag ending in ``-pre``, each of the six Marketplace packages
-     (core, PIM, Recorder, MCP, Flow, Kanban) is packaged with
+   * AC-3: For a tag ending in ``-pre``, each of the seven Marketplace packages
+     (core, PIM, PIM Outlook COM, Recorder, MCP, Flow, Kanban) is packaged with
      ``vsce package --pre-release`` and published with
      ``vsce publish --pre-release``
    * AC-4: For any other tag, no ``--pre-release`` flag is passed to any ``vsce``
      command
-   * AC-5: The legacy ``enthali.jarvis`` shim is never packaged or published as
-     a pre-release
+   * AC-5: No legacy ``enthali.jarvis`` shim package is built, uploaded, or
+     published on either channel
    * AC-6: The GitHub Release is marked as a pre-release if and only if the tag
      ends in ``-pre``. Consequently ``releases/latest``, which
      ``REQ_REL_UPDATECHECK`` queries, never returns a pre-release, and a user on
@@ -739,122 +737,6 @@ Release Requirements
      single source.
    * AC-4: The SVG SHALL use ``currentColor`` (no hardcoded colours) so VS Code
      themes can style the activity bar icon.
-
-
-.. req:: Migration Shim Activation
-   :id: REQ_REL_RETIRESHIM
-   :status: implemented
-   :priority: mandatory
-   :links: US_REL_RETIRELEGACY
-
-   **Description:**
-   The final ``enthali.jarvis`` release SHALL behave as a migration shim. On
-   activation it SHALL NOT register any Jarvis runtime surfaces and SHALL instead
-   run the migration sequence only — guaranteeing that only one active Jarvis
-   instance ever operates on a workspace's ``.jarvis`` data.
-
-   **Acceptance Criteria:**
-
-   * AC-1: On activation the extension registers **no** Jarvis surfaces: no sessions
-     tree view, no heartbeat scheduler, no message-queue processing, no Jarvis
-     commands other than what the migration sequence itself requires.
-   * AC-2: On activation the extension displays an information notification stating
-     that Jarvis has moved to ``enthali.jarvis-core`` and that migration is in progress.
-   * AC-3: The migration sequence (detect → install → uninstall, or fallback) is the
-     only behaviour the shim performs.
-
-
-.. req:: Migration Install with Channel Fallback
-   :id: REQ_REL_RETIREINSTALL
-   :status: implemented
-   :priority: mandatory
-   :links: US_REL_RETIRELEGACY; REQ_REL_UPDATEINSTALL
-
-   **Description:**
-   The shim SHALL ensure ``enthali.jarvis-core`` is installed. It SHALL first detect
-   whether ``enthali.jarvis-core`` is already present; if absent, it SHALL install it
-   from the VS Code Marketplace, falling back to a GitHub Releases ``.vsix`` install
-   when the Marketplace is unreachable.
-
-   **Acceptance Criteria:**
-
-   * AC-1: Presence of ``enthali.jarvis-core`` is detected via
-     ``vscode.extensions.getExtension('enthali.jarvis-core')``.
-   * AC-2: If absent, the shim attempts a Marketplace install of
-     ``enthali.jarvis-core`` (e.g. via ``workbench.extensions.installExtension`` with
-     the extension ID).
-   * AC-3: If the Marketplace install fails (e.g. corporate/private marketplace where
-     the public listing is unreachable), the shim falls back to downloading and
-     installing the ``jarvis-core-{version}.vsix`` asset of the latest GitHub Release,
-     using the same release lookup, asset naming and install command as
-     REQ_REL_UPDATEINSTALL. The shim is a self-contained bundle and cannot import
-     the core implementation, so it carries its own copy of that logic.
-   * AC-4: A successful install via either channel is treated as "``jarvis-core``
-     present" for the purposes of REQ_REL_RETIREUNINSTALL.
-
-
-.. req:: Legacy Self-Uninstall and Reload
-   :id: REQ_REL_RETIREUNINSTALL
-   :status: implemented
-   :priority: mandatory
-   :links: US_REL_RETIRELEGACY
-
-   **Description:**
-   Once ``enthali.jarvis-core`` is present, the shim SHALL uninstall the legacy
-   ``enthali.jarvis`` extension and prompt the user to reload the window.
-
-   **Acceptance Criteria:**
-
-   * AC-1: When ``enthali.jarvis-core`` is present (already installed or just
-     installed), the shim triggers uninstall of ``enthali.jarvis`` via
-     ``workbench.extensions.uninstallExtension``.
-   * AC-2: After uninstall is requested, a single reload prompt is shown with a
-     **"Reload Now"** button that reloads the window.
-   * AC-3: No Jarvis surface is ever brought up by the shim before or after uninstall.
-
-
-.. req:: Migration Failure Fallback
-   :id: REQ_REL_RETIREFALLBACK
-   :status: implemented
-   :priority: mandatory
-   :links: US_REL_RETIRELEGACY
-
-   **Description:**
-   If neither the Marketplace nor the GitHub install channel succeeds in installing
-   ``enthali.jarvis-core``, the shim SHALL NOT uninstall itself and SHALL guide the
-   user to a manual install, retrying on the next startup.
-
-   **Acceptance Criteria:**
-
-   * AC-1: If both install channels fail, the shim does **not** call uninstall on
-     ``enthali.jarvis`` (the user is never left without a working extension path).
-   * AC-2: A notification is shown with a link to install ``enthali.jarvis-core``
-     manually (Marketplace listing URL, with the GitHub Releases URL as alternative).
-   * AC-3: The migration sequence is re-attempted on the next activation/startup.
-
-
-.. req:: Legacy Shim Distribution Policy
-   :id: REQ_REL_RETIRENORELEASE
-   :status: implemented
-   :priority: mandatory
-   :links: US_REL_RETIRELEGACY
-
-   **Description:**
-   ``enthali.jarvis`` has no content of its own beyond the migration shim. The
-   release workflow SHALL rebuild the shim on every release tag and attach it to the
-   GitHub Release as ``jarvis-{version}.vsix``, the asset name the self-update check
-   looks for when ``enthali.jarvis`` is installed. This is why the shim reaches users
-   who stopped on an old legacy version: they update to the latest release and
-   migrate. The shim SHALL NOT be published to the Marketplace.
-
-   **Acceptance Criteria:**
-
-   * AC-1: Every GitHub Release created by the release workflow carries
-     ``jarvis-{version}.vsix`` built from ``packages/core-gh`` with the version of
-     that release.
-   * AC-2: An ``enthali.jarvis`` installation using the self-update check
-     (REQ_REL_UPDATECHECK) finds that asset in the latest release and is migrated.
-   * AC-3: No ``enthali.jarvis`` package is published to the Marketplace.
 
 
 .. req:: Contract Needs Check Before Integration

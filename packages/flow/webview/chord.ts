@@ -452,6 +452,12 @@ loadMoreBtn.addEventListener('click', () => {
 window.addEventListener('message', (event: MessageEvent) => {
     const msg = event.data;
     if (msg?.type === 'data') {
+        if (msg.reset === true) {
+            lensState = {
+                start: { mode: 'live' },
+                end: { mode: 'anchored', id: { timestamp: '', sender: '', destination: '' } },
+            };
+        }
         currentData = msg.payload as FlowData;
         // SPEC_FLOW_TIMELENS AC-5: Default lens state on first data (or re-initialize if entries were empty before)
         if (currentData.entries.length > 0 && lensState.end.id.timestamp === '') {

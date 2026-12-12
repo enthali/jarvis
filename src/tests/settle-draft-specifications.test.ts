@@ -41,27 +41,28 @@ describe('macOS verification wording in the Core docs', () => {
 });
 
 describe('REQ_FLOW_REQUEUE AC-4/AC-5: requeue shows a notification', () => {
-    let handler: ((msg: any) => void) | undefined;
-    let posted: any[];
+    let handler: ((msg: unknown) => void) | undefined;
+    let posted: { type?: string; ok?: boolean }[];
     let tmp: string;
 
     beforeEach(() => {
         tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-flow-requeue-'));
-        (vscode.workspace as any).workspaceFolders = [{ uri: { fsPath: tmp } }];
+        Object.assign(vscode.workspace, { workspaceFolders: [{ uri: { fsPath: tmp } }] });
         posted = [];
         handler = undefined;
         const panel = {
             webview: {
                 html: '', asWebviewUri: (u: unknown) => u, cspSource: '',
-                postMessage: (m: unknown) => { posted.push(m); return Promise.resolve(true); },
+                postMessage: (m: { type?: string; ok?: boolean }) => { posted.push(m); return Promise.resolve(true); },
                 onDidReceiveMessage: (fn: (m: unknown) => void) => { handler = fn; return { dispose() {} }; },
             },
             onDidDispose: () => ({ dispose() {} }), reveal() {}, visible: true,
         };
-        (vscode.window as any).createWebviewPanel = vi.fn(() => panel);
-        (vscode.window as any).createOutputChannel = () => ({ dispose() {}, info() {}, warn() {}, error() {} });
-        (vscode.Uri as any).joinPath ??= () => ({});
-        vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue({ exports: { version: 2 } } as any);
+        Object.assign(vscode.window, {
+            createWebviewPanel: vi.fn(() => panel),
+            createOutputChannel: () => ({ dispose() {}, info() {}, warn() {}, error() {} }),
+        });
+        vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue({ exports: { version: 2 } } as vscode.Extension<unknown>);
     });
     afterEach(() => {
         vi.restoreAllMocks();
@@ -73,8 +74,8 @@ describe('REQ_FLOW_REQUEUE AC-4/AC-5: requeue shows a notification', () => {
         vi.spyOn(vscode.commands, 'registerCommand').mockImplementation(((id: string, fn: () => void) => {
             commands.set(id, fn);
             return { dispose() {} };
-        }) as any);
-        activateFlow({ subscriptions: [], extensionUri: { fsPath: tmp } } as any);
+        }) as typeof vscode.commands.registerCommand);
+        activateFlow({ subscriptions: [], extensionUri: { fsPath: tmp } } as unknown as vscode.ExtensionContext);
         commands.get('jarvis.openMessageLog')!();
         handler!({ type: 'requeue', entry });
         await vi.waitFor(() => expect(posted.some(m => m.type === 'requeueResult')).toBe(true));
@@ -86,16 +87,16 @@ describe('REQ_FLOW_REQUEUE AC-4/AC-5: requeue shows a notification', () => {
         await openLogAndRequeue({ sender: 'a', destination: 'Bob', text: 'hi', timestamp: '2026-01-01T00:00:00.000Z' });
         expect(info).toHaveBeenCalledWith('Requeued to "Bob"');
         expect(err).not.toHaveBeenCalled();
-        expect(posted.find(m => m.type === 'requeueResult').ok).toBe(true);
+        expect(posted.find(m => m.type === 'requeueResult')!.ok).toBe(true);
     });
 
     it('a failed requeue shows an error message naming the destination and the reason', async () => {
-        (vscode.workspace as any).workspaceFolders = undefined;
+        Object.assign(vscode.workspace, { workspaceFolders: undefined });
         const info = vi.spyOn(vscode.window, 'showInformationMessage');
         const err = vi.spyOn(vscode.window, 'showErrorMessage');
         await openLogAndRequeue({ sender: 'a', destination: 'Bob', text: 'hi', timestamp: '2026-01-01T00:00:00.000Z' });
         expect(err).toHaveBeenCalledWith('Requeue to "Bob" failed: No workspace open');
         expect(info).not.toHaveBeenCalled();
-        expect(posted.find(m => m.type === 'requeueResult').ok).toBe(false);
+        expect(posted.find(m => m.type === 'requeueResult')!.ok).toBe(false);
     });
 });

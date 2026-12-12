@@ -3,56 +3,114 @@ Outlook Categories and Tasks Acceptance Criteria
 
 Manual acceptance criteria for the PIM module (category sync, category tool,
 Categories view, Outlook tasks) and the Outlook COM integration. All criteria
-run against a live Outlook Classic on Windows; no test data files are needed.
+run against a live Outlook Classic on Windows; the provider-split journey also
+uses a disposable workspace with saved settings.
 Each criterion is an end-to-end journey: one sitting in an Extension
 Development Host that walks through several related checks in order. Setting
 defaults, setting declarations and the wording of the no-provider category
 error are proven by automated tests (``src\tests\pim-categories-default.test.ts``)
 and are not repeated here.
 
-**Setup (all journeys):** Windows with Outlook Classic installed and running,
-the extension running in an Extension Development Host. Outlook holds the
+**Setup (except the provider-split and empty-categories journeys):** Windows with Outlook Classic installed and running,
+with ``packages/core``, ``packages/pim``, and ``packages/pim-outlook-com``
+running in an Extension Development Host. Outlook holds the
 categories "Project: Alpha", "Event: Beta" and "General" and at least two
 tasks, one of them tagged "Project: Alpha" (or equivalents). Items the tester
 creates use the prefix "UAT-" (categories) or "UAT-Task-" (tasks) and each
 journey removes them at its end, so the journeys can run in any order. The
 tools are called in Chat as ``jarvis_pim_category`` and ``jarvis_pim_task``.
-Except for the first journey, which sets the toggles itself,
+Except for the switch journey, which sets the toggles itself,
 ``jarvis.outlook.enabled``, ``jarvis.outlook.categories.enabled`` and
-``jarvis.outlook.tasks.enabled`` are ``true`` and the window was reloaded after
-the change.
+``jarvis.outlook.tasks.enabled`` are ``true``.
 
 
 .. ac:: Journey: the Outlook toggles switch the Categories view and the task tool
    :id: AC_OLK_SWITCH_JOURNEY
    :status: approved
-   :validates: US_PIM_CATVIEW; US_PIM_TASKS
+   :validates: US_PIM_CATVIEW; US_PIM_TASKS; US_PIM_PROVIDER_API
 
    **Given** ``jarvis.outlook.enabled`` is ``true``,
    ``jarvis.outlook.categories.enabled`` is removed from the user, workspace
-   and folder settings, ``jarvis.outlook.tasks.enabled`` is ``false``, and the
-   window was reloaded
+   and folder settings, ``jarvis.outlook.tasks.enabled`` is ``false``, and no
+   other category or task provider is registered
 
    1. **When** the tester opens the Jarvis sidebar, then sets
-      ``jarvis.outlook.categories.enabled`` to ``true`` and reloads the window
+      ``jarvis.outlook.categories.enabled`` to ``true`` (without reloading)
       **Then** the "Categories" view is not shown before the change and appears
-      after it
+      immediately after it
 
    2. **When** the tester invokes ``jarvis_pim_task`` with ``action: "get"``
       (tasks toggle still ``false``)
-      **Then** the tool returns an informational no-provider message and no
-      tasks
+      **Then** the tool returns a provider-agnostic informational no-provider
+      message and no tasks
 
-   3. **When** the tester sets ``jarvis.outlook.tasks.enabled`` to ``true``,
-      then sets ``jarvis.outlook.enabled`` to ``false``, reloads the window,
-      opens the Jarvis sidebar and invokes ``jarvis_pim_category`` and
-      ``jarvis_pim_task`` with ``action: "get"``
-      **Then** no "Categories" view is shown, the category tool returns the
-      no-provider error, and the task tool returns an informational
-      no-provider message instead of tasks
+   3. **When** the tester sets ``jarvis.outlook.tasks.enabled`` to ``true``
+      and invokes ``jarvis_pim_task`` with ``action: "get"``
+      **Then** the Outlook tasks are returned without reloading and the
+      Categories view remains visible
 
-   Finally the tester sets ``jarvis.outlook.enabled`` back to ``true`` and
-   reloads the window; the other journeys need this state.
+   4. **When** the tester sets ``jarvis.outlook.categories.enabled`` to
+      ``false``, invokes both tools with ``action: "get"``, then turns
+      categories back on and sets ``jarvis.outlook.tasks.enabled`` to ``false``
+      **Then** the Categories view disappears and the category tool reports
+      no provider while Outlook tasks still appear; after the second change
+      the view returns and the task tool reports no provider, without reloading
+
+   5. **When** the tester sets ``jarvis.outlook.tasks.enabled`` to ``true``,
+      then sets ``jarvis.outlook.enabled`` to ``false`` and invokes both tools
+      with ``action: "get"``
+      **Then** no "Categories" view is shown, the category tool returns a
+      provider-agnostic no-provider message, and the task tool returns a
+      provider-agnostic no-provider message instead of tasks
+
+   6. **When** the tester sets ``jarvis.outlook.enabled`` back to ``true``
+      **Then** the Categories view and Outlook tasks return without reloading.
+
+
+.. ac:: Journey: PIM alone and existing Outlook settings after the split
+   :id: AC_PIM_PROVIDER_SPLIT_JOURNEY
+   :status: approved
+   :validates: US_PIM_PROVIDER_API
+
+   **Given** a disposable test workspace with existing folder settings
+   ``jarvis.outlook.enabled``, ``jarvis.outlook.categories.enabled`` and
+   ``jarvis.outlook.tasks.enabled`` all ``true``, no other PIM providers, and
+   Outlook Classic running with known categories and tasks; save the original
+   settings before this journey
+
+   1. **When** the tester starts an EDH with only ``packages/core`` and
+      ``packages/pim``, opens Settings filtered to extension
+      ``enthali.jarvis-pim``, opens the Jarvis sidebar and invokes both PIM
+      tools with ``action: "get"``
+      **Then** PIM contributes no Outlook settings, no Categories view is
+      shown, and both tools report no provider.
+   2. **When** the tester closes that EDH and starts one on the same workspace
+      with ``packages/core``, ``packages/pim`` and
+      ``packages/pim-outlook-com``, without editing the saved settings
+      **Then** the existing three keys remain ``true``, the Outlook COM
+      extension owns their Settings entries, the Categories view appears and
+      both tools return the known Outlook categories and tasks.
+
+   Finally the tester restores the original folder settings.
+
+
+.. ac:: Journey: an active but empty category source
+   :id: AC_PIM_EMPTY_CATEGORIES_JOURNEY
+   :status: approved
+   :validates: US_PIM_CATVIEW
+
+   **Given** a disposable Outlook Classic test profile with no categories,
+   an EDH running ``packages/core``, ``packages/pim`` and
+   ``packages/pim-outlook-com``, and no other category provider; do not remove
+   categories from a real mailbox for this test
+
+   1. **When** the tester enables ``jarvis.outlook.enabled`` and
+      ``jarvis.outlook.categories.enabled``, then opens and refreshes the
+      Categories view
+      **Then** the view is visible and shows the row "no categories".
+   2. **When** the tester disables ``jarvis.outlook.categories.enabled``
+      without reloading
+      **Then** the Categories view is hidden rather than showing the empty row.
 
 
 .. ac:: Journey: Outlook categories in the Categories view and its refresh, rename and delete

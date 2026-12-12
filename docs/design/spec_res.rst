@@ -317,11 +317,14 @@ Resource Mutex Design Specifications
       ``packages/core/assets/instructions/jarvis-actor.resources.instructions.md``
       (frontmatter ``applyTo: "**"``), provisioned into root and worktree
       ``.github/instructions/`` by the existing ``jarvis-actor``
-      ``provisionModuleAssets`` call when both ``jarvis.actor.autoProvision``
-      and ``jarvis.resources.enabled`` are ``true`` (and excluded via
-      ``excludeInstructions: ['jarvis-actor.resources.instructions.md']`` when
-      ``jarvis.resources.enabled`` is ``false`` so orphan cleanup removes any
-      previously provisioned copy). Explains exclusive resource locking,
+      ``provisionModuleAssets`` call when ``jarvis.actor.autoProvision``,
+      ``jarvis.resources.enabled``, and ``jarvis.actor.provision.resources``
+      are ``true`` and effective ``jarvis.provisioning.assets`` settings
+      permit it (``REQ_MOD_SKILL_OPTOUT`` AC-6..AC-9); excluded with higher
+      priority via ``excludeInstructions: ['jarvis-actor.resources.instructions.md']``
+      when ``jarvis.resources.enabled`` or ``jarvis.actor.provision.resources``
+      is ``false`` so orphan cleanup removes any previously provisioned copy.
+      Explains exclusive resource locking,
       calling ``jarvis_acquireResource(resource, reason?)`` before touching a
       declared resource, ending the turn cleanly and staying idle on
       ``queued`` (never polling), reading the ``Resource`` wake-up message via
@@ -356,10 +359,13 @@ Resource Mutex Design Specifications
      grant, go idle only after all pool members return ``queued``, retain one
      held member and release every other requested pool member to clear both
      leftover queue entries and any additional holds), and is provisioned via
-     ``jarvis-actor`` when both ``jarvis.actor.autoProvision`` and
-     ``jarvis.resources.enabled`` are ``true`` (or removed via
-     ``excludeInstructions`` when ``jarvis.resources.enabled`` is ``false``)
-     without runtime modification.
+     ``jarvis-actor`` when ``jarvis.actor.autoProvision``,
+     ``jarvis.resources.enabled``, and ``jarvis.actor.provision.resources``
+     are ``true`` and effective ``jarvis.provisioning.assets`` settings permit
+     it (or removed via higher-priority ``excludeInstructions`` when
+     ``jarvis.resources.enabled`` or ``jarvis.actor.provision.resources`` is
+     ``false``, or via orphan cleanup when disabled in
+     ``jarvis.provisioning.assets``) without runtime modification.
    * AC-2: ``jarvis-resources.catalog.instructions.md`` is written atomically
      from the single-writer store to root and existing worktree folders on
      ``create`` and ``delete`` when ``jarvis.resources.enabled`` is ``true``

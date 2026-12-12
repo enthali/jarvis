@@ -33,7 +33,7 @@ const EXISTING_BULLETS = [
 
 // Extract the default from package.json
 const initPromptSetting = packageJson.contributes.configuration
-    .find((section: any) => section.properties?.['jarvis.agentSession.initPromptTemplate'])
+    .find((section: { properties?: Record<string, unknown> }) => section.properties?.['jarvis.agentSession.initPromptTemplate'])
     ?.properties['jarvis.agentSession.initPromptTemplate'];
 const packageDefault: string = initPromptSetting.default;
 

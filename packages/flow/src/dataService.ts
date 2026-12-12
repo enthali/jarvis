@@ -3,7 +3,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { FlowData, FlowEdge, FlowMessageEntry } from './types';
+import { FlowData, FlowEdge } from './types';
 
 /** Same {destination, sender, text, timestamp} shape as a message file in messages/archive/ (SPEC_MSG_QUEUESTORE). */
 export interface LoggedMessage {
@@ -41,7 +41,10 @@ function readMessageLog(archiveDir: string): LoggedMessage[] {
     }
     return entries
         .sort((left, right) => left.timestamp.localeCompare(right.timestamp) || left.filename.localeCompare(right.filename))
-        .map(({ filename: _filename, ...entry }) => entry);
+        .map(({ filename, ...entry }) => {
+            void filename;
+            return entry;
+        });
 }
 
 /**
@@ -83,7 +86,10 @@ function aggregate(entries: LoggedMessage[]): { nodes: string[]; edges: FlowEdge
         }
     }
 
-    const edges: FlowEdge[] = Array.from(groups.values()).map(({ lastTime, ...edge }) => edge);
+    const edges: FlowEdge[] = Array.from(groups.values()).map(({ lastTime, ...edge }) => {
+        void lastTime;
+        return edge;
+    });
     return { nodes: Array.from(nodeSet), edges };
 }
 

@@ -44,6 +44,9 @@ On activation, the package installs its bundled Copilot skill and instructions (
 
 ## Configuration
 
+In **Settings**, these settings are listed under **Jarvis Kanban**. (Any existing explicit `"jarvis.kanban.autoProvision": false` entry in `settings.json` continues to act as a workspace opt-out, though it is no longer shown in the Settings UI.)
+
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `jarvis.kanban.autoProvision` | `true` | Provision, and keep current, the bundled Copilot skill and instructions files in the workspace and in worktrees with Actors. Set to `false` to remove them. |
+| `jarvis.kanban.provision.yaml` | `true` | Provision `jarvis-kanban.yaml.instructions.md`. Unchecking removes any Jarvis-managed copy and overrides `jarvis.provisioning.assets` (warns without touching if an unowned file exists at the path). |
+| `jarvis.kanban.provision.board` | `true` | Provision the `jarvis-kanban.board` skill. Unchecking removes any Jarvis-managed copy and overrides `jarvis.provisioning.assets` (warns without touching if an unowned file exists at the path). |

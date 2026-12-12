@@ -965,7 +965,15 @@ Kanban Design Specifications
       ``main: ./out/extension.js``. Scripts: ``compile``, ``bundle``
       (``node build.js && node webview-build.js``), ``package``,
       ``vscode:prepublish``. Contributes: ``configuration``
-      (``jarvis.kanban.autoProvision``), ``commands``
+      (``jarvis.kanban.provision.yaml`` for
+      ``jarvis-kanban.yaml.instructions.md`` and
+      ``jarvis.kanban.provision.board`` for ``jarvis-kanban.board`` — both
+      boolean, default ``true``, wired via ``onDidChangeConfiguration`` to
+      live-reprovision through ``api.provisionModuleAssets`` per
+      ``REQ_MOD_SKILL_OPTOUT`` AC-9; ``jarvis.kanban.autoProvision`` is omitted
+      from ``contributes.configuration`` so it does not compete in Settings UI
+      while still read at runtime with fallback ``true`` to preserve existing
+      explicit ``false`` opt-outs), ``commands``
       (``jarvis.openKanbanBoard``, ``jarvis.createKanbanBoard``,
       ``jarvis.openKanbanAsText``, ``jarvis.refreshKanbanBoard``),
       ``menus`` (``commandPalette``; "Add Kanban Board" in

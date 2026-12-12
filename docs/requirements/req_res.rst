@@ -153,11 +153,15 @@ Resource Mutex Requirements
      ``packages/core/assets/instructions/jarvis-actor.resources.instructions.md``
      (``applyTo: "**"``) SHALL be bundled in ``packages/core`` and provisioned
      into root and worktree ``.github/instructions/`` through the existing
-     ``jarvis-actor`` ``provisionModuleAssets`` call when both
-     ``jarvis.actor.autoProvision`` and ``jarvis.resources.enabled`` are
-     ``true``; it SHALL NOT be rewritten at runtime, and when
-     ``jarvis.resources.enabled`` is ``false`` it SHALL be excluded so any
-     previously provisioned copy is removed (``REQ_CFG_TOGGLES`` AC-5).
+     ``jarvis-actor`` ``provisionModuleAssets`` call when
+     ``jarvis.actor.autoProvision``, ``jarvis.resources.enabled``, and
+     ``jarvis.actor.provision.resources`` are ``true`` and effective
+     ``jarvis.provisioning.assets`` settings permit it
+     (``REQ_MOD_SKILL_OPTOUT`` AC-6..AC-9); it SHALL NOT be rewritten at
+     runtime, and when ``jarvis.resources.enabled`` or
+     ``jarvis.actor.provision.resources`` is ``false`` it SHALL be excluded
+     with higher priority than ``jarvis.provisioning.assets`` so any previously
+     provisioned copy is removed (``REQ_CFG_TOGGLES`` AC-5).
    * AC-2: The static rules instruction SHALL clearly explain the mutex
      principle and workflow: acquiring a declared resource before touching it,
      exclusive ownership, ending the turn cleanly and staying idle on

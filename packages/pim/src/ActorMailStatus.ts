@@ -1,24 +1,24 @@
 // Implementation: SPEC_ACTOR_MAIL
-// Requirements: REQ_ACTOR_MAIL, REQ_OLK_ENABLE
+// Requirements: REQ_ACTOR_MAIL, REQ_PIM_MAILPROVIDER
 
 import * as vscode from 'vscode';
 import type { JarvisCoreApi } from 'jarvis-core';
-import { readActorMail, type FolderMail, type Log } from './outlookIntegration/OutlookActorMail';
+import type { IMailProvider } from './IMailProvider';
 
 type Kind = 'flag' | 'mail';
+export interface MailStatusLog { warn(message: string): void; debug?(message: string): void; }
 
-/**
- * Holds the mail indicators PIM has set on Actor nodes (SPEC_ACTOR_MAIL) and nothing else:
- * no unread counts, folder names or mail items.
- */
 export class ActorMailStatus implements vscode.Disposable {
     private readonly _held = new Map<string, { kind: Kind; indicator: vscode.Disposable }>();
+    private readonly _providers: IMailProvider[] = [];
     private readonly _subscription: vscode.Disposable | undefined;
     private readonly _api: JarvisCoreApi | undefined;
     private _running = false;
     private _pending = false;
     private _disposed = false;
-    constructor(api: JarvisCoreApi, private readonly _log: Log, initialRead = true) {
+    private _generation = 0;
+
+    constructor(api: JarvisCoreApi, private readonly _log: MailStatusLog, initialRead = true) {
         if (typeof api.indicateActor !== 'function' || typeof api.onDidScanActors !== 'function') {
             this._log.warn('[Mail] Jarvis core lacks indicateActor/onDidScanActors; mail indicators are off');
             return;
@@ -28,7 +28,27 @@ export class ActorMailStatus implements vscode.Disposable {
         if (initialRead) { void this._read(); }
     }
 
-    /** Reads now; a call during a run is coalesced into one re-read after it. */
+    addProvider(provider: IMailProvider): void {
+        this._providers.push(provider);
+        this.requestRead();
+    }
+
+    removeProvider(provider: IMailProvider): boolean {
+        const index = this._providers.indexOf(provider);
+        if (index < 0) { return false; }
+        this._providers.splice(index, 1);
+        this._generation++;
+        if (this._providers.length === 0 && this._api) {
+            this._reconcile(this._api, new Map());
+        }
+        this.requestRead();
+        return true;
+    }
+
+    hasProviders(): boolean {
+        return this._providers.length > 0;
+    }
+
     requestRead(): void {
         void this._read();
     }
@@ -56,45 +76,51 @@ export class ActorMailStatus implements vscode.Disposable {
     }
 
     private async _readOnce(api: JarvisCoreApi): Promise<void> {
-        const enabled = vscode.workspace.getConfiguration('jarvis').get<boolean>('outlook.enabled', false);
-        if (!enabled) { this._debug('[Mail] read skipped: jarvis.outlook.enabled is false'); this._reconcile(api, new Map()); return; }
-
+        const generation = this._generation;
         const counts = new Map<string, number>();
         for (const actor of api.listActors()) { counts.set(actor.name, (counts.get(actor.name) ?? 0) + 1); }
         const candidates = api.listActors().filter(actor => counts.get(actor.name) === 1);
-        if (candidates.length === 0) { this._debug('[Mail] read skipped: no uniquely named Actors'); this._reconcile(api, new Map()); return; }
-
-        let folders: FolderMail[] = [];
-        let failed = false;
-        const started = Date.now();
-        try {
-            folders = await readActorMail(candidates.map(actor => actor.name), this._log);
-        } catch (err) {
-            failed = true;
-            const reason = err instanceof Error ? err.message : String(err);
-            this._log.warn(`[Mail] Outlook read failed: ${reason}`);
+        if (this._providers.length === 0) {
+            this._reconcile(api, new Map());
+            return;
         }
-        if (this._disposed) { return; }
+        if (candidates.length === 0) {
+            this._reconcile(api, new Map());
+            return;
+        }
 
         const desired = new Map<string, Kind>();
-        let matched = 0;
-        if (!failed) {
-            for (const actor of candidates) {
-                const folder = folders.find(f => f.name === actor.name);
-                if (!folder) { continue; }
-                matched++;
-                if (folder.flagged) { desired.set(actor.id, 'flag'); }
-                else if (folder.unread > 0) { desired.set(actor.id, 'mail'); }
+        const matched = new Set<string>();
+        let providerFolders = 0;
+        let checkedMissing = false;
+        const started = Date.now();
+        for (const provider of this._providers) {
+            let folders;
+            try {
+                folders = await provider.readActorMail(candidates.map(actor => actor.name));
+            } catch (err) {
+                const reason = err instanceof Error ? err.message : String(err);
+                this._log.warn(`[Mail] ${provider.source} read failed: ${reason}`);
+                continue;
             }
-            if (folders.some(f => !f.checked)) {
-                this._log.warn('[Mail] flag lookup skipped or failed for at least one folder; unread still shown');
+            providerFolders += folders.length;
+            checkedMissing ||= folders.some(folder => !folder.checked);
+            for (const actor of candidates) {
+                const folder = folders.find(candidate => candidate.name === actor.name);
+                if (!folder) { continue; }
+                matched.add(actor.id);
+                if (folder.flagged) { desired.set(actor.id, 'flag'); }
+                else if (folder.unread > 0 && desired.get(actor.id) !== 'flag') { desired.set(actor.id, 'mail'); }
             }
         }
-        this._debug(`[Mail] read: candidates=${candidates.length} inboxFolders=${folders.length} matched=${matched} indicators=${desired.size} (flag=${[...desired.values()].filter(k => k === 'flag').length}) elapsed=${Date.now() - started} ms`);
+        if (this._disposed || generation !== this._generation) { return; }
+        if (checkedMissing) {
+            this._log.warn('[Mail] flag lookup skipped or failed for at least one folder; unread still shown');
+        }
+        this._debug(`[Mail] read: candidates=${candidates.length} inboxFolders=${providerFolders} matched=${matched.size} indicators=${desired.size} (flag=${[...desired.values()].filter(kind => kind === 'flag').length}) elapsed=${Date.now() - started} ms`);
         this._reconcile(api, desired);
     }
 
-    /** Debug only (opt-in through the channel's log level): aggregate counts and reasons, no names or mail content. */
     private _debug(line: string): void {
         this._log.debug?.(line);
     }
