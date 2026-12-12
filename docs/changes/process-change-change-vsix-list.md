@@ -1,6 +1,6 @@
 # Process Change Contract: change-vsix-list
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Admin<br>
 **Current responsibility:** Project Manager<br>
 **Assigned crew:** Crew1<br>
@@ -40,11 +40,11 @@ The handing-over actor appends one line as the last act before handing over, in 
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, scope, and observable outcome approved | approved |
 | Contract release | yes | User | Explicit authorization to start artifact work; Project Manager confirmed approval before `41a96f72` (2026-12-12 16:24:22 CET), exact time not recorded | approved |
-| Version control | yes | Project Manager | Local branch `feature/process-change-change-vsix-list` squash-integrated into `development` at closure and commit recorded | pending |
+| Version control | yes | Project Manager | Local branch `feature/process-change-change-vsix-list` squash-integrated into `development` at closure and commit recorded; integrated 486ca9f0 | integrated |
 | Changed process documents | yes | Admin | Included documents, rationale, applicable checks (including `src/tests/` sweep on touched process documents), and affected process-owner and described-actor consultations are linked | complete |
 | Quality review | yes | Quality | Same-kind comparison and independent checks recorded below at `4f54f07a`; no open findings | proceed |
 | User validation | yes | User | Accepted the workflow-derived VSIX scope directly to Quality@Crew1 | accepted |
-| Closure | yes | Project Manager | Closure checklist satisfied | pending |
+| Closure | yes | Project Manager | Closure checklist satisfied | complete |
 
 ## Resources
 
@@ -57,10 +57,10 @@ Shared resources follow Jarvis Core's `jarvis-actor.resources.instructions.md` a
 
 ## Version Control
 
-**Status:** pending<br>
+**Status:** integrated<br>
 **Integration target:** `development`<br>
 **Working branch:** `feature/process-change-change-vsix-list`<br>
-**Integration evidence:** pending
+**Integration evidence:** `486ca9f0` on `development` (Fast Path, no overlap)
 
 ## Changed Process Documents
 
@@ -105,19 +105,19 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending
+**Status:** complete
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `process-change-change-vsix-list`, integrates `feature/process-change-change-vsix-list` via the Fast Path or Re-Integration Path (keeping `development` held while `Crew1` merges `development`, re-runs applicable checks, and `Quality@Crew1` performs a delta-check when `development` advanced with overlapping changes), runs `syspilot.contract-statistics`, completes the checklist below, sets header Status `closed` and Closure Status `complete`, and commits that closed Contract state on `development` while still holding `development`. Only after the closure commit exists on `development` does `Project Manager@` verify `git -C Crew1 status --short` is empty and `git -C Crew1 checkout --detach development` succeeds (keeping `Crew1` held and escalating if either check fails) before releasing `development` and `Crew1` (and triggering the two-stage crew Retro when more than one crew is active), so another Contract never touches `development` or `Crew1` before closure is committed and the crew worktree is clean.
 
-- [ ] Intent is approved and Contract release is approved.
-- [ ] Every included changed document has completion evidence.
-- [ ] Affected process-owner and described-actor consultations are recorded and addressed.
-- [ ] Quality recorded the peer sets, reading evidence, findings, and all four limits.
-- [ ] Quality's current judgment is `proceed` and Open Findings contains `None`.
-- [ ] The User accepted the observable outcome, or explicit User delegation is recorded in the artifact row.
-- [ ] Every included row is terminal and the current blocker is `none`.
-- [ ] The integration commit on `development` is recorded.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, the final Contract state and owned artifacts are committed together on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
+- [x] Intent is approved and Contract release is approved.
+- [x] Every included changed document has completion evidence.
+- [x] Affected process-owner and described-actor consultations are recorded and addressed.
+- [x] Quality recorded the peer sets, reading evidence, findings, and all four limits.
+- [x] Quality's current judgment is `proceed` and Open Findings contains `None`.
+- [x] The User accepted the observable outcome, or explicit User delegation is recorded in the artifact row.
+- [x] Every included row is terminal and the current blocker is `none`.
+- [x] The integration commit on `development` is recorded.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, the final Contract state and owned artifacts are committed together on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
 
-**Final outcome:** Pending.
+**Final outcome:** The Change template derives the VSIX build set from `.github/workflows/release.yml` instead of a fixed six-package list; accepted by the User; squash-integrated into `development` at 486ca9f0 (Fast Path). Correction: the approval time recorded as 16:27 CET at release was an estimate; git shows approval before 16:24:22 (`41a96f72`), exact minute unknown. Quality superseded it without rewriting the append-only log.
