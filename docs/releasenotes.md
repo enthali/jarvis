@@ -1,5 +1,28 @@
 # Release Notes
 
+## v0.42.0 - Pluggable PIM Providers, Agents-Window Flow, and Shared Actor Skills
+
+*2026-12-12*
+
+### Changes
+
+- **Pluggable PIM providers and separate Outlook COM extension:** Jarvis PIM now exposes a versioned provider API and no longer bundles classic Outlook COM code. Install the new `Jarvis PIM — Outlook COM` extension only on machines that use classic Outlook, and toggle its categories, tasks, and mail indicators live without reloading VS Code. Upgrading users must turn on Outlook integration after installing (it starts off by default; mail indicators follow this main switch) and opt back into Outlook Categories, as the previous Categories setting is not migrated (see the PIM guide for setting details).
+- **Per-asset instruction and skill controls:** Choose which bundled actor instructions and skills are provisioned to your workspace directly from the Settings UI, with clear notifications if an existing unowned file prevents overwriting.
+- **Message Flow and Message Log in the Agents Window:** Open Message Flow and Message Log from the Command Palette inside the VS Code Agents Window. Both viewers automatically follow session and workspace switches, including Git worktrees, and preserve per-session working-set state.
+- **Shared and private Actor-Skills:** Maintain reusable skills once at the workspace actors level or keep private skills inside an individual actor folder, indexed from each actor's `context.md` with flexible external document references.
+- **Retired legacy migration shim:** The deprecated `enthali.jarvis` migration shim is removed; Jarvis now ships the seven Marketplace extensions directly.
+- **Previously in v0.41.0 pre-release:** Capabilities introduced in `v0.41.0-pre` now reach the stable channel for `v0.40.0` users, including native VS Code Agent Host reminders and heartbeats, direct message delivery with queued batching, Message Flow activity for reminders, heartbeats, and prompts, and Actors view activity grouping and priority sorting.
+
+### Limits
+
+- Classic Outlook COM integration remains Windows-only and requires the separate `Jarvis PIM — Outlook COM` extension alongside `Jarvis PIM` (Outlook integration starts off by default and does not migrate the previous Categories setting).
+- Reminders and heartbeats require a connected VS Code Agent Host with automation support in an open folder or workspace; legacy reminder and heartbeat YAML files are retired, not migrated automatically, and existing schedules must be recreated (see the Core guide for scheduling options).
+- Recent actor file history tracks structured file tool calls only, not files changed solely through shell commands.
+- Shared resource coordination runs through a single main VS Code window per workspace, and interrupted wake-up recovery is at-least-once.
+- Cross-workspace messaging is same-machine only, steering delivery requires provider support, and Jarvis Recorder remains Windows-only (reopen finished transcripts on demand after a restart).
+
+---
+
 ## v0.41.0 (Pre-Release) - Native Automations, Direct Message Batching, and Actor Skills
 
 *2026-12-11*
