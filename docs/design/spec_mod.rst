@@ -409,6 +409,15 @@ Modular Delivery Design Specifications
           /** Optional instruction filenames to omit from provisioning (excluded
            *  entries are removed by orphan cleanup if previously provisioned). */
           excludeInstructions?: string[];
+          /** Optional skill folder names to omit from provisioning (excluded
+           *  entries are removed by orphan cleanup if previously provisioned). */
+          excludeSkills?: string[];
+          /** Optional asset names (instruction filenames or skill folder names)
+           *  directly toggled by the user in this invocation; when an existing
+           *  unowned file blocks provisioning or removal of a listed asset,
+           *  emit a single visible warning naming the untouched path(s).
+           *  Stripped before storing in JarvisEngine._provisioned. */
+          notifyUnownedAssets?: readonly string[];
           /** Default true. False de-provisions — see SPEC_MOD_SKILL_MANIFEST. */
           enabled?: boolean;
       }
@@ -437,10 +446,22 @@ Modular Delivery Design Specifications
       race on file copies or manifest updates.
    3. If ``enabled === false``, run the de-provision path
       (``SPEC_MOD_SKILL_MANIFEST``) for this target folder and return.
-   4. **Enumerate** the bundle: immediate subdirectories of ``skillsSourceDir``
-      and immediate files of ``instructionsSourceDir`` (excluding any filename
-      listed in ``excludeInstructions``). A missing source directory yields an
-      empty list — not an error.
+   4. **Enumerate and filter** the bundle: immediate subdirectories of
+      ``skillsSourceDir`` (excluding any folder name listed in
+      ``excludeSkills``) and immediate files of ``instructionsSourceDir``
+      (excluding any filename listed in ``excludeInstructions``). Read the
+      central override map ``jarvis.provisioning.assets`` via
+      ``readAssetProvisioningOverrides()`` (extracting trimmed non-empty keys
+      whose values have ``typeof v === 'boolean'``). For each candidate
+      instruction filename or skill folder name, evaluate
+      ``isAssetEnabled(name, config.namespace, overrides)``: if ``name`` is an
+      own key in ``overrides``, use ``overrides[name]``; else if
+      ``config.namespace`` is an own key in ``overrides``, use
+      ``overrides[config.namespace]``; else ``true``. Omit every entry for
+      which ``isAssetEnabled`` returns ``false`` so Step 7 orphan cleanup
+      removes any previously manifest-owned files (and prunes empty skill
+      directories) without touching unowned user files. A missing source
+      directory yields an empty list — not an error.
    5. **Validate** each entry's name: skill folder names must start with
       ``<namespace>-`` (VS Code Agent Skills ``[a-z0-9-]+`` compliant) or
       legacy ``<namespace>.``; instruction filenames must start with
@@ -491,6 +512,40 @@ Modular Delivery Design Specifications
      ``actor.yaml`` were created by hand after startup. Failures log a warning
      and never block session creation.
 
+   * **Trigger 3 (live configuration change & collision feedback):**
+     ``JarvisEngine`` exposes ``reprovisionAll(notifyUnownedAssets?: readonly string[]): Promise<void>``,
+     which re-runs ``provisionModuleAssets`` for every registered
+     ``(ctx, config)`` entry in ``this._provisioned`` against the workspace
+     root and every discovered worktree folder
+     (``this._discoveredWorktreeFolders()``). In
+     ``packages/core/src/extension.ts``, a
+     ``vscode.workspace.onDidChangeConfiguration`` listener tracks the previous
+     ``jarvis.provisioning.assets`` snapshot, computes any changed exact asset
+     keys on ``e.affectsConfiguration('jarvis.provisioning.assets')``, and
+     calls ``void engine.reprovisionAll(changedKeys)``, so enabling or
+     disabling any Core or add-on asset or namespace in the central map takes
+     effect immediately without a window reload. In addition, each provisioning
+     package listens for changes to its own
+     ``jarvis.<namespace-tail>.autoProvision`` (runtime backwards
+     compatibility) and ``jarvis.<namespace-tail>.provision.*`` settings,
+     computes the toggled asset name(s) for ``notifyUnownedAssets``, and
+     re-invokes ``provisionModuleAssets(context, config)`` with recomputed
+     ``enabled``, ``excludeInstructions``, and ``excludeSkills``.
+     ``JarvisEngine.provisionModuleAssets`` strips ``notifyUnownedAssets``
+     before storing ``config`` in ``this._provisioned`` so background
+     activation, worktree discovery, and ``provisionWorktree`` never re-fire
+     notifications (preserving AC-6). When ``notifyUnownedAssets`` is non-empty,
+     ``provisionTarget`` collects every target-relative POSIX path belonging to
+     a listed asset that exists on disk without manifest ownership — whether
+     skipped during write (enable) or left on disk because the asset was
+     disabled/excluded (disable) — and emits one deduplicated
+     ``vscode.window.showWarningMessage`` formatted as:
+     ``Jarvis left these existing files untouched: <paths>. To use the versions bundled with Jarvis, move or rename these files, then enable the assets again.``
+     (triggered strictly by manifest ownership, without implying a content
+     comparison). ``JarvisCoreApi`` remains ``version: 2`` (additive optional
+     ``excludeSkills`` and ``notifyUnownedAssets`` fields only; no breaking
+     change for add-ons).
+
    **Failure handling:**
    Every filesystem operation is wrapped per-asset. A failure logs a warning
    naming the asset and processing continues with the next one; the function
@@ -533,6 +588,33 @@ Modular Delivery Design Specifications
      startup.
    * AC-10: Concurrent provisioning calls for the same ``(namespace, target)``
      are serialized so they cannot race on writes or manifest updates.
+   * AC-11: ``jarvis.provisioning.assets`` overrides apply uniformly to Core
+     and add-on modules in ``assetProvisioning.ts`` with exact precedence
+     (``config.enabled === false`` > ``excludeInstructions`` /
+     ``excludeSkills`` > exact asset name key > ``config.namespace`` key >
+     default ``true``; non-boolean values ignored). Disabling an asset or
+     namespace removes only manifest-owned copies (and prunes empty skill
+     folders) while preserving unowned files; re-enabling restores them when
+     no higher-precedence gate disables them.
+   * AC-12: Changing ``jarvis.provisioning.assets`` invokes
+     ``engine.reprovisionAll()`` via ``onDidChangeConfiguration``, and
+     changing a module's ``jarvis.<namespace-tail>.autoProvision`` or
+     ``jarvis.<namespace-tail>.provision.*`` setting re-invokes
+     ``provisionModuleAssets`` with the updated config, updating the workspace
+     root and all discovered worktrees without requiring a reload.
+   * AC-13: ``ModuleAssetConfig.excludeSkills`` omits matching skill folder
+     names with the same precedence as ``excludeInstructions``
+     (``REQ_MOD_SKILL_OPTOUT`` AC-6 step 2), triggering manifest-owned orphan
+     cleanup and empty skill-directory pruning while preserving unowned files.
+   * AC-14: When a direct per-asset toggle (``jarvis.<ns>.provision.<slug>``
+     or a per-asset key in ``jarvis.provisioning.assets``) leaves an existing
+     unowned file (not in the manifest) untouched on either enable or disable,
+     Jarvis displays one deduplicated ``vscode.window.showWarningMessage``:
+     ``Jarvis left these existing files untouched: <paths>. To use the versions bundled with Jarvis, move or rename these files, then enable the assets again.``
+     (naming the untouched relative path(s), triggered by manifest ownership
+     without implying a content comparison); startup, worktree discovery, and
+     unrelated asset toggles display no collision notification (AC-6
+     preserved).
 
 
 .. spec:: Actor Rule Set Provisioning
@@ -615,23 +697,28 @@ Modular Delivery Design Specifications
    rule needing relaxing.
 
    **Settings contribution** (``packages/core/package.json``):
-
-   .. code-block:: json
-
-      "jarvis.actor.autoProvision": {
-        "type": "boolean",
-        "default": true,
-        "description": "Automatically provision bundled actor instruction files and skills into the workspace on activation. Default true — set to false in workspaces that do not use Jarvis actors to remove them."
-      }
+   ``jarvis.actor.autoProvision`` is omitted from ``contributes.configuration``
+   so it does not compete with the five ``jarvis.actor.provision.*``
+   checkboxes in the Settings UI (``SPEC_CFG_MANIFEST``), while still read at
+   runtime (default ``true``) to honour any existing explicit ``false`` opt-out
+   in ``settings.json`` (``REQ_MOD_ACTORRULES`` AC-3).
 
    **Acceptance Criteria:**
 
-   * AC-1: With ``jarvis.actor.autoProvision`` unset, activation writes the
-     four instruction files into ``.github/instructions/`` and
+   * AC-1: With ``jarvis.actor.autoProvision`` unset (and no feature exclusion,
+     unchecked ``jarvis.actor.provision.*`` checkbox, or
+     ``jarvis.provisioning.assets`` override disabling an asset per
+     ``REQ_MOD_SKILL_OPTOUT`` AC-6..AC-9), activation writes the four
+     instruction files into ``.github/instructions/`` and
      ``jarvis-actor-building-actor-skills/SKILL.md`` into ``.github/skills/``;
-     with it explicitly ``false``, activation writes nothing there.
-   * AC-2: With it ``true`` or unset, the four instruction files and the
-     bundled skill appear with content byte-identical to the bundled sources.
+     with ``jarvis.actor.autoProvision`` explicitly ``false``, activation writes
+     nothing there regardless of ``jarvis.actor.provision.*`` or
+     ``jarvis.provisioning.assets``.
+   * AC-2: For every bundled instruction and skill permitted by
+     ``jarvis.actor.autoProvision``, feature exclusions,
+     ``jarvis.actor.provision.*``, and effective ``jarvis.provisioning.assets``
+     settings, the provisioned file appears with content byte-identical to its
+     bundled source.
    * AC-3: Setting it to ``false`` removes only the manifest-owned
      ``jarvis-actor`` instruction files and skill files (pruning empty skill
      directories) and leaves every other file or skill untouched — including
@@ -651,11 +738,23 @@ Modular Delivery Design Specifications
      ``jarvis-actor.resources.instructions.md`` with a combined size of
      ~3–4 KB (at most 4,500 bytes, including the concise private Actor-Skills
      rule in ``jarvis-actor.memory.instructions.md`` per ``SPEC_ACTOR_SKILLS``),
-     satisfy ``REQ_MOD_ACTORRULES`` AC-9, ``REQ_ACTOR_SKILLS`` AC-6,
-     ``REQ_COM_CAPABILITY`` AC-5, and ``SPEC_ACTOR_WHOAMI`` AC-10
-     (headings ``## 1. Local Memory``, ``## 2. Messaging``,
-     ``## 3. Escalation``, ``## 4. Culture``; no identity section; no
-     ``jarvis_whoAmI``).
+     contain no Git commit or push rules in
+     ``jarvis-actor.kernel.instructions.md`` or
+     ``jarvis-actor.memory.instructions.md``, and satisfy
+     ``REQ_MOD_ACTORRULES`` AC-9, ``REQ_ACTOR_SKILLS`` AC-6,
+     ``REQ_COM_CAPABILITY`` AC-5, and ``SPEC_ACTOR_WHOAMI`` AC-10 (headings
+     ``## 1. Local Memory``, ``## 2. Messaging``, ``## 3. Escalation``,
+     ``## 4. Culture``; no identity section; no ``jarvis_whoAmI``).
+   * AC-8: ``packages/core/package.json`` contributes the five boolean
+     per-asset settings (default ``true``) under ``Actors``
+     (``jarvis.actor.provision.kernel``, ``jarvis.actor.provision.memory``,
+     ``jarvis.actor.provision.authoring``, ``jarvis.actor.provision.resources``,
+     and ``jarvis.actor.provision.buildingActorSkills``) and omits
+     ``jarvis.actor.autoProvision`` from ``contributes.configuration`` while
+     continuing to honour an explicit ``"jarvis.actor.autoProvision": false``
+     in ``settings.json`` at runtime; toggling any of them live re-invokes
+     ``engine.provisionModuleAssets`` across the workspace root and all
+     discovered worktrees without requiring a window reload.
 
 
 .. spec:: Provisioning Manifest & Orphan Cleanup

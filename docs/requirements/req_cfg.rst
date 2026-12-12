@@ -216,8 +216,14 @@ Configuration Requirements
      ``jarvis.actors.openSessionOnCreate``, ``jarvis.actors.recentFilesDays``,
      ``jarvis.actors.recentFilesShowTouched``,
      ``jarvis.actors.recentFilesShowByDate``,
-     ``jarvis.actors.recentFilesHideContext``, ``jarvis.scanInterval`` and
-     ``jarvis.actor.autoProvision``. The Prompt Templates group contains
+     ``jarvis.actors.recentFilesHideContext``, ``jarvis.scanInterval``,
+     ``jarvis.actor.provision.kernel``, ``jarvis.actor.provision.memory``,
+     ``jarvis.actor.provision.authoring``, ``jarvis.actor.provision.resources``,
+     ``jarvis.actor.provision.buildingActorSkills``, and
+     ``jarvis.provisioning.assets``. (``jarvis.actor.autoProvision`` is omitted
+     from ``contributes.configuration`` per ``REQ_MOD_SKILL_OPTOUT`` AC-9 and
+     honoured only at runtime when explicitly present in ``settings.json``.)
+     The Prompt Templates group contains
      ``jarvis.agentSession.initPromptTemplate``.
 
 

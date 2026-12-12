@@ -13,6 +13,8 @@ import * as vscodeMock from 'vscode';
 import { ActorScanner } from '../../packages/core/src/engine/actors/actorScanner';
 import { JarvisEngine } from '../../packages/core/src/engine/core/coreApi';
 import { provisionModuleAssets } from '../../packages/core/src/engine/core/assetProvisioning';
+import { registerActorProvisioning, registerCentralProvisioning } from '../../packages/core/src/extension';
+import { registerKanbanProvisioning } from '../../packages/kanban/src/extension';
 
 const repoRoot = path.resolve(__dirname, '../..');
 const read = (rel: string): string => fs.readFileSync(path.join(repoRoot, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -109,6 +111,359 @@ const hasAllCore = (folder: string): boolean =>
 const hasKanban = (folder: string): boolean => has(folder, KANBAN_SKILL) && has(folder, KANBAN_RULE);
 
 describe('AC_WORKTREE_ASSET_PROVISION_JOURNEY step 1: startup', () => {
+    it('reports files blocking a skill directory on direct toggles without altering them', async () => {
+        const { root, actors } = makeRepo();
+        const wt = addWorktree(root, 'wt-a');
+        writeActor(actors, 'wt-a', 'Lead');
+        const settings = new Map<string, unknown>();
+        const listeners: Array<(event: vscode.ConfigurationChangeEvent) => unknown> = [];
+        vi.spyOn(vscodeMock.workspace, 'getConfiguration').mockImplementation((section?: string) =>
+            ({ get: (key: string, fallback: unknown) => settings.has(`${section}.${key}`) ? settings.get(`${section}.${key}`) : fallback }) as vscode.WorkspaceConfiguration);
+        vi.spyOn(vscodeMock.workspace, 'onDidChangeConfiguration').mockImplementation(listener => {
+            listeners.push(listener);
+            return { dispose: () => {} };
+        });
+        const warning = vi.spyOn(vscodeMock.window, 'showWarningMessage').mockResolvedValue(undefined);
+        const state = new Map<string, unknown>();
+        const w = makeWindow(root, actors, state);
+        const pending: Promise<void>[] = [];
+        const provision = w.engine.provisionModuleAssets.bind(w.engine);
+        vi.spyOn(w.engine, 'provisionModuleAssets').mockImplementation((ctx, config) => {
+            const result = provision(ctx, config);
+            pending.push(result);
+            return result;
+        });
+        const reprovision = w.engine.reprovisionAll.bind(w.engine);
+        vi.spyOn(w.engine, 'reprovisionAll').mockImplementation(assets => {
+            const result = reprovision(assets);
+            pending.push(result);
+            return result;
+        });
+        const emit = async (key: string): Promise<void> => {
+            const event = { affectsConfiguration: (section: string) => key === section || key.startsWith(`${section}.`) } as vscode.ConfigurationChangeEvent;
+            for (const listener of listeners) { listener(event); }
+            await Promise.all(pending.splice(0));
+        };
+        const skillFolder = path.dirname(KANBAN_SKILL);
+        for (const folder of [root, wt]) {
+            const blockingFile = path.join(folder, skillFolder);
+            fs.mkdirSync(path.dirname(blockingFile), { recursive: true });
+            fs.writeFileSync(blockingFile, 'user file');
+        }
+        await w.scanner.rescan();
+        const ctx = {
+            ...w.ctx, subscriptions: [],
+            asAbsolutePath: (relative: string) => path.join(repoRoot, 'packages', 'kanban', relative),
+        } as vscode.ExtensionContext;
+        registerKanbanProvisioning(ctx, w.engine, { warn: (message: string) => w.warnings.push(message) });
+        registerCentralProvisioning(ctx, w.engine, { warn: (message: string) => w.warnings.push(message) });
+        await Promise.all(pending.splice(0));
+        await w.engine.reprovisionAll();
+        expect(warning).not.toHaveBeenCalled();
+        settings.set('jarvis.kanban.provision.yaml', false);
+        await emit('jarvis.kanban.provision.yaml');
+        expect(warning).not.toHaveBeenCalled();
+
+        for (const enabled of [false, true]) {
+            settings.set('jarvis.kanban.provision.board', enabled);
+            await emit('jarvis.kanban.provision.board');
+            expect(warning).toHaveBeenCalledTimes(1);
+            const message = String(warning.mock.calls[0][0]);
+            expect(message).toContain('.github/skills/jarvis-kanban.board');
+            expect(message).toContain(root);
+            expect(message).toContain(wt);
+            warning.mockClear();
+        }
+        settings.set('jarvis.provisioning.assets', { 'jarvis-kanban.board': false });
+        await emit('jarvis.provisioning.assets');
+        expect(warning).toHaveBeenCalledTimes(1);
+        warning.mockClear();
+        await w.engine.provisionWorktree(wt);
+        expect(warning).not.toHaveBeenCalled();
+        for (const folder of [root, wt]) {
+            expect(fs.readFileSync(path.join(folder, skillFolder), 'utf8')).toBe('user file');
+        }
+        for (const [key, value] of state) {
+            if (key.startsWith('jarvis.provisioned.jarvis-kanban')) {
+                expect(value).not.toContain('.github/skills/jarvis-kanban.board/SKILL.md');
+            }
+        }
+    });
+
+    it('warns once for directly toggled unowned assets, including worktrees, but not background activity', async () => {
+        const { root, actors } = makeRepo();
+        const wt = addWorktree(root, 'wt-a');
+        writeActor(actors, 'wt-a', 'Lead');
+        const settings = new Map<string, unknown>();
+        const listeners: Array<(event: vscode.ConfigurationChangeEvent) => unknown> = [];
+        vi.spyOn(vscodeMock.workspace, 'getConfiguration').mockImplementation((section?: string) =>
+            ({ get: (key: string, fallback: unknown) => settings.has(`${section}.${key}`) ? settings.get(`${section}.${key}`) : fallback }) as vscode.WorkspaceConfiguration);
+        vi.spyOn(vscodeMock.workspace, 'onDidChangeConfiguration').mockImplementation(listener => {
+            listeners.push(listener);
+            return { dispose: () => {} };
+        });
+        const warning = vi.spyOn(vscodeMock.window, 'showWarningMessage').mockResolvedValue(undefined);
+        const w = makeWindow(root, actors, new Map());
+        const pending: Promise<void>[] = [];
+        const provision = w.engine.provisionModuleAssets.bind(w.engine);
+        vi.spyOn(w.engine, 'provisionModuleAssets').mockImplementation((ctx, config) => {
+            const result = provision(ctx, config);
+            pending.push(result);
+            return result;
+        });
+        const reprovision = w.engine.reprovisionAll.bind(w.engine);
+        vi.spyOn(w.engine, 'reprovisionAll').mockImplementation(assets => {
+            const result = reprovision(assets);
+            pending.push(result);
+            return result;
+        });
+        const emit = async (key: string): Promise<void> => {
+            const event = { affectsConfiguration: (section: string) => key === section || key.startsWith(`${section}.`) } as vscode.ConfigurationChangeEvent;
+            for (const listener of listeners) { listener(event); }
+            await Promise.all(pending.splice(0));
+        };
+        const authoring = path.join('.github', 'instructions', 'jarvis-actor.authoring.instructions.md');
+        for (const folder of [root, wt]) {
+            fs.mkdirSync(path.dirname(path.join(folder, authoring)), { recursive: true });
+            fs.writeFileSync(path.join(folder, authoring), 'user instruction');
+            if (folder === root) {
+                fs.mkdirSync(path.dirname(path.join(folder, KANBAN_SKILL)), { recursive: true });
+                fs.writeFileSync(path.join(folder, KANBAN_SKILL), 'user skill');
+            }
+        }
+        await w.scanner.rescan();
+        const context = (packageName: string): vscode.ExtensionContext => ({
+            ...w.ctx, subscriptions: [],
+            asAbsolutePath: (relative: string) => path.join(repoRoot, 'packages', packageName, relative),
+        }) as vscode.ExtensionContext;
+        const log = { warn: (message: string) => w.warnings.push(message) };
+        registerActorProvisioning(context('core'), w.engine, true, log);
+        registerKanbanProvisioning(context('kanban'), w.engine, log);
+        registerCentralProvisioning(context('core'), w.engine, log);
+        await Promise.all(pending.splice(0));
+        const userNote = path.join(wt, '.github', 'skills', 'jarvis-kanban.board', 'notes.md');
+        fs.writeFileSync(userNote, 'user note');
+        expect(warning).not.toHaveBeenCalled();
+
+        settings.set('jarvis.actor.autoProvision', false);
+        await emit('jarvis.actor.autoProvision');
+        settings.set('jarvis.actor.autoProvision', true);
+        await emit('jarvis.actor.autoProvision');
+        expect(warning).not.toHaveBeenCalled();
+        settings.set('jarvis.actor.provision.kernel', false);
+        await emit('jarvis.actor.provision.kernel');
+        expect(warning).not.toHaveBeenCalled();
+        for (const enabled of [false, true]) {
+            settings.set('jarvis.actor.provision.authoring', enabled);
+            await emit('jarvis.actor.provision.authoring');
+            expect(warning).toHaveBeenCalledTimes(enabled ? 2 : 1);
+            const message = String(warning.mock.calls.at(-1)?.[0]);
+            const paths = [root, wt].map(folder =>
+                `.github/instructions/jarvis-actor.authoring.instructions.md (in ${folder})`).join(', ');
+            expect(message).toBe(`Jarvis left these existing files untouched: ${paths}. To use the versions bundled with Jarvis, move or rename these files, then enable the assets again.`);
+        }
+        warning.mockClear();
+        settings.set('jarvis.kanban.provision.board', false);
+        await emit('jarvis.kanban.provision.board');
+        expect(warning).toHaveBeenCalledTimes(1);
+        expect(String(warning.mock.calls[0][0])).toContain('.github/skills/jarvis-kanban.board/SKILL.md');
+        expect(String(warning.mock.calls[0][0])).toContain('.github/skills/jarvis-kanban.board/notes.md');
+        expect(fs.existsSync(path.join(wt, KANBAN_SKILL))).toBe(false);
+        expect(fs.readFileSync(userNote, 'utf8')).toBe('user note');
+        warning.mockClear();
+        settings.set('jarvis.kanban.provision.board', true);
+        await emit('jarvis.kanban.provision.board');
+        expect(warning).toHaveBeenCalledTimes(1);
+        warning.mockClear();
+
+        settings.set('jarvis.provisioning.assets', { 'jarvis-actor': false });
+        await emit('jarvis.provisioning.assets');
+        expect(warning).not.toHaveBeenCalled();
+        settings.set('jarvis.provisioning.assets', { 'jarvis-actor': false, 'jarvis-actor.authoring.instructions.md': false });
+        await emit('jarvis.provisioning.assets');
+        expect(warning).toHaveBeenCalledTimes(1);
+        warning.mockClear();
+        settings.set('jarvis.provisioning.assets', { 'jarvis-actor': false, 'jarvis-actor.authoring.instructions.md': true });
+        await emit('jarvis.provisioning.assets');
+        expect(warning).toHaveBeenCalledTimes(1);
+        warning.mockClear();
+        settings.set('jarvis.provisioning.assets', { 'jarvis-actor': false });
+        await emit('jarvis.provisioning.assets');
+        expect(warning).toHaveBeenCalledTimes(1);
+        warning.mockClear();
+        await w.engine.reprovisionAll();
+        await w.engine.provisionWorktree(wt);
+        expect(warning).not.toHaveBeenCalled();
+        for (const folder of [root, wt]) {
+            expect(fs.readFileSync(path.join(folder, authoring), 'utf8')).toBe('user instruction');
+        }
+        expect(fs.readFileSync(path.join(root, KANBAN_SKILL), 'utf8')).toBe('user skill');
+        expect(fs.readFileSync(userNote, 'utf8')).toBe('user note');
+    });
+
+    it('updates each checkbox through configuration events in root and discovered worktrees', async () => {
+        const { root, actors } = makeRepo();
+        const wt = addWorktree(root, 'wt-a');
+        writeActor(actors, 'wt-a', 'Lead');
+        const settings = new Map<string, unknown>();
+        const listeners: Array<(event: vscode.ConfigurationChangeEvent) => unknown> = [];
+        vi.spyOn(vscodeMock.workspace, 'getConfiguration').mockImplementation((section?: string) =>
+            ({ get: (key: string, fallback: unknown) => settings.has(`${section}.${key}`) ? settings.get(`${section}.${key}`) : fallback }) as vscode.WorkspaceConfiguration);
+        vi.spyOn(vscodeMock.workspace, 'onDidChangeConfiguration').mockImplementation(listener => {
+            listeners.push(listener);
+            return { dispose: () => {} };
+        });
+        const w = makeWindow(root, actors, new Map());
+        const provision = w.engine.provisionModuleAssets.bind(w.engine);
+        const pending: Promise<void>[] = [];
+        vi.spyOn(w.engine, 'provisionModuleAssets').mockImplementation((ctx, config) => {
+            const result = provision(ctx, config);
+            pending.push(result);
+            return result;
+        });
+        const emit = async (key: string): Promise<void> => {
+            const event = { affectsConfiguration: (section: string) => key === section || key.startsWith(`${section}.`) } as vscode.ConfigurationChangeEvent;
+            for (const listener of listeners) { listener(event); }
+            await Promise.all(pending.splice(0));
+        };
+        await w.scanner.rescan();
+        const context = (packageName: string): vscode.ExtensionContext => ({
+            ...w.ctx,
+            subscriptions: [],
+            asAbsolutePath: (relative: string) => path.join(repoRoot, 'packages', packageName, relative),
+        }) as vscode.ExtensionContext;
+        const log = { warn: (message: string) => w.warnings.push(message) };
+        settings.set('jarvis.actor.autoProvision', false);
+        settings.set('jarvis.kanban.autoProvision', false);
+        registerActorProvisioning(context('core'), w.engine, true, log);
+        registerKanbanProvisioning(context('kanban'), w.engine, log);
+        await Promise.all(pending.splice(0));
+        expect([root, wt].every(folder => !has(folder, CORE_SKILL) && !has(folder, KANBAN_SKILL))).toBe(true);
+        settings.set('jarvis.actor.autoProvision', true);
+        await emit('jarvis.actor.autoProvision');
+        settings.set('jarvis.kanban.autoProvision', true);
+        await emit('jarvis.kanban.autoProvision');
+        expect([root, wt].every(folder => hasAllCore(folder) && hasKanban(folder))).toBe(true);
+        for (const folder of [root, wt]) {
+            fs.writeFileSync(path.join(folder, '.github', 'skills', 'jarvis-kanban.board', 'notes.md'), 'user');
+        }
+
+        const controls: Array<[string, string]> = [
+            ['jarvis.actor.provision.kernel', path.join('.github', 'instructions', CORE_RULES[1])],
+            ['jarvis.actor.provision.memory', path.join('.github', 'instructions', CORE_RULES[2])],
+            ['jarvis.actor.provision.authoring', path.join('.github', 'instructions', CORE_RULES[0])],
+            ['jarvis.actor.provision.resources', path.join('.github', 'instructions', CORE_RULES[3])],
+            ['jarvis.actor.provision.buildingActorSkills', CORE_SKILL],
+            ['jarvis.kanban.provision.yaml', KANBAN_RULE],
+            ['jarvis.kanban.provision.board', KANBAN_SKILL],
+        ];
+        settings.set('jarvis.provisioning.assets', {
+            'jarvis-actor-building-actor-skills': true, 'jarvis-kanban.board': true,
+            'jarvis-actor.memory.instructions.md': true, 'jarvis-kanban.yaml.instructions.md': true,
+        });
+        for (const [key, file] of controls) {
+            settings.set(key, false);
+            await emit(key);
+            expect([root, wt].every(folder => !has(folder, file)), `${key} disabled`).toBe(true);
+            settings.set(key, true);
+            await emit(key);
+            expect([root, wt].every(folder => has(folder, file)), `${key} restored`).toBe(true);
+        }
+
+        settings.set('jarvis.provisioning.assets', { 'jarvis-kanban.board': false });
+        settings.set('jarvis.kanban.provision.board', false);
+        await emit('jarvis.kanban.provision.board');
+        expect([root, wt].every(folder => !has(folder, KANBAN_SKILL))).toBe(true);
+        settings.set('jarvis.kanban.provision.board', true);
+        await emit('jarvis.kanban.provision.board');
+        expect([root, wt].every(folder => !has(folder, KANBAN_SKILL))).toBe(true);
+
+        settings.set('jarvis.actor.autoProvision', false);
+        await emit('jarvis.actor.autoProvision');
+        expect([root, wt].every(folder => !has(folder, CORE_SKILL))).toBe(true);
+        settings.set('jarvis.actor.autoProvision', true);
+        await emit('jarvis.actor.autoProvision');
+        expect([root, wt].every(folder => hasAllCore(folder))).toBe(true);
+        settings.set('jarvis.kanban.autoProvision', false);
+        await emit('jarvis.kanban.autoProvision');
+        expect([root, wt].every(folder => !has(folder, KANBAN_RULE))).toBe(true);
+        settings.set('jarvis.kanban.autoProvision', true);
+        await emit('jarvis.kanban.autoProvision');
+        expect([root, wt].every(folder => has(folder, KANBAN_RULE))).toBe(true);
+        settings.set('jarvis.kanban.provision.yaml', false);
+        const disabling = emit('jarvis.kanban.provision.yaml');
+        settings.set('jarvis.kanban.provision.yaml', true);
+        const enabling = emit('jarvis.kanban.provision.yaml');
+        await Promise.all([disabling, enabling]);
+        expect([root, wt].every(folder => has(folder, KANBAN_RULE))).toBe(true);
+        for (const folder of [root, wt]) {
+            expect(fs.readFileSync(path.join(folder, '.github', 'skills', 'jarvis-kanban.board', 'notes.md'), 'utf8')).toBe('user');
+        }
+        registerActorProvisioning(context('core'), w.engine, false, log);
+        await Promise.all(pending.splice(0));
+        expect([root, wt].every(folder => !has(folder, path.join('.github', 'instructions', CORE_RULES[3])))).toBe(true);
+        expect(w.warnings).toEqual([]);
+    });
+
+    it('reapplies central overrides to registered Core and add-on assets in root and discovered worktrees', async () => {
+        const { root, actors } = makeRepo();
+        const wt = addWorktree(root, 'wt-a');
+        writeActor(actors, 'wt-a', 'Lead');
+        let overrides: unknown = {};
+        vi.spyOn(vscodeMock.workspace, 'getConfiguration').mockImplementation(() =>
+            ({ get: () => overrides }) as unknown as vscode.WorkspaceConfiguration);
+        const w = makeWindow(root, actors, new Map());
+        const core = { ...coreConfig(), excludeInstructions: ['jarvis-actor.resources.instructions.md'] };
+        await w.engine.provisionModuleAssets(w.ctx, core);
+        await w.engine.provisionModuleAssets(w.ctx, kanbanConfig());
+        await w.scanner.rescan();
+        await until(() => hasKanban(wt) && has(wt, CORE_SKILL), 'initial worktree provisioning');
+
+        for (const folder of [root, wt]) {
+            fs.writeFileSync(path.join(folder, '.github', 'skills', 'jarvis-actor-building-actor-skills', 'notes.md'), 'user');
+        }
+        overrides = {
+            ' jarvis-actor ': false,
+            ' jarvis-actor.memory.instructions.md ': true,
+            'jarvis-actor.kernel.instructions.md': 'not a boolean',
+            'jarvis-actor.resources.instructions.md': true,
+            'jarvis-kanban': false,
+            'jarvis-kanban.board': true,
+        };
+        await w.engine.reprovisionAll();
+        for (const folder of [root, wt]) {
+            expect(has(folder, path.join('.github', 'instructions', 'jarvis-actor.memory.instructions.md'))).toBe(true);
+            expect(has(folder, path.join('.github', 'instructions', 'jarvis-actor.kernel.instructions.md'))).toBe(false);
+            expect(has(folder, path.join('.github', 'instructions', 'jarvis-actor.resources.instructions.md'))).toBe(false);
+            expect(has(folder, CORE_SKILL)).toBe(false);
+            expect(fs.readFileSync(path.join(folder, '.github', 'skills', 'jarvis-actor-building-actor-skills', 'notes.md'), 'utf8')).toBe('user');
+            expect(has(folder, KANBAN_RULE)).toBe(false);
+            expect(has(folder, KANBAN_SKILL)).toBe(true);
+        }
+
+        overrides = { 'jarvis-kanban': true, 'jarvis-kanban.board': false };
+        await w.engine.reprovisionAll();
+        for (const folder of [root, wt]) {
+            expect(has(folder, CORE_SKILL)).toBe(true);
+            expect(has(folder, KANBAN_RULE)).toBe(true);
+            expect(has(folder, KANBAN_SKILL)).toBe(false);
+        }
+
+        overrides = { 'jarvis-actor': true, 'jarvis-actor.memory.instructions.md': true };
+        await w.engine.provisionModuleAssets(w.ctx, { ...core, enabled: false });
+        for (const folder of [root, wt]) {
+            expect(has(folder, CORE_SKILL)).toBe(false);
+            expect(has(folder, path.join('.github', 'instructions', 'jarvis-actor.memory.instructions.md'))).toBe(false);
+        }
+        await w.engine.provisionModuleAssets(w.ctx, core);
+        overrides = {};
+        await w.engine.reprovisionAll();
+        for (const folder of [root, wt]) {
+            expect(has(folder, CORE_SKILL)).toBe(true);
+            expect(hasKanban(folder)).toBe(true);
+        }
+    });
+
     it('provisions root and an existing worktree with an Actor, keeps user files, and Git sees no change', async () => {
         const { root, actors } = makeRepo();
         const wtA = addWorktree(root, 'wt-a');
@@ -461,8 +816,8 @@ describe('wiring that the unit harness cannot activate (SPEC_MOD_SKILL_PROVISION
     });
 
     it('registers Core assets through the engine and Kanban through the add-on API, both with their opt-out flag', () => {
-        expect(ext).toMatch(/engine\.provisionModuleAssets\(context, \{\s*namespace: 'jarvis-actor',[\s\S]*?enabled: actorProvisionEnabled/);
-        expect(read('packages/kanban/src/extension.ts')).toMatch(/api\.provisionModuleAssets\(context, \{\s*namespace: 'jarvis-kanban',[\s\S]*?enabled: autoProvision/);
+        expect(ext).toContain('registerActorProvisioning(context, engine, resourcesEnabled, log)');
+        expect(read('packages/kanban/src/extension.ts')).toContain('registerKanbanProvisioning(context, api, log)');
     });
 });
 

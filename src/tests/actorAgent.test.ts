@@ -311,8 +311,8 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
 
         for (const invariant of [
             'jarvis_sendMessage', 'jarvis_receiveMessage', '**RECEIVE:**', 'remaining === 0',
-            'preserve each sender', '**SEND:**', '**RESPOND:**', 'commit your own files',
-            'push is only backup', 'Escalate blockers', 'Do not improvise',
+            'preserve each sender', '**SEND:**', '**RESPOND:**',
+            'Escalate blockers', 'Do not improvise',
             "Never change another actor's state directly",
             'involve the user', 'No blame', 'Respect collaborators', 'Reflect before responding',
             'potentially stale context', 'constructive dissent', 'reasoning and evidence', 'even without certainty',
@@ -325,13 +325,14 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
             'companion nodes', 'routing files', 'reachable from `context.md`', 'relative links',
             'never absolute paths or `..` escapes', 'move rather than copy',
             'Delete obsolete child files', 'cue to move a topic', 'do not turn the cue into a quota',
-            'Commit changed memory nodes together',
-            'Never push unless instructed', 'Only the owning actor',
+            'Only the owning actor',
             'skills/<name>/SKILL.md', '## Actor-Skills', 'mirroring frontmatter', 'observed steps only',
             'no secrets', '`.github/skills/`',
         ]) {
             expect(memory, invariant).toContain(invariant);
         }
+        expect(kernel).not.toMatch(/\b(commit|push)\b/i);
+        expect(memory).not.toMatch(/\b(commit|push)\b/i);
         for (const invariant of [
             'settled facts', 'open points as open', 'who decides',
             'reason beside each material claim', 'Make an artifact before claiming it exists',

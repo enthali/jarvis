@@ -28,7 +28,7 @@ import { DEFAULT_INIT_PROMPT } from './engine/sessions/actorStartupPrompt';
 import { checkForUpdates } from './engine/core/updateCheck';
 import { removeLegacyHookFiles } from './engine/core/legacyHookFiles';
 import { applyGitignore, setIgnoreManagerLogger } from './engine/core/gitignoreManager';
-import { setAssetProvisioningLogger } from './engine/core/assetProvisioning';
+import { readAssetProvisioningOverrides, setAssetProvisioningLogger } from './engine/core/assetProvisioning';
 import { announceIfNewVersion, showReleaseNotes } from './engine/core/releaseNotes';
 import { ActorScanner, ActorEntry, ambiguousActorMessage } from './engine/actors/actorScanner';
 import { actorWorkingFolder } from './engine/actors/actorWorktree';
@@ -53,6 +53,68 @@ let ahpClient: AhpClient | undefined;
 // Substitution helper for the start-up instruction (SPEC_ACTOR_INITPROMPT)
 function applyTemplate(template: string, vars: Record<string, string>): string {
     return template.replace(/\$\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+}
+
+export function registerActorProvisioning(
+    context: vscode.ExtensionContext,
+    engine: Pick<JarvisEngine, 'provisionModuleAssets'>,
+    resourcesEnabled: boolean,
+    log: Pick<vscode.LogOutputChannel, 'warn'>,
+): void {
+    const instructions = [
+        ['kernel', 'jarvis-actor.kernel.instructions.md'],
+        ['memory', 'jarvis-actor.memory.instructions.md'],
+        ['authoring', 'jarvis-actor.authoring.instructions.md'],
+        ['resources', 'jarvis-actor.resources.instructions.md'],
+    ] as const;
+    const assets = [...instructions, ['buildingActorSkills', 'jarvis-actor-building-actor-skills']] as const;
+    const readSettings = (): Map<string, boolean> => {
+        const settings = vscode.workspace.getConfiguration('jarvis.actor.provision');
+        return new Map(assets.map(([key]) => [key, settings.get<boolean>(key, true) !== false]));
+    };
+    let settings = readSettings();
+    const provision = (notifyUnownedAssets: readonly string[] = []): void => {
+        const excludeInstructions = instructions
+            .filter(([key]) => !settings.get(key) || (key === 'resources' && !resourcesEnabled))
+            .map(([, filename]) => filename);
+        const excludeSkills = !settings.get('buildingActorSkills')
+            ? ['jarvis-actor-building-actor-skills'] : [];
+        void engine.provisionModuleAssets(context, {
+            namespace: 'jarvis-actor',
+            instructionsSourceDir: context.asAbsolutePath('assets/instructions'),
+            skillsSourceDir: context.asAbsolutePath('assets/skills'),
+            enabled: vscode.workspace.getConfiguration('jarvis.actor').get<boolean>('autoProvision', true),
+            excludeInstructions,
+            excludeSkills,
+            notifyUnownedAssets,
+        }).catch(err => log.warn(`[AssetProvisioning] Actor provisioning failed: ${err instanceof Error ? err.message : err}`));
+    };
+    provision();
+    context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
+        if (event.affectsConfiguration('jarvis.actor.autoProvision') || event.affectsConfiguration('jarvis.actor.provision')) {
+            const next = readSettings();
+            const changed = assets.filter(([key]) => settings.get(key) !== next.get(key)).map(([, name]) => name);
+            settings = next;
+            provision(changed);
+        }
+    }));
+}
+
+export function registerCentralProvisioning(
+    context: vscode.ExtensionContext,
+    engine: Pick<JarvisEngine, 'reprovisionAll'>,
+    log: Pick<vscode.LogOutputChannel, 'warn'>,
+): void {
+    let previous = readAssetProvisioningOverrides();
+    context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
+        if (!event.affectsConfiguration('jarvis.provisioning.assets')) { return; }
+        const next = readAssetProvisioningOverrides();
+        const changed = [...new Set([...Object.keys(previous), ...Object.keys(next)])]
+            .filter(key => previous[key] !== next[key]);
+        previous = next;
+        void engine.reprovisionAll(changed).catch(err =>
+            log.warn(`[AssetProvisioning] Re-provisioning failed: ${err instanceof Error ? err.message : err}`));
+    }));
 }
 
 export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
@@ -182,14 +244,8 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     engine.setMessaging(resolveMessagesPath, () => messageProvider.reload());
     engine.setLogger(log);
 
-    const actorProvisionEnabled = vscode.workspace.getConfiguration('jarvis.actor').get<boolean>('autoProvision', true);
-    void engine.provisionModuleAssets(context, {
-        namespace: 'jarvis-actor',
-        instructionsSourceDir: context.asAbsolutePath('assets/instructions'),
-        skillsSourceDir: context.asAbsolutePath('assets/skills'),
-        enabled: actorProvisionEnabled,
-        excludeInstructions: resourcesEnabled ? [] : ['jarvis-actor.resources.instructions.md'],
-    });
+    registerActorProvisioning(context, engine, resourcesEnabled, log);
+    registerCentralProvisioning(context, engine, log);
 
     const activity = new ActorActivity(() => actorScanner.actors.map(actor => ({ id: actor.id, name: actor.name, workingFolder: workingFolderOf(actor) })), () => actorTreeProvider?.refresh());
 

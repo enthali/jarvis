@@ -280,6 +280,42 @@ function semanticValidate(data: {
 
 // ── Activation ─────────────────────────────────────────────────────────
 
+export function registerKanbanProvisioning(
+    context: vscode.ExtensionContext,
+    api: Pick<JarvisCoreApi, 'provisionModuleAssets'>,
+    log: Pick<vscode.LogOutputChannel, 'warn'>,
+): void {
+    const assets = [
+        ['yaml', 'jarvis-kanban.yaml.instructions.md'],
+        ['board', 'jarvis-kanban.board'],
+    ] as const;
+    const readSettings = (): Map<string, boolean> => {
+        const settings = vscode.workspace.getConfiguration('jarvis.kanban.provision');
+        return new Map(assets.map(([key]) => [key, settings.get<boolean>(key, true) !== false]));
+    };
+    let settings = readSettings();
+    const provision = (notifyUnownedAssets: readonly string[] = []): void => {
+        void api.provisionModuleAssets(context, {
+            namespace: 'jarvis-kanban',
+            skillsSourceDir: context.asAbsolutePath('assets/skills'),
+            instructionsSourceDir: context.asAbsolutePath('assets/instructions'),
+            enabled: vscode.workspace.getConfiguration('jarvis.kanban').get<boolean>('autoProvision', true),
+            excludeInstructions: !settings.get('yaml') ? ['jarvis-kanban.yaml.instructions.md'] : [],
+            excludeSkills: !settings.get('board') ? ['jarvis-kanban.board'] : [],
+            notifyUnownedAssets,
+        }).catch(err => log.warn(`[Kanban] Asset provisioning failed: ${err instanceof Error ? err.message : err}`));
+    };
+    provision();
+    context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
+        if (event.affectsConfiguration('jarvis.kanban.autoProvision') || event.affectsConfiguration('jarvis.kanban.provision')) {
+            const next = readSettings();
+            const changed = assets.filter(([key]) => settings.get(key) !== next.get(key)).map(([, name]) => name);
+            settings = next;
+            provision(changed);
+        }
+    }));
+}
+
 export function activate(context: vscode.ExtensionContext): void {
     const log = vscode.window.createOutputChannel('Jarvis Kanban', { log: true });
     context.subscriptions.push(log);
@@ -301,13 +337,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
     // ── Asset provisioning (SPEC_MOD_SKILL_PROVISION) ──────────────────
 
-    const autoProvision = vscode.workspace.getConfiguration('jarvis.kanban').get<boolean>('autoProvision', true);
-    void api.provisionModuleAssets(context, {
-        namespace: 'jarvis-kanban',
-        skillsSourceDir: context.asAbsolutePath('assets/skills'),
-        instructionsSourceDir: context.asAbsolutePath('assets/instructions'),
-        enabled: autoProvision,
-    });
+    registerKanbanProvisioning(context, api, log);
 
     // ── Commands ───────────────────────────────────────────────────────
 

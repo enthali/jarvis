@@ -44,6 +44,10 @@ export interface ModuleAssetConfig {
     instructionsSourceDir?: string;
     /** Instruction filenames to omit and remove from previously provisioned manifests. */
     excludeInstructions?: string[];
+    /** Skill folder names to omit and remove from previously provisioned manifests. */
+    excludeSkills?: string[];
+    /** Directly toggled asset names whose unowned files should be reported. */
+    notifyUnownedAssets?: readonly string[];
     /** Default true. False de-provisions — see SPEC_MOD_SKILL_MANIFEST. */
     enabled?: boolean;
 }

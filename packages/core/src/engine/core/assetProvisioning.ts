@@ -15,6 +15,30 @@ export function setAssetProvisioningLogger(logger: vscode.LogOutputChannel): voi
     log = logger;
 }
 
+export function readAssetProvisioningOverrides(): Record<string, boolean> {
+    const raw = vscode.workspace.getConfiguration('jarvis.provisioning').get<unknown>('assets', {});
+    const overrides: Record<string, boolean> = Object.create(null);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { return overrides; }
+    for (const [key, value] of Object.entries(raw)) {
+        const name = key.trim();
+        if (name && typeof value === 'boolean') { overrides[name] = value; }
+    }
+    return overrides;
+}
+
+export function warnUnownedAssets(paths: ReadonlySet<string>): void {
+    if (paths.size === 0) { return; }
+    void vscode.window.showWarningMessage(
+        `Jarvis left these existing files untouched: ${[...paths].join(', ')}. To use the versions bundled with Jarvis, move or rename these files, then enable the assets again.`,
+    ).then(undefined, err => log?.warn(`[AssetProvisioning] Cannot show collision warning: ${err instanceof Error ? err.message : err}`));
+}
+
+function isAssetEnabled(name: string, namespace: string, overrides: Record<string, boolean>): boolean {
+    if (Object.hasOwn(overrides, name)) { return overrides[name]; }
+    if (Object.hasOwn(overrides, namespace)) { return overrides[namespace]; }
+    return true;
+}
+
 /** Workspace-relative POSIX path from an absolute path. */
 function toRelPosix(absPath: string, root: string): string {
     return path.relative(root, absPath).split(path.sep).join('/');
@@ -32,7 +56,7 @@ function filesEqual(a: string, b: string): boolean {
 }
 
 /** List regular files recursively beneath `dir`, with relative paths. */
-function listFilesRecursive(dir: string, relative = ''): string[] {
+function listFilesRecursive(dir: string, relative = '', includeSymlinks = false): string[] {
     const files: string[] = [];
     let entries: fs.Dirent[];
     try { entries = fs.readdirSync(path.join(dir, relative), { withFileTypes: true }); }
@@ -43,8 +67,8 @@ function listFilesRecursive(dir: string, relative = ''): string[] {
     for (const entry of entries) {
         const child = path.join(relative, entry.name);
         if (entry.isDirectory()) {
-            files.push(...listFilesRecursive(dir, child));
-        } else if (entry.isFile()) {
+            files.push(...listFilesRecursive(dir, child, includeSymlinks));
+        } else if (entry.isFile() || (includeSymlinks && entry.isSymbolicLink())) {
             files.push(child);
         }
     }
@@ -193,7 +217,8 @@ function serialized(key: string, work: () => Promise<void>): Promise<void> {
 export async function provisionModuleAssets(
     ctx: vscode.ExtensionContext,
     config: ModuleAssetConfig,
-    targetDir?: string
+    targetDir?: string,
+    collisionPaths?: Set<string>,
 ): Promise<void> {
     // Step 1: target folder
     const workspaceRoot = getWorkspaceRoot();
@@ -209,20 +234,24 @@ export async function provisionModuleAssets(
     }
 
     const manifestKey = MANIFEST_KEY_PREFIX + config.namespace + (isRootTarget ? '' : '@' + normalizedTargetKey(root));
-    return serialized(manifestKey, () => provisionTarget(ctx, config, root, manifestKey));
+    const collisions = collisionPaths ?? new Set<string>();
+    await serialized(manifestKey, () => provisionTarget(ctx, config, root, manifestKey, collisions));
+    if (!collisionPaths) { warnUnownedAssets(collisions); }
 }
 
 async function provisionTarget(
     ctx: vscode.ExtensionContext,
     config: ModuleAssetConfig,
     root: string,
-    manifestKey: string
+    manifestKey: string,
+    collisions: Set<string>,
 ): Promise<void> {
     const previousManifest: string[] = ctx.workspaceState.get(manifestKey, []);
     const skillPrefixes = [`${config.namespace}-`, `${config.namespace}.`];
     const instructionPrefix = `${config.namespace}.`;
     const skillsTargetDir = path.join(root, '.github', 'skills');
     const instrTargetDir = path.join(root, '.github', 'instructions');
+    const overrides = readAssetProvisioningOverrides();
     const skillEntries = config.skillsSourceDir ? listSubdirs(config.skillsSourceDir) : [];
     const instrEntries = config.instructionsSourceDir ? listFiles(config.instructionsSourceDir) : [];
     const bundleTargets = new Set<string>();
@@ -236,9 +265,11 @@ async function provisionTarget(
             }
         } catch (err) {
             log?.warn(`[AssetProvisioning] Cannot read bundled skill "${name}": ${err instanceof Error ? err.message : String(err)}`);
-            for (const rel of previousManifest) {
-                const owned = path.resolve(root, rel.split('/').join(path.sep));
-                if (owned === skillRoot || isUnder(skillRoot, owned)) { bundleReadRetained.add(rel); }
+            if (!config.excludeSkills?.includes(name) && isAssetEnabled(name, config.namespace, overrides)) {
+                for (const rel of previousManifest) {
+                    const owned = path.resolve(root, rel.split('/').join(path.sep));
+                    if (owned === skillRoot || isUnder(skillRoot, owned)) { bundleReadRetained.add(rel); }
+                }
             }
         }
     }
@@ -248,6 +279,45 @@ async function provisionTarget(
     }
     const inspection = ownedManifestFiles(previousManifest, root, bundleTargets);
     const previousOwnedFiles = inspection.files;
+    const notified = new Set(config.notifyUnownedAssets ?? []);
+    const collectUnowned = (file: string): void => {
+        const absolute = path.resolve(file);
+        const uncertain = inspection.retained.some(rel => {
+            const retained = path.resolve(root, rel.split('/').join(path.sep));
+            return retained === absolute || isUnder(retained, absolute);
+        });
+        if (uncertain || previousOwnedFiles.has(absolute)) { return; }
+        try {
+            fs.lstatSync(absolute);
+            collisions.add(`${toRelPosix(absolute, root)} (in ${root})`);
+        } catch (err) {
+            if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+                log?.warn(`[AssetProvisioning] Cannot inspect ${toRelPosix(absolute, root)} for collisions: ${err instanceof Error ? err.message : err}`);
+            }
+        }
+    };
+    for (const name of instrEntries) {
+        if (notified.has(name) && name.startsWith(instructionPrefix)) {
+            collectUnowned(path.join(instrTargetDir, name));
+        }
+    }
+    for (const name of skillEntries) {
+        if (!notified.has(name) || !skillPrefixes.some(prefix => name.startsWith(prefix))) { continue; }
+        const skillRoot = path.join(skillsTargetDir, name);
+        try {
+            if (fs.lstatSync(skillRoot).isDirectory()) {
+                for (const relative of listFilesRecursive(skillRoot, '', true)) {
+                    collectUnowned(path.join(skillRoot, relative));
+                }
+            } else {
+                collectUnowned(skillRoot);
+            }
+        } catch (err) {
+            if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+                log?.warn(`[AssetProvisioning] Cannot inspect skill "${name}" for collisions: ${err instanceof Error ? err.message : err}`);
+            }
+        }
+    }
     const retainedManifest = [...new Set([
         ...inspection.retained,
         ...(config.enabled === false ? [] : bundleReadRetained),
@@ -274,6 +344,7 @@ async function provisionTarget(
             log?.warn(`[AssetProvisioning] Skipping skill "${name}" — does not start with "${skillPrefixes.join('" or "')}".`);
             continue;
         }
+        if (config.excludeSkills?.includes(name) || !isAssetEnabled(name, config.namespace, overrides)) { continue; }
         const srcDir = path.join(config.skillsSourceDir!, name);
         const destDir = path.join(skillsTargetDir, name);
         try {
@@ -290,6 +361,7 @@ async function provisionTarget(
             log?.warn(`[AssetProvisioning] Skipping instruction "${name}" — does not start with "${instructionPrefix}".`);
             continue;
         }
+        if (!isAssetEnabled(name, config.namespace, overrides)) { continue; }
         const srcFile = path.join(config.instructionsSourceDir!, name);
         const destFile = path.join(instrTargetDir, name);
         const relPosix = toRelPosix(destFile, root);

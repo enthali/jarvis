@@ -67,7 +67,7 @@ describe('SPEC_RES_VIEW: Resources sidebar tree', () => {
         expect(extension).toContain("resourceStore!.removeFromQueue");
         expect(extension).toContain("const resourcesEnabled = cfg.get<boolean>('resources.enabled', true)");
         expect(extension).toMatch(/\.\.\.\(resourceStore \? createResourceTools/);
-        expect(extension).toContain("excludeInstructions: resourcesEnabled ? [] : ['jarvis-actor.resources.instructions.md']");
+        expect(extension).toContain("key === 'resources' && !resourcesEnabled");
         expect(extension).toContain('resourceStoreCleanup?.removeResourceCatalog');
         expect(extension).toMatch(/const resourceStore = resourcesEnabled \? new ResourceStore/);
         expect(extension).toMatch(/const resourcesView = resourceProvider\s+\? vscode\.window\.createTreeView/);

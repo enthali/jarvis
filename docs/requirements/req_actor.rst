@@ -975,9 +975,11 @@ Actor Requirements
        skill identifier matching its folder name) and SHALL provision it into
        ``.github/skills/jarvis-actor-building-actor-skills/`` (and worktree
        targets) via ``provisionModuleAssets`` under namespace ``jarvis-actor``,
-       gated by ``jarvis.actor.autoProvision`` (removing only manifest-owned
-       files cleanly when ``false``; separate per-skill opt-out is deferred to
-       a follow-up Change).
+       gated by ``jarvis.actor.autoProvision`` and
+       ``jarvis.actor.provision.buildingActorSkills`` (removing only
+       manifest-owned files cleanly when ``false``) and subject to central
+       per-asset and per-namespace overrides in ``jarvis.provisioning.assets``
+       (``REQ_MOD_SKILL_OPTOUT`` AC-5..AC-9).
      * The convention SHALL also be surfaced to every Actor via a concise rule
        in the bundled ``jarvis-actor.memory.instructions.md`` (within the
        combined conciseness budget of ``REQ_MOD_ACTORRULES`` AC-9) and

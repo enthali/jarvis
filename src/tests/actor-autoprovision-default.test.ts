@@ -1,6 +1,6 @@
 /**
  * REQ_MOD_ACTORRULES AC-3 / SPEC_MOD_ACTORRULES AC-1..AC-3: jarvis.actor.autoProvision defaults to true
- * in the manifest and in the runtime fallback; unset provisions the bundled files, explicit false removes them.
+ * in the runtime fallback; unset provisions the bundled files, explicit false removes them.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
@@ -73,11 +73,55 @@ function fakeContext(): vscode.ExtensionContext {
 }
 
 describe('jarvis.actor.autoProvision defaults to true', () => {
-    it('manifest default is true and the runtime fallback is true', () => {
-        expect(manifest.contributes.configuration.flatMap((c: { properties: Record<string, unknown> }) => Object.entries(c.properties))
-            .find(([k]: [string, unknown]) => k === 'jarvis.actor.autoProvision')[1].default).toBe(true);
+    it('hides the legacy master setting while retaining its true runtime fallback', () => {
+        expect(manifest.contributes.configuration.flatMap((c: { properties: Record<string, unknown> }) => Object.keys(c.properties)))
+            .not.toContain('jarvis.actor.autoProvision');
+        const kanban = JSON.parse(fs.readFileSync(path.join(root, 'packages', 'kanban', 'package.json'), 'utf8'));
+        expect(kanban.contributes.configuration.properties['jarvis.kanban.autoProvision']).toBeUndefined();
         expect(extensionSrc).toMatch(/getConfiguration\('jarvis\.actor'\)\.get<boolean>\('autoProvision', true\)/);
         expect(extensionSrc).toContain("skillsSourceDir: context.asAbsolutePath('assets/skills')");
+    });
+
+    it('declares the central boolean map and wires its change event to reprovisioning', () => {
+        const actors = manifest.contributes.configuration.find((c: { title: string }) => c.title === 'Actors');
+        expect(actors.properties['jarvis.provisioning.assets']).toMatchObject({
+            type: 'object', default: {}, additionalProperties: { type: 'boolean' },
+        });
+        expect(extensionSrc).toMatch(/affectsConfiguration\('jarvis\.provisioning\.assets'\)[\s\S]*?engine\.reprovisionAll\(changed\)/);
+    });
+
+    it('contributes one enabled checkbox for each Core and Kanban asset', () => {
+        const actors = manifest.contributes.configuration.find((c: { title: string }) => c.title === 'Actors');
+        for (const name of ['kernel', 'memory', 'authoring', 'resources', 'buildingActorSkills']) {
+            expect(actors.properties[`jarvis.actor.provision.${name}`]).toMatchObject({ type: 'boolean', default: true });
+        }
+        const kanban = JSON.parse(fs.readFileSync(path.join(root, 'packages', 'kanban', 'package.json'), 'utf8'));
+        for (const name of ['yaml', 'board']) {
+            expect(kanban.contributes.configuration.properties[`jarvis.kanban.provision.${name}`])
+                .toMatchObject({ type: 'boolean', default: true });
+        }
+        expect(actors.properties['jarvis.kanban.provision.yaml']).toBeUndefined();
+        expect(actors.properties['jarvis.kanban.provision.board']).toBeUndefined();
+    });
+
+    it('ignores malformed and inherited central entries', async () => {
+        const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'actor-provision-invalid-'));
+        try {
+            mockWorkspace(ws);
+            let overrides: unknown = Object.create({ 'jarvis-actor': false });
+            vi.spyOn(vscode.workspace, 'getConfiguration').mockImplementation(() =>
+                ({ get: () => overrides }) as unknown as vscode.WorkspaceConfiguration);
+            const ctx = fakeContext();
+            const config = { namespace: 'jarvis-actor', instructionsSourceDir: instructionSourceDir };
+            const rule = path.join(ws, '.github', 'instructions', 'jarvis-actor.memory.instructions.md');
+            for (const value of [overrides, { 'jarvis-actor': 'false', 'jarvis-actor.memory.instructions.md': 0 }, [], null]) {
+                overrides = value;
+                await provisionModuleAssets(ctx, config);
+                expect(fs.existsSync(rule)).toBe(true);
+            }
+        } finally {
+            fs.rmSync(ws, { recursive: true, force: true });
+        }
     });
 
     it('unset setting provisions the bundled files; explicit false removes exactly those and keeps others', async () => {
@@ -169,6 +213,12 @@ describe('jarvis.actor.autoProvision defaults to true', () => {
             expect(fs.readFileSync(skillFile, 'utf8')).toBe('user owned');
             expect(state.get('jarvis.provisioned.jarvis-actor')).not.toContain('.github/skills/jarvis-actor-building-actor-skills/SKILL.md');
 
+            let overrides = { 'jarvis-actor-building-actor-skills': false };
+            vi.spyOn(vscode.workspace, 'getConfiguration').mockImplementation(() =>
+                ({ get: () => overrides }) as unknown as vscode.WorkspaceConfiguration);
+            await provisionModuleAssets(ctx, config);
+            expect(fs.readFileSync(skillFile, 'utf8')).toBe('user owned');
+            overrides = { 'jarvis-actor-building-actor-skills': true };
             fs.unlinkSync(skillFile);
             await provisionModuleAssets(ctx, config);
             fs.writeFileSync(path.join(skillDir, 'notes.md'), 'user sibling');
@@ -240,6 +290,38 @@ describe('jarvis.actor.autoProvision defaults to true', () => {
             });
 
             expect(fs.existsSync(skillFile)).toBe(false);
+            expect(fs.readFileSync(path.join(skillDir, 'notes.md'), 'utf8')).toBe('user sibling');
+            expect(state.get('jarvis.provisioned.jarvis-actor')).toEqual([]);
+        } finally {
+            fs.rmSync(ws, { recursive: true, force: true });
+        }
+    });
+
+    it('uses the full bundle to safely de-provision an excluded legacy skill despite a central true', async () => {
+        const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'actor-skill-central-off-'));
+        try {
+            mockWorkspace(ws);
+            const relDir = '.github/skills/jarvis-actor-building-actor-skills';
+            const skillDir = path.join(ws, relDir);
+            fs.mkdirSync(skillDir, { recursive: true });
+            fs.writeFileSync(path.join(skillDir, 'SKILL.md'), 'old bundled');
+            fs.writeFileSync(path.join(skillDir, 'notes.md'), 'user sibling');
+            const state = new Map<string, unknown>([['jarvis.provisioned.jarvis-actor', [relDir]]]);
+            const ctx = {
+                workspaceState: {
+                    get: (k: string, d?: unknown) => state.has(k) ? state.get(k) : d,
+                    update: async (k: string, v: unknown) => { state.set(k, v); },
+                },
+            } as unknown as vscode.ExtensionContext;
+            vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({
+                get: () => ({ 'jarvis-actor-building-actor-skills': true }),
+            } as unknown as vscode.WorkspaceConfiguration);
+            await provisionModuleAssets(ctx, {
+                namespace: 'jarvis-actor',
+                skillsSourceDir: skillSourceDir,
+                excludeSkills: ['jarvis-actor-building-actor-skills'],
+            });
+            expect(fs.existsSync(path.join(skillDir, 'SKILL.md'))).toBe(false);
             expect(fs.readFileSync(path.join(skillDir, 'notes.md'), 'utf8')).toBe('user sibling');
             expect(state.get('jarvis.provisioned.jarvis-actor')).toEqual([]);
         } finally {
@@ -444,6 +526,25 @@ describe('jarvis.actor.autoProvision defaults to true', () => {
             expect(fs.readFileSync(skillFile, 'utf8')).toBe('user replacement');
             expect(state.get('jarvis.provisioned.jarvis-actor')).toEqual([]);
             expect(warnings.some(line => line.includes('jarvis-actor-building-actor-skills'))).toBe(true);
+        } finally {
+            fs.rmSync(ws, { recursive: true, force: true });
+        }
+    });
+
+    it('removes previously owned excluded skill files even if the bundle becomes unreadable', async () => {
+        const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'actor-skill-exclude-unreadable-'));
+        try {
+            mockWorkspace(ws);
+            const ctx = fakeContext();
+            const config = { namespace: 'jarvis-actor', skillsSourceDir: skillSourceDir };
+            const skill = path.join(ws, '.github', 'skills', 'jarvis-actor-building-actor-skills', 'SKILL.md');
+            await provisionModuleAssets(ctx, config);
+            readdirFault.target = path.resolve(skillSourceDir, 'jarvis-actor-building-actor-skills');
+            await provisionModuleAssets(ctx, { ...config, excludeSkills: ['jarvis-actor-building-actor-skills'] });
+            expect(fs.existsSync(skill)).toBe(false);
+            readdirFault.target = undefined;
+            await provisionModuleAssets(ctx, config);
+            expect(fs.existsSync(skill)).toBe(true);
         } finally {
             fs.rmSync(ws, { recursive: true, force: true });
         }

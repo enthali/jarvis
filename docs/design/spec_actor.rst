@@ -1753,8 +1753,10 @@ Actor Design Specifications
      hygiene, and separation/migration with ``.github/skills/``.
    * Provisioned to ``.github/skills/jarvis-actor-building-actor-skills/SKILL.md``
      (workspace root and existing/activated worktrees) via
-     ``SPEC_MOD_ACTORRULES`` under ``jarvis.actor.autoProvision`` (Option A —
-     separate per-skill opt-out is deferred to a follow-up Change).
+     ``SPEC_MOD_ACTORRULES`` under ``jarvis.actor.autoProvision`` and
+     ``jarvis.actor.provision.buildingActorSkills``, subject to central
+     per-asset and per-namespace overrides in ``jarvis.provisioning.assets``
+     (``REQ_MOD_SKILL_OPTOUT`` AC-5..AC-9).
 
    **Bundled Core instruction update (``packages/core/assets/instructions/jarvis-actor.memory.instructions.md``):**
 
@@ -1783,9 +1785,14 @@ Actor Design Specifications
 
    **Explicit non-changes:**
 
-   * No new settings (``jarvis.actor.autoProvision`` governs the full
-     ``jarvis-actor`` namespace; per-skill toggle deferred to a follow-up
-     Change).
+   * No Actor-Skills-specific settings outside the standard per-asset
+     provisioning checkbox ``jarvis.actor.provision.buildingActorSkills``
+     (``jarvis.actor.autoProvision`` governs the full ``jarvis-actor``
+     namespace as the higher-priority module gate,
+     ``jarvis.actor.provision.buildingActorSkills`` provides the clickable
+     Settings UI toggle, and Core's central ``jarvis.provisioning.assets``
+     setting governs per-asset and per-namespace overrides per
+     ``REQ_MOD_SKILL_OPTOUT``).
    * No new UI views, commands, tree nodes, or language model tools.
 
    **Acceptance Criteria:**

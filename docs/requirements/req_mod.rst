@@ -222,12 +222,13 @@ Modular Delivery Requirements
    :links: US_MOD_SKILL_PROVISION
 
    **Description:**
-   Whether a module's asset provisioning is user-controllable is the **module's**
-   decision, not the core helper's. Some modules' assets are functionally required
-   (e.g. without its skill, an agent does not know how to read or write a module's
-   data files), so a mandatory global opt-out would break them. The core helper
-   therefore provides only the *mechanism* — an ``enabled`` flag — and each module
-   decides whether to expose it as a user setting.
+   Each module decides whether to expose a dedicated namespace-level
+   ``autoProvision`` setting (and its default) via the helper's ``enabled``
+   flag. In addition, ``packages/core`` provides a central generic override map
+   (``jarvis.provisioning.assets``) that allows users to selectively disable or
+   re-enable individual instructions, skills, or namespaces per workspace
+   without requiring module-specific settings in Core or disabling all
+   provisioning globally (preserving ``REQ_MOD_ZEROTRACE``).
 
    **Acceptance Criteria:**
 
@@ -264,9 +265,100 @@ Modular Delivery Requirements
      - Optional and delivered only on request — default ``false``, so a
        workspace receives nothing it did not ask for. No module uses this
        today.
-   * AC-5: The core helper SHALL NOT read any configuration setting itself — the
-     calling module supplies the value. This keeps ``REQ_MOD_ZEROTRACE`` intact:
-     no setting for an uninstalled module exists anywhere.
+   * AC-5: The core helper SHALL NOT read any module-specific configuration
+     setting — each calling module supplies its own ``enabled`` value, keeping
+     ``REQ_MOD_ZEROTRACE`` intact (no setting for an uninstalled module exists
+     in ``packages/core/package.json``). The core helper SHALL read only the
+     central generic ``jarvis.provisioning.assets`` setting (object map of
+     ``Record<string, boolean>``, default ``{}``, contributed by
+     ``packages/core`` in the ``Actors`` settings group per ``REQ_CFG_GROUPS``),
+     which applies uniformly to Core and every add-on provisioning through
+     ``provisionModuleAssets``.
+   * AC-6: When ``config.enabled`` is not ``false``, each bundled instruction
+     (by filename, e.g. ``jarvis-actor.memory.instructions.md``) and skill (by
+     folder name, e.g. ``jarvis-actor-building-actor-skills``,
+     ``jarvis-kanban.board``) SHALL be evaluated with the following precedence:
+
+     1. ``config.enabled === false`` disables the entire namespace (highest
+        precedence; runs de-provisioning per AC-2).
+     2. ``config.excludeInstructions`` and ``config.excludeSkills`` (from
+        feature gates such as ``jarvis.resources.enabled === false`` or
+        per-asset boolean settings set to ``false`` per AC-9) exclude matching
+        instruction filenames or skill folder names regardless of
+        ``jarvis.provisioning.assets``.
+     3. An explicit boolean entry for the exact asset name in
+        ``jarvis.provisioning.assets`` (``true`` enables, ``false`` disables)
+        takes precedence over an explicit boolean entry for
+        ``config.namespace``.
+     4. An explicit boolean entry for ``config.namespace`` in
+        ``jarvis.provisioning.assets`` applies to every asset in that namespace
+        lacking a per-asset entry.
+     5. Any omitted asset or non-boolean entry defaults to ``true`` (enabled).
+   * AC-7: Disabling an individual asset or namespace via
+     ``jarvis.provisioning.assets`` SHALL omit it from the effective bundle so
+     orphan cleanup (``REQ_MOD_SKILL_ORPHAN``) removes any previously
+     manifest-owned copy (and prunes empty skill subdirectories) across the
+     workspace root and every discovered worktree while leaving unowned user
+     files untouched. Setting an entry to ``true`` restores affected
+     provisioned assets whenever no higher-precedence setting in AC-6 disables
+     them (exact asset entries override namespace entries, and module-level
+     gates or per-asset checkboxes override both); removing a key falls back to
+     the next applicable setting in AC-6 (such as the enclosing namespace entry
+     or the default ``true``) and restores the asset only when effective
+     provisioning permits it.
+   * AC-8: Changing ``jarvis.provisioning.assets`` SHALL trigger re-provisioning
+     of Core and every registered add-on module across the workspace root and
+     every discovered worktree without requiring a VS Code window reload.
+   * AC-9: Every package that bundles provisioned assets SHALL contribute one
+     boolean setting (default ``true``) per bundled instruction and skill in
+     its own ``contributes.configuration`` group (``Actors`` in
+     ``packages/core/package.json`` per ``REQ_CFG_GROUPS``; each add-on in its
+     own manifest group, preserving ``REQ_MOD_ZEROTRACE``), named
+     ``jarvis.<namespace-tail>.provision.<slug>``:
+
+     * Core (``jarvis-actor``): ``jarvis.actor.provision.kernel``
+       (``jarvis-actor.kernel.instructions.md``),
+       ``jarvis.actor.provision.memory``
+       (``jarvis-actor.memory.instructions.md``),
+       ``jarvis.actor.provision.authoring``
+       (``jarvis-actor.authoring.instructions.md``),
+       ``jarvis.actor.provision.resources``
+       (``jarvis-actor.resources.instructions.md``), and
+       ``jarvis.actor.provision.buildingActorSkills``
+       (``jarvis-actor-building-actor-skills``).
+     * Kanban (``jarvis-kanban``): ``jarvis.kanban.provision.yaml``
+       (``jarvis-kanban.yaml.instructions.md``) and
+       ``jarvis.kanban.provision.board`` (``jarvis-kanban.board``).
+
+     Each setting renders as its own clickable checkbox in the VS Code Settings
+     UI; unchecking it (``false``) excludes that asset via
+     ``excludeInstructions`` or ``excludeSkills`` (AC-6 step 2) and removes any
+     previously manifest-owned copy; re-checking it (``true``) restores the
+     asset whenever no other gate in AC-6 disables it. Packages that contribute
+     these per-asset checkboxes (Core and Kanban) SHALL omit
+     ``jarvis.<namespace-tail>.autoProvision`` from
+     ``contributes.configuration`` so no namespace-level Auto Provision switch
+     competes with the individual controls in the Settings UI, while continuing
+     to read ``jarvis.<namespace-tail>.autoProvision`` at runtime (default
+     ``true``) so any existing explicit ``false`` opt-out in ``settings.json``
+     remains honoured (AC-6 step 1). Changing any
+     ``jarvis.<namespace-tail>.autoProvision`` or
+     ``jarvis.<namespace-tail>.provision.*`` setting SHALL immediately
+     re-provision that module across the workspace root and every discovered
+     worktree without requiring a window reload.
+   * AC-10: When a direct per-asset toggle (changing a
+     ``jarvis.<namespace-tail>.provision.<slug>`` checkbox or a per-asset key
+     in ``jarvis.provisioning.assets``) leaves one or more existing unowned
+     files (files not recorded in the provisioning manifest) untouched —
+     whether skipping overwrite on enable or skipping removal on disable —
+     Jarvis SHALL display one deduplicated visible notification
+     (``vscode.window.showWarningMessage``) with the wording:
+     ``Jarvis left these existing files untouched: <paths>. To use the versions bundled with Jarvis, move or rename these files, then enable the assets again.``
+     (naming the untouched relative path(s) without implying a content
+     comparison, as triggering is strictly by manifest ownership). Background
+     activation, worktree discovery, and toggling an unrelated asset SHALL NOT
+     display collision notifications (preserving ``SPEC_MOD_SKILL_PROVISION``
+     AC-6).
 
 
 .. req:: Actor Rule Set Delivery
@@ -294,14 +386,14 @@ Modular Delivery Requirements
       * - Asset
         - Content baseline
       * - ``instructions/jarvis-actor.kernel.instructions.md``
-        - Concise actor kernel rules: local memory ownership, messaging
-          (``jarvis_sendMessage`` / ``jarvis_receiveMessage``), clean-tree
-          commit discipline, escalation, and all four culture principles
+        - Concise, Git-agnostic actor kernel rules: local memory ownership,
+          messaging (``jarvis_sendMessage`` / ``jarvis_receiveMessage``),
+          escalation, and all four culture principles
           (``REQ_MOD_ACTORRULES`` AC-9)
       * - ``instructions/jarvis-actor.memory.instructions.md``
-        - Concise actor memory checklist: memory-first lookup, storage bar,
-          format, recursive scaling under ``memory/``, graph hygiene, commit
-          discipline, own-memory-only ownership, and the private Actor-Skills
+        - Concise, Git-agnostic actor memory checklist: memory-first lookup,
+          storage bar, format, recursive scaling under ``memory/``, graph
+          hygiene, own-memory-only ownership, and the private Actor-Skills
           convention (``REQ_MOD_ACTORRULES`` AC-9, ``REQ_ACTOR_SKILLS``)
       * - ``instructions/jarvis-actor.authoring.instructions.md``
         - Concise Core-generic authoring rules: settled facts, reasons with
@@ -326,17 +418,21 @@ Modular Delivery Requirements
      copies as product-generated rather than user source. Both conventions are
      satisfied by ``jarvis-<namespace-tail>.<topic>.instructions.md`` for
      instructions and ``jarvis-<namespace-tail>-<slug>/`` for skills.
-   * AC-3: ``packages/core`` SHALL contribute
-     ``jarvis.actor.autoProvision`` (boolean, **default** ``true``) per
-     ``REQ_MOD_SKILL_OPTOUT`` AC-4/AC-4a, and pass it as ``enabled``. The
-     runtime fallback when the setting is unread SHALL equal the contributed
-     default. Default ``true`` so users receive the actor rules and bundled
-     meta-skill without per-workspace setup; workspaces that do not run actors
-     opt out by setting ``false`` (``US_MOD_ACTORRULES`` AC-3).
+   * AC-3: ``packages/core`` SHALL omit ``jarvis.actor.autoProvision`` from
+     ``contributes.configuration`` (so no namespace-level Auto Provision switch
+     competes with the five ``jarvis.actor.provision.*`` checkboxes per
+     ``REQ_MOD_SKILL_OPTOUT`` AC-9), while continuing to read
+     ``jarvis.actor.autoProvision`` at runtime with fallback ``true`` and pass
+     it as ``enabled`` so workspaces without an explicit opt-out receive the
+     actor rules and bundled meta-skill by default and workspaces with an
+     existing explicit ``"jarvis.actor.autoProvision": false`` in
+     ``settings.json`` remain opted out (``US_MOD_ACTORRULES`` AC-3).
    * AC-4: Core's ``activate()`` SHALL call ``provisionModuleAssets`` with both
      ``instructionsSourceDir`` (``assets/instructions``) and
      ``skillsSourceDir`` (``assets/skills``) under namespace ``jarvis-actor``,
-     gated together by ``jarvis.actor.autoProvision``.
+     passing the runtime-read ``jarvis.actor.autoProvision`` as ``enabled`` and
+     passing unchecked ``jarvis.actor.provision.*`` assets via
+     ``excludeInstructions`` / ``excludeSkills``.
    * AC-5: With the setting ``false``, no file or skill folder SHALL be written
      into the workspace, and any previously provisioned ``jarvis-actor.*``
      instruction file or skill folder SHALL be removed
@@ -371,14 +467,14 @@ Modular Delivery Requirements
        instructions or authority; request action, decisions, or clarification
        via ``SEND`` and never modify another actor's state); covers ``SEND``,
        ``RECEIVE`` (drain until ``remaining === 0``), and ``RESPOND``;
-       clean-tree commit discipline (commit distributes work, push is backup;
-       commit own files before SEND/RESPOND or going idle); escalation
-       (surface discrepancies with conflicting sources and own assessment,
-       involve the user when unresolved); and all four culture principles (no
-       blame, respect, reflect before responding, and constructive dissent —
-       surface material disagreements with reasoning and evidence whenever the
-       actor believes another actor or the user is mistaken, without requiring
-       certainty).
+       contains no Git commit or push rules (version-control rules belong to
+       Git-backed process or repository instructions, not the core actor
+       kernel); covers escalation (surface discrepancies with conflicting
+       sources and own assessment, involve the user when unresolved); and all
+       four culture principles (no blame, respect, reflect before responding,
+       and constructive dissent — surface material disagreements with reasoning
+       and evidence whenever the actor believes another actor or the user is
+       mistaken, without requiring certainty).
      * ``jarvis-actor.memory.instructions.md``: covers memory-first lookup with
        qualifying write-back (add missing answers that meet the storage bar),
        the two-week / session-impairment storage bar and durable categories
@@ -389,8 +485,9 @@ Modular Delivery Requirements
        ``memory/`` companion and routing files driven by scanability review
        cues (not a mandatory quota), graph hygiene (reachability from
        ``context.md``, relative links inside the actor directory with no ``..``
-       escapes, removing obsolete nodes, moving rather than copying), commit
-       discipline (commit changed nodes together, no push unless instructed),
+       escapes, removing obsolete nodes, moving rather than copying), contains
+       no Git commit or push rules (version-control rules belong to Git-backed
+       process or repository instructions, not core actor memory),
        own-memory-only ownership, and the concise private Actor-Skills rule
        (``skills/<name>/SKILL.md`` indexed under ``## Actor-Skills`` in
        ``context.md``, observed steps only, no secrets, ``.github/skills/``

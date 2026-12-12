@@ -7,7 +7,7 @@
  * Generates:
  *   - packages/core/resources/jarvis.svg (copy)
  *   - packages/core-gh/resources/jarvis.svg (copy)
- *   - packages/{core,core-gh,mcp,pim,recorder}/resources/jarvis-128.png (marketplace: blue triangle + white J)
+ *   - packages/{core,core-gh,mcp,pim,pim-outlook-com,recorder}/resources/jarvis-128.png (marketplace: blue triangle + white J)
  */
 
 import { readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs';

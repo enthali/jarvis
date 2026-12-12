@@ -122,4 +122,98 @@ describe('JarvisEngine worktree provisioning triggers', () => {
         expect(fs.existsSync(provisioned(wt('late')))).toBe(true);
         await expect(engine.provisionWorktree(wt('gone'))).resolves.toBeUndefined();
     });
+
+    it.each([
+        ['root', 'exclude'], ['worktree', 'exclude'], ['root', 'disabled'], ['worktree', 'disabled'],
+    ] as const)(
+        'preserves newer %s-target changes for %s when an older central refresh pauses',
+        async (pauseAt, change) => {
+            fs.mkdirSync(wt('a'), { recursive: true });
+            const skillName = 'jarvis-addon.board';
+            const skillSource = path.join(tmp, 'skills');
+            fs.mkdirSync(path.join(skillSource, skillName), { recursive: true });
+            fs.writeFileSync(path.join(skillSource, skillName, 'SKILL.md'), 'board');
+            const addon = { namespace: 'jarvis-addon', skillsSourceDir: skillSource };
+            const relative = `.github/skills/${skillName}/SKILL.md`;
+            let armed = false;
+            let release = (): void => {};
+            let entered = (): void => {};
+            const paused = new Promise<void>(resolve => { entered = resolve; });
+            const resume = new Promise<void>(resolve => { release = resolve; });
+            const ctx = {
+                workspaceState: {
+                    get: (key: string, fallback?: unknown) => state.has(key) ? state.get(key) : fallback,
+                    update: async (key: string, value: unknown) => {
+                        const rootKey = 'jarvis.provisioned.jarvis-test';
+                        if (armed && (pauseAt === 'root' ? key === rootKey : key.startsWith(`${rootKey}@`))) {
+                            armed = false;
+                            entered();
+                            await resume;
+                        }
+                        state.set(key, value);
+                    },
+                },
+            } as unknown as vscode.ExtensionContext;
+            vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({
+                get: () => ({ [skillName]: true }),
+            } as unknown as vscode.WorkspaceConfiguration);
+            const { engine, scan } = engineWith([{ worktree: 'a' }]);
+            await engine.provisionModuleAssets(ctx, config());
+            await engine.provisionModuleAssets(ctx, addon);
+            scan();
+            await engine.provisionWorktree(wt('a'));
+            armed = true;
+            const older = engine.reprovisionAll();
+            try {
+                await paused;
+                await engine.provisionModuleAssets(ctx, change === 'exclude'
+                    ? { ...addon, excludeSkills: [skillName] } : { ...addon, enabled: false });
+            } finally {
+                release();
+                await older;
+            }
+            for (const folder of [root, wt('a')]) {
+                expect(fs.existsSync(path.join(folder, relative))).toBe(false);
+            }
+            const addonManifests = [...state.entries()].filter(([key]) => key.startsWith('jarvis.provisioned.jarvis-addon'));
+            expect(addonManifests).toHaveLength(2);
+            for (const [, manifest] of addonManifests) { expect(manifest).not.toContain(relative); }
+        },
+    );
+
+    it('reapplies a newer registration to a worktree already being provisioned before the first scan', async () => {
+        fs.mkdirSync(wt('late'), { recursive: true });
+        let armed = false;
+        let entered = (): void => {};
+        let release = (): void => {};
+        const paused = new Promise<void>(resolve => { entered = resolve; });
+        const resume = new Promise<void>(resolve => { release = resolve; });
+        const ctx = {
+            workspaceState: {
+                get: (key: string, fallback?: unknown) => state.has(key) ? state.get(key) : fallback,
+                update: async (key: string, value: unknown) => {
+                    if (armed && key.startsWith('jarvis.provisioned.jarvis-test@')) {
+                        armed = false;
+                        entered();
+                        await resume;
+                    }
+                    state.set(key, value);
+                },
+            },
+        } as unknown as vscode.ExtensionContext;
+        const { engine } = engineWith([]);
+        await engine.provisionModuleAssets(ctx, config());
+        armed = true;
+        const older = engine.provisionWorktree(wt('late'));
+        try {
+            await paused;
+            await engine.provisionModuleAssets(ctx, config(false));
+        } finally {
+            release();
+            await older;
+        }
+        expect(fs.existsSync(provisioned(wt('late')))).toBe(false);
+        const entry = [...state.entries()].find(([key]) => key.startsWith('jarvis.provisioned.jarvis-test@'));
+        expect(entry?.[1]).toEqual([]);
+    });
 });

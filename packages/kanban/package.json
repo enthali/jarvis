@@ -49,10 +49,15 @@
     "configuration": {
       "title": "Jarvis Kanban",
       "properties": {
-        "jarvis.kanban.autoProvision": {
+        "jarvis.kanban.provision.yaml": {
           "type": "boolean",
           "default": true,
-          "description": "Automatically provision bundled Copilot Skill and Instructions files into the workspace on activation."
+          "description": "Provision jarvis-kanban.yaml.instructions.md. Unchecking removes any Jarvis-managed copy."
+        },
+        "jarvis.kanban.provision.board": {
+          "type": "boolean",
+          "default": true,
+          "description": "Provision the jarvis-kanban.board skill. Unchecking removes any Jarvis-managed copy."
         }
       }
     },

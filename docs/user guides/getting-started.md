@@ -36,7 +36,7 @@ If your project-owned prompts, skills and agent instructions still use the forme
 
 `jarvis_createActorSession(actor)` finds or creates an Actor chat and returns its session address. These four Agent Host messaging tools (and the five resource tools in the [Core guide](core.md)) are not MCP tools. External scripts that previously woke an Actor through MCP messaging can register an Actor Heartbeat (`jarvis_registerJob`) or Reminder (`jarvis_setReminder`), which deliver directly to the Actor's chat via Agent Host automations.
 
-With `jarvis.actor.autoProvision` enabled (the default), provisioning refreshes the bundled Actor instructions; owners must update hand-maintained copies themselves. The package-prefixed references of other extension tools, such as `#jarvis_core_createActor` and `#jarvis_pim_task`, remain in use.
+With default provisioning active, Jarvis refreshes the bundled Actor instructions; owners must update hand-maintained copies themselves. The package-prefixed references of other extension tools, such as `#jarvis_core_createActor` and `#jarvis_pim_task`, remain in use.
 
 ### Updating from a hook-based version
 
@@ -48,7 +48,7 @@ The MCP server is disabled by default, including after an upgrade when no explic
 
 ### Updating with Actor instructions on by default
 
-`jarvis.actor.autoProvision` now defaults to `true`. On the first activation after upgrade, a workspace with no explicit setting receives the four bundled files `jarvis-actor.kernel.instructions.md`, `jarvis-actor.memory.instructions.md`, `jarvis-actor.authoring.instructions.md`, and `jarvis-actor.resources.instructions.md` (while `jarvis.resources.enabled` is `true`) in `.github/instructions/`, plus the `jarvis-actor-building-actor-skills` skill in `.github/skills/`. An explicit `false` stays an opt-out, and Jarvis then removes the files it provisioned; setting `jarvis.resources.enabled` to `false` omits and removes `jarvis-actor.resources.instructions.md` on its own.
+On the first activation after upgrade, a workspace with no explicit opt-out receives the four Git-agnostic bundled files `jarvis-actor.kernel.instructions.md`, `jarvis-actor.memory.instructions.md`, `jarvis-actor.authoring.instructions.md`, and `jarvis-actor.resources.instructions.md` (while `jarvis.resources.enabled` is `true`) in `.github/instructions/`, plus the `jarvis-actor-building-actor-skills` skill in `.github/skills/`. Any existing explicit `"jarvis.actor.autoProvision": false` in `settings.json` continues to work as an opt-out (removing the provisioned files), setting `jarvis.resources.enabled` to `false` omits and removes `jarvis-actor.resources.instructions.md` on its own, and the `jarvis.actor.provision.*` checkboxes under **Actors** (as well as the central `jarvis.provisioning.assets` map) let you disable or re-enable individual assets per workspace (with a warning if you directly toggle an asset whose target path holds an unowned file).
 
 If a workspace still holds the earlier hyphenated copies (`jarvis-actor-kernel.instructions.md` and siblings), both sets apply (`applyTo: "**"`) and the same rules run twice. Jarvis does not delete files it did not write, so remove the hyphenated copies by hand. `.github/instructions/` is git-ignored, so they are unversioned: save any local edits before removing them, because they cannot be recovered afterwards.
 
