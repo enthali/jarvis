@@ -131,5 +131,8 @@ export interface JarvisCoreApi {
     // --- Module asset provisioning (SPEC_MOD_SKILL_PROVISION) ---
 
     provisionModuleAssets(context: vscode.ExtensionContext, config: ModuleAssetConfig): Promise<void>;
+
+    /** Resolve a folder to the main repository root for linked Git worktrees. */
+    resolveWorkspaceRoot(folderPath?: string): string | undefined;
 }
 

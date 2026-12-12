@@ -61,7 +61,7 @@ Expanding an Actor in ACTORS shows `Agent` (when present), `Context` (renamed fr
 
 ## Agents Window and Known Limits
 
-The User observed Actor chats, messaging and the Kanban board working in the Windows Sandbox on 2026-11-03. Flow (message view and log) cannot be opened there yet. Jarvis features offered through the status bar or a tree do not work there: ACTORS activity/mail markers, the PIM mail notification in the tree, and Recorder, which has no UI that can be triggered there. Tree markers, Flow, PIM and Recorder support there is on the roadmap; there is no plan yet.
+The User observed Actor chats, messaging and the Kanban board working in the Windows Sandbox on 2026-11-03. Message Flow (**Jarvis: Open Message Flow** and **Jarvis: Open Message Log**) opens in the Agents window via the Command Palette, restores per session, and refreshes on workspace-folder changes while open. Jarvis features offered through the status bar or a tree do not work there: ACTORS activity/mail markers, the PIM mail notification in the tree, and Recorder, which has no UI that can be triggered there. Tree markers, PIM and Recorder support there is on the roadmap; there is no plan yet.
 
 The manual Agent Host scenarios and upgrade cleanup with old hook files were not run in the validation of 0.32.0, and no later run is recorded. See the [Core guide](../../docs/user%20guides/core.md) for the full limitations.
 

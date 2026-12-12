@@ -18,8 +18,17 @@
     "enthali.jarvis-core"
   ],
   "activationEvents": [
-    "onView:jarvisMessages"
+    "onView:jarvisMessages",
+    "onCommand:jarvis.openMessageFlow",
+    "onCommand:jarvis.openMessageLog",
+    "onWebviewPanel:jarvisMessageFlow",
+    "onWebviewPanel:jarvisMessageLog"
   ],
+  "capabilities": {
+    "agentsWindow": {
+      "supported": true
+    }
+  },
   "categories": [
     "Other"
   ],

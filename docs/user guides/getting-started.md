@@ -85,7 +85,7 @@ Click an existing Actor or choose **Open** to find its chat or create one.
 
 In the Agents window, tick **Created In > jarvis-core** to include Jarvis-created chats. **Mark done** archives a chat and makes it read-only; Jarvis restores it on opening or message delivery. Only **Delete** removes it. A workspace in a repository subfolder may be labelled **Worktree** without creating a Git worktree.
 
-Jarvis supports Actor chats, messaging and Kanban in the Agents window since 0.32.0. Flow, status-bar and tree features, the PIM mail notification and Recorder do not work there yet; a solution is on the roadmap, with no plan yet. For other module tools, keep the Actor chat open in an editor window running Jarvis. See the [Core guide](core.md) for the observed results, delivery controls and full limitations.
+Jarvis supports Actor chats, messaging, Kanban, and Message Flow (via the Command Palette) in the Agents window. Status-bar and tree features, the PIM mail notification and Recorder do not work there yet; a solution is on the roadmap, with no plan yet. For other module tools, keep the Actor chat open in an editor window running Jarvis. See the [Core guide](core.md) for the observed results, delivery controls and full limitations.
 
 ## Where to go next
 

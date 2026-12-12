@@ -2,6 +2,9 @@
 // Requirements: REQ_ENG_CONTRACT, REQ_ENG_TOOLNS, REQ_ENG_ACTORLIST, REQ_ENG_ACTORMARK, REQ_ENG_ACTORINDICATOR
 
 import * as vscode from 'vscode';
+import { execFileSync } from 'child_process';
+import * as fs from 'fs';
+import * as path from 'path';
 import type { JarvisActor, JarvisCoreApi, ModuleAssetConfig, ToolDescriptor, ToolHandler } from './types';
 import type { HeartbeatJob } from './types';
 import type { ActorScanner } from '../actors/actorScanner';
@@ -47,6 +50,64 @@ export class JarvisEngine implements JarvisCoreApi {
     setMessaging(resolveMessagesPath: () => string, onMessageQueued: () => void): void {
         this._resolveMessagesPath = resolveMessagesPath;
         this._onMessageQueued = onMessageQueued;
+    }
+
+    resolveWorkspaceRoot(folderPath?: string): string | undefined {
+        const folder = folderPath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+        if (!folder) { return undefined; }
+        const normalized = path.normalize(path.resolve(folder));
+        try {
+            if (!fs.statSync(normalized).isDirectory()) { return normalized; }
+            const dotGit = path.join(normalized, '.git');
+            const stat = fs.statSync(dotGit);
+            if (!stat.isFile()) { return normalized; }
+            const match = fs.readFileSync(dotGit, 'utf8').match(/^gitdir:\s*(.+?)\s*$/m);
+            if (!match) { return normalized; }
+            const gitDir = path.normalize(path.resolve(normalized, match[1]));
+            if (!fs.statSync(gitDir).isDirectory()) { return normalized; }
+            let commonDir = path.resolve(gitDir, '..', '..');
+            try {
+                const commonText = fs.readFileSync(path.join(gitDir, 'commondir'), 'utf8');
+                const commonValue = commonText.trim();
+                if (!commonValue) { return normalized; }
+                commonDir = path.normalize(path.resolve(gitDir, commonValue));
+            } catch (err) {
+                if ((err as NodeJS.ErrnoException).code !== 'ENOENT') { return normalized; }
+            }
+            const worktreeParent = path.dirname(gitDir);
+            if (path.basename(commonDir) !== '.git'
+                || folderComparisonKey(worktreeParent) !== folderComparisonKey(path.join(commonDir, 'worktrees'))) {
+                return normalized;
+            }
+            const mainRoot = path.dirname(commonDir);
+            if (!fs.statSync(commonDir).isDirectory() || !fs.statSync(mainRoot).isDirectory()) { return normalized; }
+            const configPath = path.join(commonDir, 'config');
+            try {
+                if (!fs.statSync(configPath).isFile()) { return normalized; }
+                try {
+                    const bareOutput = execFileSync(
+                        'git',
+                        ['config', '--file', configPath, '--type=bool', '--get', 'core.bare'],
+                        { encoding: 'utf8', windowsHide: true, timeout: 3000, stdio: ['ignore', 'pipe', 'pipe'] }
+                    ).trim();
+                    if (bareOutput === 'false') { return path.normalize(mainRoot); }
+                    return normalized;
+                } catch (err) {
+                    if (err instanceof Error
+                        && 'status' in err && err.status === 1
+                        && 'stdout' in err && typeof err.stdout === 'string' && !err.stdout.trim()
+                        && 'stderr' in err && typeof err.stderr === 'string' && !err.stderr.trim()) {
+                        return path.normalize(mainRoot);
+                    }
+                    return normalized;
+                }
+            } catch (err) {
+                if ((err as NodeJS.ErrnoException).code !== 'ENOENT') { return normalized; }
+            }
+            return path.normalize(mainRoot);
+        } catch {
+            return normalized;
+        }
     }
 
     registerTool(name: string, description: string, handler: ToolHandler): vscode.Disposable {

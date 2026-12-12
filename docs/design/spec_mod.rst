@@ -206,6 +206,15 @@ Modular Delivery Design Specifications
      manifest contribution's visibility to a runtime version check (PIM,
      Kanban, Recorder use only config/context ``when`` clauses); Flow does
      not introduce that mechanism either.
+   * AC-7: Manifest declares ``"capabilities": { "agentsWindow": { "supported": true } }``
+     and ``activationEvents`` includes ``onView:jarvisMessages``,
+     ``onCommand:jarvis.openMessageFlow``,
+     ``onCommand:jarvis.openMessageLog``,
+     ``onWebviewPanel:jarvisMessageFlow``, and
+     ``onWebviewPanel:jarvisMessageLog`` (``REQ_FLOW_PACKAGE`` AC-5), so both
+     commands activate, run, and restore serialized panels in the VS Code
+     Agents Window and in classic editor windows without requiring
+     ``jarvisMessages`` to open first.
 
 
 .. spec:: Extension Readiness Disclosures

@@ -4,7 +4,8 @@ An interactive D3 chord-diagram visualization of inter-agent message traffic, pl
 
 ## Features
 
-- Open the diagram via the icon button on the Messages tree-view title bar, or **Jarvis: Open Message Flow** in the Command Palette
+- Open the diagram via the icon button on the Messages tree-view title bar, or **Jarvis: Open Message Flow** in the Command Palette (including in the VS Code Agents Window)
+- **Agents Window support**: open Message Flow and Message Log on demand from the Command Palette in a fresh session; returning to a session that saved either panel restores it automatically, and while a panel remains open it refreshes on workspace-folder changes (resolving linked Git worktrees to the main repository root, resetting the **+30** cap / **Time lens** or scroll position when switching repositories, and showing a clean empty state when no workspace is accessible)
 - Nodes are sessions/actors, edges are message counts between them; the diagram scales its ring to fit long labels when space permits and shortens labels with `…` in narrow panes (the hover tooltip still shows the full name)
 - **Time lens**: a two-handle range slider indexed by message rank (newest = rank 1) narrows the diagram to a window of messages. The handles never cross and can be moved with mouse or keyboard. Dragging a handle shows a tooltip with the message's timestamp. Leaving the start handle at rank 1 keeps the view live-tracking new messages; moving it anchors the window to a specific message instead
 - **+30** button loads another 30 older messages from the archive (30 → 60 → 90 → ...) so the lens can reach further back; the larger load is not kept when the diagram is closed

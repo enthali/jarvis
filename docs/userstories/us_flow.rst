@@ -48,6 +48,18 @@ Message Flow Visualization User Stories
      pane edges whenever space permits; in a narrow pane where full labels
      would make the diagram too small to read, labels shorten cleanly with an
      ellipsis while hovering the actor still shows its full name.
+   * AC-10: The diagram can be opened from the Command Palette in both classic
+     VS Code editor windows and the VS Code Agents Window, without requiring a
+     sidebar Messages view.
+   * AC-11: While a diagram is open, changing the active workspace
+     automatically reloads it for the active workspace — displaying the shared
+     repository message history for a linked Git worktree, resetting its
+     history cap and time lens when switching to a different repository, and
+     showing a clean empty state without errors when no accessible workspace is
+     active. In the VS Code Agents Window, returning to a session that
+     previously had the diagram open restores it automatically; switching to a
+     session without a saved diagram leaves it closed until opened from the
+     Command Palette.
 
 
 .. story:: Message Log Viewer
@@ -89,3 +101,16 @@ Message Flow Visualization User Stories
      add-on (no new package) — the core extension and other add-ons are
      unaffected if jarvis-flow is not installed, consistent with
      ``US_FLOW_CHORDVIEW`` AC-7.
+   * AC-7: The viewer can be opened from the Command Palette in both classic
+     VS Code editor windows and the VS Code Agents Window, without requiring a
+     sidebar Messages view.
+   * AC-8: While a Message Log is open, changing the active workspace
+     automatically reloads it for the active workspace — displaying the shared
+     repository message history and redelivering local entries to that
+     repository for a linked Git worktree, returning to the top and resuming
+     live refresh when switching to a different repository, and showing a clean
+     empty state without errors when no accessible workspace is active. In the
+     VS Code Agents Window, returning to a session that previously had the
+     Message Log open restores it automatically; switching to a session without
+     a saved Message Log leaves it closed until opened from the Command
+     Palette.

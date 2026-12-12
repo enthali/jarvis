@@ -108,6 +108,12 @@ window.addEventListener('message', (event: MessageEvent) => {
     const msg = event.data;
     if (msg?.type === 'logData') {
         entries = msg.payload as LoggedMessage[];
+        if (msg.reset === true) {
+            root.scrollTop = 0;
+            atTop = true;
+            jumpBtn.style.display = 'none';
+            vscodeApi.postMessage({ type: 'atTop' });
+        }
         render();
     } else if (msg?.type === 'requeueResult') {
         // Re-render restores button state (next logData poll also does this,

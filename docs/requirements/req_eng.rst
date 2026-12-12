@@ -221,3 +221,47 @@ Engine Requirements
      no Actor node shows one.
    * AC-6: The member is additive: ``version`` stays ``2`` (``REQ_ENG_CONTRACT`` AC-3), and an
      add-on SHALL check that the member exists before calling it.
+
+
+.. req:: Workspace Root Resolution (Worktree to Main Repository)
+   :id: REQ_ENG_WORKTREEROOT
+   :status: implemented
+   :priority: required
+   :links: US_FLOW_CHORDVIEW; US_FLOW_LOGVIEWER; REQ_ENG_CONTRACT
+
+   **Description:**
+   When VS Code (including the Agents Window) opens a linked Git worktree folder
+   such as ``<repo>.worktrees/<name>``, shared Jarvis workspace state
+   (``.jarvis/messages/``, shared repository configuration) lives in the main
+   repository root rather than inside the worktree checkout. The core SHALL
+   expose a reusable, synchronous workspace-root resolution helper on
+   ``JarvisCoreApi`` so add-on viewers (``jarvis-flow`` and future Agents-Window
+   viewers) resolve linked Git worktrees consistently without duplicating Git
+   metadata parsing.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``JarvisCoreApi`` SHALL expose
+     ``resolveWorkspaceRoot(folderPath?: string): string | undefined``. When
+     ``folderPath`` is omitted, it SHALL use the first active VS Code workspace
+     folder; when no workspace folder is open, it SHALL return ``undefined``.
+   * AC-2: When the target folder is a linked Git worktree of a non-bare main
+     repository, ``resolveWorkspaceRoot`` SHALL return the normalized absolute
+     path of that main repository root.
+   * AC-3: When the target folder is a normal repository root, a plain folder
+     without Git metadata, a Git submodule, a bare-repository worktree, or has
+     missing/unreadable/corrupt Git metadata, ``resolveWorkspaceRoot`` SHALL
+     return the normalized absolute target folder path unchanged without
+     throwing.
+   * AC-4: Resolution SHALL be read-only (no mutation of workspace state). It
+     SHALL inspect ``<folder>/.git`` via synchronous filesystem reads so
+     normal repositories, plain folders, submodules, and non-``.git`` bare
+     common directories spawn no subprocesses; only when a linked worktree's
+     ``.git``-named common directory contains a ``config`` file MAY it invoke
+     a bounded, read-only ``git config --file`` check to evaluate effective
+     ``core.bare``, falling back safely to the normalized target folder path
+     without throwing if ``git`` is unavailable, times out, or reports an
+     error.
+   * AC-5: The member is additive: ``version`` stays ``2``
+     (``REQ_ENG_CONTRACT`` AC-3), and an add-on SHALL guard its presence before
+     calling it when falling back for older core builds.

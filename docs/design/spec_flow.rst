@@ -4,7 +4,7 @@ Message Flow Visualization Design Specifications
 .. spec:: Flow Data Service
    :id: SPEC_FLOW_DATASERVICE
    :status: implemented
-   :links: REQ_FLOW_DATASOURCE; REQ_FLOW_LOADMORE; SPEC_MSG_LOGSETTING; REQ_MSG_AUDITLOG; REQ_MSG_MIGRATION
+   :links: REQ_FLOW_DATASOURCE; REQ_FLOW_LOADMORE; SPEC_MSG_LOGSETTING; REQ_MSG_AUDITLOG; REQ_MSG_MIGRATION; SPEC_ENG_API
 
    **Description:**
    ``packages/flow/src/dataService.ts`` reads the message archive directory
@@ -84,12 +84,19 @@ Message Flow Visualization Design Specifications
    * AC-4: ``cap`` defaults to ``DEFAULT_CAP`` (30) for the first load of a
      newly created panel; ``SPEC_FLOW_LOADMORE`` governs how and when a
      larger ``cap`` value is supplied on subsequent calls.
+   * AC-5: ``resolveArchiveDir()`` in ``packages/flow/src/extension.ts``
+     resolves ``<workspaceRoot>`` via
+     ``coreApi.resolveWorkspaceRoot?.() ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath``
+     (``SPEC_ENG_API`` AC-13) and returns
+     ``path.join(root, '.jarvis', 'messages', 'archive')`` (or ``undefined``
+     when no workspace root is open), so linked Git worktrees read the main
+     repository's shared archive directory.
 
 
 .. spec:: Flow Webview Panel
    :id: SPEC_FLOW_WEBVIEW
    :status: implemented
-   :links: REQ_FLOW_WEBVIEWPANEL; REQ_FLOW_LOADMORE; SPEC_FLOW_DATASERVICE; SPEC_MSG_EDITORPLACEMENT
+   :links: REQ_FLOW_WEBVIEWPANEL; REQ_FLOW_LOADMORE; SPEC_FLOW_DATASERVICE; SPEC_MSG_EDITORPLACEMENT; SPEC_ENG_API
 
    **Description:**
    ``packages/flow/src/extension.ts`` registers ``jarvis.openMessageFlow``
@@ -181,6 +188,38 @@ Message Flow Visualization Design Specifications
      response is indistinguishable in shape from a normal poll update; the
      webview client applies the same rank-rederivation logic
      (``REQ_FLOW_TIMELENS`` AC-1) to both.
+   * AC-7: While the panel is open, ``extension.ts`` subscribes to
+     ``vscode.workspace.onDidChangeWorkspaceFolders`` (disposed in
+     ``panel.onDidDispose``) and tracks the normalized comparison key of the
+     last resolved workspace root (case-folded on Windows). On each
+     workspace-folder change, it recomputes the resolved root via
+     ``coreApi.resolveWorkspaceRoot?.()``: if the root key changed (including
+     to or from ``undefined``), it updates the tracked root, resets
+     ``currentCap = DEFAULT_CAP``, and posts
+     ``{ type: 'data', payload, reset: true }`` (which instructs ``chord.ts``
+     to reset ``lensState`` to ``{ start: { mode: 'live' }, end: { id: '' } }``
+     before rendering); if the root key is unchanged (e.g. switching between
+     two linked worktrees of the same repository), it posts
+     ``{ type: 'data', payload }`` without resetting ``currentCap`` or
+     ``lensState``.
+   * AC-8: When the resolved workspace root is ``undefined`` (no open
+     workspace, or Agents Window session with an untrusted/unreadable folder),
+     ``postData()`` posts ``{ nodes: [], edges: [], entries: [] }`` with no
+     thrown exception and no error notification, rendering the panel's clean
+     empty state. ``DOCS_COLUMN`` remains ``vscode.ViewColumn.Two`` so classic
+     editor window placement (``REQ_MSG_EDITORPLACEMENT`` AC-2) is preserved.
+   * AC-9: ``activate()`` (after the ``api.version === 2`` guard) registers
+     ``vscode.window.registerWebviewPanelSerializer(FLOW_VIEWTYPE, ...)`` and
+     pushes its disposable to ``context.subscriptions``.
+     ``deserializeWebviewPanel(restoredPanel)`` adopts ``restoredPanel`` into
+     the singleton panel slot (if a live panel already exists, it disposes the
+     duplicate ``restoredPanel`` and reveals the existing panel to preserve
+     AC-1), configures ``restoredPanel.webview.options`` (``enableScripts:
+     true``, ``localResourceRoots: [out]``), attaches the same HTML/CSP,
+     message handler, 5 s poll timer, ``onDidChangeWorkspaceFolders`` listener,
+     and ``onDidDispose`` cleanup, sets ``currentCap = DEFAULT_CAP``, baselines
+     ``lastResolvedRoot`` to the current resolved workspace root, and calls
+     ``postData()`` (``REQ_FLOW_WEBVIEWPANEL`` AC-8).
 
 
 .. spec:: Chord Diagram Renderer
@@ -505,7 +544,7 @@ Message Flow Visualization Design Specifications
 .. spec:: Message Log Viewer Panel
    :id: SPEC_FLOW_LOGVIEWER
    :status: implemented
-   :links: REQ_FLOW_LOGVIEWER; SPEC_FLOW_WEBVIEW; SPEC_MSG_EDITORPLACEMENT
+   :links: REQ_FLOW_LOGVIEWER; SPEC_FLOW_WEBVIEW; SPEC_MSG_EDITORPLACEMENT; SPEC_ENG_API
 
    **Description:**
    ``packages/flow/src/extension.ts`` registers ``jarvis.openMessageLog``,
@@ -688,12 +727,41 @@ Message Flow Visualization Design Specifications
    7. Entries whose ``destination`` contains ``:`` (foreign-workspace
       destinations) are displayed normally without a Requeue button
       (``REQ_FLOW_REQUEUE`` AC-7).
+   8. While the Message Log panel is open, ``extension.ts`` subscribes to
+      ``vscode.workspace.onDidChangeWorkspaceFolders`` (disposed in
+      ``panel.onDidDispose``) and tracks the normalized comparison key of the
+      last resolved workspace root (case-folded on Windows). On each
+      workspace-folder change, it recomputes the resolved root via
+      ``coreApi.resolveWorkspaceRoot?.()``: if the root key changed (including
+      to or from ``undefined``), it updates the tracked root, ensures the
+      5000 ms poll interval is active again (clearing any scroll-down pause),
+      and posts ``{ type: 'logData', payload: entries, reset: true }`` (which
+      instructs ``logviewer.ts`` to reset ``scrollTop = 0``, clear its
+      scrolled-down state, and hide "Jump to Top" before rendering); if the
+      root key is unchanged, it posts ``{ type: 'logData', payload: entries }``
+      without resetting scroll state or poll pause.
+   9. When the resolved workspace root is ``undefined``, ``postData()`` posts
+      an empty ``payload: []`` with no thrown exception and no error
+      notification, showing the clean empty state ("No messages logged yet.").
+   10. ``activate()`` (after the ``api.version === 2`` guard) registers
+       ``vscode.window.registerWebviewPanelSerializer(LOGVIEWER_VIEWTYPE, ...)``
+       and pushes its disposable to ``context.subscriptions``.
+       ``deserializeWebviewPanel(restoredPanel)`` adopts ``restoredPanel`` into
+       the singleton panel slot (if a live panel already exists, it disposes
+       the duplicate ``restoredPanel`` and reveals the existing panel to
+       preserve AC-1), configures ``restoredPanel.webview.options``
+       (``enableScripts: true``, ``localResourceRoots: [out]``), attaches the
+       same HTML/CSP, ``atTop``/``scrolledDown``/``requeue`` message handler,
+       5 s poll timer, ``onDidChangeWorkspaceFolders`` listener, and
+       ``onDidDispose`` cleanup, baselines ``lastResolvedRoot`` to the current
+       resolved workspace root, and calls ``postData()``
+       (``REQ_FLOW_LOGVIEWER`` AC-13).
 
 
 .. spec:: Message Requeue (Redelivery)
    :id: SPEC_FLOW_REQUEUE
    :status: implemented
-   :links: REQ_FLOW_REQUEUE; SPEC_FLOW_LOGVIEWER; SPEC_MSG_QUEUESTORE; REQ_MSG_MIGRATION
+   :links: REQ_FLOW_REQUEUE; SPEC_FLOW_LOGVIEWER; SPEC_MSG_QUEUESTORE; REQ_MSG_MIGRATION; SPEC_ENG_API
 
    **Description:**
    A local, minimal inbox-publish function in ``packages/flow`` (NOT an
@@ -824,3 +892,10 @@ Message Flow Visualization Design Specifications
       ``:`` before any filesystem write (no file written to ``inbox/``,
       ``archive/`` untouched), and ``logviewer.ts`` omits the Requeue button
       for those entries (``REQ_FLOW_REQUEUE`` AC-7).
+   8. ``resolveInboxDir()`` in ``packages/flow/src/extension.ts`` resolves
+      ``<workspaceRoot>`` via
+      ``coreApi.resolveWorkspaceRoot?.() ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath``
+      (``SPEC_ENG_API`` AC-13) and returns
+      ``path.join(root, '.jarvis', 'messages', 'inbox')`` (or ``undefined``
+      when no workspace root is open), so requeue from a linked Git worktree
+      session writes into the main repository's ``inbox/``.

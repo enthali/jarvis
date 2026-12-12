@@ -4,7 +4,7 @@ Engine Design Specifications
 .. spec:: JarvisCoreApi Contract & Types
    :id: SPEC_ENG_API
    :status: implemented
-   :links: REQ_ENG_CONTRACT; REQ_ENG_ACTORLIST; REQ_ACTOR_ADDRESS; REQ_ENG_ACTORMARK; REQ_ENG_ACTORINDICATOR; SPEC_ENG_ACTORINDICATOR; REQ_MOD_SKILL_PROVISION; REQ_ACTOR_SCHEMA
+   :links: REQ_ENG_CONTRACT; REQ_ENG_ACTORLIST; REQ_ACTOR_ADDRESS; REQ_ENG_ACTORMARK; REQ_ENG_ACTORINDICATOR; SPEC_ENG_ACTORINDICATOR; REQ_MOD_SKILL_PROVISION; REQ_ACTOR_SCHEMA; REQ_ENG_WORKTREEROOT
 
    **Description:**
    The core extension exposes a versioned ``JarvisCoreApi`` as the return value
@@ -165,6 +165,19 @@ Engine Design Specifications
               context: vscode.ExtensionContext,
               config: ModuleAssetConfig
           ): Promise<void>;
+
+          // --- Workspace root resolution (REQ_ENG_WORKTREEROOT) ---
+
+          /**
+           * Resolve a workspace folder (defaulting to the first open VS Code
+           * workspace folder) to its main Git repository root when the folder
+           * is a linked Git worktree of a non-bare repository. Returns the
+           * normalized folder path unchanged for non-worktree folders,
+           * submodules, bare-repo worktrees, or unreadable metadata, and
+           * ``undefined`` when no folder is supplied or open. Synchronous,
+           * read-only, never throws. Additive: ``version`` stays ``2``.
+           */
+          resolveWorkspaceRoot(folderPath?: string): string | undefined;
       }
 
    **Acceptance Criteria:**
@@ -227,6 +240,34 @@ Engine Design Specifications
      returns a ``Disposable`` that removes it; ``onDidScanActors`` fires after every completed
      Actor rescan (``SPEC_ENG_ACTORINDICATOR``). Both are additive: ``version`` stays ``2``.
      Neither is a decorator API: AC-4 stays true.
+   * AC-13: ``resolveWorkspaceRoot(folderPath?)`` resolves ``folderPath`` (or
+     ``vscode.workspace.workspaceFolders?.[0]?.uri.fsPath`` when omitted;
+     returns ``undefined`` if none). It inspects ``<folder>/.git`` via
+     synchronous filesystem reads first: when ``.git`` is a regular file
+     containing a ``gitdir:`` entry whose resolved path lies under an existing
+     linked worktree admin directory (``<commonDir>/worktrees/<name>`` where
+     ``<commonDir>`` — read from ``<gitdir>/commondir`` when that file exists,
+     treating a present-but-blank or unreadable ``commondir`` as corrupt
+     metadata, or two levels above ``<gitdir>`` when ``commondir`` is absent —
+     exists as a directory, has basename ``.git``, and its parent directory
+     exists as a directory), it checks ``<commonDir>/config``: when that file
+     is absent (``ENOENT``), ``core.bare`` defaults to ``false`` (no subprocess
+     spawned) and it returns ``path.normalize(path.dirname(commonDir))``; when
+     ``<commonDir>/config`` exists as a regular file, it invokes synchronous,
+     read-only ``git config --file <commonDir>/config --type=bool --get
+     core.bare`` (hidden window on Windows, bounded timeout, reading only that
+     file) — exit ``0`` with trimmed stdout ``false`` or exit ``1`` (key
+     absent) resolves to ``path.normalize(path.dirname(commonDir))``; exit
+     ``0`` with trimmed stdout ``true`` falls back to
+     ``path.normalize(path.resolve(folder))``; any other exit status (such as
+     ``128`` for corrupt/invalid config), unexpected stdout, unreadable
+     non-file ``config``, spawn failure (including missing ``git``), or timeout
+     falls back to ``path.normalize(path.resolve(folder))`` without throwing.
+     In all other cases (normal repository directory ``.git``, no ``.git``,
+     Git submodule ``.git/modules/`` path, ``*.git`` bare-repository worktree,
+     corrupt/unreadable metadata, or missing target directory), no subprocess
+     is spawned and it returns ``path.normalize(path.resolve(folder))`` without
+     throwing. Additive: ``version`` stays ``2`` (``REQ_ENG_WORKTREEROOT``).
 
 
 .. spec:: registerTool Validation

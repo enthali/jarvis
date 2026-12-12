@@ -5,6 +5,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { loadFlowData, loadMessageLogEntries, DEFAULT_CAP } from './dataService';
 import { requeueToInbox, QueuedMessageCopy } from './requeueService';
+import type { JarvisCoreApi } from 'jarvis-core';
 
 const FLOW_VIEWTYPE = 'jarvisMessageFlow';
 const LOGVIEWER_VIEWTYPE = 'jarvisMessageLog';
@@ -12,14 +13,32 @@ const DOCS_COLUMN = vscode.ViewColumn.Two; // aka "Content" column (SPEC_MSG_EDI
 const POLL_MS = 5000; // SPEC_FLOW_WEBVIEW AC-2
 
 /** <workspaceRoot>/.jarvis/messages/archive — the audit trail the diagram and the log viewer read (SPEC_FLOW_DATASERVICE). */
+let coreApi: Pick<JarvisCoreApi, 'resolveWorkspaceRoot'> | undefined;
+
+function resolveWorkspaceRoot(): string | undefined {
+    const fallback = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    return coreApi?.resolveWorkspaceRoot?.() ?? fallback;
+}
+
+function rootKey(root: string | undefined): string | undefined {
+    if (!root) { return undefined; }
+    return process.platform === 'win32' ? path.normalize(root).toLowerCase() : path.normalize(root);
+}
+
+function onDidChangeWorkspaceFolders(listener: () => void): vscode.Disposable {
+    return typeof vscode.workspace.onDidChangeWorkspaceFolders === 'function'
+        ? vscode.workspace.onDidChangeWorkspaceFolders(listener)
+        : new vscode.Disposable(() => {});
+}
+
 function resolveArchiveDir(): string | undefined {
-    const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    const root = resolveWorkspaceRoot();
     return root ? path.join(root, '.jarvis', 'messages', 'archive') : undefined;
 }
 
 /** <workspaceRoot>/.jarvis/messages/inbox — where a requeued message goes (SPEC_FLOW_REQUEUE). */
 function resolveInboxDir(): string | undefined {
-    const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    const root = resolveWorkspaceRoot();
     return root ? path.join(root, '.jarvis', 'messages', 'inbox') : undefined;
 }
 
@@ -94,35 +113,35 @@ function renderHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
 function makeOpenMessageFlow(
     context: vscode.ExtensionContext,
     log: vscode.LogOutputChannel
-): () => void {
+): { open: () => void; deserialize: vscode.WebviewPanelSerializer } {
     let panel: vscode.WebviewPanel | undefined;
     let pollHandle: ReturnType<typeof setInterval> | undefined;
     let currentCap = DEFAULT_CAP; // SPEC_FLOW_LOADMORE, SPEC_FLOW_WEBVIEW
+    let lastRoot: string | undefined;
 
-    function postData(): void {
+    function postData(reset = false): void {
         if (!panel) { return; }
         const archiveDir = resolveArchiveDir();
         const payload = archiveDir ? loadFlowData(archiveDir, currentCap) : { nodes: [], edges: [], entries: [] };
-        panel.webview.postMessage({ type: 'data', payload });
+        panel.webview.postMessage({ type: 'data', payload, reset });
     }
 
-    return function openMessageFlow(): void {
-        if (panel) {
-            panel.reveal(DOCS_COLUMN);
-            return;
-        }
+    function attach(restored: vscode.WebviewPanel): void {
+        lastRoot = rootKey(resolveWorkspaceRoot());
         currentCap = DEFAULT_CAP; // reset cap on new panel creation
-        panel = vscode.window.createWebviewPanel(
-            FLOW_VIEWTYPE,
-            'Message Flow',
-            DOCS_COLUMN,
-            {
-                enableScripts: true,
-                retainContextWhenHidden: true,
-                localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'out')],
-            }
-        );
+        panel = restored;
+        panel.webview.options = {
+            enableScripts: true,
+            localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'out')],
+        };
         panel.webview.html = renderHtml(panel.webview, context.extensionUri);
+        const workspaceSubscription = onDidChangeWorkspaceFolders(() => {
+            const nextRoot = rootKey(resolveWorkspaceRoot());
+            const reset = nextRoot !== lastRoot;
+            lastRoot = nextRoot;
+            if (reset) { currentCap = DEFAULT_CAP; }
+            postData(reset);
+        });
 
         panel.webview.onDidReceiveMessage(msg => {
             if (msg?.type === 'actorClick' && typeof msg.name === 'string') {
@@ -137,6 +156,7 @@ function makeOpenMessageFlow(
 
         panel.onDidDispose(() => {
             panel = undefined;
+            workspaceSubscription.dispose();
             if (pollHandle) { clearInterval(pollHandle); pollHandle = undefined; }
         });
 
@@ -144,6 +164,37 @@ function makeOpenMessageFlow(
             if (panel?.visible) { postData(); }
         }, POLL_MS);
         postData();
+    }
+
+    const open = (): void => {
+        if (panel) {
+            panel.reveal(DOCS_COLUMN);
+            return;
+        }
+        const created = vscode.window.createWebviewPanel(
+            FLOW_VIEWTYPE,
+            'Message Flow',
+            DOCS_COLUMN,
+            {
+                enableScripts: true,
+                retainContextWhenHidden: true,
+                localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'out')],
+            }
+        );
+        attach(created);
+    };
+    return {
+        open,
+        deserialize: {
+            async deserializeWebviewPanel(restoredPanel): Promise<void> {
+                if (panel) {
+                    restoredPanel.dispose();
+                    panel.reveal(DOCS_COLUMN);
+                    return;
+                }
+                attach(restoredPanel);
+            },
+        },
     };
 }
 
@@ -180,35 +231,38 @@ function renderLogViewerHtml(webview: vscode.Webview, extensionUri: vscode.Uri):
 function makeOpenMessageLog(
     context: vscode.ExtensionContext,
     log: vscode.LogOutputChannel
-): () => void {
+): { open: () => void; deserialize: vscode.WebviewPanelSerializer } {
     let panel: vscode.WebviewPanel | undefined;
     let pollHandle: ReturnType<typeof setInterval> | undefined;
+    let lastRoot: string | undefined;
 
-    function postData(): void {
+    function postData(reset = false): void {
         if (!panel) { return; }
         const archiveDir = resolveArchiveDir();
         const entries = archiveDir ? loadMessageLogEntries(archiveDir) : [];
-        panel.webview.postMessage({ type: 'logData', payload: entries });
+        panel.webview.postMessage({ type: 'logData', payload: entries, reset });
     }
 
-    return function openMessageLog(): void {
-        if (panel) {
-            panel.reveal(DOCS_COLUMN);
-            return;
-        }
-        panel = vscode.window.createWebviewPanel(
-            LOGVIEWER_VIEWTYPE,
-            'Message Log',
-            DOCS_COLUMN,
-            {
-                enableScripts: true,
-                retainContextWhenHidden: true,
-                localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'out')],
-            }
-        );
+    function attach(restored: vscode.WebviewPanel): void {
+        lastRoot = rootKey(resolveWorkspaceRoot());
+        panel = restored;
+        panel.webview.options = {
+            enableScripts: true,
+            localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'out')],
+        };
         panel.webview.html = renderLogViewerHtml(panel.webview, context.extensionUri);
+        const workspaceSubscription = onDidChangeWorkspaceFolders(() => {
+            const nextRoot = rootKey(resolveWorkspaceRoot());
+            const reset = nextRoot !== lastRoot;
+            lastRoot = nextRoot;
+            if (reset && !pollHandle) {
+                pollHandle = setInterval(() => { if (panel?.visible) { postData(); } }, POLL_MS);
+            }
+            postData(reset);
+        });
         panel.onDidDispose(() => {
             panel = undefined;
+            workspaceSubscription.dispose();
             if (pollHandle) { clearInterval(pollHandle); pollHandle = undefined; }
         });
 
@@ -234,6 +288,37 @@ function makeOpenMessageLog(
 
         postData();
         pollHandle = setInterval(() => { if (panel?.visible) { postData(); } }, POLL_MS);
+    }
+
+    const open = (): void => {
+        if (panel) {
+            panel.reveal(DOCS_COLUMN);
+            return;
+        }
+        const created = vscode.window.createWebviewPanel(
+            LOGVIEWER_VIEWTYPE,
+            'Message Log',
+            DOCS_COLUMN,
+            {
+                enableScripts: true,
+                retainContextWhenHidden: true,
+                localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'out')],
+            }
+        );
+        attach(created);
+    };
+    return {
+        open,
+        deserialize: {
+            async deserializeWebviewPanel(restoredPanel): Promise<void> {
+                if (panel) {
+                    restoredPanel.dispose();
+                    panel.reveal(DOCS_COLUMN);
+                    return;
+                }
+                attach(restoredPanel);
+            },
+        },
     };
 }
 
@@ -246,18 +331,25 @@ export function activate(context: vscode.ExtensionContext): void {
     // additionally covers the (unusual) case where core's exports are absent
     // or version-mismatched.
     const coreExt = vscode.extensions.getExtension('enthali.jarvis-core');
-    const rawApi = coreExt?.exports as { version?: number } | undefined;
+    const rawApi = coreExt?.exports as (JarvisCoreApi & { version?: number }) | undefined;
     if (!rawApi || rawApi.version !== 2) {
         log.error('[Flow] Jarvis core API not available or version mismatch — Flow will not activate.');
         return;
     }
+    coreApi = rawApi;
 
-    const openMessageFlow = makeOpenMessageFlow(context, log);
-    const openMessageLog = makeOpenMessageLog(context, log);
+    const flow = makeOpenMessageFlow(context, log);
+    const logs = makeOpenMessageLog(context, log);
     context.subscriptions.push(
-        vscode.commands.registerCommand('jarvis.openMessageFlow', openMessageFlow),
-        vscode.commands.registerCommand('jarvis.openMessageLog', openMessageLog)
+        vscode.commands.registerCommand('jarvis.openMessageFlow', flow.open),
+        vscode.commands.registerCommand('jarvis.openMessageLog', logs.open),
     );
+    if (typeof vscode.window.registerWebviewPanelSerializer === 'function') {
+        context.subscriptions.push(
+            vscode.window.registerWebviewPanelSerializer(FLOW_VIEWTYPE, flow.deserialize),
+            vscode.window.registerWebviewPanelSerializer(LOGVIEWER_VIEWTYPE, logs.deserialize),
+        );
+    }
 }
 
 export function deactivate(): void {

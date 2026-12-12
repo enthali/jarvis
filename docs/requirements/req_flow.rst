@@ -5,15 +5,17 @@ Message Flow Visualization Requirements
    :id: REQ_FLOW_PACKAGE
    :status: implemented
    :priority: optional
-   :links: US_FLOW_CHORDVIEW; REQ_MOD_ADDONS
+   :links: US_FLOW_CHORDVIEW; US_FLOW_LOGVIEWER; REQ_MOD_ADDONS; REQ_ENG_WORKTREEROOT
 
    **Description:**
    The message-flow diagram SHALL be delivered as a separate, optionally
    installed extension package (``enthali.jarvis-flow``), analogous to the
    existing PIM and Recorder add-ons — not folded into the core ``MSG``
-   theme/module. It depends on the core extension for its shared runtime
-   and reads the message audit log directly from the workspace (no engine
-   API surface is added for it).
+   theme/module. It depends on the core extension for its shared runtime,
+   uses the additive ``JarvisCoreApi.resolveWorkspaceRoot`` helper
+   (``REQ_ENG_WORKTREEROOT``) to resolve linked Git worktrees to their main
+   repository root, and reads the message audit log directly from the resolved
+   workspace (no Flow-specific engine protocol is added).
 
    **Acceptance Criteria:**
 
@@ -27,13 +29,23 @@ Message Flow Visualization Requirements
      title-bar buttons on the existing ``jarvisMessages`` tree view) in its
      own ``package.json`` — it does not modify the core's ``package.json``.
      It contributes no settings.
+   * AC-5: The manifest SHALL declare Agents Window support
+     (``capabilities.agentsWindow.supported: true``) and activate on
+     ``onCommand:jarvis.openMessageFlow``,
+     ``onCommand:jarvis.openMessageLog``,
+     ``onWebviewPanel:jarvisMessageFlow``, and
+     ``onWebviewPanel:jarvisMessageLog`` in addition to
+     ``onView:jarvisMessages``, so both commands appear in the Command Palette,
+     open their panels, and restore serialized panels in the VS Code Agents
+     Window and in classic editor windows without requiring the
+     ``jarvisMessages`` TreeView.
 
 
 .. req:: Message Flow Data Source
    :id: REQ_FLOW_DATASOURCE
    :status: implemented
    :priority: optional
-   :links: US_FLOW_CHORDVIEW; REQ_MSG_LOGSETTING; REQ_MSG_AUDITLOG; REQ_CFG_FIXEDPATHS
+   :links: US_FLOW_CHORDVIEW; REQ_MSG_LOGSETTING; REQ_MSG_AUDITLOG; REQ_CFG_FIXEDPATHS; REQ_ENG_WORKTREEROOT
 
    **Description:**
    The diagram SHALL source its data from the message archive directory
@@ -69,6 +81,11 @@ Message Flow Visualization Requirements
      derived per distinct ``(sender, destination)`` pair, with weight =
      count of entries for that pair and a stored time range (min/max
      ``timestamp``).
+   * AC-5: ``<workspaceRoot>`` SHALL be resolved through
+     ``JarvisCoreApi.resolveWorkspaceRoot()`` (``REQ_ENG_WORKTREEROOT``,
+     falling back to the first VS Code workspace folder when the additive
+     member is absent), so linked Git worktree sessions read the main
+     repository's shared ``.jarvis/messages/archive/``.
 
 
 .. req:: Chord Diagram Visualization
@@ -216,7 +233,7 @@ Message Flow Visualization Requirements
    :id: REQ_FLOW_WEBVIEWPANEL
    :status: implemented
    :priority: optional
-   :links: US_FLOW_CHORDVIEW; REQ_FLOW_CHORDVIEW; REQ_MSG_EDITORPLACEMENT; REQ_EXP_TREEVIEW
+   :links: US_FLOW_CHORDVIEW; REQ_FLOW_CHORDVIEW; REQ_MSG_EDITORPLACEMENT; REQ_EXP_TREEVIEW; REQ_ENG_WORKTREEROOT
 
    **Description:**
    The diagram SHALL open as a VS Code Webview Panel presented as an editor
@@ -249,6 +266,28 @@ Message Flow Visualization Requirements
      needs to recognize it (e.g. to avoid it being miscounted as an
      additional distinct column when resolving the Secondary target — see
      ``REQ_MSG_EDITORPLACEMENT`` new AC-11).
+   * AC-6: While the panel is open, it SHALL subscribe to VS Code
+     workspace-folder changes and reload immediately for the newly resolved
+     workspace root (``REQ_FLOW_DATASOURCE`` AC-5). When the resolved root
+     changes to a different workspace (or to no workspace), the loaded entry
+     cap SHALL reset to 30 and the Time Lens SHALL reset to its initial
+     live-tracking default (``REQ_FLOW_TIMELENS`` AC-5); when switching
+     between folders that resolve to the same main repository root (such as
+     two linked worktrees of the same repository), the panel SHALL refresh
+     without resetting the cap or Time Lens.
+   * AC-7: When no accessible workspace is active (including after switching
+     to an Agents Window session without a workspace or with an
+     untrusted/unreadable folder), the panel SHALL render its clean empty
+     state with zero entries and without throwing or showing an error
+     notification.
+   * AC-8: The extension SHALL register a ``WebviewPanelSerializer`` for
+     ``jarvisMessageFlow`` so VS Code restores a previously opened Message Flow
+     panel automatically when returning to an Agents Window session (or
+     reloading a window) whose saved editor working set includes it. A restored
+     panel SHALL bind to the same singleton lifecycle (HTML, CSP, message
+     bridge, polling, workspace-folder listener, and disposal) and load the
+     currently active resolved workspace root; a session without a saved
+     working set starts without the panel until opened via command.
 
 
 .. req:: Actor Node Click Opens Chat
@@ -282,7 +321,7 @@ Message Flow Visualization Requirements
    :id: REQ_FLOW_LOGVIEWER
    :status: implemented
    :priority: optional
-   :links: US_FLOW_LOGVIEWER; REQ_FLOW_PACKAGE; REQ_MSG_AUDITLOG; REQ_MSG_EDITORPLACEMENT
+   :links: US_FLOW_LOGVIEWER; REQ_FLOW_PACKAGE; REQ_MSG_AUDITLOG; REQ_MSG_EDITORPLACEMENT; REQ_ENG_WORKTREEROOT
 
    **Description:**
    A command ``jarvis.openMessageLog`` SHALL create (or reveal, if already
@@ -345,13 +384,35 @@ Message Flow Visualization Requirements
      same approach already used by the chord-diagram webview
      (``SPEC_FLOW_WEBVIEW``) — no hardcoded colors, so the panel matches
      the user's active VS Code theme automatically, light or dark.
+   * AC-11: While the Message Log panel is open, it SHALL subscribe to VS Code
+     workspace-folder changes and reload immediately for the newly resolved
+     workspace root (``REQ_FLOW_DATASOURCE`` AC-5), even if auto-refresh
+     polling was paused while scrolled down in the previous workspace. When
+     the resolved root changes to a different workspace (or to no workspace),
+     the list SHALL reset its scroll position to the top and resume
+     auto-refresh polling; when switching between folders that resolve to the
+     same main repository root, the panel SHALL refresh without resetting
+     scroll state.
+   * AC-12: When no accessible workspace is active (including after switching
+     to an Agents Window session without a workspace or with an
+     untrusted/unreadable folder), the Message Log panel SHALL render its
+     clean empty state (AC-4) without throwing or showing an error
+     notification.
+   * AC-13: The extension SHALL register a ``WebviewPanelSerializer`` for
+     ``jarvisMessageLog`` so VS Code restores a previously opened Message Log
+     panel automatically when returning to an Agents Window session (or
+     reloading a window) whose saved editor working set includes it. A restored
+     panel SHALL bind to the same singleton lifecycle (HTML, CSP, scroll-driven
+     polling, requeue bridge, workspace-folder listener, and disposal) and load
+     the currently active resolved workspace root; a session without a saved
+     working set starts without the panel until opened via command.
 
 
 .. req:: Message Requeue (Redelivery)
    :id: REQ_FLOW_REQUEUE
    :status: implemented
    :priority: optional
-   :links: US_FLOW_LOGVIEWER; REQ_FLOW_LOGVIEWER; REQ_MSG_QUEUE; REQ_MSG_AUDITLOG
+   :links: US_FLOW_LOGVIEWER; REQ_FLOW_LOGVIEWER; REQ_MSG_QUEUE; REQ_MSG_AUDITLOG; REQ_ENG_WORKTREEROOT
 
    **Description:**
    A "Requeue" button on each local log-viewer entry (entries addressed to a
@@ -406,3 +467,8 @@ Message Flow Visualization Requirements
      Requeue button on such entries, and the requeue service
      (``requeueToInbox``) SHALL reject any entry whose ``destination`` contains
      ``:`` without writing to ``inbox/`` or modifying ``archive/``.
+   * AC-8: ``<workspaceRoot>`` for ``inbox/`` SHALL be resolved through
+     ``JarvisCoreApi.resolveWorkspaceRoot()`` (``REQ_ENG_WORKTREEROOT``,
+     falling back to the first VS Code workspace folder when the additive
+     member is absent), so messages requeued from a linked Git worktree
+     session are written into the main repository's ``.jarvis/messages/inbox/``.

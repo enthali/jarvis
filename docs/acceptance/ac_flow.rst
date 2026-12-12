@@ -107,3 +107,68 @@ PASS.
       and the window and the fading update while the handle moves; after the new messages
       the number shown at the start handle has grown (for example from 5 to 8) while the
       near edge of the window stays at the same message and does not visibly jump.
+
+.. ac:: Message Flow and Message Log open in the Agents Window and follow workspace and worktree switches
+   :id: AC_FLOW_AGENTS_WINDOW_JOURNEY
+   :status: approved
+   :validates: US_FLOW_CHORDVIEW; US_FLOW_LOGVIEWER
+
+   **Given** ``enthali.jarvis-core`` and ``enthali.jarvis-flow`` installed in VS Code
+   (1.150+), a main Git repository with archived messages in
+   ``<mainRepo>/.jarvis/messages/archive/``, a linked Git worktree of that repository
+   (for example ``Crew1``), a second workspace with a distinct message archive, and an
+   Agents Window session without a workspace. Use disposable workspaces and local
+   test recipients for requeue; save and restore any existing archive and inbox
+   data, and ensure the two archives contain distinguishable entries. Have more
+   than 30 entries available so the lens and cap can be changed observably.
+
+   1. **When** the tester opens the VS Code Agents Window on a session targeting the
+      linked Git worktree and runs ``Jarvis: Open Message Flow`` and
+      ``Jarvis: Open Message Log`` from the Command Palette
+      **Then** both commands appear in the Command Palette without requiring a
+      ``jarvisMessages`` TreeView, both panels open in the Agents Window editor area,
+      and both display the main repository's archived messages from
+      ``<mainRepo>/.jarvis/messages/archive/``.
+
+   2. **When** the tester clicks Requeue on a local message entry in Message Log while
+      the linked Git worktree session is active
+      **Then** a confirmation notification appears and the requeued message file is
+      written under ``<mainRepo>/.jarvis/messages/inbox/`` (not inside the worktree's
+      own folder).
+
+   3. **When** the tester switches to a fresh Agents Window session targeting
+      the second workspace (with no saved editor working set), then runs
+      ``Jarvis: Open Message Flow`` and ``Jarvis: Open Message Log`` from the
+      Command Palette, and finally switches back to the first (worktree) session
+      **Then** switching to the fresh session starts without the first session's
+      panels (VS Code per-session working set); opening both commands in the
+      second session displays the second workspace's archive; and switching back
+      to the first session restores both previously opened panels automatically
+      with the main repository's archive without re-invoking the commands.
+
+   4. **When** both panels are open and the active workspace folders change
+      while the panels remain open:
+      (a) the tester scrolls down in Message Log (pausing live refresh), adjusts
+      the Time Lens and clicks "+30" in Message Flow, and changes the active
+      folder to another folder resolving to the same main repository root
+      (main folder or a second linked worktree);
+      (b) the tester then changes the active folder to the second workspace,
+      adds a distinguishable message to that workspace's archive, and waits up
+      to 10 seconds
+      **Then** in (a) the same messages remain visible, the adjusted lens and
+      expanded cap remain, and the log stays at its previous scroll position
+      without resuming polling; in (b) both open panels automatically reload to
+      show the second workspace's message archive, Message Flow resets its cap
+      and Time Lens to default live mode, and Message Log returns to the top and
+      shows the new message without manual refresh.
+
+   5. **When** the tester switches to an Agents Window session with no workspace
+      (or an untrusted/unreadable folder) and opens Message Flow and Message Log
+      from the Command Palette (or transitions an open panel to no workspace)
+      **Then** both panels show their clean empty state with no error
+      notifications or unhandled errors.
+
+   6. **When** the tester opens a classic VS Code editor window on the main repository
+      and uses the Messages view title-bar buttons for Message Flow and Message Log
+      **Then** both panels open in column 2 and retain all classic-window behavior
+      (diagram rendering, polling, log viewing, and requeue).
