@@ -1,6 +1,6 @@
 # Change Contract: pim-provider-api-and-outlook-split
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
 **Assigned crew:** Crew1<br>
@@ -77,7 +77,7 @@ Decouple `jarvis-pim` from any concrete information-service implementation by ex
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization to start the change; approved 2026-12-11 22:54 CET | approved |
-| Version control | yes | Project Manager | Local branch `feature/pim-provider-api-and-outlook-split`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/pim-provider-api-and-outlook-split`; squash-integrated into `development` at closure; the branch is retained | merged b1a66828 |
 | Product specification | yes | Architect | L0/L1/L2/AC specs updated and added; strict Sphinx build (`-Clean`, 0 warnings), traceability queries, and 24/24 spec Vitest tests pass | completed |
 | Infrastructure impact | yes | Admin | Verified 7-package workspace, lockfile, `release.yml`, `.vscode/{launch,tasks}.json`, `generate-icons.mjs`, and `pim-outlook-com` VSIX packaging; added `jarvis-pim-outlook-com` to `Start-Sandbox.ps1` and `guest/Start-VSCode.ps1`; `compile:packages`, `lint` (`0` warnings), `vsce package`, and `84/84` infra/API tests pass | complete |
 | Documentation impact | yes | Technical Writer | Updated `docs/user guides/pim.md`, `packages/pim-outlook-com/README.md`, `docs/user guides/{index,core,getting-started}.md`, `README.md`, and `packages/core/README.md`; `docs/build.ps1 -Clean` passed (0 warnings) | complete |
@@ -85,7 +85,7 @@ Decouple `jarvis-pim` from any concrete information-service implementation by ex
 | Test design | yes | Tester | Provider lifecycle and cache race tests, Outlook toggle and PIM-only/split validation journeys trace to changed requirements and stories; focused tests, type-check, lint and strict docs build pass | complete |
 | Quality review and test execution | yes | Quality | `proceed` at `6ef93131`; F1-F7 verified, including native VS Code Settings and the status-only correction after full verification at `080a4136`. | proceed |
 | User validation | yes | User | User reported that Outlook worked in the EDH and explicitly accepted the revised Outlook settings grouping on 2026-12-12. No individual live Outlook journey was reported as complete. | accepted |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | closed |
 
 ## Resources
 
@@ -278,14 +278,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew1 status --short` is empty and `git -C Crew1 checkout --detach development` succeeds (keeping `Crew1` held and escalating if either check fails) before releasing `development` and `Crew1`, so another Contract never touches `development` or `Crew1` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** User accepted the revised Outlook settings grouping (Connection, Features) on 2026-12-12; versioned JarvisPimApi and the jarvis-pim-outlook-com split squash-integrated into `development` as `b1a66828`; contract statistics recorded in `.syspilot/stats/pim-provider-api-and-outlook-split-stat.md`.
