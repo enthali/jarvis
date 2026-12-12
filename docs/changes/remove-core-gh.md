@@ -1,6 +1,6 @@
 # Change Contract: remove-core-gh
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
 **Assigned crew:** Crew1<br>
@@ -63,7 +63,7 @@ A repository-wide search finds `core-gh` only in historic documents; `release.ym
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization to start the change; set by the User only; approved 2026-12-12 | approved |
-| Version control | yes | Project Manager | Local branch `feature/remove-core-gh`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/remove-core-gh`; squash-integrated into `development` at closure; the branch is retained | merged a40eb95a |
 | Product specification | yes | Architect | 11 legacy-shim Needs removed, 18 Needs updated across 8 `.rst` files; `docs/build.ps1 -Clean` 0 warnings, Needs gate passed, 3 spec Vitest suites (24 tests) passed | complete |
 | Infrastructure impact | yes | Admin | Removed `core-gh` from `release.yml`, `generate-icons.mjs`, `Build-Vsix.ps1`, and `package-lock.json`, updated `.vscode/launch.json` label to `Run Core (enthali.jarvis-core)`, and verified `33/33` release/update tests, `compile:packages`, `lint` (`0` warnings), and zero infra `core-gh` hits | complete |
 | Documentation impact | yes | Technical Writer | Removed `docs/user guides/core-gh.md` and references in `index.md` and `getting-started.md`; `docs/build.ps1 -Clean` passed (0 warnings) | complete |
@@ -71,7 +71,7 @@ A repository-wide search finds `core-gh` only in historic documents; `release.ym
 | Test design | yes | Tester | Seven-extension update and release checks, active-reference sweep and User review procedure trace to the changed requirements | complete |
 | Quality review and test execution | yes | Quality | Local verification passed at `4ee18e42`; specification and Needs deltas verified through `3a3f80f2`; no open findings | proceed |
 | User validation | yes | User | User accepted the presented shim removal and preservation of the seven supported extensions | accepted |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | closed |
 
 ## Resources
 
@@ -245,7 +245,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending
+**Status:** closed
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `remove-core-gh`, and integrates `feature/remove-core-gh`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/remove-core-gh` into `development`.
@@ -253,14 +253,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew1 status --short` is empty and `git -C Crew1 checkout --detach development` succeeds (keeping `Crew1` held and escalating if either check fails) before releasing `development` and `Crew1`, so another Contract never touches `development` or `Crew1` before closure is committed and the crew worktree is clean.
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** Accepted directly by the User (Quality proceed, no open findings). `packages/core-gh` and its specification are removed; seven VSIX remain (1,393 tests passed, 3 skipped). Squash-integrated into `development` as `a40eb95a` (Fast Path, closed 17:38). Developer reported 29 unassessed npm audit findings, tracked as backlog K115.
