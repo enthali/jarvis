@@ -25,7 +25,7 @@ Developer Tooling Design Specifications
         "version": "0.2.0",
         "configurations": [
           {
-            "name": "Run Core (enthali.jarvis)",
+            "name": "Run Core (enthali.jarvis-core)",
             "type": "extensionHost",
             "args": ["--extensionDevelopmentPath=${workspaceFolder}/packages/core"],
             "outFiles": ["${workspaceFolder}/packages/core/out/**/*.js"],

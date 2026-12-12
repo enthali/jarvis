@@ -314,7 +314,7 @@ describe('REQ_REL_RELEASEACTION AC-6/AC-7, SPEC_REL_RELEASEACTION AC-3/AC-5: rel
         expect([iExtract, iCreate, iVerify, iPublish].every(i => i >= 0)).toBe(true);
         expect(steps.filter(s => (s.run ?? '').includes('release-notes-publication.mjs extract'))).toHaveLength(1);
         expect(steps.filter(s => (s.run ?? '').includes('release-notes-publication.mjs verify'))).toHaveLength(1);
-        expect(packaging).toHaveLength(8);
+        expect(packaging).toHaveLength(7);
         expect(marketplace).toHaveLength(7);
         expect(iExtract).toBeLessThan(Math.min(...packaging.map(p => p.i)));
         expect(iExtract).toBeLessThan(indexOf(s => s.run === 'npm ci'));
@@ -334,7 +334,7 @@ describe('REQ_REL_RELEASEACTION AC-6/AC-7, SPEC_REL_RELEASEACTION AC-3/AC-5: rel
         expect(w).not.toHaveProperty('body');
         expect(w.prerelease).toBe("${{ endsWith(github.ref_name, '-pre') }}");
         const files = String(w.files).trim().split('\n').map(f => f.trim());
-        expect(files).toHaveLength(8);
+        expect(files).toHaveLength(7);
         for (const f of files) { expect(fs.existsSync(path.join(root, path.dirname(f))), f).toBe(true); }
     });
 

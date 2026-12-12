@@ -3,12 +3,12 @@ Modular Delivery Requirements
 
 .. req:: Core Extension Standalone
    :id: REQ_MOD_CORE
-   :status: approved
+   :status: implemented
    :priority: required
    :links: US_MOD_INSTALL
 
    **Description:**
-   The core extension (id ``enthali.jarvis``) SHALL be installable and fully
+   The core extension (id ``enthali.jarvis-core``) SHALL be installable and fully
    functional on its own, providing the kind-agnostic engine plus the core
    capabilities: sessions, messaging, reminders, and heartbeat. It SHALL NOT
    depend on the PIM or recorder add-ons.
@@ -19,8 +19,8 @@ Modular Delivery Requirements
      messaging (queue, delivery, notifications), reminders, and heartbeat
      function fully.
    * AC-2: The core declares no dependency on any add-on extension.
-   * AC-3: The core retains the existing extension id ``enthali.jarvis`` so that
-     current installs update in place.
+   * AC-3: The core extension uses the Marketplace extension id
+     ``enthali.jarvis-core`` (no legacy ``enthali.jarvis`` shim).
    * AC-4 (``module-skill-provisioning`` CR): ``packages/core`` exports a
      ``provisionModuleAssets`` helper that any module's ``activate()`` MAY call
      to copy its VSIX-bundled Copilot Skills and Instructions assets into the
@@ -36,26 +36,26 @@ Modular Delivery Requirements
    **Description:**
    PIM, the recorder, MCP, the message-flow diagram, and kanban SHALL each
    be packaged as a separate extension that depends on the core via
-   ``extensionDependencies: ["enthali.jarvis"]`` (or ``"enthali.jarvis-core"``) and
-   cannot activate without it. When a new add-on is introduced, the onboarding
+   ``extensionDependencies: ["enthali.jarvis-core"]`` and cannot activate
+   without it. When a new add-on is introduced, the onboarding
    checklist (``SPEC_MOD_ADDON_ONBOARDING``) SHALL be followed to ensure it is
    registered in all required places.
 
    **Acceptance Criteria:**
 
    * AC-1: ``enthali.jarvis-pim`` is a separate extension declaring
-     ``extensionDependencies: ["enthali.jarvis"]``.
+     ``extensionDependencies: ["enthali.jarvis-core"]``.
    * AC-2: ``enthali.jarvis-recorder`` is a separate extension declaring
-     ``extensionDependencies: ["enthali.jarvis"]``.
+     ``extensionDependencies: ["enthali.jarvis-core"]``.
    * AC-3: Each add-on contributes its own views, settings, commands, and tools
      in its own ``package.json``.
    * AC-4: An add-on obtains the engine via
-     ``vscode.extensions.getExtension('enthali.jarvis').exports`` and registers
+     ``vscode.extensions.getExtension('enthali.jarvis-core').exports`` and registers
      its kinds and tools through the contract.
    * AC-5: ``enthali.jarvis-mcp`` is a separate extension declaring
-     ``extensionDependencies: ["enthali.jarvis"]``.
+     ``extensionDependencies: ["enthali.jarvis-core"]``.
    * AC-6 (``message-flow-diagram`` CR): ``enthali.jarvis-flow`` is a separate
-     extension declaring ``extensionDependencies: ["enthali.jarvis"]`` — see
+     extension declaring ``extensionDependencies: ["enthali.jarvis-core"]`` — see
      ``REQ_FLOW_PACKAGE``.
    * AC-7 (``retire-jarvis-syspilot`` CR): ``enthali.jarvis-syspilot`` is
      retired and is no longer an add-on of this repository

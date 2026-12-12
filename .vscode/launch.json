@@ -6,7 +6,7 @@
 
 
         {
-            "name": "Run Core (enthali.jarvis)",
+            "name": "Run Core (enthali.jarvis-core)",
             "type": "extensionHost",
             "request": "launch",
             "args": ["--extensionDevelopmentPath=${workspaceFolder}/packages/core"],

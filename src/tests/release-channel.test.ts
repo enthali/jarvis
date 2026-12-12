@@ -1,6 +1,7 @@
 // pre-release-channel CR, written from REQ_REL_CHANNEL AC-1..AC-8 and SPEC_REL_CHANNEL AC-1..AC-7.
 // Static check of release.yml, manifests, the Release Contract and the guide; the live pre-release run is v0.35.1-pre.
 import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
@@ -19,7 +20,7 @@ const job = wf.jobs.release;
 const steps = job.steps;
 const packageSteps = steps.filter(s => /\bvsce package\b/.test(s.run ?? ''));
 const publishSteps = steps.filter(s => /\bvsce publish\b/.test(s.run ?? ''));
-const marketplace = ['core', 'pim', 'recorder', 'mcp', 'flow', 'kanban'];
+const marketplace = ['core', 'pim', 'pim-outlook-com', 'recorder', 'mcp', 'flow', 'kanban'];
 const IS_PRE = "endsWith(github.ref_name, '-pre')";
 
 describe('REQ_REL_CHANNEL AC-1 / SPEC_REL_CHANNEL AC-1: one workflow on v* tags', () => {
@@ -46,7 +47,7 @@ describe('SPEC_REL_CHANNEL AC-2: CHANNEL_FLAG', () => {
 });
 
 describe('REQ_REL_CHANNEL AC-3/AC-4/AC-5 / SPEC_REL_CHANNEL AC-3: flag on package and publish steps', () => {
-    it('the six marketplace package steps and six publish steps carry $CHANNEL_FLAG', () => {
+    it('the seven marketplace package steps and seven publish steps carry $CHANNEL_FLAG', () => {
         for (const pkg of marketplace) {
             const pk = packageSteps.filter(s => s.run!.includes(`cd packages/${pkg} `));
             const pb = publishSteps.filter(s => s.run!.includes(`packages/${pkg}/`));
@@ -57,18 +58,14 @@ describe('REQ_REL_CHANNEL AC-3/AC-4/AC-5 / SPEC_REL_CHANNEL AC-3: flag on packag
         }
     });
 
-    it('the legacy shim package step carries no flag and is never published', () => {
-        const shim = packageSteps.filter(s => s.run!.includes('packages/core-gh'));
-        expect(shim).toHaveLength(1);
-        expect(shim[0].run).not.toMatch(/pre-release|CHANNEL_FLAG/);
-        expect(publishSteps.some(s => s.run!.includes('core-gh'))).toBe(false);
+    it('packages and publishes no additional extensions', () => {
+        expect(packageSteps).toHaveLength(marketplace.length);
+        expect(publishSteps).toHaveLength(marketplace.length);
     });
 
     it('no step hard-codes --pre-release, so the release channel passes none', () => {
         const hard = steps.filter(s => /--pre-release/.test(s.run ?? ''));
         expect(hard).toEqual([]);
-        expect(packageSteps).toHaveLength(8);
-        expect(publishSteps).toHaveLength(7);
     });
 });
 
@@ -86,6 +83,15 @@ describe('REQ_REL_CHANNEL AC-6 / SPEC_REL_CHANNEL AC-4: GitHub Release prereleas
 });
 
 describe('REQ_REL_CHANNEL AC-2 / SPEC_REL_CHANNEL AC-5: plain X.Y.Z manifests', () => {
+    it('tracks exactly the seven supported workspace packages', () => {
+        const packages = execFileSync('git', ['ls-files', '--', 'packages'], { cwd: root, encoding: 'utf8' })
+            .split(/\r?\n/).flatMap(file => {
+                const match = /^packages\/([^/]+)\/package\.json$/.exec(file);
+                return match ? [match[1]] : [];
+            });
+        expect(packages.sort()).toEqual([...marketplace].sort());
+    });
+
     it('root and every packages/*/package.json version is MAJOR.MINOR.PATCH', () => {
         const files = ['package.json', ...fs.readdirSync(path.join(root, 'packages'))
             .map(d => `packages/${d}/package.json`)

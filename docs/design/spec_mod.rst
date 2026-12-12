@@ -7,12 +7,12 @@ Modular Delivery Design Specifications
   :links: REQ_MOD_CORE; REQ_MOD_ADDONS; REQ_MOD_READINESS
 
    **Description:**
-   The repository is an npm-workspaces monorepo producing the extension
+   The repository is an npm-workspaces monorepo producing the seven extension
    packages listed below plus shared internals (``message-flow-diagram`` CR added
    ``packages/flow``; ``retire-jarvis-syspilot`` CR removed
-   ``packages/syspilot``). Internal module seams created before
-   the physical split match the future package boundaries, so no throwaway
-   structure is needed.
+   ``packages/syspilot``; the legacy ``enthali.jarvis`` shim package is removed).
+   Internal module seams created before the physical split match the future
+   package boundaries, so no throwaway structure is needed.
 
    **Target layout:**
 
@@ -20,7 +20,6 @@ Modular Delivery Design Specifications
 
       packages/
         core/             -> enthali.jarvis-core            (engine + session app + shared runtime; marketplace)
-        core-gh/          -> enthali.jarvis                 (legacy GitHub Releases packaging; no src/)
         pim/              -> enthali.jarvis-pim             (provider-agnostic PIM orchestration + JarvisPimApi)
         pim-outlook-com/  -> enthali.jarvis-pim-outlook-com (classic Outlook COM provider for JarvisPimApi)
         recorder/         -> enthali.jarvis-recorder
@@ -39,7 +38,7 @@ Modular Delivery Design Specifications
 
 .. spec:: Core Package
    :id: SPEC_MOD_CORE_PKG
-   :status: approved
+   :status: implemented
    :links: REQ_MOD_CORE; REQ_MOD_NOMIGRATION; REQ_MOD_ZEROTRACE; SPEC_REL_PKGCONTRACT
 
    **Description:**
@@ -47,11 +46,6 @@ Modular Delivery Design Specifications
    marketplace identity. Its ``package.json`` contributes only core surfaces
    (sessions view, messaging, reminders, heartbeat, core settings, core commands,
    core tools) and exports ``JarvisCoreApi``.
-
-   ``packages/core-gh`` is a thin packaging-only companion that produces the
-   legacy ``enthali.jarvis`` VSIX for GitHub Releases, sharing the same compiled
-   bundle from ``packages/core/out/``. It has no ``src/`` of its own.
-   See ``SPEC_REL_COREGH`` for the packaging mechanism.
 
    Add-ons obtain the engine API via:
    ``vscode.extensions.getExtension('enthali.jarvis-core')!.exports``
@@ -63,8 +57,9 @@ Modular Delivery Design Specifications
      views, settings, commands, or tools.
    * AC-3: Settings keep their existing ``jarvis.*`` keys.
    * AC-4: ``activate()`` returns ``JarvisCoreApi`` (per ``SPEC_ENG_API``).
-   * AC-5: ``packages/core-gh/package.json`` name is ``jarvis`` (id ``enthali.jarvis``);
-     its ``out/extension.js`` is a CI copy of ``packages/core/out/extension.js``.
+   * AC-5: No legacy ``enthali.jarvis`` shim package exists in the repository;
+     ``enthali.jarvis-core`` is the sole Core extension package (supported
+     add-on packages remain governed by ``SPEC_MOD_MONOREPO``).
    * AC-6 (``module-skill-provisioning`` CR): ``JarvisCoreApi`` exposes
      ``provisionModuleAssets`` so any add-on can self-install its bundled Copilot
      assets — see ``SPEC_MOD_SKILL_PROVISION``.
@@ -220,7 +215,7 @@ Modular Delivery Design Specifications
 .. spec:: Extension Readiness Disclosures
   :id: SPEC_MOD_READINESS
   :status: implemented
-  :links: REQ_MOD_READINESS; SPEC_MOD_SUITE; SPEC_REL_MKTPUBLISH; SPEC_REL_COREGH
+  :links: REQ_MOD_READINESS; SPEC_MOD_SUITE; SPEC_REL_MKTPUBLISH
 
    **Description:**
     User-facing readiness claims are consistent across the root README, affected extension pages, and Marketplace descriptions. The exact warning and capability boundary are governed by ``REQ_MOD_READINESS``. Complete Suite retirement is specified by ``SPEC_MOD_SUITE``.
@@ -333,9 +328,10 @@ Modular Delivery Design Specifications
 
    **Checklist items:**
 
-   1. **Release CI** (``SPEC_REL_COREGH``): ``.github/workflows/release.yml``
-      has a ``vsce package`` step for the add-on, lists its VSIX in the
-      GitHub Release ``files`` and has a Marketplace ``vsce publish`` step.
+   1. **Release CI** (``SPEC_REL_RELEASEACTION``, ``SPEC_REL_MKTPUBLISH``):
+      ``.github/workflows/release.yml`` has a ``vsce package`` step for the
+      add-on, lists its VSIX in the GitHub Release ``files`` and has a
+      Marketplace ``vsce publish`` step.
    2. **Self-update VSIX mapping — requirement** (``REQ_REL_UPDATEINSTALL``):
       The add-on's extension ID → VSIX filename row is present in the
       mapping table.

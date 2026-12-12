@@ -9,7 +9,7 @@ Engine Design Specifications
    **Description:**
    The core extension exposes a versioned ``JarvisCoreApi`` as the return value
    of its ``activate()`` function. Add-ons obtain it cross-extension via
-   ``vscode.extensions.getExtension('enthali.jarvis').exports`` (their
+   ``vscode.extensions.getExtension('enthali.jarvis-core').exports`` (their
    ``extensionDependencies`` on the core guarantees the core is active first).
 
    **Types:**

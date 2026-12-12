@@ -230,7 +230,8 @@ Release Design Specifications
       ``$RUNNER_TEMP/release-body.md``. Any extraction or validation error stops
       the job before packaging or publication.
    2. **Build & package all seven VSIXs** (``SPEC_REL_CHANNEL``,
-      ``SPEC_REL_COREGH``).
+      ``SPEC_MOD_MONOREPO``): ``enthali.jarvis-core``, PIM, PIM Outlook COM,
+      Recorder, MCP, Flow, and Kanban.
    3. **Create draft GitHub Release** (``id: create_release``):
       ``softprops/action-gh-release@v3`` with ``name: ${{ github.ref_name }}``,
       ``body_path: ${{ runner.temp }}/release-body.md``, ``draft: true``,
@@ -247,7 +248,7 @@ Release Design Specifications
    5. **Publish verified draft:** ``PATCH /repos/{owner}/{repo}/releases/{id}``
       with ``{ "draft": false }`` using ``GITHUB_TOKEN``. The verified title and
       body are the first content ever made public for this release.
-   6. **Marketplace publish:** the six sequential ``vsce publish --oidc`` steps
+   6. **Marketplace publish:** the seven sequential ``vsce publish --oidc`` steps
       (``SPEC_REL_MKTPUBLISH``).
 
    **Release Contract template (``docs/Jarvis Contracts/release.md``):**
@@ -347,10 +348,9 @@ Release Design Specifications
    **Description:**
    ``.github/workflows/release.yml`` runs on every ``v*`` tag. After the GitHub
    Release step it publishes the already-packaged VSIX of ``enthali.jarvis-core`` and
-   of each supported add-on listed in ``SPEC_MOD_MONOREPO`` (currently PIM,
-   PIM Outlook COM, Recorder, MCP, Flow, and Kanban; see ``SPEC_REL_COREGH``)
-   to the Marketplace, one step per extension. The legacy ``enthali.jarvis``
-   shim has no publish step.
+   of each supported add-on listed in ``SPEC_MOD_MONOREPO`` (PIM,
+   PIM Outlook COM, Recorder, MCP, Flow, and Kanban) to the Marketplace, one
+   step per extension.
 
    **Authentication.** The workflow holds no Marketplace credential. It sets
    ``permissions: contents: write`` and ``id-token: write``; ``vsce publish --oidc``
@@ -387,8 +387,8 @@ Release Design Specifications
      environment. It lives in the Marketplace, outside this repository, and is
      configured by the repository owner. The workflow cannot publish until it exists.
    * The GitHub Release step (``softprops/action-gh-release``) comes first and uploads
-     the core, legacy shim, and all supported add-on VSIXs
-     (``packages/{core,core-gh,pim,pim-outlook-com,recorder,mcp,flow,kanban}/*.vsix``),
+     all seven supported extension VSIXs
+     (``packages/{core,pim,pim-outlook-com,recorder,mcp,flow,kanban}/*.vsix``),
      so a failed Marketplace publish leaves the GitHub Release in place.
    * The workflow packages each extension with ``vsce package --no-dependencies`` in
      its package directory before the Release step; core is bundled first with
@@ -398,25 +398,21 @@ Release Design Specifications
 
    * AC-1: ``.github/workflows/release.yml`` contains a ``Publish … to Marketplace``
      step for ``enthali.jarvis-core`` and for each supported add-on defined in
-     ``SPEC_MOD_MONOREPO`` / ``SPEC_REL_COREGH`` (including PIM Outlook COM),
-     and none for ``enthali.jarvis``
+     ``SPEC_MOD_MONOREPO`` (PIM, PIM Outlook COM, Recorder, MCP, Flow, Kanban),
+     with no legacy ``enthali.jarvis`` or retired Suite step
    * AC-2: Each step uses ``--packagePath`` pointing to
      ``packages/<name>/jarvis-<name>-*.vsix`` (``packages/core/jarvis-core-*.vsix``
      for core)
    * AC-3: Every publish step runs ``vsce publish --oidc`` and ``release.yml``
      contains neither ``VSCE_PAT`` nor ``secrets.VSCE_PAT``
-   * AC-4: The Create GitHub Release step ``files`` pattern covers all VSIX locations
-     and precedes every publish step
+   * AC-4: The Create GitHub Release step ``files`` pattern covers all seven
+     VSIX locations and precedes every publish step
    * AC-5: The workflow ``permissions`` contain ``id-token: write`` and
      ``contents: write``
    * AC-6: The root ``package.json`` declares ``@vscode/vsce`` at ``^4.1.1`` or newer
      and ``package-lock.json`` resolves it to ``4.1.1`` or newer
    * AC-7: ``release.yml`` uses ``actions/checkout@v7``, ``actions/setup-node@v7`` and
      ``softprops/action-gh-release@v3``, and no action pinned to a Node-20 major
-
-   .. note::
-      The complete current workflow (including all add-on publish steps and the
-      ``packages/core-gh`` legacy build) is described in **SPEC_REL_COREGH**.
 
 
 .. spec:: Release Channels in release.yml
@@ -452,10 +448,9 @@ Release Design Specifications
       - name: Publish enthali.jarvis-core to Marketplace
         run: npx vsce publish --oidc --packagePath packages/core/jarvis-core-*.vsix --no-dependencies $CHANNEL_FLAG
 
-   The other five Marketplace packages follow the same shape. The unquoted
+   The other six Marketplace packages follow the same shape. The unquoted
    ``$CHANNEL_FLAG`` expands to nothing on a release, so the release channel runs
-   exactly the commands it ran before. The legacy shim's package step carries no
-   flag.
+   exactly the commands it ran before.
 
    **Design notes:**
 
@@ -494,9 +489,10 @@ Release Design Specifications
      and no other workflow file publishes to the Marketplace
    * AC-2: ``release.yml`` defines ``CHANNEL_FLAG`` from
      ``endsWith(github.ref_name, '-pre')`` as ``--pre-release`` or the empty string
-   * AC-3: The ``vsce package`` steps of core, PIM, Recorder, MCP, Flow and Kanban
-     and the six ``vsce publish`` steps each contain ``$CHANNEL_FLAG``; the
-     ``vsce package`` step of the legacy shim does not
+   * AC-3: The ``vsce package`` steps and ``vsce publish`` steps of all seven
+     Marketplace packages (core, PIM, PIM Outlook COM, Recorder, MCP, Flow,
+     Kanban) each contain ``$CHANNEL_FLAG``, and ``release.yml`` contains no
+     legacy ``enthali.jarvis`` shim step
    * AC-4: The Create GitHub Release step sets ``prerelease`` from
      ``endsWith(github.ref_name, '-pre')``
    * AC-5: ``version`` in the root and every ``packages/*/package.json`` matches
@@ -506,94 +502,6 @@ Release Design Specifications
      ``(Pre-Release)`` heading rule
    * AC-7: ``docs/user guides/getting-started.md`` or ``core.md`` names *Switch to
      Pre-Release Version* and *Switch to Release Version*
-
-
-.. spec:: Legacy Package → Migration Shim (enthali.jarvis)
-   :id: SPEC_REL_COREGH
-   :status: implemented
-   :links: REQ_REL_RELEASEACTION; REQ_REL_RETIRENORELEASE; REQ_MOD_READINESS
-
-   **Description:**
-   ``packages/core-gh/`` produces the legacy ``enthali.jarvis`` VSIX for GitHub
-   Releases. It is no longer a re-export of ``core`` — it is a self-contained
-   **migration shim** with its own minimal bundle. It does not share
-   ``out/extension.js`` with ``packages/core/``. Its version follows the repository
-   version, like every other package.
-
-   **Directory layout (committed):**
-
-   .. code-block:: text
-
-      packages/core-gh/
-        package.json        ← name="jarvis", ``contributes`` empty (migration only)
-        build.js            ← esbuild script bundling src/extension.ts
-        src/extension.ts    ← migration shim entry point (see SPEC_REL_RETIRESHIM)
-        src/migrate.ts      ← migration logic (install/uninstall/fallback)
-        README.md           ← explains EOL status, links to jarvis-core
-        .vscodeignore       ← excludes src/, node_modules/, tsconfig.json, build.js,
-                              *.map, *.ts; preserves out/extension.js
-        tsconfig.json, LICENSE
-        resources/          ← jarvis.svg, jarvis-128.png
-
-   **Manifest reduction (``core-gh/package.json``):**
-
-   * ``contributes`` is ``{}`` — no views, commands, menus, configuration or
-     yamlValidation; the shim registers no UI.
-   * ``activationEvents`` is ``onStartupFinished`` only.
-   * ``main`` points to ``./out/extension.js`` (the shim's own bundle).
-   * ``icon`` is ``resources/jarvis-128.png`` and ``engines.vscode`` is ``^1.144.0``
-     like the other packages.
-   * Follows the package contract (SPEC_REL_PKGCONTRACT) with one deviation:
-     ``vscode:prepublish`` is ``npm run bundle`` alone, because the shim has no
-     ``tsc`` compile step. ``build.js`` and the ``esbuild`` devDependency are present.
-
-   **Key rules:**
-
-   * ``core-gh`` has its **own** ``src/`` and ``build.js``; there is no
-     "contributes must stay in sync with core" constraint.
-   * CI does not copy ``packages/core/out/`` into ``core-gh``; ``core-gh`` builds its
-     own bundle via ``vscode:prepublish``.
-   * ``enthali.jarvis`` is NOT published to the Marketplace — GitHub Release upload only.
-   * The workflow rebuilds and uploads the shim on **every** release tag, at the
-     repository version, as ``jarvis-{version}.vsix``. The self-update check maps the
-     installed ``enthali.jarvis`` to exactly that asset name (SPEC_REL_UPDATENOTIFY),
-     so a legacy installation updating from any release receives the shim and
-     migrates (REQ_REL_RETIRENORELEASE).
-
-   **CI steps for core-gh packaging (in release.yml):**
-
-   .. code-block:: yaml
-
-      - name: Package enthali.jarvis (legacy migration shim)
-        run: cd packages/core-gh && npx vsce package --no-dependencies
-
-   **Complete release.yml CI sequence:**
-
-   The sequence is ``npm ci``, compile, bundle core with ``--minify``, package
-   ``enthali.jarvis-core``, build and package the legacy ``enthali.jarvis`` migration
-   shim, then package the supported add-ons (PIM, PIM Outlook COM, Recorder, MCP, Flow, Kanban), each
-   with its own ``vscode:prepublish``. The GitHub Release uploads those VSIXs;
-   Marketplace publication (SPEC_REL_MKTPUBLISH) covers core and supported add-ons
-   only, not the legacy shim or retired Suite.
-
-
-   **Acceptance Criteria (testable)**
-
-   * AC-1: ``packages/core-gh/`` contains ``package.json``, ``build.js``,
-     ``src/extension.ts``, ``README.md``, ``resources/``
-   * AC-2: ``core-gh/package.json`` ``name`` is ``"jarvis"``; ``contributes`` declares
-     no views, commands, or yamlValidation; ``activationEvents`` is
-     ``["onStartupFinished"]``
-   * AC-3: ``cd packages/core-gh && npm run bundle && vsce package --no-dependencies``
-     succeeds **without** copying any bundle from ``packages/core/``
-   * AC-4: ``enthali.jarvis`` shim VSIX is uploaded to GitHub Release
-   * AC-5: ``enthali.jarvis`` VSIX is NOT in any marketplace publish step
-   * AC-6: ``release.yml`` packages ``packages/core-gh`` on every release tag and its
-     GitHub Release ``files`` list includes ``packages/core-gh/*.vsix``, so each
-     release carries ``jarvis-{version}.vsix`` for the self-update mapping
-   * AC-7: The release workflow has no Suite package step, Suite VSIX GitHub
-     Release asset, or Suite Marketplace publish step; historical GitHub
-     Release assets are not deleted by this workflow change.
 
 
 .. spec:: No-Push Constraint in Release Agent
@@ -740,7 +648,6 @@ Release Design Specifications
       ================================== ===========================================
       Extension ID                       VSIX filename
       ================================== ===========================================
-      ``enthali.jarvis``                 ``jarvis-{version}.vsix``
       ``enthali.jarvis-core``            ``jarvis-core-{version}.vsix``
       ``enthali.jarvis-pim``             ``jarvis-pim-{version}.vsix``
       ``enthali.jarvis-pim-outlook-com`` ``jarvis-pim-outlook-com-{version}.vsix``
@@ -1252,7 +1159,7 @@ Release Design Specifications
 
    ``resources/jarvis.svg``
       Monochromatic SVG (``viewBox="0 0 24 24"``, ``stroke="currentColor"``).
-      Used directly by ``core`` and ``core-gh`` as the VS Code activity bar icon.
+      Used directly by ``core`` as the VS Code activity bar icon.
       The icon depicts a right-pointing play triangle with a serif J inside.
 
    **Generation Script:**
@@ -1260,9 +1167,8 @@ Release Design Specifications
    ``scripts/generate-icons.mjs``
       Reads the source SVG and produces:
 
-      * **SVG copies** → ``packages/core/resources/jarvis.svg``,
-        ``packages/core-gh/resources/jarvis.svg``
-      * **128×128 marketplace PNGs** → ``packages/{core,core-gh,mcp,pim,recorder}/resources/jarvis-128.png``
+      * **SVG copy** → ``packages/core/resources/jarvis.svg``
+      * **128×128 marketplace PNGs** → ``packages/{core,mcp,pim,pim-outlook-com,recorder}/resources/jarvis-128.png``
 
       The marketplace PNG renders the same triangle and J with brand colours
       (light-blue fill ``#6cc2e0``, white J ``#ffffff``, dark background
@@ -1281,194 +1187,14 @@ Release Design Specifications
 
    * AC-1: ``resources/jarvis.svg`` is a valid monochromatic SVG using only
      ``currentColor`` — no hardcoded colour values.
-   * AC-2: ``scripts/generate-icons.mjs`` produces SVG copies for ``core`` and
-     ``core-gh``, and 128×128 PNGs for all five publishable packages.
+   * AC-2: ``scripts/generate-icons.mjs`` produces the SVG copy for ``core``
+     and 128×128 PNGs for ``core``, ``mcp``, ``pim``, ``pim-outlook-com``, and
+     ``recorder`` (no legacy ``enthali.jarvis`` shim output).
    * AC-3: The marketplace PNG uses the same triangle + J shape as the SVG source,
      rendered with brand colours.
    * AC-4: ``npm run generate-icons`` is defined in the root ``package.json``.
    * AC-5: Generated files are committed to the repository — no CI pipeline change
      is required.
-
-
-.. spec:: Migration Shim Activation
-   :id: SPEC_REL_RETIRESHIM
-   :status: implemented
-   :links: REQ_REL_RETIRESHIM; SPEC_REL_COREGH
-
-   **Description:**
-   ``packages/core-gh/src/extension.ts`` is the migration shim entry point. Its
-   ``activate()`` registers **no** Jarvis runtime surfaces and runs the migration
-   sequence only.
-
-   **activate() implementation:**
-
-   .. code-block:: typescript
-
-      import * as vscode from 'vscode';
-      import { migrate } from './migrate';
-
-      export function activate(context: vscode.ExtensionContext): void {
-        // Register NO views, NO heartbeat, NO message processing, NO commands.
-        // The shim's only job is to migrate to enthali.jarvis-core and remove itself.
-        void vscode.window.showInformationMessage(
-          'Jarvis has moved to "Jarvis Core" (enthali.jarvis-core). Migrating…'
-        );
-        void migrate(context);
-      }
-
-      export function deactivate(): void { /* nothing */ }
-
-   **Acceptance Criteria:**
-
-   * AC-1: ``activate()`` registers no tree views, no heartbeat scheduler, no
-     message-queue processing, and no Jarvis commands.
-   * AC-2: On activation an information notification states that Jarvis has moved to
-     ``enthali.jarvis-core`` and migration is in progress.
-   * AC-3: ``activate()`` delegates all migration work to ``migrate()`` and returns
-     immediately (non-blocking).
-
-
-.. spec:: Ensure jarvis-core Installed (Channel Fallback)
-   :id: SPEC_REL_RETIREINSTALL
-   :status: implemented
-   :links: REQ_REL_RETIREINSTALL; SPEC_REL_UPDATECHECK
-
-   **Description:**
-   ``ensureCoreInstalled()`` in ``packages/core-gh/src/migrate.ts`` detects
-   ``enthali.jarvis-core`` and, if absent, installs it — Marketplace first, GitHub
-   ``.vsix`` fallback when the Marketplace install fails. The fallback follows the
-   release lookup, asset naming and install command of SPEC_REL_UPDATECHECK /
-   SPEC_REL_UPDATENOTIFY. ``migrate.ts`` carries its own copy of the lookup
-   (``fetchLatestRelease``) and download (``downloadToTmp``) because the shim bundle
-   cannot import the core implementation.
-
-   **Implementation:**
-
-   .. code-block:: typescript
-
-      const CORE_ID = 'enthali.jarvis-core';
-
-      async function ensureCoreInstalled(): Promise<boolean> {
-        // Already present?
-        if (vscode.extensions.getExtension(CORE_ID)) {
-          return true;
-        }
-        // 1) Marketplace install (by extension ID)
-        try {
-          await vscode.commands.executeCommand(
-            'workbench.extensions.installExtension', CORE_ID
-          );
-          return true;
-        } catch { /* fall through to GitHub */ }
-
-        // 2) GitHub Releases .vsix fallback (corporate/private marketplace)
-        try {
-          const release = await fetchLatestRelease();
-          const asset = release.assets.find(a =>
-            a.name === `jarvis-core-${release.tag_name.replace(/^v/, '')}.vsix`);
-          if (!asset) { return false; }
-          const tmp = await downloadToTmp(asset.browser_download_url);
-          await vscode.commands.executeCommand(
-            'workbench.extensions.installExtension', vscode.Uri.file(tmp)
-          );
-          fs.unlink(tmp, () => {});
-          return true;
-        } catch {
-          return false;
-        }
-      }
-
-   **Acceptance Criteria:**
-
-   * AC-1: Presence is detected via ``vscode.extensions.getExtension('enthali.jarvis-core')``.
-   * AC-2: If absent, a Marketplace install is attempted with the extension ID.
-   * AC-3: On Marketplace failure, the ``jarvis-core-{version}.vsix`` asset of the
-     latest GitHub Release is downloaded and installed, with the same asset naming
-     as SPEC_REL_UPDATENOTIFY.
-   * AC-4: Returns ``true`` if ``jarvis-core`` is present or successfully installed via
-     either channel; ``false`` if both channels fail.
-
-
-.. spec:: Legacy Self-Uninstall and Reload
-   :id: SPEC_REL_RETIREUNINSTALL
-   :status: implemented
-   :links: REQ_REL_RETIREUNINSTALL
-
-   **Description:**
-   ``retireSelf()`` uninstalls the legacy ``enthali.jarvis`` extension and prompts a
-   single window reload. Called only after ``ensureCoreInstalled()`` returns ``true``.
-
-   **Implementation:**
-
-   .. code-block:: typescript
-
-      const LEGACY_ID = 'enthali.jarvis';
-
-      async function retireSelf(): Promise<void> {
-        await vscode.commands.executeCommand(
-          'workbench.extensions.uninstallExtension', LEGACY_ID
-        );
-        const reload = await vscode.window.showInformationMessage(
-          'Jarvis has migrated to Jarvis Core. Reload to complete.',
-          'Reload Now'
-        );
-        if (reload === 'Reload Now') {
-          void vscode.commands.executeCommand('workbench.action.reloadWindow');
-        }
-      }
-
-   **Acceptance Criteria:**
-
-   * AC-1: ``enthali.jarvis`` is uninstalled via
-     ``workbench.extensions.uninstallExtension``.
-   * AC-2: A single reload prompt with a **"Reload Now"** button is shown; choosing it
-     reloads the window.
-   * AC-3: ``retireSelf()`` is invoked only when ``jarvis-core`` is confirmed present.
-
-
-.. spec:: Migration Failure Fallback
-   :id: SPEC_REL_RETIREFALLBACK
-   :status: implemented
-   :links: REQ_REL_RETIREFALLBACK
-
-   **Description:**
-   When ``ensureCoreInstalled()`` returns ``false`` (both channels failed), the shim
-   does **not** uninstall itself; it shows a manual-install notification and relies on
-   the next activation to retry.
-
-   **Migration orchestration (``migrate()``):**
-
-   .. code-block:: typescript
-
-      export async function migrate(_ctx: vscode.ExtensionContext): Promise<void> {
-        const ok = await ensureCoreInstalled();
-        if (ok) {
-          await retireSelf();              // SPEC_REL_RETIREUNINSTALL
-          return;
-        }
-        // Failure path: keep the shim installed, guide the user, retry next startup.
-        const MKT = 'https://marketplace.visualstudio.com/items?itemName=enthali.jarvis-core';
-        const GH  = 'https://github.com/enthali/jarvis/releases/latest';
-        const pick = await vscode.window.showWarningMessage(
-          'Could not install Jarvis Core automatically. Please install it manually.',
-          'Open Marketplace', 'Open GitHub Releases'
-        );
-        if (pick === 'Open Marketplace') {
-          void vscode.env.openExternal(vscode.Uri.parse(MKT));
-        } else if (pick === 'Open GitHub Releases') {
-          void vscode.env.openExternal(vscode.Uri.parse(GH));
-        }
-        // No uninstall — migration is re-attempted on the next activation.
-      }
-
-   **Acceptance Criteria:**
-
-   * AC-1: If both install channels fail, ``retireSelf()`` is **not** called — the
-     legacy extension remains installed.
-   * AC-2: A notification offers manual-install links to the ``jarvis-core``
-     Marketplace listing and the GitHub Releases page.
-   * AC-3: Because activation re-runs on every startup, the migration is retried until
-     it succeeds.
 
 
 .. spec:: Contract Needs Check Script

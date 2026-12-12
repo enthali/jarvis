@@ -97,4 +97,3 @@ Each package has its own guide:
 - [MCP](mcp.md) — Jarvis tools for external MCP clients
 - [Message Flow](flow.md) — message traffic visualization
 - [Kanban](kanban.md) — kanban boards for actors
-- [Migration Shim](core-gh.md) — deprecated package
