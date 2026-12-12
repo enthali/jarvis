@@ -1,6 +1,6 @@
 # Change Contract: actor-instructions-cleanup-and-provisioning-config
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
 **Assigned crew:** Crew2<br>
@@ -108,7 +108,7 @@ Make Jarvis's provisioned core actor instructions Git-agnostic and allow users t
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved (clickable per-asset controls approved 2026-12-12 05:48 CET; collision feedback and simpler Core/Kanban controls approved 2026-12-12 06:41 CET) | approved |
 | Contract release | yes | User | User authorization to start the change; approved 2026-12-11 23:05 CET | approved |
-| Version control | yes | Project Manager | Local branch `feature/actor-instructions-cleanup-and-provisioning-config`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/actor-instructions-cleanup-and-provisioning-config`; squash-integrated into `development` as `a957537b`; the branch is retained | merged a957537b |
 | Product specification | yes | Architect | 13 Needs updated (`US_MOD_SKILL_PROVISION`, `US_MOD_ACTORRULES`, `REQ_MOD_SKILL_OPTOUT`, `REQ_MOD_ACTORRULES`, `REQ_CFG_GROUPS`, `REQ_ACTOR_SKILLS`, `REQ_RES_INSTRUCTIONS`, `SPEC_MOD_SKILL_PROVISION`, `SPEC_MOD_ACTORRULES`, `SPEC_CFG_MANIFEST`, `SPEC_KAN_MODULE`, `SPEC_ACTOR_SKILLS`, `SPEC_RES_INSTRUCTIONS`); strict Sphinx (`-W --keep-going -E -q`) exit 0 and 3 spec lint suites 24/24 | approved |
 | Infrastructure impact | yes | Admin | Reassessed for second widening (`notifyUnownedAssets`, omitting `jarvis.{actor,kanban}.autoProvision` from `contributes.configuration`): confirmed against live `Crew2` infrastructure that no build, `.vscodeignore`, `.gitignore`, dependency, mock (`window.showWarningMessage` present in `vscode.ts`), or CI workflow changes are required (`packages/{core,kanban}/package.json` schema updates and `ModuleAssetConfig.notifyUnownedAssets` belong to Implementation); `npm run lint` (`0` errors, `0` warnings), workspace compiles, minified Core bundle (`341.9kb`), 7 Vitest suites (`101/101`), and strict Sphinx (`0` warnings) pass; 6-VSIX Quality check applies | complete |
 | Documentation impact | yes | Technical Writer | Updated `README.md`, `packages/core/README.md`, `packages/kanban/README.md`, `docs/user guides/core.md`, `docs/user guides/getting-started.md`, and `docs/user guides/kanban.md` at `0d687548`, aligned F1 at `e28080f9`, reassessed native `provision.*` checkboxes at `21ea4c3e`, and reassessed collision warnings and simplified Settings UI at `654cc437`; `docs/build.ps1 -Clean` passed | done |
@@ -116,7 +116,7 @@ Make Jarvis's provisioned core actor instructions Git-agnostic and allow users t
 | Test design | yes | Tester | Reassessed the collision toast wording; focused journey passes 27/27 and live validation checks the approved exact text, alongside existing warning/silence and opt-out coverage | done (see Test Design) |
 | Quality review and test execution | yes | Quality | At `c48ed438`, Re-Integration delta-check passes: 1,352 tests, zero-warning lint, builds, strict Sphinx, Needs and eight VSIX inspections. Accepted K106 behavior is unchanged; `Open Findings`: `None`. | proceed |
 | User validation | yes | User | User explicitly approved Crew2 K106 (provisioning and revised collision warning) on 2026-12-12 at 14:38 CET; live observations remain limited to the steps recorded below. | accepted |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | closed |
 
 ## Resources
 
@@ -395,7 +395,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending
+**Status:** closed
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `actor-instructions-cleanup-and-provisioning-config`, and integrates `feature/actor-instructions-cleanup-and-provisioning-config`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/actor-instructions-cleanup-and-provisioning-config` into `development`.
@@ -403,14 +403,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew2 status --short` is empty and `git -C Crew2 checkout --detach development` succeeds (keeping `Crew2` held and escalating if either check fails) before releasing `development` and `Crew2`, so another Contract never touches `development` or `Crew2` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew2` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew2` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew2` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew2` are released.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** Accepted by the User 2026-12-12 14:38 CET (incl. revised toast). Squash-integrated into `development` as `a957537b` after Re-Integration with K105 (Quality delta-check `proceed`); inherited K105 missing Outlook COM icon fixed in the same integration (`2f9023cf`); broader `.gitignore` exception tracked as backlog K111.
