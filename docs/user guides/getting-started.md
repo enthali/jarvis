@@ -71,7 +71,7 @@ Actors are folders with an `actor.yaml` file. By default, new actors are created
 
 Click **+** in the ACTORS view title bar. Jarvis asks for three things in turn:
 
-1. **A name.** Empty names, path characters and Windows reserved names are rejected, and so is a name that an existing Actor or folder already uses.
+1. **A name.** Empty names, path characters, Windows reserved names, and `skills` (case-insensitive, reserved for shared Actor-Skills) are rejected, and so is a name that an existing Actor or folder already uses.
 2. **A short description** of the Actor. You must enter one; a blank description is rejected. It becomes the Actor's `summary` and the description of its agent in the agent picker.
 3. **A model:** **No model**, or one of the language models available now. Pick **No model** to let the chat use whatever model is selected. Jarvis writes the model you pick as the `model` line of the Actor's agent file. If VS Code does not offer that model to the chat, it ignores the line without an error and the chat's own model is used.
 

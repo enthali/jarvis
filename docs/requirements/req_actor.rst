@@ -394,9 +394,10 @@ Actor Requirements
      ``"jarvis_createActor"`` as sender, before returning.
    * AC-5: The tool SHALL validate ``name`` before any filesystem operation.
      An empty value, any of ``/ \ : * ? " < > | @``, a null or control
-     character, ``.`` or ``..``, or a Windows reserved device name (``CON``,
+     character, ``.`` or ``..``, a Windows reserved device name (``CON``,
      ``PRN``, ``AUX``, ``NUL``, ``COM1``–``COM9``, ``LPT1``–``LPT9``,
-     case-insensitive) SHALL raise an error ``"invalid actor name:
+     case-insensitive), or the reserved shared-skills directory name
+     ``skills`` (case-insensitive) SHALL raise an error ``"invalid actor name:
      <reason>"``.
    * AC-6: After the files are written, the shared creation routine SHALL
      ensure the Actor's agent (``REQ_ACTOR_WHOAMI`` AC-4). The tool takes no
@@ -912,42 +913,62 @@ Actor Requirements
      feature or stop, cancel, or suppress scheduling or delivery.
 
 
-.. req:: Private Actor-Skills Convention
+.. req:: Actor-Skills Convention (Shared and Private)
    :id: REQ_ACTOR_SKILLS
    :status: implemented
    :priority: optional
    :links: US_ACTOR_SKILLS; REQ_MOD_ACTORRULES
 
    **Description:**
-   Jarvis SHALL define a private Actor-Skills layout compatible with standard
-   Copilot skills and SHALL ship a bundled Core meta-skill
+   Jarvis SHALL define a two-level Actor-Skills layout compatible with standard
+   Copilot skills — shared skills under ``<actors-folder>/skills/<name>/SKILL.md``
+   and private skills under ``<actors-folder>/[<worktree>/]<actor>/skills/<name>/SKILL.md`` —
+   and SHALL ship a bundled Core meta-skill
    (``jarvis-actor-building-actor-skills``) provisioned into
-   ``.github/skills/`` so any Actor can capture recurring, role-specific
-   workflows or adopt existing skills without adding Jarvis UI views, commands,
-   or custom runtime skill-execution tools.
+   ``.github/skills/`` so any Actor can capture, refine, or reference recurring
+   workflows at either level without adding Jarvis UI views, commands, skill
+   auto-discovery into ``<available_skills>``, or custom runtime
+   skill-execution tools.
 
    **Acceptance Criteria:**
 
-   * AC-1 (Storage and frontmatter-mirrored index): Each private Actor-Skill
-     SHALL live at ``skills/<name>/SKILL.md`` inside the owning Actor's
-     directory — using standard Copilot skill YAML frontmatter (``name`` and
-     ``description``) and optional sibling folders (such as ``scripts/`` or
-     ``references/``) — and SHALL be indexed under a ``## Actor-Skills``
-     heading in the owning Actor's ``context.md``. Each index entry SHALL be
-     one concise line mirroring the skill's YAML frontmatter (``name`` and
-     ``description``) with a relative link inside the Actor directory
-     (``skills/<name>/SKILL.md``), added only after the file exists and
-     verified to resolve. Only the owning Actor SHALL modify its own directory.
+   * AC-1 (Two-level storage, single-source index, and write boundary):
+
+     * Private Actor-Skills SHALL live at ``skills/<name>/SKILL.md`` inside the
+       owning Actor's directory; shared Actor-Skills SHALL live at
+       ``<actors-folder>/skills/<name>/SKILL.md`` directly inside
+       ``jarvis.actors.folder``. Both levels SHALL use standard Copilot skill
+       YAML frontmatter (``name`` and ``description``) and optional sibling
+       folders (such as ``scripts/`` or ``references/``).
+     * Every skill an Actor knows — whether private or shared — SHALL be
+       indexed under a ``## Actor-Skills`` heading in the owning Actor's
+       ``context.md``. Each index entry SHALL be one concise line mirroring the
+       skill's YAML frontmatter (``name`` and ``description``) with a link
+       (relative link recommended, resolved against the file containing the
+       link — e.g. ``skills/<name>/SKILL.md`` for a private skill,
+       ``../skills/<name>/SKILL.md`` for a root Actor referencing a shared
+       skill, or ``../../skills/<name>/SKILL.md`` for a worktree Actor
+       referencing a shared skill), added only after the target file exists and
+       verified to resolve.
+     * The ``## Actor-Skills`` index in ``context.md`` SHALL be the single
+       source of discovery for an Actor's skills (no auto-discovery into
+       ``<available_skills>``). When a private skill and a shared skill carry
+       the same ``<name>``, the collision SHALL be resolved solely by which
+       target the Actor links in its own ``context.md``.
+     * Only the owning Actor SHALL modify its own directory; an Actor SHALL NOT
+       modify files outside its own directory (including shared skills under
+       ``<actors-folder>/skills/``) except under an active Contract or on
+       explicit User instruction.
    * AC-2 (Walkthrough-first authoring): Before writing a new ``SKILL.md``
-     procedure, the Actor SHALL walk through the real task step by step with
-     the user. The procedure SHALL record only actually observed prerequisites,
-     inputs and outputs, URLs, sign-in path, UI labels, commands, output
-     locations, observed failure cases and fallbacks, and an observable success
-     criterion.
+     procedure (private or shared), the Actor SHALL walk through the real task
+     step by step with the user. The procedure SHALL record only actually
+     observed prerequisites, inputs and outputs, URLs, sign-in path, UI labels,
+     commands, output locations, observed failure cases and fallbacks, and an
+     observable success criterion.
    * AC-3 (Safety and honesty guardrails): The Actor SHALL NOT guess missing
      steps and SHALL NOT store credentials, session tokens, or personalized
-     sign-in URLs in ``skills/<name>/SKILL.md`` or ``context.md``. Any untested
-     branch SHALL be explicitly marked as untested.
+     sign-in URLs in ``SKILL.md`` or ``context.md``. Any untested branch SHALL
+     be explicitly marked as untested.
    * AC-4 (Optional cold test): Cold testing SHALL be optional — a skill is
      usable once authored and linked even when the cold test is skipped — and
      SHALL begin only after the user explicitly agrees to both running the test
@@ -959,15 +980,17 @@ Actor Requirements
      a required tool or permission is unavailable (never ``passed``). When the
      subagent gets stuck, the Actor verifies the missing detail, updates the
      skill, and retests with a fresh subagent within the agreed scope.
-   * AC-5 (Boundary, migration, and commit hygiene): Capabilities intended for
-     multiple Actors SHALL be kept in shared ``.github/skills/`` rather than in
-     an individual Actor's ``skills/`` folder. Because both locations use the
+   * AC-5 (Three-tier boundary, migration, and commit hygiene): Role-specific
+     procedures belong in ``<actor>/skills/<name>/SKILL.md``; procedures shared
+     across Actors in the Actors collection (discovered via each Actor's
+     ``context.md``) belong in ``<actors-folder>/skills/<name>/SKILL.md``;
+     repository-wide Copilot skills auto-discovered for every chat belong in
+     ``.github/skills/<name>/SKILL.md``. Because all three locations use the
      same ``<name>/SKILL.md`` + YAML frontmatter shape, migrating a skill
-     between an Actor and shared ``.github/skills/`` SHALL require only moving
-     or copying the skill folder and adding or removing the matching
-     ``## Actor-Skills`` index line in ``context.md``. When an Actor's
-     directory is tracked in Git, changes for a new or updated Actor-Skill
-     SHALL be committed together.
+     between any of them SHALL require only moving or copying the skill folder
+     and updating the matching ``## Actor-Skills`` index line(s) in
+     ``context.md``. When an Actor's directory is tracked in Git, changes for a
+     new or updated Actor-Skill SHALL be committed together.
    * AC-6 (Delivery, provisioning, and user documentation):
 
      * ``packages/core`` SHALL bundle ``assets/skills/jarvis-actor-building-actor-skills/SKILL.md``
@@ -985,6 +1008,8 @@ Actor Requirements
        combined conciseness budget of ``REQ_MOD_ACTORRULES`` AC-9) and
        documented in full in ``docs/user guides/core.md`` (with a concise
        summary in ``packages/core/README.md``).
-     * No Jarvis UI views, commands, or custom runtime skill-execution tools
-       SHALL be added beyond ``provisionModuleAssets`` wiring.
+     * No Jarvis UI views, commands, ``<available_skills>`` auto-discovery, or
+       custom runtime skill-execution tools SHALL be added beyond
+       ``provisionModuleAssets`` wiring and reserving the name ``skills`` in
+       Actor creation and scanning (``REQ_ACTOR_CREATETOOL`` AC-5).
 

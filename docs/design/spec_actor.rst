@@ -58,9 +58,12 @@ Actor Design Specifications
       relative to the first workspace folder (``SPEC_CFG_PATHRESOLVER``).
       An empty or unreadable root yields an empty result, not an error
       (``REQ_ACTOR_TREE`` AC-12).
-   2. ``readdir`` the root once; for every **directory** entry, test for
-      ``<entry>/actor.yaml``. An entry that has it is a root Actor and is not
-      entered. An entry without it is the group of the worktree of that name:
+   2. ``readdir`` the root once; for every **directory** entry, skip the
+      reserved shared-skills directory ``skills`` (case-insensitive,
+      ``REQ_ACTOR_SKILLS`` AC-1 / ``REQ_ACTOR_CREATETOOL`` AC-5) and test every
+      other directory entry for ``<entry>/actor.yaml``. An entry that has it is
+      a root Actor and is not entered. An entry without it is the group of the
+      worktree of that name:
       ``readdir`` it once and test ``<entry>/<child>/actor.yaml`` for every
       directory child; each hit is an Actor with ``worktree`` = the entry name.
       No deeper level is visited (``REQ_ACTOR_WORKTREE`` AC-2,
@@ -966,7 +969,7 @@ Actor Design Specifications
 
    .. code-block:: typescript
 
-      /** Throws Error("invalid actor name: <reason>") — REQ_ACTOR_CREATETOOL AC-5 (rejects "@"). */
+      /** Throws Error("invalid actor name: <reason>") — REQ_ACTOR_CREATETOOL AC-5 (rejects "@" and reserved "skills", case-insensitive). */
       export function validateActorName(name: string): void;
 
       /**
@@ -1679,27 +1682,35 @@ Actor Design Specifications
      Actor, once per chat (``SPEC_COM_BINDING``).
 
 
-.. spec:: Private Actor-Skills Convention
+.. spec:: Actor-Skills Convention (Shared and Private)
    :id: SPEC_ACTOR_SKILLS
    :status: implemented
    :links: REQ_ACTOR_SKILLS; SPEC_MOD_ACTORRULES
 
    **Description:**
-   Defines the private Actor-Skill layout, the bundled Core meta-skill
-   (``jarvis-actor-building-actor-skills``), the concise memory-instruction
-   rule, and the user-guide documentation (``REQ_ACTOR_SKILLS``). No Jarvis UI
-   views, commands, or custom runtime skill-execution tools are added; Core
-   runtime changes are limited to passing ``skillsSourceDir`` into the existing
-   ``jarvis-actor`` ``provisionModuleAssets`` call and enforcing file-level
-   manifest ownership and ``<namespace>-`` skill-prefix support in
-   ``assetProvisioning.ts`` (``SPEC_MOD_ACTORRULES``,
-   ``SPEC_MOD_SKILL_PROVISION``, ``SPEC_MOD_SKILL_MANIFEST``).
+   Defines the two-level Actor-Skills layout (shared and private), the
+   single-source ``## Actor-Skills`` index rule, the bundled Core meta-skill
+   (``jarvis-actor-building-actor-skills``), the updated memory-instruction
+   rules (external links, write boundary, and two-level Actor-Skills), and the
+   user-guide documentation (``REQ_ACTOR_SKILLS``). No Jarvis UI views,
+   commands, ``<available_skills>`` auto-discovery, or custom runtime
+   skill-execution tools are added; Core runtime changes for this convention
+   are limited to ``provisionModuleAssets`` wiring (``SPEC_MOD_ACTORRULES``,
+   ``SPEC_MOD_SKILL_PROVISION``, ``SPEC_MOD_SKILL_MANIFEST``) and reserving
+   ``skills`` (case-insensitive) in ``validateActorName`` (``SPEC_ACTOR_CREATE``)
+   and ``ActorScanner._scanRoot`` (``SPEC_ACTOR_SCANNER``).
 
-   **Private Actor-Skill layout (inside the owning Actor's directory):**
+   **Two-level Actor-Skill layout:**
 
-   * Skill directory: ``skills/<name>/SKILL.md`` (with optional sibling
-     ``scripts/``, ``references/``, etc.), matching the standard Copilot skill
-     format:
+   * **Private Actor-Skill** (inside the owning Actor's directory):
+     ``<actors-folder>/[<worktree>/]<actor>/skills/<name>/SKILL.md``
+     (relative to ``context.md``: ``skills/<name>/SKILL.md``).
+   * **Shared Actor-Skill** (directly inside ``jarvis.actors.folder``):
+     ``<actors-folder>/skills/<name>/SKILL.md``
+     (relative to a root Actor's ``context.md``: ``../skills/<name>/SKILL.md``;
+     relative to a worktree Actor's ``context.md``: ``../../skills/<name>/SKILL.md``).
+   * Both levels support optional sibling folders (``scripts/``,
+     ``references/``, etc.) and match the standard Copilot skill format:
 
      .. code-block:: markdown
 
@@ -1716,41 +1727,53 @@ Actor Design Specifications
      observed failure cases and fallbacks, and an observable success criterion,
      with any untested branches explicitly marked and no credentials, session
      tokens, or personalized sign-in URLs.
-   * Index section in ``context.md``: ``## Actor-Skills`` with one concise line
-     per skill mirroring its YAML frontmatter (``name`` and ``description``)
-     and a relative link added only after the file exists and verified to
-     resolve:
+   * **Single-source index in ``context.md``:** ``## Actor-Skills`` lists every
+     skill the Actor knows (private or shared), one concise line per skill
+     mirroring its YAML frontmatter (``name`` and ``description``) with a link
+     (relative link recommended, resolved against the file containing the link)
+     added only after the target file exists and verified to resolve:
 
      .. code-block:: markdown
 
         ## Actor-Skills
 
         - [stage-video](skills/stage-video/SKILL.md) — Generate a stage video for a stage deck. Use when the user requests a stage deck video.
+        - [flight-profile](../skills/flight-profile/SKILL.md) — Shared project flight profile procedure.
 
-     Because ``skills/<name>/SKILL.md`` uses standard skill frontmatter and the
-     index line mirrors ``name`` + ``description``, adopting an existing skill
-     or promoting a private skill to ``.github/skills/<name>/`` requires only
-     copying/moving the folder and adding/removing that single index line.
+     If both a private skill and a shared skill use the same ``<name>``, the
+     Actor uses whichever target its own ``context.md`` links. Because private
+     Actor-Skills, shared Actor-Skills, and workspace-wide
+     ``.github/skills/<name>/`` all use the same ``<name>/SKILL.md`` + YAML
+     frontmatter format, migrating a skill between any of them requires only
+     copying/moving the folder and updating the ``## Actor-Skills`` index
+     line(s).
 
    **Bundled Core meta-skill (``packages/core/assets/skills/jarvis-actor-building-actor-skills/SKILL.md``):**
 
    * YAML frontmatter: ``name: jarvis-actor-building-actor-skills`` (strictly
      ``[a-z0-9-]+`` matching its parent directory name per VS Code Agent Skills
      rules) and a clear ``description`` stating when to invoke it (creating,
-     refining, or cold-testing an Actor-private skill under
-     ``skills/<name>/SKILL.md``).
-   * Body encodes the complete ``building-actor-skills`` workflow adapted to
-     ``<actor>/skills/<name>/SKILL.md`` and ``## Actor-Skills`` in
-     ``context.md``: walkthrough-first with the user, observed details only, no
-     guessing or secrets/tokens/personalized sign-in URLs, explicit untested
-     branch markers, frontmatter-mirrored ``context.md`` index entry verified
-     to resolve, optional cold test requiring explicit user agreement to both
+     refining, or cold-testing a private skill under
+     ``<actor>/skills/<name>/SKILL.md`` or a shared skill under
+     ``<actors-folder>/skills/<name>/SKILL.md``).
+   * Body encodes the complete ``building-actor-skills`` workflow for both
+     private (``<actor>/skills/<name>/SKILL.md``) and shared
+     (``<actors-folder>/skills/<name>/SKILL.md``) Actor-Skills and
+     ``## Actor-Skills`` in ``context.md``: walkthrough-first with the user,
+     observed details only, no guessing or secrets/tokens/personalized sign-in
+     URLs, explicit untested branch markers, frontmatter-mirrored
+     ``context.md`` index entry as the single source (relative links
+     recommended, resolved against the linking file; duplicate names resolved
+     by the link in ``context.md``), write-boundary rule (own directory only;
+     shared skills or external files only under a Contract or on explicit User
+     instruction), optional cold test requiring explicit user agreement to both
      test and real example task (fresh subagent given only ``SKILL.md`` and the
      agreed task without walkthrough notes or conversation history; outcomes
      ``skipped`` / ``blocked`` / ``failed`` / ``passed`` with ``passed`` only
      without coaching and missing tools/permissions reported as ``blocked``;
      retest with a fresh subagent after fixing gaps), tracked-memory commit
-     hygiene, and separation/migration with ``.github/skills/``.
+     hygiene, and separation/migration across ``<actor>/skills/``,
+     ``<actors-folder>/skills/``, and ``.github/skills/``.
    * Provisioned to ``.github/skills/jarvis-actor-building-actor-skills/SKILL.md``
      (workspace root and existing/activated worktrees) via
      ``SPEC_MOD_ACTORRULES`` under ``jarvis.actor.autoProvision`` and
@@ -1760,27 +1783,31 @@ Actor Design Specifications
 
    **Bundled Core instruction update (``packages/core/assets/instructions/jarvis-actor.memory.instructions.md``):**
 
-   Update the concise Actor-Skills bullet to point to ``skills/<name>/SKILL.md``
-   while preserving every existing clause invariant in
-   ``src/tests/actorAgent.test.ts`` and keeping the combined size of
+   Update the link, ownership/write-boundary, and Actor-Skills bullets while
+   keeping the combined size of
    ``jarvis-actor.{kernel,memory,authoring}.instructions.md`` within the
    existing ``<= 4,500``-byte cap (``SPEC_MOD_ACTORRULES`` AC-7):
 
    .. code-block:: markdown
 
-      - Actor-Skills: store recurring role-specific procedures in `skills/<name>/SKILL.md`, indexed under `## Actor-Skills` in `context.md` (mirroring frontmatter; observed steps only, no secrets; use `.github/skills/` for shared skills).
+      - Keep every node reachable from `context.md`. Links may reference documents outside the actor directory (relative links recommended, resolved against the file containing the link).
+      - Only the owning actor may modify its own directory; change nothing outside it except under a Contract or on explicit User instruction.
+      - Actor-Skills: use private `skills/<name>/SKILL.md` or shared `<actors-folder>/skills/<name>/SKILL.md`, indexed under `## Actor-Skills` in `context.md` as the single source (mirroring frontmatter; duplicate names resolved by the link; observed steps only, no secrets; `.github/skills/` for workspace-wide Copilot skills).
 
    **User-facing documentation:**
 
    * ``docs/user guides/core.md``: update ``### Actor-Skills`` under
-     ``## Actors`` to document the ``skills/<name>/SKILL.md`` standard-skill
-     layout, frontmatter-mirrored ``## Actor-Skills`` index, easy migration
-     with ``.github/skills/``, the bundled
-     ``jarvis-actor-building-actor-skills`` meta-skill (provisioned via
-     ``jarvis.actor.autoProvision``), walkthrough-first authoring and safety
-     guardrails, optional cold-test protocol, and commit hygiene.
-   * ``packages/core/README.md``: update the concise summary to reflect
-     ``skills/<name>/SKILL.md`` and the bundled
+     ``## Actors`` to document both private (``<actor>/skills/<name>/SKILL.md``)
+     and shared (``<actors-folder>/skills/<name>/SKILL.md``) levels, the
+     single-source ``## Actor-Skills`` index and link-based duplicate
+     resolution, external relative links and the write-boundary rule, the
+     reserved Actor name ``skills``, easy migration across ``<actor>/skills/``,
+     ``<actors-folder>/skills/``, and ``.github/skills/``, the bundled
+     ``jarvis-actor-building-actor-skills`` meta-skill, walkthrough-first
+     authoring and safety guardrails, optional cold-test protocol, and commit
+     hygiene.
+   * ``packages/core/README.md``: update the concise summary to reflect both
+     private and shared Actor-Skills and the bundled
      ``jarvis-actor-building-actor-skills`` meta-skill.
 
    **Explicit non-changes:**
@@ -1793,25 +1820,39 @@ Actor Design Specifications
      Settings UI toggle, and Core's central ``jarvis.provisioning.assets``
      setting governs per-asset and per-namespace overrides per
      ``REQ_MOD_SKILL_OPTOUT``).
-   * No new UI views, commands, tree nodes, or language model tools.
+   * No new UI views, commands, tree nodes, ``<available_skills>``
+     auto-discovery, or language model tools.
 
    **Acceptance Criteria:**
 
    * AC-1: ``packages/core/assets/skills/jarvis-actor-building-actor-skills/SKILL.md``
      exists with valid ``name`` (``[a-z0-9-]+``, matching folder name) and
      ``description`` frontmatter and complete walkthrough-first, safety/honesty,
-     frontmatter-indexed ``skills/<name>/SKILL.md``, optional cold-test, and
-     ``.github/skills/`` migration guidance, and is provisioned/de-provisioned
-     with ``jarvis.actor.autoProvision`` via ``SPEC_MOD_ACTORRULES`` without
+     two-level (``<actor>/skills/<name>/SKILL.md`` and
+     ``<actors-folder>/skills/<name>/SKILL.md``) single-source
+     ``## Actor-Skills`` index and duplicate-name link resolution, write
+     boundary, optional cold-test, and three-tier migration guidance, and is
+     provisioned/de-provisioned via ``SPEC_MOD_ACTORRULES`` without
      overwriting or removing unowned user files.
    * AC-2: ``packages/core/assets/instructions/jarvis-actor.memory.instructions.md``
-     includes the concise Actor-Skills rule naming ``skills/<name>/SKILL.md``,
-     ``## Actor-Skills``, observed-only/no-secrets, and ``.github/skills/``,
-     while all existing invariants in ``src/tests/actorAgent.test.ts`` pass and
-     the combined byte length of ``kernel + memory + authoring`` stays
-     ``<= 4,500`` bytes.
+     allows links to documents outside the Actor directory (relative links
+     recommended, resolved against the linking file), states the write-boundary
+     rule (own directory only; external changes only under a Contract or on
+     explicit User instruction), and includes the concise two-level
+     Actor-Skills rule naming ``skills/<name>/SKILL.md``,
+     ``<actors-folder>/skills/<name>/SKILL.md``, ``## Actor-Skills``,
+     single-source / link-based duplicate resolution, observed-only/no-secrets,
+     and ``.github/skills/``, while the combined byte length of
+     ``kernel + memory + authoring`` stays ``<= 4,500`` bytes.
    * AC-3: ``docs/user guides/core.md`` and ``packages/core/README.md``
-     consistently document the ``skills/<name>/SKILL.md`` layout,
-     frontmatter-mirrored index, bundled
-     ``jarvis-actor-building-actor-skills`` meta-skill, and provisioning under
-     ``jarvis.actor.autoProvision``.
+     consistently document both private and shared Actor-Skills, the
+     single-source ``## Actor-Skills`` index, external links and write
+     boundary, the reserved ``skills`` name, and the bundled
+     ``jarvis-actor-building-actor-skills`` meta-skill.
+   * AC-4: ``validateActorName('skills')`` (case-insensitive) throws
+     ``invalid actor name: "skills" is reserved for shared Actor-Skills``
+     (covering ``jarvis.newActor``, ``jarvis_createActor``, and
+     ``validateWorktreeName``), and ``ActorScanner._scanRoot`` skips any
+     top-level ``skills`` directory (case-insensitive) so
+     ``<actors-folder>/skills/`` is never discovered as an Actor or worktree
+     group.

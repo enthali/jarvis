@@ -147,6 +147,24 @@ describe('SPEC_ACTOR_CREATETOOL: createActorHandler', () => {
         )).rejects.toThrow(/invalid actor name/);
     });
 
+    it('rejects the reserved skills name without altering the shared directory', async () => {
+        const root = makeRoot();
+        const shared = path.join(root, 'skills');
+        fs.mkdirSync(shared);
+        fs.writeFileSync(path.join(shared, 'keep.txt'), 'shared');
+        const { deps } = makeDeps(root);
+        const handler = createActorHandler(deps);
+
+        await expect(handler(
+            { input: { name: 'SkIlLs', summary: 'S', initialMessage: 'hello' } } as vscode.LanguageModelToolInvocationOptions<unknown>,
+            {} as vscode.CancellationToken,
+        )).rejects.toThrow(/^invalid actor name: .*reserved for shared Actor-Skills/);
+        expect(fs.readFileSync(path.join(shared, 'keep.txt'), 'utf8')).toBe('shared');
+        expect(fs.existsSync(path.join(shared, 'actor.yaml'))).toBe(false);
+        expect(deps.appendMessage).not.toHaveBeenCalled();
+        expect(deps.openActorSession).not.toHaveBeenCalled();
+    });
+
     it('does not open a session when openSessionOnCreate is false', async () => {
         const root = makeRoot();
         Object.assign(vscodeMock.workspace, { workspaceFolders: [{ uri: { fsPath: root } }] });

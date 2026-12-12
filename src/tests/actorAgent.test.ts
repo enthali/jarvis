@@ -323,10 +323,11 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
             'Memory first', 'add a qualifying answer that is missing', 'at least two weeks',
             'watch items', 'lessons/patterns that change future work', 'one concise line', 'replace outdated entries',
             'companion nodes', 'routing files', 'reachable from `context.md`', 'relative links',
-            'never absolute paths or `..` escapes', 'move rather than copy',
+            'outside the actor directory', 'resolved against the file containing the link', 'move rather than copy',
             'Delete obsolete child files', 'cue to move a topic', 'do not turn the cue into a quota',
-            'Only the owning actor',
+            'Only the owning actor', 'except under a Contract or on explicit User instruction',
             'skills/<name>/SKILL.md', '## Actor-Skills', 'mirroring frontmatter', 'observed steps only',
+            '<actors-folder>/skills/<name>/SKILL.md', 'single source', 'duplicate names resolved by the link',
             'no secrets', '`.github/skills/`',
         ]) {
             expect(memory, invariant).toContain(invariant);
@@ -344,7 +345,7 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
         }
     });
 
-    it('ships the complete private Actor-Skills meta-skill', () => {
+    it('ships the shared and private Actor-Skills meta-skill', () => {
         const file = path.resolve(
             __dirname, '..', '..', 'packages', 'core', 'assets', 'skills',
             'jarvis-actor-building-actor-skills', 'SKILL.md',
@@ -359,6 +360,12 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
             'name: jarvis-actor-building-actor-skills',
             'description:',
             '<actor>/skills/<name>/SKILL.md',
+            '<actors-folder>/skills/<name>/SKILL.md',
+            '../skills/<name>/SKILL.md',
+            '../../skills/<name>/SKILL.md',
+            'single source',
+            'duplicate',
+            'under a Contract or on explicit User instruction',
             'walkthrough',
             'Never guess',
             'credentials',

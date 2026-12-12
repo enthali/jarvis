@@ -200,6 +200,15 @@ describe('REQ_ACTOR_WORKTREECREATE AC-1/2/6/7: refusals leave no worktree behind
         nothing(root, actors, before);
     });
 
+    it('reserves the shared skills name before creating a worktree', async () => {
+        const { root, actors } = makeRepo();
+        const before = worktreeList(root);
+        const { call } = rig(root, actors);
+        await expect(call({ name: 'A', summary: 's', worktree: 'SKILLS', createWorktree: true }))
+            .rejects.toThrow(/^invalid worktree name: .*reserved for shared Actor-Skills/);
+        nothing(root, actors, before, 'SKILLS');
+    });
+
     it.each(['bad@wt', '', '..', 'a/b', 'a\\b', 'NUL', 'x:y'])('worktree name %j is refused when it names something; blank means root', async (wt) => {
         const { root, actors } = makeRepo();
         const before = worktreeList(root);

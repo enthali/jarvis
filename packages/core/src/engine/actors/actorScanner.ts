@@ -147,7 +147,7 @@ export class ActorScanner {
 
         const actors: ActorEntry[] = [];
         for (const entry of entries) {
-            if (!entry.isDirectory()) { continue; }
+            if (!entry.isDirectory() || entry.name.toLowerCase() === 'skills') { continue; }
             const actorFolder = path.join(folder, entry.name);
             const actorFile = path.join(actorFolder, 'actor.yaml');
             if (await exists(actorFile)) {

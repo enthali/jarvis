@@ -484,14 +484,20 @@ Modular Delivery Requirements
        outdated items, recursive scaling from root ``context.md`` into
        ``memory/`` companion and routing files driven by scanability review
        cues (not a mandatory quota), graph hygiene (reachability from
-       ``context.md``, relative links inside the actor directory with no ``..``
-       escapes, removing obsolete nodes, moving rather than copying), contains
-       no Git commit or push rules (version-control rules belong to Git-backed
-       process or repository instructions, not core actor memory),
-       own-memory-only ownership, and the concise private Actor-Skills rule
-       (``skills/<name>/SKILL.md`` indexed under ``## Actor-Skills`` in
-       ``context.md``, observed steps only, no secrets, ``.github/skills/``
-       for shared multi-actor skills; ``REQ_ACTOR_SKILLS``).
+       ``context.md``, links may reference documents outside the Actor's own
+       directory with relative links recommended and resolved against the file
+       containing the link, removing obsolete nodes, moving rather than
+       copying), contains no Git commit or push rules (version-control rules
+       belong to Git-backed process or repository instructions, not core actor
+       memory), write boundary (only the owning actor modifies its own memory
+       directory; an actor changes nothing outside its own directory except
+       under a Contract or on explicit User instruction), and the concise
+       Actor-Skills rule (private ``skills/<name>/SKILL.md`` and shared
+       ``<actors-folder>/skills/<name>/SKILL.md`` indexed under
+       ``## Actor-Skills`` in ``context.md`` as the single source — duplicate
+       names resolved by the link in ``context.md`` — observed steps only, no
+       secrets, ``.github/skills/`` for workspace-wide Copilot skills;
+       ``REQ_ACTOR_SKILLS``).
      * ``jarvis-actor.authoring.instructions.md``: uses Core-generic phrasing
        (not Syspilot-specific) and covers recording settled facts (and marking
        open items with who decides), writing the reason alongside each claim

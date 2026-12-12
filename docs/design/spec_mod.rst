@@ -745,8 +745,9 @@ Modular Delivery Design Specifications
      ``jarvis-actor.authoring.instructions.md`` each begin with
      ``applyTo: "**"`` frontmatter, match the direct bullet style of
      ``jarvis-actor.resources.instructions.md`` with a combined size of
-     ~3–4 KB (at most 4,500 bytes, including the concise private Actor-Skills
-     rule in ``jarvis-actor.memory.instructions.md`` per ``SPEC_ACTOR_SKILLS``),
+     ~3–4 KB (at most 4,500 bytes, including the concise two-level Actor-Skills
+     and external-link / write-boundary rules in
+     ``jarvis-actor.memory.instructions.md`` per ``SPEC_ACTOR_SKILLS``),
      contain no Git commit or push rules in
      ``jarvis-actor.kernel.instructions.md`` or
      ``jarvis-actor.memory.instructions.md``, and satisfy
