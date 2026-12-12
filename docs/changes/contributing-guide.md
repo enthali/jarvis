@@ -1,6 +1,6 @@
 # Change Contract: contributing-guide
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
 **Assigned crew:** Crew2<br>
@@ -52,7 +52,7 @@ The User reads `CONTRIBUTING.md` and accepts that it states the three accepted f
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization to start the change; approved 2026-12-12 16:20 CET | approved |
-| Version control | yes | Project Manager | Local branch `feature/contributing-guide`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/contributing-guide`; squash-integrated into `development` at closure; the branch is retained; merged 578e303e | merged |
 | Product specification | not applicable: documentation only, no product behavior, code or test change | Architect | Changed specification artifacts are linked and checked | not applicable |
 | Infrastructure impact | not applicable: documentation only, no product behavior, code or test change | Admin | Affected infrastructure artifacts are updated, or none is affected; workflow, CI and packaging impacts are confirmed against the infrastructure, not inferred from a Needs-only impact query | not applicable |
 | Documentation impact | yes | Technical Writer | Created `CONTRIBUTING.md` and `.github/PULL_REQUEST_TEMPLATE.md` at `262aff5d`; `docs/build.ps1 -Clean` passed | complete |
@@ -60,7 +60,7 @@ The User reads `CONTRIBUTING.md` and accepts that it states the three accepted f
 | Test design | not applicable: documentation only, no product behavior, code or test change | Tester | Requirement-level tests and validation procedures trace to the changed specification | not applicable |
 | Quality review and test execution | yes | Quality | At `c185a159`, guide and PR template agree with the approved scope; all links and advertised checks pass. No open findings. | proceed |
 | User validation | yes | User | User approved the contribution guide by review on 2026-12-12; no live GitHub PR form check was reported. | accepted |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | closed |
 
 ## Resources
 
@@ -136,7 +136,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending | closed
+**Status:** closed
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `contributing-guide`, and integrates `feature/contributing-guide`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/contributing-guide` into `development`.
@@ -144,14 +144,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew2 status --short` is empty and `git -C Crew2 checkout --detach development` succeeds (keeping `Crew2` held and escalating if either check fails) before releasing `development` and `Crew2`, so another Contract never touches `development` or `Crew2` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew2` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew2` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew2` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew2` are released.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** CONTRIBUTING.md and .github/PULL_REQUEST_TEMPLATE.md accepted by the User by review; squash-integrated into `development` at 578e303e (Fast Path, no overlap). No GitHub publication. Quality noted a clerical time difference in the kickoff row (16:20 vs git author 16:15); left unchanged.
