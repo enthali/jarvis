@@ -1,6 +1,6 @@
 # Change Contract: flow-agents-window-viewer
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
 **Assigned crew:** Crew1<br>
@@ -93,7 +93,7 @@ The User can monitor inter-actor message traffic and inspect message logs direct
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization granted 2026-12-12 12:26 | approved |
-| Version control | yes | Project Manager | Local branch `feature/flow-agents-window-viewer`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/flow-agents-window-viewer`; squash-integrated into `development` as `cd392e7c`; the branch is retained | merged cd392e7c |
 | Product specification | yes | Architect | 7 spec files updated (`us_flow.rst`, `req_eng.rst`, `spec_eng.rst`, `req_flow.rst`, `spec_mod.rst`, `spec_flow.rst`, `ac_flow.rst`), including F1 option-1 working-set + `WebviewPanelSerializer` reconciliation; `docs/build.ps1 -Clean` 0 warnings; spec Vitest suites 24/24 pass | complete |
 | Infrastructure impact | yes | Admin | Verified `packages/flow` manifest, esbuild + webview bundles, `.vscodeignore`, `compile:packages`, `tsc -p packages/flow/webview`, `lint` (`0` warnings), `vsce package` (`110.88 KB`), `coreApi`/`flow-workspace-following` tests (`25/25`), and `check_contract_needs.py`; no infrastructure files require edits | complete |
 | Documentation impact | yes | Technical Writer | Updated `docs/user guides/flow.md`, `packages/flow/README.md`, `docs/user guides/core.md`, `packages/core/README.md`, and `docs/user guides/getting-started.md`; `docs/build.ps1 -Clean` passed (0 warnings) | complete |
@@ -101,7 +101,7 @@ The User can monitor inter-actor message traffic and inspect message logs direct
 | Test design | yes | Tester | Real bare and non-bare worktree regressions pass; specified boolean precedence and edge cases covered | complete |
 | Quality review and test execution | yes | Quality | `proceed` confirmed at `f4c7fe81`: Re-Integration delta-check passed, with 1,385 tests passed, 3 skipped, clean lint and docs/Needs, and seven inspected VSIXs. Accepted signed-in restoration evidence still applies. | proceed |
 | User validation | yes | User | User confirmed both viewers restore on the signed-in A → B → A switch and explicitly accepted K108 on 2026-12-12. | accepted |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome and integration state are recorded | closed |
 
 ## Resources
 
@@ -307,7 +307,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending
+**Status:** closed
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `flow-agents-window-viewer`, and integrates `feature/flow-agents-window-viewer`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/flow-agents-window-viewer` into `development`.
@@ -315,14 +315,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew1 status --short` is empty and `git -C Crew1 checkout --detach development` succeeds (keeping `Crew1` held and escalating if either check fails) before releasing `development` and `Crew1`, so another Contract never touches `development` or `Crew1` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
 
-**Final outcome:** pending
+**Final outcome:** Accepted by the User 2026-12-12 after the signed-in A → B → A restore check. Squash-integrated into `development` as `cd392e7c` after Re-Integration with K106 (Quality delta-check `proceed`). Flow and Message Log work in the Agents Window with worktree-root resolution in core (bare-repo detection delegated to Git).
