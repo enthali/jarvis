@@ -92,7 +92,7 @@ Jarvis supports Actor chats, messaging and Kanban in the Agents window since 0.3
 Each package has its own guide:
 
 - [Core](core.md) — actors, messaging, reminders, heartbeat
-- [PIM](pim.md) — Outlook categories and tasks
+- [PIM](pim.md) — categories, tasks, and Actor mail indicators
 - [Recorder](recorder.md) — meeting recording and transcripts
 - [MCP](mcp.md) — Jarvis tools for external MCP clients
 - [Message Flow](flow.md) — message traffic visualization

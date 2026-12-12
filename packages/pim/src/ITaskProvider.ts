@@ -8,7 +8,7 @@ export type TaskStatus =
 export type TaskPriority = "low" | "normal" | "high";
 
 export interface Task {
-    id: string;               // provider-specific unique ID (e.g. Outlook EntryID)
+    id: string;               // provider-specific unique ID
     subject: string;
     dueDate?: string;         // ISO date string (YYYY-MM-DD)
     status: TaskStatus;
@@ -17,7 +17,7 @@ export interface Task {
     completedDate?: string;   // read-only; side-effect of isComplete → true
     body?: string;            // optional, loaded on-demand only
     categories: string[];     // link to Jarvis projects/events via category name
-    source: string;           // provider identifier (e.g. "outlook")
+    source: string;      // provider identifier
 }
 
 export interface ITaskProvider {

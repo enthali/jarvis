@@ -74,13 +74,15 @@ PIM User Stories
 
    **Acceptance Criteria:**
 
-   * AC-1: A "Categories" tree view appears in the Jarvis sidebar while the
-     Outlook integration and its categories feature are both turned on
+   * AC-1: A "Categories" tree view appears in the Jarvis sidebar while at least
+     one category source is active
    * AC-2: Each category is shown as a leaf node with its name and source tag
    * AC-3: A refresh button in the title bar triggers an immediate cache refresh
-   * AC-4: The view is hidden by default; the user turns it on by turning on
-     the categories feature of the Outlook integration
-   * AC-5: When no providers are configured, the view shows "no categories"
+   * AC-4: The view is hidden by default when no category source is active; it
+     appears as soon as a category source is enabled
+   * AC-5: While at least one category source is active and all active sources
+     together supply no categories, the view displays an empty-state row
+     ("no categories")
    * AC-6: Right-clicking a category node offers "Rename Category" — shows an
      input box pre-filled with the current name, then renames the category
    * AC-7: Right-clicking a category node offers "Delete Category" — shows a
@@ -170,5 +172,36 @@ PIM User Stories
      or unread. A mail whose flag is completed does not count.
    * AC-9: When the last pending follow-up flag in the folder ends, because it is completed or
      cleared, the node shows the mail icon while unread mail remains, and no icon otherwise.
-   * AC-10: The mail icon and the flag icon come with the PIM add-on: an Actor node shows them
-     only when the PIM add-on is installed.
+   * AC-10: The mail icon and the flag icon come from PIM together with an
+     active mail source: an Actor node shows them only when both PIM and an
+     enabled mail source extension are installed.
+
+
+.. story:: Pluggable PIM Provider Extensions
+   :id: US_PIM_PROVIDER_API
+   :status: implemented
+   :tracked_by: MOD_PIM
+   :priority: required
+   :links: US_MOD_INSTALL; US_PIM_CATEGORIES; US_PIM_TASKS; US_ACTOR_MAIL
+
+   **As a** Jarvis User,
+   **I want** Jarvis PIM to work independently of any specific information
+   service so that integrations such as classic Outlook are installed
+   separately,
+   **so that** I install only the integrations I use on each machine and
+   additional information services can be added without changing Jarvis PIM
+   itself.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Installing Jarvis PIM without an integration extension introduces no
+     Outlook settings and no background Outlook access.
+   * AC-2: Classic Outlook integration is installed separately alongside Jarvis
+     PIM.
+   * AC-3: Turning category, task, or actor-mail capabilities on or off in an
+     integration extension takes effect immediately in Jarvis PIM's views,
+     tools, and actor indicators without reloading the window.
+   * AC-4: Multiple integration extensions can provide capabilities to Jarvis
+     PIM at the same time without modifying Jarvis PIM.
+   * AC-5: Existing users who install the classic Outlook integration keep
+     their existing Outlook preferences with no manual migration.

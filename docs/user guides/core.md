@@ -168,7 +168,7 @@ Automatic cleanup needs no setting, but covers only the first workspace folder a
 
 | Package | Purpose |
 |---------|---------|
-| [PIM](pim.md) | Outlook categories and tasks |
+| [PIM](pim.md) | Categories, tasks, and Actor mail indicators (with Outlook COM provider) |
 | [Recorder](recorder.md) | Meeting recording with local speech recognition |
 | [MCP](mcp.md) | Jarvis tools for external MCP clients |
 | [Message Flow](flow.md) | Visualization of message traffic |

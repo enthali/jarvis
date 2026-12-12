@@ -248,7 +248,7 @@ Release Requirements
 
 .. req:: Selective Download and Install
   :id: REQ_REL_UPDATEINSTALL
-  :status: approved
+  :status: implemented
   :priority: mandatory
   :links: US_REL_SELFUPDATE; REQ_MOD_READINESS
 
@@ -260,17 +260,18 @@ Release Requirements
 
    **Extension ID → VSIX filename mapping:**
 
-   =============================== ======================================
-   Extension ID                    VSIX filename (``{id}-{ver}.vsix``)
-   =============================== ======================================
-    ``enthali.jarvis``              ``jarvis-{version}.vsix``
-   ``enthali.jarvis-core``         ``jarvis-core-{version}.vsix``
-   ``enthali.jarvis-pim``          ``jarvis-pim-{version}.vsix``
-   ``enthali.jarvis-recorder``     ``jarvis-recorder-{version}.vsix``
-   ``enthali.jarvis-mcp``          ``jarvis-mcp-{version}.vsix``
-   ``enthali.jarvis-flow``         ``jarvis-flow-{version}.vsix``
-    ``enthali.jarvis-kanban``       ``jarvis-kanban-{version}.vsix``
-   =============================== ======================================
+   ================================== ===========================================
+   Extension ID                       VSIX filename (``{id}-{ver}.vsix``)
+   ================================== ===========================================
+    ``enthali.jarvis``                 ``jarvis-{version}.vsix``
+   ``enthali.jarvis-core``            ``jarvis-core-{version}.vsix``
+   ``enthali.jarvis-pim``             ``jarvis-pim-{version}.vsix``
+   ``enthali.jarvis-pim-outlook-com`` ``jarvis-pim-outlook-com-{version}.vsix``
+   ``enthali.jarvis-recorder``        ``jarvis-recorder-{version}.vsix``
+   ``enthali.jarvis-mcp``             ``jarvis-mcp-{version}.vsix``
+   ``enthali.jarvis-flow``            ``jarvis-flow-{version}.vsix``
+    ``enthali.jarvis-kanban``          ``jarvis-kanban-{version}.vsix``
+   ================================== ===========================================
 
    **Acceptance Criteria:**
 

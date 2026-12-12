@@ -82,8 +82,8 @@ describe('retired Needs leave no link behind', () => {
 });
 
 describe('K70: the Outlook setting is jarvis.outlook.enabled everywhere it is specified', () => {
-    it('the PIM manifest declares the new keys and not the removed one', () => {
-        const props = Object.assign({}, ...[].concat(json('packages/pim/package.json').contributes.configuration).map((c: { properties: object }) => c.properties));
+    it('the Outlook COM manifest declares the new keys and not the removed one', () => {
+        const props = Object.assign({}, ...[].concat(json('packages/pim-outlook-com/package.json').contributes.configuration).map((c: { properties: object }) => c.properties));
         expect(Object.keys(props)).toContain('jarvis.outlook.enabled');
         expect(Object.keys(props)).toContain('jarvis.outlook.tasks.enabled');
         expect(Object.keys(props)).not.toContain('jarvis.outlookEnabled');

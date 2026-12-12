@@ -32,21 +32,28 @@ Developer Tooling Design Specifications
             "preLaunchTask": "compile core"
           },
           {
-            "name": "Run Core + PIM",
+            "name": "Run Core + PIM + Flow",
             "args": [
               "--extensionDevelopmentPath=${workspaceFolder}/packages/core",
-              "--extensionDevelopmentPath=${workspaceFolder}/packages/pim"
+              "--extensionDevelopmentPath=${workspaceFolder}/packages/pim",
+              "--extensionDevelopmentPath=${workspaceFolder}/packages/pim-outlook-com",
+              "--extensionDevelopmentPath=${workspaceFolder}/packages/flow"
             ],
-            "preLaunchTask": "compile core+pim"
+            "preLaunchTask": "compile core+pim+flow"
           },
           {
-            "name": "Run Core + PIM + Recorder",
-            "args": ["...core", "...pim", "...recorder"],
-            "preLaunchTask": "compile core+pim+recorder"
+            "name": "Run Core + PIM + Recorder + Flow",
+            "args": ["...core", "...pim", "...pim-outlook-com", "...recorder", "...flow"],
+            "preLaunchTask": "compile core+pim+recorder+flow"
           },
           {
-            "name": "Run All (Core + PIM + Recorder + MCP + Flow)",
-            "args": ["...core", "...pim", "...recorder", "...mcp", "...flow"],
+            "name": "Run Core + PIM + Kanban + Flow",
+            "args": ["...core", "...pim", "...pim-outlook-com", "...kanban", "...flow"],
+            "preLaunchTask": "compile core+pim+kanban+flow"
+          },
+          {
+            "name": "Run All (Core + PIM + Recorder + MCP + Flow + Kanban)",
+            "args": ["...core", "...pim", "...pim-outlook-com", "...recorder", "...mcp", "...flow", "...kanban"],
             "preLaunchTask": "compile all"
           },
           {
@@ -65,19 +72,20 @@ Developer Tooling Design Specifications
 
    Each launch config's ``preLaunchTask`` is a ``shell`` task chaining
    ``npx tsc -p packages/<pkg>`` invocations in dependency order (core
-   first, always), one task per progressive combination — ``compile
-   core``, ``compile core+pim``, ``compile core+pim+recorder``,
-   ``compile all``. As of this CR, ``compile all`` also chains a
-   post-``tsc`` bundling step for ``packages/flow`` — the first package
-   requiring more than ``tsc`` to produce a runnable ``out/``, since its
-   webview script is esbuild-bundled rather than emitted 1:1 by ``tsc``:
+   first, always; ``packages/pim`` before ``packages/pim-outlook-com`` in
+   every PIM combination). Packages that require post-``tsc`` bundling
+   (``packages/flow``, ``packages/kanban``) or pre-compile cleaning
+   (``packages/recorder``) chain those steps directly around their own
+   ``tsc`` invocation. The ``compile all`` chain is:
 
    .. code-block:: text
 
       npx tsc -p packages/core && npx tsc -p packages/pim &&
-      npx tsc -p packages/recorder && npx tsc -p packages/mcp &&
-      npx tsc -p packages/flow &&
-      cd packages/flow && node build.js && node webview-build.js && cd ../..
+      npx tsc -p packages/pim-outlook-com &&
+      node packages/recorder/clean.js && npx tsc -p packages/recorder &&
+      npx tsc -p packages/mcp &&
+      npx tsc -p packages/flow && cd packages/flow && node build.js && node webview-build.js && cd ../.. &&
+      npx tsc -p packages/kanban && cd packages/kanban && node build.js && node webview-build.js && cd ../..
 
    The original ``npm: compile``/``npm: watch`` tasks remain for the
    retired monolith (S4b) config only.
@@ -85,19 +93,22 @@ Developer Tooling Design Specifications
    **Acceptance Criteria:**
 
    * AC-1: One ``extensionHost`` launch configuration exists per supported
-     install combination (currently: Core; Core+PIM; Core+PIM+Recorder;
-     Run All).
+     install combination (Core; Core+PIM+Flow; Core+PIM+Recorder+Flow;
+     Core+PIM+Kanban+Flow; Run All), with every PIM combination loading
+     ``packages/pim`` followed by ``packages/pim-outlook-com``.
    * AC-2: Each configuration's ``preLaunchTask`` compiles/builds exactly
      the packages it launches — no more, no fewer — in dependency order
-     (core first); for a package whose build requires steps beyond
-     ``tsc`` (e.g. ``packages/flow``'s ``build.js``/``webview-build.js``
-     esbuild bundling), those steps SHALL be chained immediately after
+     (core first; ``packages/pim`` before ``packages/pim-outlook-com``); for a
+     package whose build requires steps beyond ``tsc`` (e.g.
+     ``packages/flow`` and ``packages/kanban`` esbuild bundling or
+     ``packages/recorder`` clean), those steps SHALL be chained directly with
      that package's own ``tsc`` invocation.
-   * AC-3: "Run All" SHALL always include every package added by a
-     subsequent add-on CR (PIM → Recorder → MCP → Flow, in that
-     order); each new add-on package SHALL both (a) get its own progressive
-     configuration if it introduces a meaningfully distinct debugging
-     combination, and (b) always be added to "Run All"/``compile all``.
+   * AC-3: "Run All" SHALL always include every supported add-on package
+     listed in ``SPEC_MOD_MONOREPO`` (in dependency order: Core → PIM →
+     PIM Outlook COM → Recorder → MCP → Flow → Kanban); each new add-on
+     package SHALL both (a) get its own progressive configuration if it
+     introduces a meaningfully distinct debugging combination, and (b) always
+     be added to "Run All"/``compile all``.
    * AC-4: The retired monolith configuration/task (S4b) remains present
      for compatibility but is not extended with new packages — it targets
      the pre-split root build only.

@@ -234,7 +234,7 @@ try {
         (New-Object System.Text.UTF8Encoding($false))
     )
 
-    $installOrder = @('jarvis-core', 'jarvis-pim', 'jarvis-recorder', 'jarvis-mcp', 'jarvis-flow', 'jarvis-kanban')
+    $installOrder = @('jarvis-core', 'jarvis-pim', 'jarvis-pim-outlook-com', 'jarvis-recorder', 'jarvis-mcp', 'jarvis-flow', 'jarvis-kanban')
     foreach ($packageName in $installOrder) {
         $vsix = Get-ChildItem -LiteralPath $ArtifactsPath -Filter "$packageName-*.vsix" -File |
             Sort-Object LastWriteTime -Descending |

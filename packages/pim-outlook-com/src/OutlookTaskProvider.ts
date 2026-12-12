@@ -3,7 +3,7 @@
 
 import * as vscode from 'vscode';
 import * as childProcess from 'child_process';
-import { Task, ITaskProvider, TaskStatus, TaskPriority } from '../ITaskProvider';
+import type { Task, ITaskProvider, TaskStatus, TaskPriority } from 'jarvis-pim';
 
 function escapePs(s: string): string {
     return s.replace(/'/g, "''");

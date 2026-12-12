@@ -347,15 +347,17 @@ Release Design Specifications
    **Description:**
    ``.github/workflows/release.yml`` runs on every ``v*`` tag. After the GitHub
    Release step it publishes the already-packaged VSIX of ``enthali.jarvis-core`` and
-   of each supported add-on (PIM, Recorder, MCP, Flow, Kanban) to the Marketplace,
-   one step per extension. The legacy ``enthali.jarvis`` shim has no publish step.
+   of each supported add-on listed in ``SPEC_MOD_MONOREPO`` (currently PIM,
+   PIM Outlook COM, Recorder, MCP, Flow, and Kanban; see ``SPEC_REL_COREGH``)
+   to the Marketplace, one step per extension. The legacy ``enthali.jarvis``
+   shim has no publish step.
 
    **Authentication.** The workflow holds no Marketplace credential. It sets
    ``permissions: contents: write`` and ``id-token: write``; ``vsce publish --oidc``
    then requests a GitHub OIDC token for the audience ``marketplace.visualstudio.com``
    and exchanges it at the Marketplace for a session token valid up to 15 minutes.
    Each ``vsce publish --oidc`` invocation requests and exchanges its own token, so
-   the six sequential steps need no shared state and no token is reused (``vsce``
+   the sequential publish steps need no shared state and no token is reused (``vsce``
    4.1.1, ``src/oidc.ts``). ``--oidc`` never falls back to a PAT: a failed exchange
    fails the step. The step has this shape, shown for core:
 
@@ -385,8 +387,9 @@ Release Design Specifications
      environment. It lives in the Marketplace, outside this repository, and is
      configured by the repository owner. The workflow cannot publish until it exists.
    * The GitHub Release step (``softprops/action-gh-release``) comes first and uploads
-     ``packages/{core,core-gh,pim,recorder,mcp,flow,kanban}/*.vsix``, so a failed
-     Marketplace publish leaves the GitHub Release in place.
+     the core, legacy shim, and all supported add-on VSIXs
+     (``packages/{core,core-gh,pim,pim-outlook-com,recorder,mcp,flow,kanban}/*.vsix``),
+     so a failed Marketplace publish leaves the GitHub Release in place.
    * The workflow packages each extension with ``vsce package --no-dependencies`` in
      its package directory before the Release step; core is bundled first with
      ``node packages/core/build.js --minify``.
@@ -394,8 +397,9 @@ Release Design Specifications
    **Acceptance Criteria (testable)**
 
    * AC-1: ``.github/workflows/release.yml`` contains a ``Publish … to Marketplace``
-     step for ``enthali.jarvis-core`` and for each of PIM, Recorder, MCP, Flow and
-     Kanban, and none for ``enthali.jarvis``
+     step for ``enthali.jarvis-core`` and for each supported add-on defined in
+     ``SPEC_MOD_MONOREPO`` / ``SPEC_REL_COREGH`` (including PIM Outlook COM),
+     and none for ``enthali.jarvis``
    * AC-2: Each step uses ``--packagePath`` pointing to
      ``packages/<name>/jarvis-<name>-*.vsix`` (``packages/core/jarvis-core-*.vsix``
      for core)
@@ -567,7 +571,7 @@ Release Design Specifications
 
    The sequence is ``npm ci``, compile, bundle core with ``--minify``, package
    ``enthali.jarvis-core``, build and package the legacy ``enthali.jarvis`` migration
-   shim, then package the supported add-ons (PIM, Recorder, MCP, Flow, Kanban), each
+   shim, then package the supported add-ons (PIM, PIM Outlook COM, Recorder, MCP, Flow, Kanban), each
    with its own ``vscode:prepublish``. The GitHub Release uploads those VSIXs;
    Marketplace publication (SPEC_REL_MKTPUBLISH) covers core and supported add-ons
    only, not the legacy shim or retired Suite.
@@ -733,17 +737,18 @@ Release Design Specifications
 
    1. Build the extension ID → VSIX filename mapping:
 
-      =============================== ======================================
-      Extension ID                    VSIX filename
-      =============================== ======================================
-      ``enthali.jarvis``              ``jarvis-{version}.vsix``
-      ``enthali.jarvis-core``         ``jarvis-core-{version}.vsix``
-      ``enthali.jarvis-pim``          ``jarvis-pim-{version}.vsix``
-      ``enthali.jarvis-recorder``     ``jarvis-recorder-{version}.vsix``
-      ``enthali.jarvis-mcp``          ``jarvis-mcp-{version}.vsix``
-      ``enthali.jarvis-flow``         ``jarvis-flow-{version}.vsix``
-      ``enthali.jarvis-kanban``       ``jarvis-kanban-{version}.vsix``
-      =============================== ======================================
+      ================================== ===========================================
+      Extension ID                       VSIX filename
+      ================================== ===========================================
+      ``enthali.jarvis``                 ``jarvis-{version}.vsix``
+      ``enthali.jarvis-core``            ``jarvis-core-{version}.vsix``
+      ``enthali.jarvis-pim``             ``jarvis-pim-{version}.vsix``
+      ``enthali.jarvis-pim-outlook-com`` ``jarvis-pim-outlook-com-{version}.vsix``
+      ``enthali.jarvis-recorder``        ``jarvis-recorder-{version}.vsix``
+      ``enthali.jarvis-mcp``             ``jarvis-mcp-{version}.vsix``
+      ``enthali.jarvis-flow``            ``jarvis-flow-{version}.vsix``
+      ``enthali.jarvis-kanban``          ``jarvis-kanban-{version}.vsix``
+      ================================== ===========================================
 
    2. Collect installed ``enthali.jarvis*`` extension IDs via
       ``vscode.extensions.all``.

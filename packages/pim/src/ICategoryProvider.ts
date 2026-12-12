@@ -2,10 +2,10 @@
 // Requirements: REQ_PIM_PROVIDER
 
 export interface Category {
-    id?: string;         // provider-specific unique ID (e.g. Outlook CategoryID)
+    id?: string;         // optional provider-specific unique ID
     name: string;
     color: number;       // provider-specific colour value (0 = none)
-    source: string;      // provider identifier (e.g. "outlook")
+    source: string;      // provider identifier
 }
 
 export interface ICategoryProvider {

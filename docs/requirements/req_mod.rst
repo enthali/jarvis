@@ -66,6 +66,10 @@ Modular Delivery Requirements
      (see ``REQ_MOD_SKILL_PROVISION``, ``REQ_MOD_SKILL_ORPHAN``).
    * AC-9: ``enthali.jarvis-kanban`` is a separate extension declaring
      ``extensionDependencies: ["enthali.jarvis-core"]``.
+   * AC-10: ``enthali.jarvis-pim-outlook-com`` is a separate extension declaring
+     ``extensionDependencies: ["enthali.jarvis-pim"]`` that plugs classic
+     Outlook COM providers into ``JarvisPimApi`` (``REQ_PIM_API``) and follows
+     ``SPEC_MOD_ADDON_ONBOARDING``.
 
 
 .. req:: Zero-Trace When Not Installed
@@ -442,7 +446,7 @@ Modular Delivery Requirements
 
 .. req:: Extension Readiness and Availability Disclosure
   :id: REQ_MOD_READINESS
-  :status: approved
+  :status: implemented
   :priority: required
   :links: US_MOD_READINESS; US_REL_MARKETPLACE; REQ_REL_MKTPUBLISH
 
@@ -454,7 +458,8 @@ Modular Delivery Requirements
 
    **Acceptance Criteria:**
 
-   * AC-1: PIM documentation and its Marketplace description identify PIM as
+   * AC-1: PIM and PIM Outlook COM (``enthali.jarvis-pim-outlook-com``)
+     documentation and Marketplace descriptions identify them as
      ``EXPERIMENTAL`` and state that email triage is not part of a Jarvis PIM
      release; it remains in an externally maintained skill.
    * AC-2: The Syspilot extension (``enthali.jarvis-syspilot``) is retired: its

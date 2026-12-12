@@ -1,7 +1,7 @@
 {
   "name": "jarvis-pim",
   "displayName": "Jarvis PIM",
-  "description": "EXPERIMENTAL — Jarvis PIM provides Outlook categories and tasks. Email triage is not part of a Jarvis PIM release; it remains in an externally maintained skill.",
+  "description": "EXPERIMENTAL — Jarvis PIM provides provider-agnostic category, task, and Actor mail integration. Email triage is not part of a Jarvis PIM release; it remains in an externally maintained skill.",
   "version": "0.41.0",
   "publisher": "enthali",
   "repository": {
@@ -14,6 +14,7 @@
     "vscode": "^1.144.0"
   },
   "main": "./out/extension.js",
+  "types": "./out/api.d.ts",
   "extensionDependencies": [
     "enthali.jarvis-core"
   ],
@@ -22,7 +23,7 @@
     "onView:jarvisCategories"
   ],
   "scripts": {
-    "compile": "tsc -p ./",
+    "compile": "node clean.js && tsc -p ./",
     "bundle": "node build.js",
     "package": "vsce package --no-dependencies",
     "vscode:prepublish": "npm run compile && npm run bundle"
@@ -59,7 +60,7 @@
         {
           "id": "jarvisCategories",
           "name": "Categories",
-          "when": "config.jarvis.outlook.enabled == true && config.jarvis.outlook.categories.enabled == true"
+          "when": "jarvis.pim.hasCategoryProviders"
         }
       ]
     },
@@ -114,28 +115,6 @@
         }
       ]
     },
-    "configuration": [
-      {
-        "title": "Jarvis PIM",
-        "properties": {
-          "jarvis.outlook.enabled": {
-            "type": "boolean",
-            "default": false,
-            "description": "Enable Outlook COM integration (Windows + Outlook Classic). When disabled, no Outlook COM calls are made."
-          },
-          "jarvis.outlook.categories.enabled": {
-            "type": "boolean",
-            "default": false,
-            "description": "Enable the Outlook Categories integration (category provider and Categories view). Only effective when jarvis.outlook.enabled is true."
-          },
-          "jarvis.outlook.tasks.enabled": {
-            "type": "boolean",
-            "default": true,
-            "description": "Enable the Outlook Tasks integration. Only effective when jarvis.outlook.enabled is true."
-          }
-        }
-      }
-    ],
     "languageModelTools": [
       {
         "name": "jarvis_pim_category",
@@ -186,7 +165,7 @@
       {
         "name": "jarvis_pim_task",
         "displayName": "Manage Tasks",
-        "modelDescription": "jarvis_pim: Manage Outlook tasks linked to Jarvis projects and events. Actions: get (list/filter tasks from cache), set (create a new task), modify (update task fields), delete (remove a task). completedDate is read-only. When no providers are configured, returns an error.",
+        "modelDescription": "jarvis_pim: Manage tasks linked to Jarvis projects and events. Actions: get (list/filter tasks from cache), set (create a new task), modify (update task fields), delete (remove a task). completedDate is read-only. When no providers are configured, returns an error.",
         "canBeReferencedInPrompt": true,
         "toolReferenceName": "jarvis_pim_task",
         "icon": "$(checklist)",
@@ -253,7 +232,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Outlook category names linking task to projects/events"
+              "description": "Category names linking task to projects/events"
             },
             "provider": {
               "type": "string",

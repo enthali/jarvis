@@ -4,7 +4,7 @@ import { Readable } from 'stream';
 import type * as vscode from 'vscode';
 
 const VERSION = '99.0.0';
-const assetNames = ['core', 'pim', 'suite', 'syspilot'].map(n => `jarvis-${n}-${VERSION}.vsix`);
+const assetNames = ['core', 'pim', 'pim-outlook-com', 'suite', 'syspilot'].map(n => `jarvis-${n}-${VERSION}.vsix`);
 
 let installedIds: string[] = [];
 const downloadedUrls: string[] = [];
@@ -68,9 +68,12 @@ describe('REQ_REL_UPDATEINSTALL: installed extension mapping', () => {
     });
 
     it('AC-1: an installed Suite or Syspilot is not updated, other matches are unaffected', async () => {
-        installedIds = ['enthali.jarvis-suite', 'enthali.jarvis-syspilot', 'enthali.jarvis-pim'];
+        installedIds = ['enthali.jarvis-suite', 'enthali.jarvis-syspilot', 'enthali.jarvis-pim', 'enthali.jarvis-pim-outlook-com'];
         await checkForUpdates(context, true);
-        expect(downloadedUrls).toEqual([`https://example.test/jarvis-pim-${VERSION}.vsix`]);
+        expect(downloadedUrls).toEqual([
+            `https://example.test/jarvis-pim-${VERSION}.vsix`,
+            `https://example.test/jarvis-pim-outlook-com-${VERSION}.vsix`,
+        ]);
     });
 
     it('AC-1: with only retired extensions installed nothing is downloaded or uninstalled; the release page opens', async () => {

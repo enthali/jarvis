@@ -49,6 +49,8 @@ jobs:
       # ── Package add-ons (each has own vscode:prepublish compile step) ────────
       - name: Package enthali.jarvis-pim
         run: cd packages/pim && npx vsce package --no-dependencies $CHANNEL_FLAG
+      - name: Package enthali.jarvis-pim-outlook-com
+        run: cd packages/pim-outlook-com && npx vsce package --no-dependencies $CHANNEL_FLAG
       - name: Package enthali.jarvis-recorder
         run: cd packages/recorder && npx vsce package --no-dependencies $CHANNEL_FLAG
       - name: Package enthali.jarvis-mcp
@@ -75,6 +77,7 @@ jobs:
             packages/core/*.vsix
             packages/core-gh/*.vsix
             packages/pim/*.vsix
+            packages/pim-outlook-com/*.vsix
             packages/recorder/*.vsix
             packages/mcp/*.vsix
             packages/flow/*.vsix
@@ -101,6 +104,8 @@ jobs:
         run: npx vsce publish --oidc --packagePath packages/core/jarvis-core-*.vsix --no-dependencies $CHANNEL_FLAG
       - name: Publish enthali.jarvis-pim to Marketplace
         run: npx vsce publish --oidc --packagePath packages/pim/jarvis-pim-*.vsix --no-dependencies $CHANNEL_FLAG
+      - name: Publish enthali.jarvis-pim-outlook-com to Marketplace
+        run: npx vsce publish --oidc --packagePath packages/pim-outlook-com/jarvis-pim-outlook-com-*.vsix --no-dependencies $CHANNEL_FLAG
       - name: Publish enthali.jarvis-recorder to Marketplace
         run: npx vsce publish --oidc --packagePath packages/recorder/jarvis-recorder-*.vsix --no-dependencies $CHANNEL_FLAG
       - name: Publish enthali.jarvis-mcp to Marketplace

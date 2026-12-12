@@ -143,7 +143,7 @@ New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
 $manifestPath = Join-Path $ArtifactDirectory 'build-manifest.json'
 if (-not (Test-Path -LiteralPath $manifestPath)) { throw "Build manifest is missing: $manifestPath" }
 $buildManifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-foreach ($packageName in @('jarvis-core', 'jarvis-pim', 'jarvis-recorder', 'jarvis-mcp', 'jarvis-flow', 'jarvis-kanban')) {
+foreach ($packageName in @('jarvis-core', 'jarvis-pim', 'jarvis-pim-outlook-com', 'jarvis-recorder', 'jarvis-mcp', 'jarvis-flow', 'jarvis-kanban')) {
     if (-not ($buildManifest.packages | Where-Object { $_.package -eq $packageName })) {
         throw "Required VSIX is missing from the build manifest: $packageName"
     }

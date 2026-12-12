@@ -22,6 +22,15 @@ export class TaskService {
 
     addProvider(p: ITaskProvider): void {
         this._providers.push(p);
+        this._cache.invalidate();
+    }
+
+    removeProvider(p: ITaskProvider): boolean {
+        const index = this._providers.indexOf(p);
+        if (index < 0) { return false; }
+        this._providers.splice(index, 1);
+        this._cache.invalidate();
+        return true;
     }
 
     hasProviders(): boolean {

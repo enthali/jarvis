@@ -25,11 +25,11 @@ const atLeast = (v: string, min: number[]): boolean => {
     return true;
 };
 
-describe('REQ_REL_MKTPUBLISH AC-1/AC-2/AC-3: six OIDC publish steps', () => {
-    const expected = ['core', 'pim', 'recorder', 'mcp', 'flow', 'kanban'];
+describe('REQ_REL_MKTPUBLISH AC-1/AC-2/AC-3: seven OIDC publish steps', () => {
+    const expected = ['core', 'pim', 'pim-outlook-com', 'recorder', 'mcp', 'flow', 'kanban'];
 
     it('has exactly one publish step per published extension and none for core-gh', () => {
-        expect(publishSteps).toHaveLength(6);
+        expect(publishSteps).toHaveLength(7);
         for (const pkg of expected) {
             expect(publishSteps.filter(s => s.run!.includes(`packages/${pkg}/`))).toHaveLength(1);
         }
@@ -39,7 +39,7 @@ describe('REQ_REL_MKTPUBLISH AC-1/AC-2/AC-3: six OIDC publish steps', () => {
     it('every publish step uses --oidc and a pre-built --packagePath', () => {
         for (const s of publishSteps) {
             expect(s.run).toMatch(/\bvsce publish --oidc\b/);
-            expect(s.run).toMatch(/--packagePath packages\/\w+\/jarvis-\w+-\*\.vsix/);
+            expect(s.run).toMatch(/--packagePath packages\/[\w-]+\/jarvis-[\w-]+-\*\.vsix/);
         }
     });
 
@@ -58,14 +58,14 @@ describe('REQ_REL_MKTPUBLISH AC-1/AC-2/AC-3: six OIDC publish steps', () => {
 });
 
 describe('REQ_REL_MKTPUBLISH AC-4: GitHub Release precedes publishing', () => {
-    it('the release step comes before every publish step and uploads all seven VSIXs', () => {
+    it('the release step comes before every publish step and uploads all eight VSIXs', () => {
         expect(releaseIdx).toBeGreaterThanOrEqual(0);
         for (const s of publishSteps) {
             expect(steps.indexOf(s)).toBeGreaterThan(releaseIdx);
         }
         const files = String(steps[releaseIdx].with?.files).split('\n').map(l => l.trim()).filter(Boolean);
         expect(files.sort()).toEqual(
-            ['core', 'core-gh', 'pim', 'recorder', 'mcp', 'flow', 'kanban'].map(p => `packages/${p}/*.vsix`).sort());
+            ['core', 'core-gh', 'pim', 'pim-outlook-com', 'recorder', 'mcp', 'flow', 'kanban'].map(p => `packages/${p}/*.vsix`).sort());
     });
 });
 

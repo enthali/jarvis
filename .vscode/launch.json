@@ -20,11 +20,13 @@
             "args": [
                 "--extensionDevelopmentPath=${workspaceFolder}/packages/core",
                 "--extensionDevelopmentPath=${workspaceFolder}/packages/pim",
+                "--extensionDevelopmentPath=${workspaceFolder}/packages/pim-outlook-com",
                 "--extensionDevelopmentPath=${workspaceFolder}/packages/flow"
             ],
             "outFiles": [
                 "${workspaceFolder}/packages/core/out/**/*.js",
                 "${workspaceFolder}/packages/pim/out/**/*.js",
+                "${workspaceFolder}/packages/pim-outlook-com/out/**/*.js",
                 "${workspaceFolder}/packages/flow/out/**/*.js"
             ],
             "preLaunchTask": "compile core+pim+flow"
@@ -36,12 +38,14 @@
             "args": [
                 "--extensionDevelopmentPath=${workspaceFolder}/packages/core",
                 "--extensionDevelopmentPath=${workspaceFolder}/packages/pim",
+                "--extensionDevelopmentPath=${workspaceFolder}/packages/pim-outlook-com",
                 "--extensionDevelopmentPath=${workspaceFolder}/packages/recorder",
                 "--extensionDevelopmentPath=${workspaceFolder}/packages/flow"
             ],
             "outFiles": [
                 "${workspaceFolder}/packages/core/out/**/*.js",
                 "${workspaceFolder}/packages/pim/out/**/*.js",
+                "${workspaceFolder}/packages/pim-outlook-com/out/**/*.js",
                 "${workspaceFolder}/packages/recorder/out/**/*.js",
                 "${workspaceFolder}/packages/flow/out/**/*.js"
             ],
@@ -54,12 +58,14 @@
             "args": [
                 "--extensionDevelopmentPath=${workspaceFolder}/packages/core",
                 "--extensionDevelopmentPath=${workspaceFolder}/packages/pim",
+                "--extensionDevelopmentPath=${workspaceFolder}/packages/pim-outlook-com",
                 "--extensionDevelopmentPath=${workspaceFolder}/packages/kanban",
                 "--extensionDevelopmentPath=${workspaceFolder}/packages/flow"
             ],
             "outFiles": [
                 "${workspaceFolder}/packages/core/out/**/*.js",
                 "${workspaceFolder}/packages/pim/out/**/*.js",
+                "${workspaceFolder}/packages/pim-outlook-com/out/**/*.js",
                 "${workspaceFolder}/packages/kanban/out/**/*.js",
                 "${workspaceFolder}/packages/flow/out/**/*.js"
             ],
@@ -72,6 +78,7 @@
             "args": [
                 "--extensionDevelopmentPath=${workspaceFolder}/packages/core",
                 "--extensionDevelopmentPath=${workspaceFolder}/packages/pim",
+                "--extensionDevelopmentPath=${workspaceFolder}/packages/pim-outlook-com",
                 "--extensionDevelopmentPath=${workspaceFolder}/packages/recorder",
                 "--extensionDevelopmentPath=${workspaceFolder}/packages/mcp",
                 "--extensionDevelopmentPath=${workspaceFolder}/packages/flow",
@@ -80,6 +87,7 @@
             "outFiles": [
                 "${workspaceFolder}/packages/core/out/**/*.js",
                 "${workspaceFolder}/packages/pim/out/**/*.js",
+                "${workspaceFolder}/packages/pim-outlook-com/out/**/*.js",
                 "${workspaceFolder}/packages/recorder/out/**/*.js",
                 "${workspaceFolder}/packages/mcp/out/**/*.js",
                 "${workspaceFolder}/packages/flow/out/**/*.js",

@@ -11,8 +11,10 @@ Configuration Design Specifications
    ``packages/core/package.json``. Eight named groups in the order mandated by
    ``REQ_CFG_GROUPS``: Actors, Messages, Prompt Templates, Heartbeat,
    Reminders, Resources, Gitignore, Updates. Add-ons contribute their own groups
-   in their own manifests: PIM ("Jarvis PIM", ``SPEC_PIM_*``), recorder
-   ("Jarvis Recorder"), MCP ("Jarvis MCP"), kanban ("Jarvis Kanban").
+   in their own manifests: PIM Outlook COM ("Connection" and "Features" under
+   "Jarvis PIM — Outlook COM", ``SPEC_OLK_SETTINGS``; ``enthali.jarvis-pim``
+   contributes no configuration group), recorder ("Jarvis Recorder"), MCP
+   ("Jarvis MCP"), kanban ("Jarvis Kanban").
 
    .. code-block:: json
 
@@ -645,7 +647,7 @@ Configuration Design Specifications
       * - ``jarvisResources``
         - ``config.jarvis.resources.enabled == true``
       * - ``jarvisCategories``
-        - ``config.jarvis.outlook.enabled == true && config.jarvis.outlook.categories.enabled == true`` *(Categories has only Outlook as backend; see SPEC_OLK_CATENABLE)*
+        - ``jarvis.pim.hasCategoryProviders`` *(provider-neutral PIM context key; see ``SPEC_PIM_CATVIEW`` and ``SPEC_PIM_API``)*
 
    **``contributes.menus`` items to update:**
 

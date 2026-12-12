@@ -67,8 +67,8 @@ describe('REQ_REL_CHANNEL AC-3/AC-4/AC-5 / SPEC_REL_CHANNEL AC-3: flag on packag
     it('no step hard-codes --pre-release, so the release channel passes none', () => {
         const hard = steps.filter(s => /--pre-release/.test(s.run ?? ''));
         expect(hard).toEqual([]);
-        expect(packageSteps).toHaveLength(7);
-        expect(publishSteps).toHaveLength(6);
+        expect(packageSteps).toHaveLength(8);
+        expect(publishSteps).toHaveLength(7);
     });
 });
 

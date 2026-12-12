@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Builds the VSIX files that the Windows Sandbox test installs (core, pim, recorder, mcp, flow, kanban).
+Builds the VSIX files that the Windows Sandbox test installs (core, pim, pim-outlook-com, recorder, mcp, flow, kanban).
 
 .DESCRIPTION
 Sandbox tool, called by Start-Sandbox.ps1, which reads the build-manifest.json written here.
@@ -58,7 +58,7 @@ function Invoke-Checked {
 Invoke-Checked -FilePath $npm -Arguments @('run', 'compile') -WorkingDirectory $repoRoot
 Invoke-Checked -FilePath $node -Arguments @('packages/core/build.js', '--minify') -WorkingDirectory $repoRoot
 
-$packages = @('core', 'pim', 'recorder', 'mcp', 'flow', 'kanban')
+$packages = @('core', 'pim', 'pim-outlook-com', 'recorder', 'mcp', 'flow', 'kanban')
 $artifacts = @()
 foreach ($packageName in $packages) {
     $packageDirectory = Join-Path $repoRoot ("packages\{0}" -f $packageName)

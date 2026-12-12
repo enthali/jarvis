@@ -7,7 +7,7 @@ Outlook Design Specifications
    :links: REQ_OLK_COMBRIDGE; SPEC_PIM_IFACE
 
    **Description:**
-   File ``src/outlookIntegration/OutlookCategoryProvider.ts`` implements
+   File ``packages/pim-outlook-com/src/OutlookCategoryProvider.ts`` implements
    ``ICategoryProvider`` using PowerShell COM automation.
 
    **COM execution pattern:**
@@ -115,79 +115,100 @@ Outlook Design Specifications
      reject with ``"Windows + Outlook Classic required"``
 
 
-.. spec:: Outlook Settings and Activation Guard
+.. spec:: Outlook Settings and Dynamic Provider Registration
    :id: SPEC_OLK_SETTINGS
    :status: implemented
-   :links: REQ_OLK_ENABLE; REQ_CFG_GROUPS; SPEC_ACTOR_MAIL
+   :links: REQ_OLK_ENABLE; REQ_CFG_GROUPS; SPEC_PIM_API; SPEC_MOD_PIM_OLK_PKG; SPEC_ACTOR_MAIL
 
    **Description:**
-   Add ``jarvis.outlook.enabled`` to the ``"Jarvis PIM"`` configuration group in
-   ``package.json`` and wire the activation guard in ``extension.ts``. The
-   category provider is additionally gated by the categories sub-toggle
-   (``SPEC_OLK_CATENABLE``).
+   ``packages/pim-outlook-com/package.json`` declares two configuration groups
+   under its ``"Jarvis PIM — Outlook COM"`` extension entry in order:
+   ``"Connection"`` (``jarvis.outlook.enabled``) and ``"Features"``
+   (``jarvis.outlook.categories.enabled``, ``jarvis.outlook.tasks.enabled``).
+   ``packages/pim-outlook-com/src/extension.ts`` dynamically registers and
+   disposes the three Outlook COM providers through ``JarvisPimApi`` (v1) on
+   activation and on every ``jarvis.outlook`` configuration change.
 
-   **package.json addition** (property inside the "Jarvis PIM" configuration object):
+   **package.json configuration groups (``packages/pim-outlook-com/package.json``):**
 
    .. code-block:: json
 
-      {
-        "title": "Jarvis PIM",
-        "properties": {
-          "jarvis.outlook.enabled": {
-            "type": "boolean",
-            "default": false,
-            "description": "Enable Outlook COM integration (Windows + Outlook Classic). When disabled, no Outlook COM calls are made."
+      [
+        {
+          "title": "Connection",
+          "properties": {
+            "jarvis.outlook.enabled": {
+              "type": "boolean",
+              "default": false,
+              "description": "Enable Outlook Classic COM integration on Windows, including Actor mail indicators. When disabled, no Outlook COM calls are made."
+            }
+          }
+        },
+        {
+          "title": "Features",
+          "properties": {
+            "jarvis.outlook.categories.enabled": {
+              "type": "boolean",
+              "default": false,
+              "description": "Enable the Outlook Categories integration (category provider and Categories view). Only effective when jarvis.outlook.enabled is true."
+            },
+            "jarvis.outlook.tasks.enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Enable the Outlook Tasks integration. Only effective when jarvis.outlook.enabled is true."
+            }
           }
         }
-      }
+      ]
 
-   **Activation guard (in ``activate()``):**
+   **Dynamic registration helper (``packages/pim-outlook-com/src/extension.ts``):**
 
    .. code-block:: typescript
 
-      // PIM layer: always instantiate CategoryService
-      const categoryService = new CategoryService(log);
-      const categoryTreeProvider = new CategoryTreeProvider(categoryService);
-      vscode.window.registerTreeDataProvider(
-          'jarvisCategories', categoryTreeProvider
+      const pimExt = vscode.extensions.getExtension('enthali.jarvis-pim');
+      const pimApi = pimExt?.exports as JarvisPimApi | undefined;
+      if (!pimApi || pimApi.version !== 1) {
+          log.error('[Outlook COM] Jarvis PIM API v1 unavailable — skipping provider registration.');
+          return;
+      }
+
+      let catReg: vscode.Disposable | undefined;
+      let taskReg: vscode.Disposable | undefined;
+      let mailReg: vscode.Disposable | undefined;
+
+      function syncProviders(): void {
+          const cfg = vscode.workspace.getConfiguration('jarvis');
+          const enabled = cfg.get<boolean>('outlook.enabled', false);
+          const wantCats = enabled && cfg.get<boolean>('outlook.categories.enabled', false);
+          const wantTasks = enabled && cfg.get<boolean>('outlook.tasks.enabled', true);
+          const wantMail = enabled;
+
+          if (wantCats && !catReg) { catReg = pimApi.registerCategoryProvider(new OutlookCategoryProvider(log)); }
+          else if (!wantCats && catReg) { catReg.dispose(); catReg = undefined; }
+
+          if (wantTasks && !taskReg) { taskReg = pimApi.registerTaskProvider(new OutlookTaskProvider(log)); }
+          else if (!wantTasks && taskReg) { taskReg.dispose(); taskReg = undefined; }
+
+          if (wantMail && !mailReg) { mailReg = pimApi.registerMailProvider(new OutlookActorMail(log)); }
+          else if (!wantMail && mailReg) { mailReg.dispose(); mailReg = undefined; }
+      }
+
+      syncProviders();
+      context.subscriptions.push(
+          vscode.workspace.onDidChangeConfiguration(e => {
+              if (e.affectsConfiguration('jarvis.outlook')) { syncProviders(); }
+          }),
+          { dispose: () => { catReg?.dispose(); taskReg?.dispose(); mailReg?.dispose(); } },
       );
-
-      // Outlook provider: conditionally add (master switch AND categories
-      // sub-toggle, see SPEC_OLK_CATENABLE)
-      const cfg = vscode.workspace.getConfiguration('jarvis');
-
-      if (cfg.get<boolean>('outlook.enabled', false)
-          && cfg.get<boolean>('outlook.categories.enabled', false)) {
-          categoryService.addProvider(new OutlookCategoryProvider(log));
-      }
-
-   **Config change handler addition:**
-
-   .. code-block:: typescript
-
-      if (e.affectsConfiguration('jarvis.outlook.enabled')) {
-          vscode.window.showInformationMessage(
-              'Jarvis: Outlook toggle changed. Reload window to apply.',
-              'Reload'
-          ).then(choice => {
-              if (choice === 'Reload') {
-                  vscode.commands.executeCommand(
-                      'workbench.action.reloadWindow'
-                  );
-              }
-          });
-      }
 
    **Design notes:**
 
-   * ``jarvis.outlook.enabled`` change requires window reload because
-     ``OutlookCategoryProvider`` is instantiated once during activation
-   * The ``CategoryService`` and ``CategoryTreeProvider`` are always
-     instantiated (PIM layer) — only the provider registration is conditional
-   * The Actor mail indicators are the exception to the reload rule: ``ActorMailStatus`` is
-     instantiated once, reads the setting at each read and is called through ``requestRead()`` by
-     the same change handler, so a change takes effect at once (``SPEC_ACTOR_MAIL``,
-     ``REQ_OLK_ENABLE`` AC-3). The reload message is still shown for the providers.
+   * Toggling ``jarvis.outlook.enabled``, ``jarvis.outlook.categories.enabled``,
+     or ``jarvis.outlook.tasks.enabled`` takes effect immediately without
+     requiring a window reload (``REQ_OLK_ENABLE`` AC-3,
+     ``REQ_OLK_TASKENABLE`` AC-4, ``REQ_OLK_CATENABLE`` AC-4).
+   * Disposing the extension disposes all held ``JarvisPimApi`` registrations so
+     no stale providers remain in ``enthali.jarvis-pim``.
 
 
 .. spec:: OutlookTaskProvider (COM Bridge)
@@ -196,7 +217,7 @@ Outlook Design Specifications
    :links: REQ_OLK_TASKPROVIDER; SPEC_PIM_ITASKPROVIDER; SPEC_OLK_COMBRIDGE
 
    **Description:**
-   File ``src/outlookIntegration/OutlookTaskProvider.ts`` implements
+   File ``packages/pim-outlook-com/src/OutlookTaskProvider.ts`` implements
    ``ITaskProvider`` using PowerShell COM automation (same technique as
    ``OutlookCategoryProvider``).
 
@@ -296,127 +317,83 @@ Outlook Design Specifications
 .. spec:: Tasks Sub-Toggle Setting
    :id: SPEC_OLK_TASKENABLE
    :status: implemented
-   :links: REQ_OLK_TASKENABLE; SPEC_EXP_EXTENSION
+   :links: REQ_OLK_TASKENABLE; SPEC_OLK_SETTINGS; SPEC_PIM_API
 
    **Description:**
-   Adds ``jarvis.outlook.tasks.enabled`` to the ``package.json`` configuration
-   and guards task provider instantiation in ``extension.ts``.
-
-   **package.json delta (``contributes.customEditors`` + configuration):**
-
-   .. code-block:: json
-
-      "customEditors": [
-        {
-          "viewType": "jarvis.taskEditor",
-          "displayName": "Jarvis Task Editor",
-          "selector": [ { "filenamePattern": "*.jarvis-task" } ],
-          "priority": "default"
-        }
-      ]
-
-   The tasks setting lives in the "Jarvis PIM" configuration group:
-
-   .. code-block:: json
-
-      {
-        "title": "Jarvis PIM",
-        "properties": {
-          "jarvis.outlook.tasks.enabled": {
-            "type": "boolean",
-            "default": true,
-            "description": "Enable the Outlook Tasks integration. Only effective when jarvis.outlook.enabled is true."
-          }
-        }
-      }
-
-   **Instantiation guard (``extension.ts``):**
-
-   .. code-block:: typescript
-
-      const cfg = vscode.workspace.getConfiguration('jarvis');
-      if (cfg.get('outlook.enabled') === true
-          && cfg.get('outlook.tasks.enabled') === true) {
-          const outlookTaskProvider = new OutlookTaskProvider(log);
-          taskService.addProvider(outlookTaskProvider);
-      }
-
-   **When-clause example** (task-related tree commands):
-
-   .. code-block:: json
-
-      "when": "config.jarvis.outlook.enabled == true && config.jarvis.outlook.tasks.enabled == true"
-
-   **Design notes:**
-
-   * ``jarvis.outlook.enabled`` guard precedes the tasks toggle — no COM
-     instantiation without the master switch
-   * Changing either setting requires a window reload (same behaviour as
-     ``REQ_OLK_ENABLE``)
+   ``jarvis.outlook.tasks.enabled`` (boolean, default ``true``) lives in the
+   ``"Features"`` configuration group of
+   ``packages/pim-outlook-com/package.json`` (``SPEC_OLK_SETTINGS``). The task
+   editor custom editor (``jarvis.taskEditor``) remains contributed by
+   ``packages/pim/package.json`` (provider-agnostic). ``syncProviders()`` in
+   ``packages/pim-outlook-com/src/extension.ts`` registers
+   ``OutlookTaskProvider`` via ``JarvisPimApi.registerTaskProvider`` iff BOTH
+   ``jarvis.outlook.enabled === true`` AND
+   ``jarvis.outlook.tasks.enabled === true``, and disposes it immediately when
+   either toggle becomes ``false``.
 
 
 .. spec:: Categories Sub-Toggle Setting
    :id: SPEC_OLK_CATENABLE
    :status: implemented
-   :links: REQ_OLK_CATENABLE; REQ_PIM_CATVIEW; SPEC_OLK_SETTINGS; SPEC_OLK_TASKENABLE
+   :links: REQ_OLK_CATENABLE; REQ_PIM_CATVIEW; SPEC_OLK_SETTINGS; SPEC_OLK_TASKENABLE; SPEC_PIM_API
 
    **Description:**
-   Adds ``jarvis.outlook.categories.enabled`` to the "Jarvis PIM" configuration
-   group next to ``jarvis.outlook.tasks.enabled``, removes
-   ``jarvis.pim.showCategories``, and gates the Outlook category provider and
-   the Categories view with it. The setting keys are those of the shipped
-   manifest (``jarvis.outlook.enabled``).
+   ``jarvis.outlook.categories.enabled`` (boolean, default ``false``) lives in
+   the ``"Features"`` configuration group of
+   ``packages/pim-outlook-com/package.json`` (``SPEC_OLK_SETTINGS``). The legacy
+   setting ``jarvis.pim.showCategories`` does not exist in any manifest.
+   ``syncProviders()`` in ``packages/pim-outlook-com/src/extension.ts``
+   registers ``OutlookCategoryProvider`` via
+   ``JarvisPimApi.registerCategoryProvider`` iff BOTH
+   ``jarvis.outlook.enabled === true`` AND
+   ``jarvis.outlook.categories.enabled === true``, and disposes it immediately
+   when either toggle becomes ``false``. Registering/disposing the provider
+   updates ``jarvis.pim.hasCategoryProviders`` inside ``enthali.jarvis-pim``
+   (``SPEC_PIM_API``, ``SPEC_PIM_CATVIEW``), showing or hiding the Categories
+   view without requiring a window reload.
 
-   **package.json delta (``contributes.configuration``):** the "PIM" group
-   with ``jarvis.pim.showCategories`` is removed; the "Jarvis PIM" group gains:
+   **Behaviour while the setting is off:**
 
-   .. code-block:: json
+   * ``CategoryService`` and ``CategoryTreeProvider`` stay instantiated in
+     ``enthali.jarvis-pim``; if no other category provider is registered, the
+     provider list is empty and ``jarvis.pim.hasCategoryProviders`` is
+     ``false`` (view hidden)
+   * The tool ``jarvis_pim_category`` returns the provider-agnostic
+     informational error of ``REQ_PIM_CATTOOL`` AC-9
+   * The task editor shows no category choices when ``hasProviders()`` is
+     ``false``; tasks keep their ``categories`` field and the task tool still
+     reads and writes it
 
-      "jarvis.outlook.categories.enabled": {
-        "type": "boolean",
-        "default": false,
-        "description": "Enable the Outlook Categories integration (category provider and Categories view). Only effective when jarvis.outlook.enabled is true."
-      }
 
-   **View gating (``contributes.views.jarvis-explorer``, ``jarvisCategories``):**
+.. spec:: OutlookActorMail Provider (COM Bridge)
+   :id: SPEC_OLK_ACTORMAIL
+   :status: implemented
+   :links: REQ_ACTOR_MAIL; REQ_PIM_MAILPROVIDER; SPEC_PIM_IMAILPROVIDER; SPEC_ACTOR_MAIL; SPEC_OLK_SETTINGS; SPEC_MOD_PIM_OLK_PKG
 
-   .. code-block:: json
+   **Description:**
+   File ``packages/pim-outlook-com/src/OutlookActorMail.ts`` implements
+   ``IMailProvider`` (``source = 'outlook'``) and preserves the read-only
+   PowerShell COM ``READ_SCRIPT`` and ``parseFolderMail`` parser previously
+   hosted in ``packages/pim/src/outlookIntegration/OutlookActorMail.ts``.
 
-      "when": "config.jarvis.outlook.enabled == true && config.jarvis.outlook.categories.enabled == true"
+   **COM execution & safety rules:**
 
-   **Instantiation guard (``packages/pim/src/extension.ts``):**
-
-   .. code-block:: typescript
-
-      const cfg = vscode.workspace.getConfiguration('jarvis');
-      if (cfg.get<boolean>('outlook.enabled', false)) {
-          if (cfg.get<boolean>('outlook.categories.enabled', false)) {
-              categoryService.addProvider(new OutlookCategoryProvider(log));
-          }
-          // tasks guard unchanged (SPEC_OLK_TASKENABLE)
-      }
-
-   **Behaviour while the setting is off (decision of the Architect):**
-
-   * ``CategoryService`` and ``CategoryTreeProvider`` stay instantiated, the
-     provider list is empty
-   * The tool ``jarvis_pim_category`` returns the informational error of
-     ``REQ_PIM_CATTOOL`` AC-9, which names the two settings
-   * The task editor shows no category choices (``hasProviders()`` is false);
-     tasks keep their ``categories`` field and the task tool still reads and
-     writes it, because that field belongs to the task and not to the category
-     provider
-   * No migration code: a value of ``jarvis.pim.showCategories`` left in a
-     user's settings is ignored, and users who had it on set the new setting to
-     ``true``. The release note carries this hint. Reason: the old setting only
-     governed the view (the provider was registered with the master switch), so
-     a mapping would silently switch on the provider too, and the feature as a
-     whole is under review (backlog #23)
-
-   **Design notes:**
-
-   * A change of the setting requires a window reload for the provider (the
-     provider is instantiated once during activation); the ``when`` clause
-     reacts at once, so the view disappears before the reload
-   * The master switch ``jarvis.outlook.enabled`` precedes the sub-toggle, as
-     for tasks
+   * Non-Windows platform (``process.platform !== 'win32'``) → throws / rejects
+     so ``ActorMailStatus`` logs one warning and contributes no indicator
+     (``REQ_ACTOR_MAIL`` AC-10).
+   * Starts one PowerShell process via ``child_process.execFile('powershell',
+     ['-NoProfile', '-Command', READ_SCRIPT], { timeout: 10_000, windowsHide:
+     true, env })`` with candidate names passed as a JSON array in
+     ``env.JARVIS_ACTOR_NAMES`` (never concatenated into ``READ_SCRIPT``,
+     ``REQ_ACTOR_MAIL`` AC-18).
+   * Attaches to a running Outlook via
+     ``[Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application')``
+     and never starts Outlook (``REQ_ACTOR_MAIL`` AC-9).
+   * Reads direct children of the default store's Inbox
+     (``GetDefaultFolder(6)``, ``Folders``) only; runs the follow-up flag lookup
+     ``GetTable('[FlagStatus] >= 2')`` only for folders matching a candidate
+     name within a 5 000 ms budget (``REQ_ACTOR_MAIL`` AC-17).
+   * Read-only: changes no item, flag, folder, or store (``REQ_ACTOR_MAIL``
+     AC-8).
+   * Diagnostics (aggregate counts and elapsed time, no Actor names or mail
+     content) are written at Debug level on the provider's ``LogOutputChannel``.

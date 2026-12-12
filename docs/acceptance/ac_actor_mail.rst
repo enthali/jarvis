@@ -6,19 +6,20 @@ of the ACTORS tree (``MOD_ACTOR``, supplied by ``MOD_PIM``) against a real Outlo
 
 **Setup:** Use a disposable Extension Development Host (EDH) on the testdata
 workspace (``testdata/test.code-workspace``) with ``packages/core``,
-``packages/pim`` and ``packages/recorder`` enabled. Set
-``jarvis.outlook.enabled`` to ``true`` in ``testdata/.vscode/settings.json``
-before the EDH starts; that folder file overrides the workspace file, is
-machine-local and gitignored. Keep ``jarvis.scanInterval`` at ``1``, so the
-periodic scan runs about once a minute. The Actors ``Test1`` and ``Test2`` are the
-fixtures in ``testdata/.jarvis/actors``. Outlook is running and its Inbox has the
-direct subfolders ``Test1`` and ``Test2``, created outside the repository. You
-set the read and unread state of mail and its follow-up flag by hand; Jarvis never
+``packages/pim``, ``packages/pim-outlook-com`` and ``packages/recorder``
+enabled. Set ``jarvis.outlook.enabled`` to ``true`` in
+``testdata/.vscode/settings.json`` before the EDH starts; that folder file
+overrides the workspace file, is machine-local and gitignored. Keep
+``jarvis.scanInterval`` at ``1``, so the periodic scan runs about once a
+minute. The Actors ``Test1`` and ``Test2`` are the fixtures in
+``testdata/.jarvis/actors``. Outlook is running and its Inbox has the direct
+subfolders ``Test1`` and ``Test2``, created outside the repository. You set the
+read and unread state of mail and its follow-up flag by hand; Jarvis never
 changes mail. For steps 3 and 4 of the first journey, a working microphone with
 the recorder speech backend is present and the Actor chat can run an agent turn
 that lasts several seconds. The last step of the third journey starts a second
-EDH with only ``packages/core`` and ``packages/recorder`` enabled. Run the
-journeys in order.
+EDH with only ``packages/core``, ``packages/pim`` and ``packages/recorder``
+enabled (without ``packages/pim-outlook-com``). Run the journeys in order.
 
 .. ac:: The mail icon follows Outlook and gives way to recording and activity
    :id: AC_ACTOR_MAIL_MARKS_JOURNEY
@@ -96,7 +97,13 @@ journeys in order.
    5. **When** I clear the flag in ``Test1``, mark all mail in ``Test1`` and ``Test2``
       read, and click Refresh
       **Then** neither Actor shows an icon.
-   6. **When** I flag a mail in ``Test2``, mark another mail in ``Test2`` unread, close the
-      EDH, start a second EDH on the same workspace with only ``packages/core`` and
-      ``packages/recorder`` enabled, and wait for its first scan
+   6. **When** I flag a mail in ``Test2``, mark another mail in ``Test2`` unread,
+      click Refresh, turn ``jarvis.outlook.enabled`` off, then turn it back on
+      without reloading
+      **Then** ``Test2`` first shows the flag icon, loses it while the setting
+      is off, and shows it again after the setting is back on and the mail read
+      completes.
+   7. **When** I close the EDH, start a second EDH on the same workspace with only ``packages/core``,
+      ``packages/pim`` and ``packages/recorder`` enabled (no ``packages/pim-outlook-com``),
+      and wait for its first scan
       **Then** no Actor shows a mail icon or a flag icon.

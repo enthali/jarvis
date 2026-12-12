@@ -1,6 +1,70 @@
 PIM Requirements
 ================
 
+.. req:: PIM Provider Extension API
+   :id: REQ_PIM_API
+   :status: implemented
+   :priority: required
+   :links: US_PIM_PROVIDER_API; US_MOD_INSTALL
+
+   **Description:**
+   ``enthali.jarvis-pim`` SHALL expose a versioned, capability-based
+   ``JarvisPimApi`` from its ``activate()`` return value so separate provider
+   extensions can dynamically register and dispose category, task, and actor
+   mail-indicator providers at runtime without modifying ``packages/pim``.
+   ``packages/pim`` SHALL contain zero Outlook-specific code, settings, or
+   references.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``activate()`` returns an object implementing ``JarvisPimApi`` with
+     ``readonly version: 1``, ``registerCategoryProvider(provider)``,
+     ``registerTaskProvider(provider)``, and ``registerMailProvider(provider)``.
+     When ``enthali.jarvis-core`` is missing or incompatible, ``activate()``
+     logs an error and returns ``undefined``.
+   * AC-2: Each ``register*Provider`` method returns a ``vscode.Disposable``
+     that removes that exact provider instance when disposed. Calling
+     ``dispose()`` more than once SHALL be an idempotent no-op.
+   * AC-3: Registering or disposing a category provider immediately invalidates
+     the category cache, updates the ``jarvis.pim.hasCategoryProviders`` VS Code
+     context key, and refreshes the Categories view.
+   * AC-4: Registering or disposing a task provider immediately invalidates the
+     task cache.
+   * AC-5: Registering or disposing a mail provider immediately triggers an
+     Actor mail-indicator read (clearing held indicators when zero mail
+     providers remain).
+   * AC-6: ``packages/pim`` SHALL contain zero Outlook COM implementation files,
+     zero ``jarvis.outlook.*`` settings, and zero Outlook-specific strings in
+     its source code or ``package.json`` manifest.
+
+
+.. req:: Mail Provider Interface (Strategy Pattern)
+   :id: REQ_PIM_MAILPROVIDER
+   :status: implemented
+   :priority: required
+   :links: US_ACTOR_MAIL; US_PIM_PROVIDER_API; REQ_PIM_API
+
+   **Description:**
+   The extension SHALL define a common ``IMailProvider`` interface and
+   ``FolderMail`` model that all Actor mail-indicator sources implement,
+   decoupling ``ActorMailStatus`` from any concrete mail backend.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``IMailProvider`` SHALL define ``readonly source: string`` and
+     ``readActorMail(actorNames: string[]): Promise<FolderMail[]>``.
+   * AC-2: Each ``FolderMail`` record SHALL carry ``name: string``,
+     ``unread: number``, ``flagged: boolean``, and ``checked: boolean``.
+   * AC-3: Providers are stateless and own their own logging and backend
+     connectivity; ``ActorMailStatus`` passes the uniquely named Actor
+     candidate names and reconciles returned states against Actor indicators.
+   * AC-4: When multiple ``IMailProvider`` instances are registered,
+     ``ActorMailStatus`` SHALL query each provider, isolate per-provider
+     failures with a warning log so one failing provider does not block others,
+     and merge results per Actor name with pending follow-up flag taking
+     precedence over unread mail.
+
+
 .. req:: Category Provider Interface (Strategy Pattern)
    :id: REQ_PIM_PROVIDER
    :status: implemented
@@ -70,7 +134,9 @@ PIM Requirements
 
    **Acceptance Criteria:**
 
-   * AC-1: The service SHALL manage one or more ``ICategoryProvider`` instances
+   * AC-1: The service SHALL manage zero or more ``ICategoryProvider`` instances
+     registered and removed dynamically via ``addProvider`` and
+     ``removeProvider``
    * AC-2: ``get`` operations SHALL return cached data; cache-miss SHALL trigger
      a cache refresh from all providers, merging results
    * AC-3: ``set`` without ``provider`` parameter SHALL broadcast to all
@@ -79,8 +145,9 @@ PIM Requirements
      providers; with ``provider`` SHALL target only the named provider
    * AC-5: ``rename`` without ``provider`` parameter SHALL broadcast to all
      providers; with ``provider`` SHALL target only the named provider
-   * AC-6: After ``set``, ``delete``, or ``rename``, the cache SHALL be
-     invalidated so the next ``get`` fetches fresh data
+   * AC-6: After ``set``, ``delete``, ``rename``, ``addProvider``, or
+     ``removeProvider``, the cache SHALL be invalidated so the next ``get``
+     fetches fresh data
    * AC-7: The service SHALL own the cache — providers are stateless
 
 
@@ -111,38 +178,39 @@ PIM Requirements
    * AC-8: The tool SHALL be registered once through the engine's tool registry
      (``SPEC_ENG_REGISTER_TOOL``); MCP availability follows from that registry
      (``SPEC_MOD_MCP_PKG``) without a tool-specific MCP registration
-   * AC-9: When no category providers are configured (this includes
-     ``jarvis.outlook.categories.enabled`` being ``false``), the tool SHALL
-     return an informational error message that names the settings
-     ``jarvis.outlook.enabled`` and ``jarvis.outlook.categories.enabled``
+   * AC-9: When no category providers are registered, the tool SHALL return a
+     provider-agnostic informational error message instructing the user to
+     install and enable a Jarvis PIM provider extension (naming no specific
+     provider or ``jarvis.outlook.*`` setting)
 
 
 .. req:: Categories Sidebar Tree View
    :id: REQ_PIM_CATVIEW
-   :status: approved
+   :status: implemented
    :priority: optional
-   :links: US_PIM_CATVIEW; REQ_PIM_SERVICE; REQ_EXP_TREEVIEW; REQ_OLK_CATENABLE
+   :links: US_PIM_CATVIEW; REQ_PIM_SERVICE; REQ_PIM_API; REQ_EXP_TREEVIEW
 
    **Description:**
    The extension SHALL provide a "Categories" tree view in the Jarvis sidebar
-   displaying all cached categories from all configured providers.
+   displaying all cached categories from all registered providers.
 
    **Acceptance Criteria:**
 
-   * AC-1: A "Categories" tree view SHALL appear in the Jarvis sidebar as the
-     5th section while ``jarvis.outlook.enabled`` and
-     ``jarvis.outlook.categories.enabled`` are both ``true``
+   * AC-1: A "Categories" tree view SHALL appear in the Jarvis sidebar while at
+     least one category provider is registered with ``JarvisPimApi``
    * AC-2: Each category SHALL be displayed as a leaf node with its name and
      source tag
    * AC-3: A refresh button (``$(refresh)``) in the title bar SHALL trigger an
      immediate cache refresh
-   * AC-4: The view SHALL be controlled by ``jarvis.outlook.categories.enabled``
-     (default: ``false``) under the master switch ``jarvis.outlook.enabled``
-     (``REQ_OLK_CATENABLE``)
-   * AC-5: When no providers are configured, the view SHALL display
-     "no categories"
-   * AC-6: The ``when``-clause SHALL be:
-     ``config.jarvis.outlook.enabled == true && config.jarvis.outlook.categories.enabled == true``
+   * AC-4: View visibility SHALL be controlled by the PIM-owned VS Code context
+     key ``jarvis.pim.hasCategoryProviders``, initialized to ``false`` on
+     activation and updated whenever category providers are registered or
+     disposed (``REQ_PIM_API`` AC-3); while zero category providers are
+     registered, the view is hidden
+   * AC-5: While at least one category provider is registered and the combined
+     result across all registered providers is empty, the visible view SHALL
+     display an empty-state row (``"no categories"``)
+   * AC-6: The ``when``-clause SHALL be ``jarvis.pim.hasCategoryProviders``
    * AC-7: A context menu on category nodes (``contextValue: jarvisCategory``)
      SHALL offer "Rename Category" — opening an input box pre-filled with
      the current name, then renaming via ``CategoryService``
@@ -200,7 +268,9 @@ PIM Requirements
 
    **Acceptance Criteria:**
 
-   * AC-1: The service SHALL manage one or more ``ITaskProvider`` instances
+   * AC-1: The service SHALL manage zero or more ``ITaskProvider`` instances
+     registered and removed dynamically via ``addProvider`` and
+     ``removeProvider``, invalidating the cache on both
    * AC-2: ``getTasks(filter?)`` SHALL return cached data; cache-miss SHALL
      trigger a refresh; filters: ``category`` (string), ``status`` (string),
      ``dueBefore`` (ISO date string)
@@ -271,43 +341,50 @@ PIM Requirements
    * AC-7: The tool SHALL be registered once through the engine's tool registry
      (``SPEC_ENG_REGISTER_TOOL``); MCP availability follows from that registry
      (``SPEC_MOD_MCP_PKG``) without a tool-specific MCP registration
-   * AC-8: When no task providers are configured, the tool SHALL return an
-     informational error message
+   * AC-8: When no task providers are registered, the tool SHALL return a
+     provider-agnostic informational error message instructing the user to
+     install and enable a Jarvis PIM provider extension (naming no specific
+     provider or ``jarvis.outlook.*`` setting)
 
 
 .. req:: Mail Indicators on Actor Nodes
    :id: REQ_ACTOR_MAIL
    :status: implemented
    :priority: optional
-   :links: US_ACTOR_MAIL; REQ_ACTOR_TREE; REQ_COM_STATE; REQ_ENG_ACTORMARK; REQ_ENG_ACTORINDICATOR; REQ_ENG_ACTORLIST; REQ_OLK_ENABLE; REQ_CFG_SCANINTERVAL; REQ_EXP_REACTIVECACHE
+   :links: US_ACTOR_MAIL; REQ_PIM_API; REQ_PIM_MAILPROVIDER; REQ_ACTOR_TREE; REQ_COM_STATE; REQ_ENG_ACTORMARK; REQ_ENG_ACTORINDICATOR; REQ_ENG_ACTORLIST; REQ_CFG_SCANINTERVAL; REQ_EXP_REACTIVECACHE
 
    **Description:**
-   While ``jarvis.outlook.enabled`` is ``true``, the PIM add-on SHALL show on an Actor node a flag
-   icon when the Outlook mail folder of the same name, directly under the Inbox, holds mail with a
-   pending follow-up flag, and a mail icon when it holds unread mail and no pending follow-up flag.
-   PIM supplies the icons through the indicator API of the core (``REQ_ENG_ACTORINDICATOR``); the
-   core itself neither reads Outlook mail nor shows these icons. The state is read after each
-   completed scan of the ACTORS view and is kept only as the indicator PIM set on each Actor. The
-   icons take their place in the priority order of AC-6.
+   While at least one ``IMailProvider`` is registered via ``JarvisPimApi``
+   (such as the Outlook COM provider when ``jarvis.outlook.enabled`` is
+   ``true``), the PIM add-on SHALL show on an Actor node a flag icon when a
+   mail folder of the same name holds mail with a pending follow-up flag, and a
+   mail icon when it holds unread mail and no pending follow-up flag. PIM
+   supplies the icons through the indicator API of the core
+   (``REQ_ENG_ACTORINDICATOR``); neither core nor PIM itself contains concrete
+   mail-client integration code. The state is read after each completed scan of
+   the ACTORS view and whenever mail providers are registered or disposed, and
+   is kept only as the indicator PIM set on each Actor. The icons take their
+   place in the priority order of AC-6.
 
    **Acceptance Criteria:**
 
    * AC-1: An icon SHALL be shown on the Actor whose ``name`` (``REQ_ACTOR_TREE`` AC-3)
-     equals the name of an Outlook folder that is a direct child of the Inbox of the default
-     mail store.
+     equals the folder ``name`` returned by a registered ``IMailProvider`` (for
+     the Outlook COM provider, a direct child of the Inbox of the default mail
+     store).
    * AC-2: The name comparison SHALL be exact and case-sensitive, as the name rule of
      ``REQ_ACTOR_SCHEMA`` AC-7. Folders nested deeper than one level below the Inbox SHALL NOT
-     be considered.
+     be considered by the Outlook COM provider.
    * AC-3: When two or more Actors carry the same name (``REQ_ACTOR_SCHEMA`` AC-7), no Actor
      with that name SHALL show an icon.
    * AC-4: The mail icon SHALL be shown while that folder holds at least one unread item and no
      pending follow-up flag (AC-13). A folder without unread items SHALL NOT show the mail icon.
-   * AC-5: The state SHALL be read once when PIM activates, after every completed scan of the
-     ACTORS view (``REQ_ENG_ACTORLIST`` AC-6), whether or not the Actor list changed: the periodic
+   * AC-5: The state SHALL be read when a mail provider is registered or disposed
+     (``REQ_PIM_API`` AC-5) and after every completed scan of the ACTORS view
+     (``REQ_ENG_ACTORLIST`` AC-6), whether or not the Actor list changed: the periodic
      background rescan (``REQ_CFG_SCANINTERVAL``), the manual rescan (``REQ_ACTOR_TREE`` AC-7) and
-     the other scans. It SHALL also be read after a change of ``jarvis.outlook.enabled``, which
-     takes effect without a window reload. Between these reads the icons SHALL NOT change. No
-     Outlook event SHALL be subscribed, and no mail state SHALL be kept beyond the indicator set
+     the other scans. Between these reads the icons SHALL NOT change. No
+     mail-client event SHALL be subscribed, and no mail state SHALL be kept beyond the indicator set
      on each Actor. The tree SHALL be refreshed only when an indicator is set or removed, and an
      unchanged read SHALL set or remove none (``REQ_EXP_REACTIVECACHE`` AC-4).
    * AC-6: An Actor node SHALL show at most one icon, by this priority: the activity
@@ -317,16 +394,14 @@ PIM Requirements
    * AC-7: Each source keeps its own entry. When a higher-priority icon ends, the next one still
      present SHALL be shown at the next tree refresh, and the node SHALL NOT be left without an
      icon while a lower-priority icon still applies.
-   * AC-8: The feature SHALL only read Outlook. It SHALL NOT mark mail as read or unread, set,
+   * AC-8: Registered mail providers SHALL only read mail state. They SHALL NOT mark mail as read or unread, set,
      complete or clear a flag, change, move or send mail, or change any folder.
-   * AC-9: The feature SHALL NOT start Outlook. An Outlook that is not running is treated as
+   * AC-9: The Outlook COM mail provider SHALL NOT start Outlook. An Outlook that is not running is treated as
      not readable (AC-10).
-   * AC-10: When Outlook cannot be read (the platform is not Windows, Outlook is not running,
-     Outlook reports an error, or the read does not finish in time), no Actor SHALL show a mail
-     or flag icon, the failure SHALL be written to the log, and no message SHALL be shown to the
+   * AC-10: When a mail provider cannot read its backend (for example, non-Windows platform, Outlook is not running,
+     backend error, or timeout), that provider contributes no icon, the failure SHALL be written to the log, and no message SHALL be shown to the
      user.
-   * AC-11: While ``jarvis.outlook.enabled`` is ``false``, no Outlook call SHALL be made for the
-     mail icons and none SHALL be shown (``REQ_OLK_ENABLE`` AC-2).
+   * AC-11: While no ``IMailProvider`` is registered (including when ``enthali.jarvis-pim-outlook-com`` is not installed or ``jarvis.outlook.enabled`` is ``false``), no mail read SHALL be made and no mail or flag icon SHALL be shown (``REQ_OLK_ENABLE`` AC-2).
    * AC-12: The icons SHALL NOT alter any other Actor-node behavior (label, click command,
      context menu, children).
    * AC-13: An Actor whose folder holds at least one mail with a pending follow-up flag, whether
@@ -334,11 +409,11 @@ PIM Requirements
      completed or cleared SHALL NOT count as pending.
    * AC-14: When the last pending follow-up flag of the folder ends, the next read SHALL show the
      mail icon while unread mail remains and no icon otherwise (AC-6 applies).
-   * AC-15: The core SHALL NOT read Outlook mail or decide which Actors have mail. Without PIM no
-     Actor node SHALL show a mail or flag icon. PIM SHALL use only ``listActors``,
+   * AC-15: The core SHALL NOT read mail or decide which Actors have mail. Without PIM and an
+     active mail provider, no Actor node SHALL show a mail or flag icon. PIM SHALL use only ``listActors``,
      ``onDidScanActors`` and ``indicateActor`` of the core API for this feature; when the core
      lacks one of the two new members, PIM SHALL log it and show no icon.
-   * AC-16: PIM SHALL hold at most one indicator per Actor. Disabling the integration, deactivating
+   * AC-16: PIM SHALL hold at most one indicator per Actor. Disposing the last mail provider, deactivating
      PIM, and an Actor that no longer qualifies SHALL remove its indicator, and repeated reads
      SHALL NOT leave duplicates.
    * AC-17: The follow-up lookup SHALL NOT prevent the unread state from being supplied in time.
@@ -346,9 +421,9 @@ PIM Requirements
      budget shorter than the limit of the whole read (AC-10). A lookup that is skipped or fails
      SHALL count as no pending flag and the unread state SHALL still be supplied, with one log
      line for the read.
-   * AC-18: Actor names SHALL reach the Outlook read as data and SHALL NOT be concatenated into
+   * AC-18: Actor names SHALL reach the Outlook COM read as data and SHALL NOT be concatenated into
      the text of the script that runs it.
-   * AC-19: PIM SHALL activate once the window has finished starting, without any PIM view having
+   * AC-19: Both PIM and the Outlook COM provider extension SHALL activate once the window has finished starting, without any PIM view having
      been opened, so that the indicators appear without further action by the User.
    * AC-20: When setting an indicator via ``indicateActor``, PIM SHALL supply a higher
      ``priority`` for the follow-up flag icon than for the unread-mail icon so that flagged Actors

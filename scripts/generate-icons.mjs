@@ -32,6 +32,7 @@ const TARGETS_PNG = [
   resolve(root, 'packages/core-gh/resources/jarvis-128.png'),
   resolve(root, 'packages/mcp/resources/jarvis-128.png'),
   resolve(root, 'packages/pim/resources/jarvis-128.png'),
+  resolve(root, 'packages/pim-outlook-com/resources/jarvis-128.png'),
   resolve(root, 'packages/recorder/resources/jarvis-128.png'),
 ];
 

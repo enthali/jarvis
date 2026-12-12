@@ -9,7 +9,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { ActorScanner } from '../../packages/core/src/engine/actors/actorScanner';
 import { ActorMailStatus } from '../../packages/pim/src/ActorMailStatus';
-import { parseFolderMail, READ_SCRIPT } from '../../packages/pim/src/outlookIntegration/OutlookActorMail';
+import { OutlookActorMail, parseFolderMail, READ_SCRIPT } from '../../packages/pim-outlook-com/src/OutlookActorMail';
 
 const { execFile } = vi.hoisted(() => ({ execFile: vi.fn() }));
 vi.mock('child_process', async (importOriginal) => ({
@@ -98,11 +98,17 @@ function fakeApi(names: string[]) {
 
 async function setup(names: string[], outlookOn = true) {
     setPlatform('win32');
-    enableOutlook(outlookOn);
     const fake = fakeApi(names);
     const warn = vi.fn();
     const status = new ActorMailStatus(fake.api, { warn }, false);
-    return { ...fake, status, warn };
+    const provider = new OutlookActorMail({ warn });
+    if (outlookOn) {
+        mockExecFile({ stdout: '[]' });
+        status.addProvider(provider);
+        await flush();
+        execFile.mockReset();
+    }
+    return { ...fake, status, warn, provider };
 }
 
 /** The read script without its PowerShell comments. */
@@ -197,11 +203,11 @@ describe('SPEC_ACTOR_MAIL: read script', () => {
 
     it('passes execFile no shell option, and the names as data, not in the script (AC-10)', async () => {
         setPlatform('win32');
-        enableOutlook(true);
         mockExecFile({ stdout: '[]' });
         const tricky = 'It\'s "odd"';
         const fake = fakeApi(['Solo', tricky]);
         const status = new ActorMailStatus(fake.api, { warn: () => {} });
+        status.addProvider(new OutlookActorMail({ warn: () => {} }));
         await flush();
         status.dispose();
         const [, args, options] = execFile.mock.calls[0] as [string, string[], Record<string, unknown> & { env: Record<string, string> }];
@@ -364,18 +370,14 @@ describe('SPEC_ACTOR_MAIL: ActorMailStatus reads', () => {
     });
 
     it('clears the indicators when the setting goes false and reads again when it returns true (T-22)', async () => {
-        const { scan, status, shown } = await setup(['Test2']);
-        const settingChanged = async (): Promise<void> => {
-            status.requestRead();
-            await flush();
-        };
+        const { scan, status, shown, provider } = await setup(['Test2']);
 
         mockExecFile(out(folder('Test2', 1)));
         await scan();
         expect(shown('id0')).toBe('mail');
 
-        enableOutlook(false);
-        await settingChanged();
+        status.removeProvider(provider);
+        await flush();
         expect(shown('id0')).toBeUndefined();
         expect(execFile).toHaveBeenCalledTimes(1);
 
@@ -383,18 +385,18 @@ describe('SPEC_ACTOR_MAIL: ActorMailStatus reads', () => {
         expect(shown('id0')).toBeUndefined();
         expect(execFile).toHaveBeenCalledTimes(1);
 
-        enableOutlook(true);
-        await settingChanged();
+        status.addProvider(provider);
+        await flush();
         expect(shown('id0')).toBe('mail');
         expect(execFile).toHaveBeenCalledTimes(2);
     });
 
     it('reads once at activation (AC-3)', async () => {
         setPlatform('win32');
-        enableOutlook(true);
         mockExecFile(out(folder('Solo', 1)));
         const fake = fakeApi(['Solo']);
-        const status = new ActorMailStatus(fake.api, { warn: () => {} });
+        const status = new ActorMailStatus(fake.api, { warn: () => {} }, false);
+        status.addProvider(new OutlookActorMail({ warn: () => {} }));
         await flush();
         expect(execFile).toHaveBeenCalledTimes(1);
         expect(fake.shown('id0')).toBe('mail');
@@ -421,6 +423,9 @@ describe('SPEC_ACTOR_MAIL: ActorMailStatus reads', () => {
         const debug = vi.fn();
         const status = new ActorMailStatus(api, { warn, debug }, false);
         mockExecFile(out(folder('Secret1', 2, true), folder('Other', 5)));
+        status.addProvider(new OutlookActorMail({ warn, debug }));
+        await flush();
+        debug.mockClear();
         await scan();
         status.dispose();
         expect(debug).toHaveBeenCalledTimes(1);
@@ -430,15 +435,14 @@ describe('SPEC_ACTOR_MAIL: ActorMailStatus reads', () => {
         expect(warn).not.toHaveBeenCalled();
     });
 
-    it('writes the skip reason at Debug when the setting is off', async () => {
+    it('zero registered providers reconcile no indicator without invoking a provider', async () => {
         setPlatform('win32');
-        enableOutlook(false);
-        const debug = vi.fn();
         const fake = fakeApi(['Solo']);
-        const status = new ActorMailStatus(fake.api, { warn: () => {}, debug }, false);
+        const status = new ActorMailStatus(fake.api, { warn: () => {} }, false);
         await fake.scan();
         status.dispose();
-        expect(String(debug.mock.calls[0][0])).toContain('jarvis.outlook.enabled is false');
+        expect(fake.indicateActor).not.toHaveBeenCalled();
+        expect(execFile).not.toHaveBeenCalled();
     });
 
     it('does nothing and logs one line when the core API lacks the new members (AC-15)', () => {

@@ -1,6 +1,100 @@
 PIM Design Specifications
 =========================
 
+.. spec:: JarvisPimApi Contract
+   :id: SPEC_PIM_API
+   :status: implemented
+   :links: REQ_PIM_API; SPEC_MOD_PIM_PKG
+
+   **Description:**
+   File ``packages/pim/src/api.ts`` defines the versioned, capability-based
+   ``JarvisPimApi`` contract exported from ``packages/pim/src/extension.ts``'s
+   ``activate()`` return value. Provider extensions (such as
+   ``enthali.jarvis-pim-outlook-com``) obtain it via
+   ``vscode.extensions.getExtension('enthali.jarvis-pim')?.exports``, check
+   ``api?.version === 1``, and register/dispose providers dynamically.
+
+   **TypeScript contract (``packages/pim/src/api.ts``):**
+
+   .. code-block:: typescript
+
+      import type * as vscode from 'vscode';
+      import type { Category, ICategoryProvider } from './ICategoryProvider';
+      import type { ITaskProvider, Task, TaskPriority, TaskStatus } from './ITaskProvider';
+      import type { FolderMail, IMailProvider } from './IMailProvider';
+
+      export type { Category, ICategoryProvider, ITaskProvider, Task, TaskPriority, TaskStatus, FolderMail, IMailProvider };
+
+      export interface JarvisPimApi {
+          readonly version: 1;
+          registerCategoryProvider(provider: ICategoryProvider): vscode.Disposable;
+          registerTaskProvider(provider: ITaskProvider): vscode.Disposable;
+          registerMailProvider(provider: IMailProvider): vscode.Disposable;
+      }
+
+   **Registration & disposal behaviour:**
+
+   * ``activate()`` initializes the VS Code context key
+     ``jarvis.pim.hasCategoryProviders`` to ``false`` before returning the API.
+   * ``registerCategoryProvider(provider)`` calls
+     ``categoryService.addProvider(provider)``, updates
+     ``setContext('jarvis.pim.hasCategoryProviders', categoryService.hasProviders())``,
+     and calls ``categoryTreeProvider.refresh()``. Disposing the returned
+     ``Disposable`` calls ``categoryService.removeProvider(provider)`` (no-op if
+     already removed), updates ``jarvis.pim.hasCategoryProviders``, and calls
+     ``categoryTreeProvider.refresh()``.
+   * ``registerTaskProvider(provider)`` calls ``taskService.addProvider(provider)``.
+     Disposing removes that exact provider instance via
+     ``taskService.removeProvider(provider)`` (no-op if already removed).
+   * ``registerMailProvider(provider)`` calls ``actorMail.addProvider(provider)``
+     (which triggers ``requestRead()``). Disposing removes that exact provider
+     instance via ``actorMail.removeProvider(provider)`` (which triggers
+     ``requestRead()`` and clears held indicators when zero providers remain).
+   * If ``enthali.jarvis-core`` is missing or ``coreApi.version !== 2``,
+     ``activate()`` logs an error and returns ``undefined``.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``activate()`` returns ``JarvisPimApi`` with ``version: 1`` when Core
+     v2 is available, or ``undefined`` otherwise.
+   * AC-2: Every ``register*Provider`` returns a ``vscode.Disposable`` whose
+     ``dispose()`` removes only that exact registered instance and is idempotent
+     when called multiple times.
+   * AC-3: ``jarvis.pim.hasCategoryProviders`` is ``false`` at startup, becomes
+     ``true`` when the first category provider registers, stays ``true`` while
+     at least one category provider remains, and returns to ``false`` when the
+     last category provider disposes.
+   * AC-4: ``packages/pim/src/`` and ``packages/pim/package.json`` contain zero
+     Outlook COM code, zero ``jarvis.outlook.*`` settings, and zero
+     Outlook-specific strings.
+
+
+.. spec:: IMailProvider Interface + FolderMail Model
+   :id: SPEC_PIM_IMAILPROVIDER
+   :status: implemented
+   :links: REQ_PIM_MAILPROVIDER; SPEC_PIM_API
+
+   **Description:**
+   File ``packages/pim/src/IMailProvider.ts`` defines the Strategy Pattern
+   contract for Actor mail-indicator sources.
+
+   **TypeScript interfaces:**
+
+   .. code-block:: typescript
+
+      export interface FolderMail {
+          name: string;      // folder name (exact match against Actor name)
+          unread: number;    // count of unread items in the folder
+          flagged: boolean;  // at least one pending follow-up flag; false when not looked up
+          checked: boolean;  // false when the flag lookup was skipped or failed
+      }
+
+      export interface IMailProvider {
+          readonly source: string;
+          readActorMail(actorNames: string[]): Promise<FolderMail[]>;
+      }
+
+
 .. spec:: ICategoryProvider Interface
    :id: SPEC_PIM_IFACE
    :status: implemented
@@ -116,6 +210,15 @@ PIM Design Specifications
 
           addProvider(provider: ICategoryProvider): void {
               this._providers.push(provider);
+              this._cache.invalidate();
+          }
+
+          removeProvider(provider: ICategoryProvider): boolean {
+              const idx = this._providers.indexOf(provider);
+              if (idx < 0) { return false; }
+              this._providers.splice(idx, 1);
+              this._cache.invalidate();
+              return true;
           }
 
           hasProviders(): boolean {
@@ -280,8 +383,8 @@ PIM Design Specifications
           if (!categoryService || !categoryService.hasProviders()) {
             return new vscode.LanguageModelToolResult([
               new vscode.LanguageModelTextPart(
-                'No category providers configured. '
-                + 'Enable jarvis.outlook.enabled and jarvis.outlook.categories.enabled.'
+                'No category providers registered. '
+                + 'Install and enable a Jarvis PIM provider extension.'
               )
             ]);
           }
@@ -413,7 +516,10 @@ PIM Design Specifications
      description = ``[${source}]``, ``collapsibleState = None``,
      ``contextValue = 'jarvisCategory'``
    * ``kind === 'empty'`` → ``TreeItem`` with label = ``no categories``,
-     ``collapsibleState = None``
+     ``collapsibleState = None`` (displayed when at least one category provider
+     is registered so the view is visible, and the registered providers return
+     zero categories; when zero providers are registered the view itself is
+     hidden by ``when: "jarvis.pim.hasCategoryProviders"``)
 
    **refresh():**
 
@@ -469,7 +575,7 @@ PIM Design Specifications
         {
           "id": "jarvisCategories",
           "name": "Categories",
-          "when": "config.jarvis.outlook.enabled == true && config.jarvis.outlook.categories.enabled == true"
+          "when": "jarvis.pim.hasCategoryProviders"
         }
 
    * ``contributes.commands``: ``jarvis.refreshCategories``
@@ -493,14 +599,13 @@ PIM Design Specifications
      - ``jarvis.renameCategory`` hidden (``when: "false"``)
      - ``jarvis.deleteCategory`` hidden (``when: "false"``)
    * ``activationEvents``: ``onStartupFinished`` and ``onView:jarvisCategories``. The startup event
-     is needed because the Actor mail indicators (``SPEC_ACTOR_MAIL``) belong to no view; with the
-     view event alone PIM would stay inactive until the opt-in Categories view is opened
-     (``REQ_ACTOR_MAIL`` AC-19).
+     is needed so PIM exports ``JarvisPimApi`` and starts ``ActorMailStatus`` without waiting for
+     any view to be opened (``REQ_ACTOR_MAIL`` AC-19).
 
-   **Settings:** the Categories view has no setting of its own. It is gated by
-   ``jarvis.outlook.categories.enabled`` in the "Jarvis PIM" configuration group
-   (``SPEC_OLK_CATENABLE``). The former setting ``jarvis.pim.showCategories``
-   and the "PIM" configuration group that held it no longer exist.
+   **Settings:** ``packages/pim`` contributes no configuration settings. View
+   visibility is controlled solely by the PIM-owned context key
+   ``jarvis.pim.hasCategoryProviders``, updated whenever category providers are
+   registered or disposed via ``JarvisPimApi`` (``SPEC_PIM_API``).
 
 
 .. spec:: ITaskProvider Interface + Task Model
@@ -588,6 +693,15 @@ PIM Design Specifications
 
           addProvider(p: ITaskProvider): void {
               this._providers.push(p);
+              this._cache.invalidate();
+          }
+
+          removeProvider(p: ITaskProvider): boolean {
+              const idx = this._providers.indexOf(p);
+              if (idx < 0) { return false; }
+              this._providers.splice(idx, 1);
+              this._cache.invalidate();
+              return true;
           }
 
           hasProviders(): boolean {
@@ -809,7 +923,11 @@ PIM Design Specifications
    **Handler logic:**
 
    * Guard: if ``!taskService || !taskService.hasProviders()`` → return
-     informational error
+     provider-agnostic informational error
+     ``"No task providers registered. Install and enable a Jarvis PIM provider extension."``
+   * Manifest ``modelDescription`` and ``inputSchema`` descriptions are
+     provider-agnostic (keep the ``jarvis_pim:`` prefix per ``REQ_ENG_TOOLREF``,
+     with no Outlook-specific wording)
    * ``get``: ``taskService.getTasks(filter)``; when ``includeBody`` is false,
      strip ``body`` field from results
    * ``set``: ``taskService.setTask(input, provider)``
@@ -821,153 +939,99 @@ PIM Design Specifications
 .. spec:: Actor Mail Indicators
    :id: SPEC_ACTOR_MAIL
    :status: implemented
-   :links: REQ_ACTOR_MAIL; REQ_ENG_ACTORINDICATOR; SPEC_ENG_ACTORINDICATOR; SPEC_ENG_ACTORLIST; SPEC_ACTOR_SCANNER; SPEC_ACTOR_TREE; SPEC_OLK_SETTINGS; SPEC_MOD_PIM_PKG
+   :links: REQ_ACTOR_MAIL; REQ_PIM_MAILPROVIDER; REQ_ENG_ACTORINDICATOR; SPEC_ENG_ACTORINDICATOR; SPEC_ENG_ACTORLIST; SPEC_ACTOR_SCANNER; SPEC_ACTOR_TREE; SPEC_PIM_API; SPEC_PIM_IMAILPROVIDER; SPEC_MOD_PIM_PKG
 
    **Description:**
-   PIM shows the mail state of an Actor as one indicator on its node. Two classes carry it,
-   following the split of ``SPEC_OLK_COMBRIDGE`` between a stateless read and the state around it.
-   ``OutlookActorMail`` (``packages/pim/src/outlookIntegration/OutlookActorMail.ts``) is the only
-   code that reads Outlook for this feature and keeps no state. ``ActorMailStatus``
-   (``packages/pim/src/ActorMailStatus.ts``) holds the indicators PIM has set and nothing else.
-   The core reads no mail (``SPEC_ENG_ACTORINDICATOR``); PIM uses only ``listActors``,
-   ``onDidScanActors`` and ``indicateActor`` of the core API. The read follows the PowerShell COM
-   route and the error conventions of ``SPEC_OLK_COMBRIDGE``, except that it attaches to a running
-   Outlook instead of starting one.
+   PIM shows the mail state of an Actor as one indicator on its node.
+   ``ActorMailStatus`` (``packages/pim/src/ActorMailStatus.ts``) is completely
+   provider-agnostic: it holds zero or more registered ``IMailProvider``
+   instances (registered/disposed via ``JarvisPimApi.registerMailProvider``) and
+   the indicators PIM has set, and nothing else. It contains no Outlook code
+   and reads no ``jarvis.outlook.*`` settings. Concrete mail providers (such as
+   ``OutlookActorMail`` in ``SPEC_OLK_ACTORMAIL``) live in separate provider
+   extensions. The core reads no mail (``SPEC_ENG_ACTORINDICATOR``); PIM uses
+   only ``listActors``, ``onDidScanActors`` and ``indicateActor`` of the core
+   API.
 
    .. code-block:: typescript
 
-      export interface FolderMail {
-          name: string;      // Inbox subfolder name
-          unread: number;    // UnReadItemCount
-          flagged: boolean;  // at least one item with FlagStatus 2; false when not looked up
-          checked: boolean;  // false when the flag lookup was skipped or failed
-      }
-
-      // outlookIntegration/OutlookActorMail.ts — stateless
-      export function readActorMail(actorNames: string[], log: Log): Promise<FolderMail[]>;
-
-      // ActorMailStatus.ts
+      // packages/pim/src/ActorMailStatus.ts
       export class ActorMailStatus implements vscode.Disposable {
           constructor(api: JarvisCoreApi, log: Log);
-          requestRead(): void;   // called by the jarvis.outlook.enabled listener in extension.ts
+          addProvider(provider: IMailProvider): void;     // adds provider and calls requestRead()
+          removeProvider(provider: IMailProvider): boolean; // removes exact instance and calls requestRead()
+          hasProviders(): boolean;
+          requestRead(): void;
           dispose(): void;       // disposes every indicator and the onDidScanActors subscription
       }
 
-   **State:** a map from ``JarvisActor.id`` to ``{ kind: 'flag' | 'mail', indicator: Disposable }``.
-   Nothing else is kept: no unread counts, folder names, folder ids or mail items
-   (``REQ_ACTOR_MAIL`` AC-5).
+   **State:** a map from ``JarvisActor.id`` to ``{ kind: 'flag' | 'mail', indicator: Disposable }``
+   plus the registered ``IMailProvider[]`` list. Nothing else is kept: no unread
+   counts, folder names, folder ids or mail items (``REQ_ACTOR_MAIL`` AC-5).
 
-   **Trigger:** one read at activation, because the core may have scanned before PIM activated; one
-   read after every ``api.onDidScanActors`` (``SPEC_ACTOR_SCANNER``, whatever started the rescan);
-   one read after a change of ``jarvis.outlook.enabled``, whose listener in ``extension.ts`` calls
-   ``requestRead()``. There is no timer and no Outlook event subscription. If the core API lacks
-   ``indicateActor`` or ``onDidScanActors``, the constructor writes one ``log.warn`` line and the
-   instance does nothing (``REQ_ACTOR_MAIL`` AC-15).
+   **Trigger:** one read whenever a mail provider is added or removed via
+   ``JarvisPimApi.registerMailProvider`` (and its returned ``Disposable``), and
+   one read after every ``api.onDidScanActors`` (``SPEC_ACTOR_SCANNER``,
+   whatever started the rescan). There is no timer and no mail-client event
+   subscription. If the core API lacks ``indicateActor`` or ``onDidScanActors``,
+   the constructor writes one ``log.warn`` line and the instance does nothing
+   (``REQ_ACTOR_MAIL`` AC-15).
 
    **Read** (one at a time; a trigger during a run marks one re-read as pending, which runs once
    after the running read ends; triggers during the same run share it):
 
-   1. If ``jarvis.outlook.enabled`` is ``false``
-      (``getConfiguration('jarvis').get('outlook.enabled', false)``), no process is started and
-      the desired state is empty (step 6; ``REQ_OLK_ENABLE`` AC-2).
+   1. If ``_providers.length === 0``, no provider is called and the desired state
+      is empty (step 5; ``REQ_ACTOR_MAIL`` AC-11).
    2. Take ``listActors()`` and keep the names that occur exactly once; these are the candidate
-      names (``REQ_ACTOR_MAIL`` AC-3). When there are none, no process is started and the desired
+      names (``REQ_ACTOR_MAIL`` AC-3). When there are none, no provider is called and the desired
       state is empty.
-   3. If ``process.platform`` is not ``win32``, the read fails (step 5).
-   4. Start one PowerShell process with ``child_process.execFile``, no shell, the arguments
-      ``['-NoProfile', '-Command', READ_SCRIPT]`` and the options ``{ timeout: 10_000,
-      windowsHide: true, env }``. The candidate names reach the script as data, as a JSON array in
-      an environment variable of ``env`` (``JARVIS_ACTOR_NAMES``), and are never concatenated into
-      ``READ_SCRIPT`` (``REQ_ACTOR_MAIL`` AC-18). The script below is the reference for the
-      behaviour; the unread count is read for every Inbox subfolder first, the flag lookup runs
-      afterwards and only for folders named like a candidate, within a budget of 5 000 ms of the
-      10 000 ms limit (``REQ_ACTOR_MAIL`` AC-17):
-
-      .. code-block:: powershell
-
-         [Console]::OutputEncoding = [Text.Encoding]::UTF8
-         $ErrorActionPreference = 'Stop'   # without it a failed attach exits 0 and prints []
-         $clock = [Diagnostics.Stopwatch]::StartNew()
-         $wanted = @(ConvertFrom-Json $env:JARVIS_ACTOR_NAMES)
-         $ol = [Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application')  # attach only
-         $inbox = $ol.Session.GetDefaultFolder(6)                                        # olFolderInbox
-         $rows = @(foreach ($f in $inbox.Folders) {
-             [pscustomobject]@{ f = $f; name = $f.Name; unread = $f.UnReadItemCount }
-         })
-         $list = @(foreach ($r in $rows) {
-             $flagged = $false; $checked = $true
-             if ($wanted -ccontains $r.name) {
-                 if ($clock.ElapsedMilliseconds -lt 5000) {
-                     try { $t = $r.f.GetTable('[FlagStatus] >= 2'); $flagged = -not $t.EndOfTable }   # pending = olFlagMarked (2)
-                     catch { $checked = $false }
-                 } else { $checked = $false }
-             }
-             [pscustomobject]@{ name = $r.name; unread = $r.unread; flagged = $flagged; checked = $checked }
-         })
-         ConvertTo-Json -InputObject $list -Compress
-
-      The first line makes folder names with non-ASCII characters match the Actor names. The second
-      line makes a failed attach end the process with exit code 1. The failure signal is the exit
-      code, not stderr: PowerShell also writes harmless warnings to stderr. ``FlagStatus`` 2 is
-      "marked" (pending); 1 is "complete" and 0 is "none", and neither counts
-      (``REQ_ACTOR_MAIL`` AC-13). The table filter needs only "is there at least one", so no row is
-      fetched. The filter is ``>= 2``, not ``= 2``: measured on a live mailbox (8 folders with real
-      pending flags, counts only), ``[FlagStatus] = 2`` matched no item in ``GetTable`` and in
-      ``Items.Restrict``, in Jet and DASL syntax, while ``>= 2`` and ``> 1`` matched exactly the
-      number of flagged items read per item through ``PidTagFlagStatus``. The reason ``= 2``
-      matches nothing is not known; ``>= 2`` is the filter that was measured, not one derived from
-      the object model. A value above 2 is not defined there and is not expected.
-
-   5. A failure (non-zero exit, timeout, output that is not a JSON array, COM error, Outlook not
-      running) makes the desired state empty, writes one ``log.warn`` line and shows nothing to the
-      user (``REQ_ACTOR_MAIL`` AC-10).
-   6. Reconcile. For each candidate Actor whose name equals an entry's ``name``, the desired kind is
-      ``flag`` when ``flagged`` is true, otherwise ``mail`` when ``unread > 0``, otherwise none.
-      Per Actor: keep the held indicator when its kind equals the desired kind; otherwise dispose it
-      and, when a kind is desired, create one with ``api.indicateActor(id, icon, priority)``
-      (``new ThemeIcon('flag')`` with priority ``2``, or ``new ThemeIcon('mail')`` with priority
-      ``1``). Dispose the indicators of Actors
-      with no desired kind. An unchanged read therefore sets and disposes nothing, and the tree
-      is not refreshed (``REQ_ACTOR_MAIL`` AC-5). When the read had entries with
+   3. Query each registered ``IMailProvider`` sequentially via
+      ``await provider.readActorMail(candidateNames)``. Catch errors per
+      provider with one ``log.warn`` line and show nothing to the user so one
+      failing provider does not block others (``REQ_PIM_MAILPROVIDER`` AC-4,
+      ``REQ_ACTOR_MAIL`` AC-10).
+   4. Merge results per Actor name across all providers: if any provider reports
+      ``flagged: true`` for a candidate name, desired kind is ``flag``; else if
+      any provider reports ``unread > 0``, desired kind is ``mail``; else none.
+      Track whether any provider returned an entry with ``checked: false``.
+   5. Reconcile. Per Actor: keep the held indicator when its kind equals the
+      desired kind; otherwise dispose it and, when a kind is desired, create one
+      with ``api.indicateActor(id, icon, priority)`` (``new ThemeIcon('flag')``
+      with priority ``2``, or ``new ThemeIcon('mail')`` with priority ``1``).
+      Dispose the indicators of Actors with no desired kind. An unchanged read
+      therefore sets and disposes nothing, and the tree is not refreshed
+      (``REQ_ACTOR_MAIL`` AC-5). When the read had entries with
       ``checked: false``, write one ``log.warn`` line for the read.
-
-   **Residual:** a single ``GetTable`` call cannot be interrupted, so the budget is checked between
-   folders only; the 10 000 ms limit remains the hard stop (and a failed read, step 5).
 
    **Acceptance Criteria:**
 
-   * AC-1: For an Actor whose name is unique in ``listActors()`` and equals the name of a direct
-     Inbox subfolder, ``ActorMailStatus`` holds one indicator: ``flag`` when the folder has at least
-     one item with ``FlagStatus`` 2 (AC-14), otherwise ``mail`` when ``UnReadItemCount > 0``,
-     otherwise none.
-   * AC-2: The script reads the direct children of the default store's Inbox only
-     (``GetDefaultFolder(6)``, ``Folders``); no deeper folder is opened, and the flag lookup runs
-     only for folders whose name is a candidate name.
-   * AC-3: A read starts at activation, after every ``onDidScanActors``, changed or not, and after a
-     change of ``jarvis.outlook.enabled``; after no other trigger.
-   * AC-4: While ``jarvis.outlook.enabled`` is ``false``, no PowerShell process is started and no
-     indicator is held.
-   * AC-5: The script attaches with ``GetActiveObject`` and never starts Outlook; an Outlook that is
-     not running makes the script stop with exit code 1, so the read fails (step 5).
-   * AC-6: The script only reads properties and tables and changes no item, flag, folder or store
-     (``REQ_ACTOR_MAIL`` AC-8).
-   * AC-7: A failed read leaves no indicator, writes one log line and shows no message
-     (``REQ_ACTOR_MAIL`` AC-10).
-   * AC-8: ``indicateActor`` is called only when an Actor's kind changes from none or the other
-     kind, and the indicator is disposed when the kind ends; at most one indicator exists per Actor
-     (``REQ_ACTOR_MAIL`` AC-16).
-   * AC-9: A flag lookup that is skipped for the budget or fails does not remove the unread result:
-     the Actor shows ``mail`` when it has unread mail, and the read writes one log line
-     (``REQ_ACTOR_MAIL`` AC-17).
-   * AC-10: Candidate names are passed to the script as data and are not part of its text
-     (``REQ_ACTOR_MAIL`` AC-18).
-   * AC-11: ``dispose()`` disposes every held indicator and the ``onDidScanActors`` subscription; it
-     starts no read.
-   * AC-12: PIM calls ``listActors``, ``onDidScanActors`` and ``indicateActor`` of the core for this
-     feature and no other engine registration (``SPEC_MOD_PIM_PKG`` AC-2).
-   * AC-13: ``packages/pim/package.json`` declares ``onStartupFinished`` in ``activationEvents``, so
-     the activation read of AC-3 happens without any view being opened (``REQ_ACTOR_MAIL`` AC-19).
-   * AC-14: The flag lookup of a folder uses the table filter ``[FlagStatus] >= 2``; a folder with
-     an item of that status counts as flagged.
-   * AC-15: ``ActorMailStatus`` passes priority ``2`` for ``flag`` and priority ``1`` for ``mail``
-     when calling ``api.indicateActor`` (``REQ_ACTOR_MAIL`` AC-20).
+   * AC-1: For an Actor whose name is unique in ``listActors()`` and matches an
+     entry returned by a registered ``IMailProvider``, ``ActorMailStatus`` holds
+     one indicator: ``flag`` when any provider reports ``flagged: true``,
+     otherwise ``mail`` when any provider reports ``unread > 0``, otherwise none.
+   * AC-2: A read starts when a mail provider is registered or disposed, and
+     after every ``onDidScanActors``, changed or not; after no other trigger.
+   * AC-3: While zero ``IMailProvider`` instances are registered, no provider is
+     called and no indicator is held.
+   * AC-4: A provider failure leaves that provider contributing no indicator,
+     writes one ``log.warn`` line, shows no message to the user, and does not
+     block other registered providers (``REQ_ACTOR_MAIL`` AC-10,
+     ``REQ_PIM_MAILPROVIDER`` AC-4).
+   * AC-5: ``indicateActor`` is called only when an Actor's kind changes from
+     none or the other kind, and the indicator is disposed when the kind ends;
+     at most one indicator exists per Actor (``REQ_ACTOR_MAIL`` AC-16).
+   * AC-6: A flag lookup that is skipped or fails (``checked: false``) does not
+     remove the unread result: the Actor shows ``mail`` when it has unread mail,
+     and the read writes one ``log.warn`` line (``REQ_ACTOR_MAIL`` AC-17).
+   * AC-7: ``dispose()`` disposes every held indicator and the
+     ``onDidScanActors`` subscription; it starts no read.
+   * AC-8: PIM calls ``listActors``, ``onDidScanActors`` and ``indicateActor``
+     of the core for this feature and no other engine registration
+     (``SPEC_MOD_PIM_PKG`` AC-2).
+   * AC-9: ``packages/pim/package.json`` declares ``onStartupFinished`` in
+     ``activationEvents`` (``REQ_ACTOR_MAIL`` AC-19).
+   * AC-10: ``ActorMailStatus`` passes priority ``2`` for ``flag`` and priority
+     ``1`` for ``mail`` when calling ``api.indicateActor`` (``REQ_ACTOR_MAIL``
+     AC-20).
+   * AC-11: ``ActorMailStatus`` contains no Outlook imports and reads no
+     ``jarvis.outlook.*`` configuration.

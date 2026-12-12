@@ -8,13 +8,12 @@ import type { Task } from './ITaskProvider';
 import { CategoryService } from './CategoryService';
 import { CategoryTreeProvider } from './CategoryTreeProvider';
 import { TaskEditorProvider } from './TaskEditorProvider';
-import { OutlookCategoryProvider } from './outlookIntegration/OutlookCategoryProvider';
-import { OutlookTaskProvider } from './outlookIntegration/OutlookTaskProvider';
 import { ActorMailStatus } from './ActorMailStatus';
+import type { JarvisPimApi } from './api';
 
 // --- Activation -----------------------------------------------------------------
 
-export function activate(context: vscode.ExtensionContext): void {
+export async function activate(context: vscode.ExtensionContext): Promise<JarvisPimApi | undefined> {
     const log = vscode.window.createOutputChannel('Jarvis PIM', { log: true });
     context.subscriptions.push(log);
 
@@ -23,29 +22,16 @@ export function activate(context: vscode.ExtensionContext): void {
     const rawApi = coreExt?.exports as JarvisCoreApi | undefined;
     if (!rawApi || rawApi.version !== 2) {
         log.error('[PIM] Jarvis core API not available or version mismatch — PIM will not activate.');
-        return;
+        return undefined;
     }
     const api: JarvisCoreApi = rawApi;
 
-    // --- TaskService + Outlook integration ---
+    // --- Provider-agnostic PIM services ---
     const taskService = new TaskService();
     const categoryService = new CategoryService(log);
     const categoryTreeProvider = new CategoryTreeProvider(categoryService);
 
-    const cfg = vscode.workspace.getConfiguration('jarvis');
-    if (cfg.get<boolean>('outlook.enabled', false)) {
-        if (cfg.get<boolean>('outlook.categories.enabled', false)) {
-            categoryService.addProvider(new OutlookCategoryProvider(log));
-        }
-        try {
-            if (cfg.get('outlook.tasks.enabled') === true) {
-                taskService.addProvider(new OutlookTaskProvider(log));
-                log.info('[PIM] OutlookTaskProvider registered');
-            }
-        } catch (err) {
-            log.warn(`[PIM] Failed to initialize task providers: ${err}`);
-        }
-    }
+    await vscode.commands.executeCommand('setContext', 'jarvis.pim.hasCategoryProviders', false);
 
     // --- Categories tree view (PIM-owned, NOT engine-driven) ---
     context.subscriptions.push(
@@ -116,7 +102,7 @@ export function activate(context: vscode.ExtensionContext): void {
             void _token;
             if (!categoryService.hasProviders()) {
                 return new vscode.LanguageModelToolResult([
-                    new vscode.LanguageModelTextPart('No category providers configured. Enable jarvis.outlook.enabled and jarvis.outlook.categories.enabled.')
+                    new vscode.LanguageModelTextPart('No category providers registered. Install and enable a Jarvis PIM provider extension.')
                 ]);
             }
             const { action, name, filter, provider, oldName, newName } = options.input as {
@@ -160,7 +146,7 @@ export function activate(context: vscode.ExtensionContext): void {
             void _token;
             if (!taskService.hasProviders()) {
                 return new vscode.LanguageModelToolResult([
-                    new vscode.LanguageModelTextPart('No task providers configured. Enable jarvis.outlook.enabled and jarvis.outlook.tasks.enabled.')
+                    new vscode.LanguageModelTextPart('No task providers registered. Install and enable a Jarvis PIM provider extension.')
                 ]);
             }
             const input = options.input as {
@@ -226,12 +212,41 @@ export function activate(context: vscode.ExtensionContext): void {
     const actorMail = new ActorMailStatus(api, log);
     context.subscriptions.push(
         actorMail,
-        vscode.workspace.onDidChangeConfiguration(e => {
-            if (e.affectsConfiguration('jarvis.outlook.enabled')) { actorMail.requestRead(); }
-        })
     );
 
     log.info('[PIM] activated — categories + tasks (2 tools) registered');
+    const registerCategoryProvider: JarvisPimApi['registerCategoryProvider'] = provider => {
+        categoryService.addProvider(provider);
+        void vscode.commands.executeCommand('setContext', 'jarvis.pim.hasCategoryProviders', categoryService.hasProviders());
+        void categoryTreeProvider.refresh();
+        let disposed = false;
+        return new vscode.Disposable(() => {
+            if (disposed) { return; }
+            disposed = true;
+            categoryService.removeProvider(provider);
+            void vscode.commands.executeCommand('setContext', 'jarvis.pim.hasCategoryProviders', categoryService.hasProviders());
+            void categoryTreeProvider.refresh();
+        });
+    };
+    const registerTaskProvider: JarvisPimApi['registerTaskProvider'] = provider => {
+        taskService.addProvider(provider);
+        let disposed = false;
+        return new vscode.Disposable(() => {
+            if (disposed) { return; }
+            disposed = true;
+            taskService.removeProvider(provider);
+        });
+    };
+    const registerMailProvider: JarvisPimApi['registerMailProvider'] = provider => {
+        actorMail.addProvider(provider);
+        let disposed = false;
+        return new vscode.Disposable(() => {
+            if (disposed) { return; }
+            disposed = true;
+            actorMail.removeProvider(provider);
+        });
+    };
+    return { version: 1, registerCategoryProvider, registerTaskProvider, registerMailProvider };
 }
 
 export function deactivate(): void {
