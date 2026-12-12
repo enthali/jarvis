@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import { execFileSync, spawnSync } from 'child_process';
 import { locateRegion, detectEol, applyGitignoreAt } from '../../packages/core/src/engine/core/gitignoreManager';
 import { WORKSPACE_PATHS, getIgnoreEntries } from '../../packages/core/src/engine/core/configPaths';
 
@@ -136,6 +137,56 @@ describe('SPEC_CFG_IGNOREMANAGER: applyGitignoreAt', () => {
         for (const e of getIgnoreEntries()) {
             expect(content).toContain(e);
         }
+    });
+
+    it('keeps package resources trackable without exposing build artifacts after a managed rewrite', () => {
+        execFileSync('git', ['init', '-q'], { cwd: tmpDir });
+        const source = fs.readFileSync(path.resolve(__dirname, '../../.gitignore'), 'utf8');
+        const stale = source.replace(END, `stale-ignore-entry\n${END}`);
+        expect(stale).not.toBe(source);
+        fs.writeFileSync(gi(), stale);
+
+        const cases = [
+            { file: path.join('packages', 'new-package', 'resources', 'jarvis-128.png'), ignored: false },
+            { file: path.join('packages', 'jarvis-new-package', 'package.json'), ignored: false },
+            { file: path.join('packages', 'jarvis-new-package', 'resources', 'jarvis-128.png'), ignored: false },
+            { file: path.join('packages', 'new-package', 'resources', 'jarvis-icons', 'jarvis-logo.svg'), ignored: false },
+            { file: path.join('packages', 'new-package', 'resources', 'jarvis-icons', 'logo.svg'), ignored: false },
+            { file: path.join('packages', 'new-package', 'resources', 'jarvis-release.vsix'), ignored: true },
+            { file: path.join('packages', 'new-package', 'resources', 'nested', 'release.vsix'), ignored: true },
+            { file: path.join('packages', 'new-package', 'resources', 'jarvis-cache.pyc'), ignored: true },
+            { file: path.join('packages', 'new-package', 'resources', 'nested', 'cache.pyc'), ignored: true },
+            { file: path.join('packages', 'new-package', 'resources', 'node_modules', 'lib', 'index.js'), ignored: true },
+            { file: path.join('packages', 'new-package', 'resources', 'out', 'index.js'), ignored: true },
+            { file: path.join('packages', 'new-package', 'src', 'jarvis-generated.ts'), ignored: true },
+            { file: 'jarvis-release.vsix', ignored: true },
+        ];
+        const check = () => cases.map(({ file }) => {
+            const result = spawnSync('git', [
+                '-c', `core.excludesFile=${os.devNull}`, 'check-ignore', '--no-index', '-q', '--', file,
+            ], { cwd: tmpDir, encoding: 'utf8' });
+            expect(result.error, file).toBeUndefined();
+            expect([0, 1], `${file}: ${result.stderr}`).toContain(result.status);
+            return { file, ignored: result.status === 0 };
+        });
+
+        expect(check()).toEqual(cases);
+        applyGitignoreAt(tmpDir, true);
+        expect(read()).not.toContain('stale-ignore-entry');
+        expect(check()).toEqual(cases);
+
+        for (const { file } of cases) {
+            const fullPath = path.join(tmpDir, file);
+            fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+            fs.writeFileSync(fullPath, 'fixture');
+        }
+        execFileSync('git', ['-c', `core.excludesFile=${path.join(tmpDir, 'no-global-excludes')}`, 'add', '--all'], { cwd: tmpDir });
+        const staged = execFileSync('git', ['ls-files', '-z', '--', 'packages'], {
+            cwd: tmpDir, encoding: 'utf8',
+        }).split('\0').filter(Boolean).sort();
+        const expected = cases.filter(({ file, ignored }) => !ignored && file.startsWith(`packages${path.sep}`))
+            .map(({ file }) => file.split(path.sep).join('/')).sort();
+        expect(staged).toEqual(expected);
     });
 
     // AC-5: idempotency — no write when already current

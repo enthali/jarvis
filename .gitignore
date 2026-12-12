@@ -42,6 +42,12 @@ jarvis-*
 !packages/*/assets/**
 # END JARVIS MANAGED
 
+# Package resources (VSIX icons/assets) — must stay tracked despite managed jarvis-* rule
+!packages/jarvis-*/
+!packages/*/resources/**/jarvis-*
+packages/*/resources/**/*.vsix
+packages/*/resources/**/*.pyc
+
 # testdata workspace runtime/scratch state (Dev Host manual testing,
 # not automated-test fixtures - those live under testdata/heartbeat/)
 testdata/.jarvis/messages/
