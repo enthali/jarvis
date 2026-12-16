@@ -1,6 +1,6 @@
 # Change Contract: pim-api-v2-mail-read
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
 **Assigned crew:** Crew1<br>
@@ -83,7 +83,7 @@ Deliver Change 1 of the 3-slice PIM mail port (K119, based on Research `FI-2026-
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization to start the change; approved 2026-12-16 00:14 CET | approved |
-| Version control | yes | Project Manager | Local branch `feature/pim-api-v2-mail-read`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/pim-api-v2-mail-read`; squash-integrated into `development` at `d1a19633`; the branch is retained | merged d1a19633 |
 | Product specification | yes | Architect | Changed specification artifacts are linked and checked | approved |
 | Infrastructure impact | yes | Admin | Affected infrastructure artifacts are updated, or none is affected; workflow, CI and packaging impacts are confirmed against the infrastructure, not inferred from a Needs-only impact query | complete |
 | Documentation impact | yes | Technical Writer | Affected user-facing documents are updated | complete |
@@ -91,7 +91,7 @@ Deliver Change 1 of the 3-slice PIM mail port (K119, based on Research `FI-2026-
 | Test design | yes | Tester | Requirement-level tests and validation procedures trace to the changed specification | complete |
 | Quality review and test execution | yes | Quality | Current judgment is `proceed` and `Open Findings` is `None` | complete |
 | User validation | yes | User | Observable outcome is accepted or changes are requested | not applicable (explicit User delegation, see `User Validation`) |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome, integration commit `d1a19633`, and contract statistics (`.syspilot/stats/pim-api-v2-mail-read-stat.md`) are recorded | closed |
 
 ## Resources
 
@@ -307,7 +307,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending | closed
+**Status:** closed
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `pim-api-v2-mail-read`, and integrates `feature/pim-api-v2-mail-read`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/pim-api-v2-mail-read` into `development`.
@@ -315,14 +315,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew1 status --short` is empty and `git -C Crew1 checkout --detach development` succeeds (keeping `Crew1` held and escalating if either check fails) before releasing `development` and `Crew1`, so another Contract never touches `development` or `Crew1` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** Quality `proceed` at `736dc8c8`, User explicitly delegated User Validation (2026-12-16 13:10 CET); squash-integrated into `development` at `d1a19633` (feature branch `feature/pim-api-v2-mail-read` retained); contract statistics recorded at `.syspilot/stats/pim-api-v2-mail-read-stat.md`.
