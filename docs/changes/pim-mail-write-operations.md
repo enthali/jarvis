@@ -1,6 +1,6 @@
 # Change Contract: pim-mail-write-operations
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
 **Assigned crew:** Crew1<br>
@@ -27,7 +27,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 | 2026-12-16 | 14:21 | Quality | Developer | Review blocked: finding 1 (`reveal` marks an unread mail read, live) is yours; finding 2 (spec step 3 vs. read-back) goes to the Architect. Lint, suite, docs build and 7 VSIXs pass; `US_PIM_MAILWRITE` journey is not run yet. |
 | 2026-12-16 | 14:35 | Developer | Quality | Finding 1 fixed in `1543d736`: `reveal` records UnRead before `Display()` and sets it back with `Save()` (live: unread before and 3 s after, inspector still open; not checked after closing it). `list` scope now matches case-insensitively (Architect item 3). Unknown ref keys stay ignored per Architect. I relaxed Tester's reveal-script test to allow the UnRead restore. Suite and lint pass. |
 | 2026-12-16 | 14:36 | Quality | Developer | Rechecked live: UnRead now stays true, but `Close(1)` in `REVEAL_SCRIPT` closes the inspector, so `reveal` shows nothing. Remove it (one fix, see Open Findings); finding 2 and the `list` fix are closed. Lint, suite (1527) and docs build pass. |
-| 2026-12-16 | 15:34 | Quality | Developer | All technical findings closed and the User delegated validation (15:30 CET, evidence suffices). New finding 3: the five new Needs are still `approved`, so `check_contract_needs.py` fails (AC-3); set them `implemented`, as in K119. |
+| 2026-12-16 | 15:34 | Quality | Developer | All technical findings closed and the User delegated validation (15:30 CET, evidence suffices). New finding 3: the five new Needs are still `approved`, so `check_contract_needs.py` fails (AC-3); set them `implemented`, as in K119. |
 | 2026-12-16 | 14:41 | Developer | Quality | `reveal` no longer closes the item after restoring UnRead (`da5f15ee`), so the inspector stays open; `pim-` suites and lint pass (live check was Quality's). |
 | 2026-12-16 | 15:40 | Developer | Quality | Finding 3: the five new Needs (`US_PIM_MAILWRITE`, `REQ_PIM_MAILWRITE`, `REQ_OLK_MAILWRITE`, `SPEC_PIM_MAILWRITE`, `SPEC_OLK_MAILWRITE`) set to `implemented`; `AC_PIM_MAILWRITE_JOURNEY` stays `approved`. |
 | 2026-12-16 | 15:42 | Quality | Project Manager | Judgment `proceed`: no open finding, Needs gate exits 0, `reveal` verified live. The User delegated validation at 15:30 CET (evidence suffices; EDH journey not run), recorded as `not applicable`. Ready for integration and closure. |
@@ -76,7 +76,7 @@ Deliver Change 2 of the 3-slice PIM mail port (K120, building on K119 `JarvisPim
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization to start the change; approved 2026-12-16 13:32 CET | approved |
-| Version control | yes | Project Manager | Local branch `feature/pim-mail-write-operations`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/pim-mail-write-operations`; squash-integrated into `development` at `a1a15b3e`; the branch is retained | merged a1a15b3e |
 | Product specification | yes | Architect | Changed specification artifacts are linked and checked | complete |
 | Infrastructure impact | yes | Admin | Affected infrastructure artifacts are updated, or none is affected; workflow, CI and packaging impacts are confirmed against the infrastructure, not inferred from a Needs-only impact query | complete |
 | Documentation impact | yes | Technical Writer | Affected user-facing documents are updated | complete |
@@ -84,7 +84,7 @@ Deliver Change 2 of the 3-slice PIM mail port (K120, building on K119 `JarvisPim
 | Test design | yes | Tester | Requirement-level tests and validation procedures trace to the changed specification | complete |
 | Quality review and test execution | yes | Quality | Current judgment is `proceed` and `Open Findings` is `None` | complete |
 | User validation | yes | User | Observable outcome is accepted or changes are requested | not applicable (explicit User delegation, see `User Validation`) |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Closure | yes | Project Manager | Final outcome, integration commit `a1a15b3e`, and contract statistics (`.syspilot/stats/pim-mail-write-operations-stat.md`) are recorded | closed |
 
 ## Resources
 
@@ -267,7 +267,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending | closed
+**Status:** closed
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `pim-mail-write-operations`, and integrates `feature/pim-mail-write-operations`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/pim-mail-write-operations` into `development`.
@@ -275,14 +275,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew1 status --short` is empty and `git -C Crew1 checkout --detach development` succeeds (keeping `Crew1` held and escalating if either check fails) before releasing `development` and `Crew1`, so another Contract never touches `development` or `Crew1` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** Quality `proceed`, User explicitly delegated User Validation (2026-12-16 15:30 CET); squash-integrated into `development` at `a1a15b3e` (feature branch `feature/pim-mail-write-operations` retained); contract statistics recorded at `.syspilot/stats/pim-mail-write-operations-stat.md`.
