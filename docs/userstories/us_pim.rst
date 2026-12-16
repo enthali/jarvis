@@ -253,3 +253,48 @@ PIM User Stories
      of the others, together with the failure.
    * AC-10: I find usage guidance, with its limits, in my workspace before I
      use these capabilities.
+
+
+.. story:: Handle Mail Day To Day Through PIM
+   :id: US_PIM_MAILWRITE
+   :status: implemented
+   :tracked_by: MOD_PIM
+   :priority: required
+   :links: US_PIM_PROVIDER_API
+
+   **As an** Actor,
+   **I want** to do the everyday handling of my User's mail myself (mark it
+   read or unread, set and clear follow-up flags, file it into the mail folder
+   of an Actor and prepare replies) without ever sending or deleting mail,
+   **so that** my User's mail stays sorted and answered in draft while my User
+   stays the only one who sends and deletes.
+
+   **Acceptance Criteria:**
+
+   * AC-1: I can mark one mail as read or as unread; its follow-up flag and its
+     folder stay as they were.
+   * AC-2: I can set a follow-up flag on one mail, with a due date if I give
+     one, mark that follow-up as complete, or clear it; the read state of the
+     mail stays as it was.
+   * AC-3: I can file one mail into the mail folder of an Actor in the same
+     account, and I can have that folder created when it does not exist yet;
+     a mail cannot be filed into the main inbox, and a missing folder is never
+     created by filing.
+   * AC-4: After filing a mail I can keep working with that mail without
+     listing it again.
+   * AC-5: I can prepare a reply or a reply to all to one mail as a draft that
+     contains my text above the original; the original mail stays as it was.
+   * AC-6: I can open a mail or a draft on my User's screen, so that my User
+     reviews it and decides what happens next.
+   * AC-7: I cannot send a mail, and I cannot delete a mail; a reply stays a
+     draft until my User sends it.
+   * AC-8: I am told the resulting state of the mail after each change, or the
+     reason why the change failed; a change that cannot be confirmed is
+     reported as failed, never as done.
+   * AC-9: Mail that is protected by a certificate and needs my User's PIN is
+     neither changed nor opened and is reported as protected; no PIN dialog
+     appears on my User's screen.
+   * AC-10: A mail that was moved away after I listed it is reported as no
+     longer available instead of changing a different mail.
+   * AC-11: I find usage guidance in my workspace that tells me what I can
+     change and what I cannot, before I use these capabilities.

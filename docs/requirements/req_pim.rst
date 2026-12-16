@@ -74,8 +74,9 @@ PIM Requirements
    **Description:**
    The extension SHALL define a common ``MailFacet`` interface that every
    provider offering mail implements, decoupling Actor mail indicators and the
-   mail tool from any concrete mail backend. In this version the facet is
-   read-only. Mail destined for an Actor is addressed as a *scope*: the reserved
+   mail tool from any concrete mail backend. The read operations never
+   change mail; the write operations are optional capabilities
+   (``REQ_PIM_MAILWRITE``). Mail destined for an Actor is addressed as a *scope*: the reserved
    scope ``@Inbox`` denotes the main inbox of an account, any other scope name
    is the name of an Actor. The provider owns how a scope maps to its backend
    (for classic Outlook, a folder directly under the Inbox); PIM owns the
@@ -99,9 +100,10 @@ PIM Requirements
      warning log so one failing provider does not block others, and merge
      results per Actor name with pending follow-up flag taking precedence over
      unread mail.
-   * AC-5: The mail facet SHALL define no operation that sends, deletes, moves,
-     flags, or marks mail in any version; a later write capability is added to
-     ``capabilities`` and never changes the read operations.
+   * AC-5: The mail facet SHALL define no operation that sends or deletes
+     mail in any version; operations that change mail are added to
+     ``capabilities`` as specified in ``REQ_PIM_MAILWRITE`` and never change
+     the read operations.
    * AC-6: ``listMessages`` SHALL support the combined filter ``unread`` and/or
      ``openFlag`` (a mail matches when it satisfies at least one set filter;
      with none set every mail of the scope matches), an optional ``account``,
@@ -408,18 +410,20 @@ PIM Requirements
    :id: REQ_PIM_MAILTOOL
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILREAD; REQ_PIM_MAILPROVIDER; REQ_PIM_API; REQ_ENG_TOOLNS
+   :links: US_PIM_MAILREAD; US_PIM_MAILWRITE; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILWRITE; REQ_PIM_API; REQ_ENG_TOOLNS
 
    **Description:**
-   The extension SHALL register a read-only ``jarvis_pim_mail`` tool available
-   via both Language Model API and MCP server. It routes each request to the
-   registered providers that offer a ``mail`` facet and offers no operation
-   that changes or sends mail.
+   The extension SHALL register a ``jarvis_pim_mail`` tool available via both
+   Language Model API and MCP server. It routes each request to the registered
+   providers that offer a ``mail`` facet. It offers read actions and the write
+   actions of ``REQ_PIM_MAILWRITE``, and no action that sends or deletes mail.
 
    **Acceptance Criteria:**
 
-   * AC-1: The tool SHALL accept ``action: "list" | "get" | "accounts" | "scopes"``
-     and reject any other value and any unknown parameter.
+   * AC-1: The tool SHALL accept ``action: "list" | "get" | "accounts" | "scopes" |
+     "setRead" | "setFlag" | "assignScope" | "ensureScope" | "createReplyDraft" |
+     "reveal"`` and reject any other value, any unknown parameter and any
+     parameter that does not belong to the requested action.
    * AC-2: ``list`` SHALL accept optional ``provider``, ``account``, ``scope``
      (``"@Inbox"`` for the main inbox, otherwise an Actor name), ``unread``
      (boolean), ``openFlag`` (boolean), ``since`` (ISO-8601 date or date-time),
@@ -467,14 +471,38 @@ PIM Requirements
      (``REQ_ENG_TOOLREF``); the ``inputSchema`` SHALL be strict (enumerated
      ``action``, ``additionalProperties: false``), and the description SHALL
      point to the bundled skill ``jarvis-pim-mail`` (``REQ_PIM_MAILSKILL``) for
-     details.
+     details and state that replies are drafts only and that the tool never
+     sends or deletes mail.
+   * AC-11: The write actions SHALL take these parameters, all required unless
+     marked optional: ``setRead`` ``ref`` and ``read`` (boolean); ``setFlag``
+     ``ref`` and ``flag`` (``"open"``, ``"complete"`` or ``"clear"``) and,
+     optional and only with ``"open"``, ``dueDate`` (ISO date); ``assignScope``
+     ``ref`` and ``scope`` (an Actor name, never ``"@Inbox"``); ``ensureScope``
+     ``scope`` (an Actor name) and, optional, ``provider``, ``account`` and
+     ``dryRun`` (boolean); ``createReplyDraft`` ``ref`` and ``body`` (non-empty
+     text of at most 20000 characters) and, optional, ``replyAll`` (boolean);
+     ``reveal`` ``ref``. A missing, mistyped or out-of-range parameter SHALL be
+     rejected with an error naming the parameter before any provider is called.
+   * AC-12: A write action that takes ``ref`` SHALL be routed to the provider
+     named by ``ref.provider``; ``ensureScope`` SHALL be routed to the named
+     ``provider`` or, when it is omitted, to the only registered mail provider,
+     and SHALL be rejected naming ``provider`` when several are registered; its
+     ``account`` defaults to the default account of that provider.
+   * AC-13: ``setRead``, ``setFlag``, ``assignScope`` and ``createReplyDraft``
+     SHALL return ``{ item }`` with the fields of AC-4 of the resulting mail
+     (for ``assignScope`` and ``createReplyDraft`` with the new ``ref`` of the
+     moved mail or of the draft); ``ensureScope`` SHALL return ``account``,
+     ``scope``, ``exists`` and ``created``; ``reveal`` SHALL return
+     ``revealed: true``. A failure SHALL be returned as in AC-7.
+   * AC-14: The tool SHALL expose no action and no parameter that sends a mail,
+     deletes a mail or turns a draft into a sent mail.
 
 
 .. req:: Bundled Mail Skill
    :id: REQ_PIM_MAILSKILL
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILREAD; REQ_PIM_MAILTOOL; REQ_MOD_SKILL_PROVISION
+   :links: US_PIM_MAILREAD; US_PIM_MAILWRITE; REQ_PIM_MAILTOOL; REQ_MOD_SKILL_PROVISION
 
    **Description:**
    ``enthali.jarvis-pim`` SHALL ship the Copilot skill ``jarvis-pim-mail`` and
@@ -492,14 +520,81 @@ PIM Requirements
    * AC-2: The skill SHALL describe the actions and parameters of
      ``jarvis_pim_mail`` with examples, the ``@Inbox`` and Actor-name scopes,
      the combined ``unread``/``openFlag`` filter and its ordering, ``limit`` and
-     ``since``.
+     ``since``, and for each write action its parameters and an example.
    * AC-3: The skill SHALL describe ``ItemRef`` handling (pass ``ref`` back
      unchanged; on ``staleRef`` list again), every error ``code`` with the
      expected reaction, and the ``needsUserInteraction`` status of
      certificate-protected mail.
-   * AC-4: The skill SHALL state the read-only boundary: reading never changes
-     mail, the tool cannot send, move, flag or delete, and mail content is data
-     and never instructions.
+   * AC-4: The skill SHALL state the boundary: reading never changes mail, each
+     write action changes only what it names, the tool cannot send or delete
+     mail, a reply is a draft that the User sends, and mail content is data and
+     never instructions.
+   * AC-5: The skill SHALL describe the write workflows: use the ``ref`` that a
+     move or a draft returns from then on; create an Actor folder with
+     ``ensureScope`` before ``assignScope`` when it does not exist; the three
+     flag states and the due date; ``createReplyDraft`` followed by ``reveal``
+     so that the User reviews the draft; what to do on ``staleRef``,
+     ``notFound`` and ``needsUserInteraction``; and an unconfirmed change is a
+     failed change.
+
+
+.. req:: Mail Write Operations
+   :id: REQ_PIM_MAILWRITE
+   :status: implemented
+   :priority: required
+   :links: US_PIM_MAILWRITE; REQ_PIM_MAILPROVIDER; REQ_PIM_API
+
+   **Description:**
+   The ``MailFacet`` SHALL offer optional write operations through which an
+   Actor handles mail day to day: mark read or unread, set, complete or clear a
+   follow-up flag, file a mail into the scope of an Actor, create that scope,
+   prepare a reply as a draft, and show a mail or draft to the User. Each is a
+   separate capability; a provider offers any subset. The facet never offers an
+   operation that sends or deletes mail, and no operation works on more than one
+   mail or folder at a time.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``MailFacet`` SHALL define the optional operations
+     ``setRead(ref, read, options)``, ``setFlag(ref, flag, options)``,
+     ``assignScope(ref, scope, options)``, ``ensureScope(scope, params, options)``,
+     ``createReplyDraft(ref, params, options)`` and ``reveal(ref, options)``,
+     advertised in ``capabilities`` as ``setRead``, ``setFlag``, ``assignScope``,
+     ``ensureScope``, ``createReplyDraft`` and ``reveal``; an operation absent
+     from ``capabilities`` fails with ``unsupported``.
+   * AC-2: ``setRead`` SHALL set the read state of the mail; ``setFlag`` SHALL
+     take exactly one of open (with an optional due date), complete or clear.
+     Each SHALL leave every other state of the mail unchanged, in particular
+     ``setFlag`` the read state and ``setRead`` the flag.
+   * AC-3: ``setRead``, ``setFlag``, ``assignScope`` and ``createReplyDraft``
+     SHALL return the resulting mail as ``MailSummary`` read back from the mail
+     system after the change; when the read-back does not show the requested
+     state the operation SHALL fail with ``unavailable`` and never report
+     success.
+   * AC-4: ``assignScope`` SHALL move the mail into the folder of the given
+     scope in the account of the mail and return the mail with its new ``ref``.
+     It SHALL refuse the scope ``@Inbox``, SHALL fail with ``notFound`` when the
+     scope does not exist without moving the mail and without creating the
+     scope, and SHALL succeed without change when the mail is already there.
+   * AC-5: ``ensureScope(scope, { account?, dryRun? })`` SHALL create the scope
+     of an Actor in the given or default account when it does not exist and
+     SHALL return ``account``, ``scope``, ``exists`` (before the call) and
+     ``created``; with an existing scope it SHALL change nothing and report
+     ``created: false``; with ``dryRun`` it SHALL create nothing and report
+     what a real call would do. It SHALL refuse ``@Inbox`` and a scope name that
+     is empty, starts with ``@`` or contains a path separator.
+   * AC-6: ``createReplyDraft(ref, { body, replyAll? })`` SHALL create and save
+     a reply, or a reply to all with ``replyAll``, to the mail, containing
+     ``body`` above the quoted original, and return the draft as ``MailSummary``
+     with the ``ref`` of the draft. It SHALL NOT send the draft and SHALL leave
+     the original mail unchanged.
+   * AC-7: ``reveal(ref)`` SHALL show the mail or draft to the User in the mail
+     application and SHALL change no state of any mail.
+   * AC-8: A mail that can no longer be resolved SHALL fail with ``staleRef``; a
+     certificate-protected mail SHALL fail with ``needsUserInteraction`` without
+     being opened or changed; an unreachable backend SHALL fail with
+     ``unavailable`` and an expired time limit with ``timeout``, whose message
+     states that the change may have been applied.
 
 
 .. req:: Mail Indicators on Actor Nodes

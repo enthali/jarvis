@@ -25,7 +25,7 @@ an agent turn. Run the journey in order.
    1. **When** I ask the Actor in the chat which skills about mail it knows,
       and what it can do with my mail
       **Then** the Actor names the mail skill, states that it can list and read
-      mail and that it cannot send or change mail.
+      mail and that it cannot send or delete mail.
    2. **When** I ask the Actor to list my unread mail in the Inbox
       **Then** the Actor lists both unread Inbox mails with account, subject,
       sender, received time, and a short preview, and none of the mails of

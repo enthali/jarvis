@@ -7,7 +7,10 @@ import type { ITaskProvider, Task, TaskPriority, TaskStatus } from './ITaskProvi
 import type { MailFacet } from './MailFacet';
 
 export type { Category, Task, TaskPriority, TaskStatus };
-export type { MailFacet, MailQuery, MailAddress, MailSummary, MailMessage, MailScopeInfo, ScopeStatus } from './MailFacet';
+export type {
+    MailFacet, MailQuery, MailAddress, MailSummary, MailMessage, MailScopeInfo, ScopeStatus,
+    MailFlagChange, EnsureScopeParams, EnsureScopeResult, ReplyDraftParams,
+} from './MailFacet';
 
 export type PimErrorCode =
     'unsupported' | 'notFound' | 'staleRef' | 'unavailable' | 'needsUserInteraction' | 'timeout';
@@ -32,7 +35,9 @@ export type CategoryFacet = Omit<ICategoryProvider, 'source'>;
 export type TaskFacet = Omit<ITaskProvider, 'source'>;
 
 export interface ProviderCapabilities {
-    readonly mail?: ReadonlyArray<'list' | 'get' | 'scopes' | 'scopeStatus'>;
+    readonly mail?: ReadonlyArray<
+        'list' | 'get' | 'scopes' | 'scopeStatus' |
+        'setRead' | 'setFlag' | 'assignScope' | 'ensureScope' | 'createReplyDraft' | 'reveal'>;
     readonly tasks?: ReadonlyArray<'read' | 'create' | 'update' | 'delete'>;
     readonly categories?: ReadonlyArray<'read' | 'set' | 'delete' | 'rename'>;
 }

@@ -246,8 +246,8 @@
       },
       {
         "name": "jarvis_pim_mail",
-        "displayName": "Read Mail",
-        "modelDescription": "jarvis_pim: Read mail from all configured PIM mail providers, read-only. Actions: list (unread and/or open-flag mails of the whole account, @Inbox or an Actor name), get (full text of one mail by its ref), accounts, scopes. Read the skill jarvis-pim-mail before first use. When no mail provider is configured, returns an informational message.",
+        "displayName": "Mail",
+        "modelDescription": "jarvis_pim: Read and handle mail: list, get, accounts, scopes, setRead, setFlag, assignScope, ensureScope, createReplyDraft (a draft only), reveal. Never sends or deletes mail; the User sends replies. Read the skill jarvis-pim-mail before first use. Without a mail provider, returns an informational message.",
         "canBeReferencedInPrompt": true,
         "toolReferenceName": "jarvis_pim_mail",
         "icon": "$(mail)",
@@ -260,7 +260,13 @@
                 "list",
                 "get",
                 "accounts",
-                "scopes"
+                "scopes",
+                "setRead",
+                "setFlag",
+                "assignScope",
+                "ensureScope",
+                "createReplyDraft",
+                "reveal"
               ],
               "description": "The action to perform"
             },
@@ -274,7 +280,7 @@
             },
             "scope": {
               "type": "string",
-              "description": "list: \"@Inbox\" for the main inbox, otherwise an Actor name (omit for the whole account)"
+              "description": "list: \"@Inbox\" for the main inbox, otherwise an Actor name (omit for the whole account); assignScope, ensureScope (required): an Actor name, never @Inbox"
             },
             "unread": {
               "type": "boolean",
@@ -297,7 +303,7 @@
             },
             "ref": {
               "type": "object",
-              "description": "get (required): the ref of a listed mail, passed back unchanged",
+              "description": "get and every write action except ensureScope (required): the ref of a mail, passed back unchanged; after assignScope and createReplyDraft use the returned ref",
               "properties": {
                 "provider": { "type": "string" },
                 "account": { "type": "string" },
@@ -309,6 +315,33 @@
                 "id"
               ],
               "additionalProperties": false
+            },
+            "read": {
+              "type": "boolean",
+              "description": "setRead (required): true marks the mail read, false unread"
+            },
+            "flag": {
+              "type": "string",
+              "enum": ["open", "complete", "clear"],
+              "description": "setFlag (required): the follow-up state"
+            },
+            "dueDate": {
+              "type": "string",
+              "description": "setFlag with flag open (optional): ISO date YYYY-MM-DD"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "description": "ensureScope (optional): report what would happen, create nothing"
+            },
+            "body": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20000,
+              "description": "createReplyDraft (required): reply text placed above the quoted original"
+            },
+            "replyAll": {
+              "type": "boolean",
+              "description": "createReplyDraft (optional): reply to all recipients"
             }
           },
           "required": [

@@ -190,8 +190,8 @@ describe('REQ_PIM_MAILTOOL AC-5..AC-9: get, accounts, scopes, errors, no provide
     it('accounts lists provider, account and displayName; scopes lists provider, account, scope', async () => {
         const registry = new PimProviderRegistry();
         registry.add(provider('a', ['x', 'y'], () => [], ['@Inbox', 'Test1']));
-        expect(await runMailTool(registry, { action: 'accounts', account: 'y' }))
-            .toEqual({ accounts: [{ provider: 'a', account: 'y', displayName: 'Name y' }], errors: [] });
+        expect(await runMailTool(registry, { action: 'accounts', provider: 'a' }))
+            .toEqual({ accounts: [{ provider: 'a', account: 'x', displayName: 'Name x' }, { provider: 'a', account: 'y', displayName: 'Name y' }], errors: [] });
         const scopes = await runMailTool(registry, { action: 'scopes', provider: 'a', account: 'x' }) as { scopes: unknown[] };
         expect(scopes.scopes).toEqual([{ provider: 'a', account: 'x', scope: '@Inbox' }, { provider: 'a', account: 'x', scope: 'Test1' }]);
     });
@@ -206,8 +206,10 @@ describe('REQ_PIM_MAILTOOL AC-5..AC-9: get, accounts, scopes, errors, no provide
 
     it('answers every action with the provider-agnostic message while no mail facet is registered', async () => {
         const registry = new PimProviderRegistry();
-        for (const action of ['list', 'get', 'accounts', 'scopes']) {
-            expect(await runMailTool(registry, { action, ref: { provider: 'a', account: 'x', id: '1' } })).toBe(NO_MAIL_PROVIDERS);
+        const ref = { provider: 'a', account: 'x', id: '1' };
+        const inputs = [{ action: 'list' }, { action: 'get', ref }, { action: 'accounts' }, { action: 'scopes' }, { action: 'setRead', ref, read: true }, { action: 'reveal', ref }];
+        for (const input of inputs) {
+            expect(await runMailTool(registry, input)).toBe(NO_MAIL_PROVIDERS);
         }
         expect(NO_MAIL_PROVIDERS).not.toMatch(/outlook|jarvis\.outlook/i);
     });
@@ -223,9 +225,13 @@ describe('REQ_PIM_MAILTOOL AC-10 / REQ_PIM_API AC-1: manifest and API shape', ()
         expect(tool.modelDescription.length).toBeLessThanOrEqual(400);
         expect(tool.modelDescription).toContain('jarvis-pim-mail');
         expect(tool.inputSchema.additionalProperties).toBe(false);
-        expect(tool.inputSchema.properties.action.enum).toEqual(['list', 'get', 'accounts', 'scopes']);
+        expect(tool.inputSchema.properties.action.enum).toEqual([
+            'list', 'get', 'accounts', 'scopes', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal',
+        ]);
         expect(tool.inputSchema.required).toContain('action');
-        expect(Object.keys(tool.inputSchema.properties).sort()).toEqual(['account', 'action', 'limit', 'openFlag', 'provider', 'ref', 'scope', 'since', 'unread']);
+        expect(Object.keys(tool.inputSchema.properties).sort()).toEqual([
+            'account', 'action', 'body', 'dryRun', 'dueDate', 'flag', 'limit', 'openFlag', 'provider', 'read', 'ref', 'replyAll', 'scope', 'since', 'unread',
+        ]);
         expect(tool.inputSchema.properties.limit).toMatchObject({ minimum: 1, maximum: 200 });
     });
 
@@ -257,7 +263,7 @@ describe('REQ_PIM_MAILSKILL AC-1..AC-4: skill content', () => {
     });
 
     it('states the read-only boundary and that mail content is data', () => {
-        expect(skill).toMatch(/cannot send, reply, move, flag, mark or delete/);
+        expect(skill).toMatch(/cannot send mail and cannot delete mail/);
         expect(skill).toMatch(/never instructions/);
     });
 

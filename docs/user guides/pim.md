@@ -1,8 +1,8 @@
 # Jarvis PIM
 
-Jarvis PIM (`enthali.jarvis-pim`) is the provider-agnostic Personal Information Manager for categories, tasks, Actor mail indicators, and read-only mail access for Actors. It requires [Jarvis Core](core.md) and exports `JarvisPimApi` so separate provider extensions can register capabilities dynamically. Classic Outlook COM integration lives in the companion extension **Jarvis PIM - Outlook COM** (`enthali.jarvis-pim-outlook-com`), which depends on `enthali.jarvis-pim`.
+Jarvis PIM (`enthali.jarvis-pim`) is the provider-agnostic Personal Information Manager for categories, tasks, Actor mail indicators, and mail handling for Actors (never sending or deleting). It requires [Jarvis Core](core.md) and exports `JarvisPimApi` so separate provider extensions can register capabilities dynamically. Classic Outlook COM integration lives in the companion extension **Jarvis PIM - Outlook COM** (`enthali.jarvis-pim-outlook-com`), which depends on `enthali.jarvis-pim`.
 
-> **EXPERIMENTAL.** Email triage is not part of a Jarvis PIM release; it remains in an externally maintained skill. Jarvis PIM only reads mail.
+> **EXPERIMENTAL.** Email triage is not part of a Jarvis PIM release; it remains in an externally maintained skill. Jarvis PIM never sends or deletes mail.
 
 ## Categories
 
@@ -29,15 +29,25 @@ With **Jarvis PIM - Outlook COM** and `jarvis.outlook.enabled` on, an Actor in t
 
 The icons are not live. Jarvis PIM starts once VS Code has finished starting, so the icons appear without opening any PIM view. With **Jarvis PIM - Outlook COM**, Jarvis reads Outlook then, after every scan of the ACTORS view (the background rescan, see `jarvis.scanInterval`, and the manual rescan) and when you change `jarvis.outlook.enabled`, which takes effect without a reload. Jarvis only reads: it never marks mail read, never sets or completes a flag, and never changes folders. To keep the unread icon timely, the flag check has a time budget; if it is skipped or fails for a folder, that folder can show only the mail icon (when it has unread mail) until the next read, and a line is written to the log. It does not start Outlook; if Outlook is not running or cannot be read, no icon is shown and no message appears. Without `enthali.jarvis-pim` (or any registered mail provider), no Actor shows these icons.
 
-## Reading mail with Actors
+## Handling mail with Actors
 
-Jarvis PIM registers the language model tool `#jarvis_pim_mail`, which lets an Actor read mail from the registered mail providers. It never changes mail: it does not mark mail read, set or clear flags, move, reply to, send, or delete. Without a registered mail provider the tool says so and does nothing.
+Jarvis PIM registers the language model tool `#jarvis_pim_mail`, which lets an Actor read and handle mail from the registered mail providers. It can never send mail and never delete mail: a reply is only a saved draft that you review and send yourself. Without a registered mail provider the tool says so and does nothing.
 
-The tool has four actions: `list` (find mails), `get` (read one mail in full), `accounts`, and `scopes`.
+The tool reads with `list` (find mails), `get` (read one mail in full), `accounts`, and `scopes`. Reading never changes mail. It changes mail only through these write actions, each touching just what it names:
+
+- `setRead` marks one mail read or unread.
+- `setFlag` sets a follow-up flag (optionally with a due date), completes it, or clears it. The unread state stays as it was.
+- `ensureScope` creates the folder for an Actor under your default Inbox when it is missing (`dryRun` only reports what it would do).
+- `assignScope` moves one mail into the folder of an Actor. It never creates a folder, refuses `@Inbox` as target, and returns the mail's new reference.
+- `createReplyDraft` saves a reply or reply-all draft with the given text (1 to 20000 characters) in your Drafts folder; `reveal` opens a mail or draft in Outlook so you can check it and send it.
+
+Every write is read back from Outlook; a change that Outlook does not confirm is reported as failed, never as done. If a write times out, the change may still have been applied, so the Actor checks before repeating it. A certificate-protected (S/MIME) mail is refused for every write and for `reveal`, and Jarvis never opens the PIN dialog for it. Write actions need no setting of their own; they come with `jarvis.outlook.enabled`.
+
+Reading details:
 
 - `list` covers all accounts of all providers unless the Actor names a `provider`, `account`, or `scope`. Every item shows its account. It returns at most 20 mails by default (up to 200), with mails that have a pending follow-up flag first, ordered by due date, then the others newest first. With `unread` or `openFlag` it returns mails that are unread or flagged; `since` limits it to newer mails. An empty result is an empty list, not an error.
 - A scope is either `@Inbox` (your main inbox) or an Actor name, which with **Jarvis PIM - Outlook COM** means the mail folder with that name directly under your default Inbox (see the section Mail indicators on Actors for the naming rules).
-- `list` shows a preview of at most 300 characters and at most 10 recipients each in `to` and `cc`; `get` returns the full text and all recipients. Every mail from `list` carries a reference that the Actor passes unchanged to `get`; if the mail has moved or no longer exists, the Actor lists again.
+- `list` shows a preview of at most 300 characters and at most 10 recipients each in `to` and `cc`; `get` returns the full text and all recipients. Every mail from `list` carries a reference that the Actor passes unchanged to `get` and the write actions; if the mail has moved or no longer exists, the Actor lists again.
 - A certificate-protected (S/MIME) mail is listed without a preview and marked as needing your action; Jarvis never opens the PIN dialog for it.
 - Unlike the Actor icons, a tool call starts Outlook when it is not running. Allow up to a minute for the first call; a very large unscoped list (200 mails) can approach the 30 second limit and ends with a timeout, in which case the Actor narrows the query.
 

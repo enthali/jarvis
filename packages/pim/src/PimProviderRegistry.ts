@@ -45,6 +45,12 @@ function gate<A extends unknown[], R>(
     };
 }
 
+/** A capability listed without its member counts as unsupported. */
+function implemented<F extends (...args: never[]) => unknown>(provider: PimProvider, member: F | undefined): F {
+    if (!member) { throw new PimError('unsupported', `${provider.displayName} lists a mail operation it does not implement`); }
+    return member;
+}
+
 /** Wraps a registered provider so that every facet operation is capability-gated and fails only with PimError. */
 export function guardProvider(provider: PimProvider, log?: ProviderLog): PimProvider {
     const mail = provider.mail;
@@ -55,6 +61,12 @@ export function guardProvider(provider: PimProvider, log?: ProviderLog): PimProv
         getMessage: gate(provider, 'mail', 'get', log, (r, o) => mail.getMessage(r, o)),
         listScopes: gate(provider, 'mail', 'scopes', log, (a, o) => mail.listScopes(a, o)),
         getScopeStatus: gate(provider, 'mail', 'scopeStatus', log, (s, o) => mail.getScopeStatus(s, o)),
+        setRead: gate(provider, 'mail', 'setRead', log, (r, v, o) => implemented(provider, mail.setRead?.bind(mail))(r, v, o)),
+        setFlag: gate(provider, 'mail', 'setFlag', log, (r, f, o) => implemented(provider, mail.setFlag?.bind(mail))(r, f, o)),
+        assignScope: gate(provider, 'mail', 'assignScope', log, (r, s, o) => implemented(provider, mail.assignScope?.bind(mail))(r, s, o)),
+        ensureScope: gate(provider, 'mail', 'ensureScope', log, (s, p, o) => implemented(provider, mail.ensureScope?.bind(mail))(s, p, o)),
+        createReplyDraft: gate(provider, 'mail', 'createReplyDraft', log, (r, p, o) => implemented(provider, mail.createReplyDraft?.bind(mail))(r, p, o)),
+        reveal: gate(provider, 'mail', 'reveal', log, (r, o) => implemented(provider, mail.reveal?.bind(mail))(r, o)),
     };
     const guardedTasks: TaskFacet | undefined = tasks && {
         getTasks: gate(provider, 'tasks', 'read', log, () => tasks.getTasks()),

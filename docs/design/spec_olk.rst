@@ -414,13 +414,14 @@ Outlook Design Specifications
 .. spec:: Outlook Mail Read Facet (COM Bridge)
    :id: SPEC_OLK_MAILREAD
    :status: implemented
-   :links: REQ_OLK_MAILREAD; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_API; SPEC_OLK_ACTORMAIL; SPEC_OLK_SETTINGS
+   :links: REQ_OLK_MAILREAD; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_API; SPEC_OLK_ACTORMAIL; SPEC_OLK_SETTINGS; SPEC_OLK_MAILWRITE
 
    **Description:**
    File ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` implements
    ``MailFacet`` (``listMessages``, ``getMessage``, ``listScopes``) and the
    provider's ``accounts()`` using PowerShell COM automation; ``getScopeStatus``
-   stays in ``OutlookActorMail.ts`` (``SPEC_OLK_ACTORMAIL``).
+   stays in ``OutlookActorMail.ts`` (``SPEC_OLK_ACTORMAIL``) and the write
+   operations are specified in ``SPEC_OLK_MAILWRITE``.
 
    **Execution:**
 
@@ -497,3 +498,89 @@ Outlook Design Specifications
      rejects with ``unavailable`` and Outlook stays closed.
    * AC-6: On a non-Windows platform every operation rejects with
      ``unavailable``.
+
+
+.. spec:: Outlook Mail Write Operations (COM Bridge)
+   :id: SPEC_OLK_MAILWRITE
+   :status: implemented
+   :links: REQ_OLK_MAILWRITE; REQ_PIM_MAILWRITE; SPEC_PIM_MAILWRITE; SPEC_OLK_MAILREAD; SPEC_PIM_API
+
+   **Description:**
+   ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` implements the write
+   operations of ``SPEC_PIM_MAILWRITE`` and lists their capabilities in
+   ``capabilities.mail`` of provider ``outlook``. Execution, timeouts, Outlook
+   attach and start, item references, scope mapping, the S/MIME pre-check and
+   error mapping are those of ``SPEC_OLK_MAILREAD``; this spec adds what is
+   specific to writing.
+
+   **Write sequence (``setRead``, ``setFlag``):**
+
+   1. Resolve the item as in ``SPEC_OLK_MAILREAD``; read ``MessageClass``; an
+      ``IPM.Note.SMIME*`` item rejects with ``needsUserInteraction`` before it is
+      opened.
+   2. Open a fresh item with ``GetItemFromID(EntryID, StoreID)``, record
+      ``UnRead``, change only the named property, ``Save()``, then
+      ``Close(olDiscard)`` so that a cached Exchange mailbox flushes the change.
+   3. Open the item once more and read back ``UnRead``, ``FlagStatus`` and
+      ``TaskDueDate`` through property reads only (no ``Display``; the body is
+      read only for the ``preview`` of the returned summary, never written),
+      restoring ``UnRead`` to the recorded value when a flag change
+      altered it and the request was not ``setRead``; compare with the request;
+      a difference rejects with ``unavailable``.
+   4. Return the ``MailSummary`` built from the read-back.
+
+   **Operations:**
+
+   * ``setRead``: writes ``UnRead = !read``.
+   * ``setFlag``: ``open`` marks the item as a follow-up (``FlagStatus = 2``) and
+     with ``dueDate`` sets ``TaskStartDate`` and ``TaskDueDate`` to that date;
+     ``complete`` sets ``FlagStatus = 1``; ``clear`` calls ``ClearTaskFlag()``.
+     The Developer verifies each against live Outlook and records deviations
+     in the Contract.
+   * ``assignScope``: resolves the target as ``Inbox.Folders[scope]`` of the
+     store of the item (never creating it; missing: ``notFound``; ``@Inbox``:
+     ``unsupported``), calls ``Move(target)`` on the item and, because the move
+     changes the ``EntryID``, builds the returned ``ref`` from the moved item
+     (``m:<Message-ID>`` where present, else ``e:<new EntryID>``) and reads the
+     state back from it. A "message has been changed" COM error is retried up
+     to three times with a pause of about 500 ms, then rejects with
+     ``unavailable``. An item already in the target folder is returned as is.
+   * ``ensureScope``: finds ``Inbox.Folders[scope]``; when missing and not
+     ``dryRun``, ``Folders.Add(scope, olFolderInbox-type mail folder)``; the
+     result reports ``exists`` (before) and ``created``. ``account`` defaults to
+     the default store.
+   * ``createReplyDraft``: opens a fresh item, calls ``Reply()`` or
+     ``ReplyAll()``, writes ``body`` as plain text above the quoted text,
+     ``Save()`` and ``Close(olDiscard)`` of the draft, never ``Send()``, reads
+     the draft back (subject, recipients, ``ref``) and returns it. The original
+     keeps its ``UnRead`` value.
+   * ``reveal``: opens the item and calls ``Display()``; Outlook is started
+     when not running; an ``IPM.Note.SMIME*`` item rejects with
+     ``needsUserInteraction``.
+   * A ``timeout`` rejects with a message that the change may have been applied.
+   * The reply ``body`` and every other input travel in ``env.JARVIS_PIM_INPUT``
+     as JSON; the body is limited to 20000 characters by the tool.
+   * Provider diagnostics log operation, outcome and elapsed time at Debug
+     level, never subjects, addresses or text.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``setRead`` and ``setFlag`` on an unread mail leave its ``UnRead``
+     and the other property as before, and the returned summary equals a fresh
+     ``getMessage`` of the mail without its ``body``.
+   * AC-2: A write whose read-back differs from the request rejects with
+     ``unavailable``; no write returns success without the read-back.
+   * AC-3: ``assignScope`` returns a ``ref`` that resolves to the moved mail in
+     the target folder, refuses ``@Inbox``, does not create a missing folder and
+     retries a "message has been changed" conflict at most three times.
+   * AC-4: ``ensureScope`` creates a missing folder directly under the default
+     Inbox once and reports ``created: true``; a second call reports
+     ``exists: true`` and ``created: false``; ``dryRun`` creates nothing.
+   * AC-5: ``createReplyDraft`` leaves a saved draft with the text above the
+     quoted original and nothing in the sent items; ``packages/pim-outlook-com``
+     contains no call that sends a mail and none that deletes a mail or folder.
+   * AC-6: Every write operation on an S/MIME mail rejects with
+     ``needsUserInteraction`` without opening the item.
+   * AC-7: No input value, including the reply text, appears in the script text.
+   * AC-8: On a non-Windows platform, and with ``background: true`` and no
+     running Outlook, every write operation rejects with ``unavailable``.

@@ -1,4 +1,4 @@
-// Verifies: REQ_PIM_API, REQ_PIM_MAILPROVIDER, REQ_PIM_MAILTOOL, REQ_PIM_MAILSKILL, REQ_OLK_MAILREAD
+// Verifies: REQ_PIM_API, REQ_PIM_MAILPROVIDER, REQ_PIM_MAILTOOL, REQ_PIM_MAILSKILL, REQ_OLK_MAILREAD, REQ_PIM_MAILWRITE, REQ_OLK_MAILWRITE
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -6,6 +6,7 @@ import { PimError, type MailSummary, type PimProvider } from '../../packages/pim
 import { PimProviderRegistry } from '../../packages/pim/src/PimProviderRegistry';
 import { NO_MAIL_PROVIDERS, runMailTool } from '../../packages/pim/src/MailTool';
 import { OutlookMailFacet } from '../../packages/pim-outlook-com/src/OutlookMailFacet';
+import { createOutlookProvider } from '../../packages/pim-outlook-com/src/OutlookProvider';
 
 const { execFile } = vi.hoisted(() => ({ execFile: vi.fn() }));
 vi.mock('child_process', async importOriginal => ({
@@ -196,6 +197,221 @@ describe('SPEC_OLK_MAILREAD: Outlook mail facet process calls', () => {
     });
 });
 
+describe('SPEC_PIM_MAILWRITE: write actions of runMailTool', () => {
+    const ref = { provider: 'p', account: 'acc', id: 'm:1' };
+    // The registry guard appends the options argument, which is undefined here.
+    const firstArgs = (fn: unknown, call = 0): unknown[] => (fn as ReturnType<typeof vi.fn>).mock.calls[call].filter(arg => arg !== undefined);
+    const writeProvider = (id: string, over: Record<string, unknown> = {}) => {
+        const item = mail(id, '2026-01-01T10:00:00+01:00');
+        const raw = provider(id, [item]);
+        const facet = {
+            ...raw.mail!,
+            setRead: vi.fn(async () => item),
+            setFlag: vi.fn(async () => item),
+            assignScope: vi.fn(async () => ({ ...item, ref: { ...item.ref, id: 'e:new' } })),
+            ensureScope: vi.fn(async (scope: string) => ({ account: 'acc', scope, exists: false, created: true })),
+            createReplyDraft: vi.fn(async () => item),
+            reveal: vi.fn(async () => undefined),
+            ...over,
+        };
+        return {
+            ...raw,
+            capabilities: { mail: ['list', 'get', 'scopes', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal'] as const },
+            mail: facet,
+        } as PimProvider;
+    };
+
+    it('rejects a missing, mistyped or foreign parameter naming it, and calls no provider', async () => {
+        const registry = new PimProviderRegistry();
+        const raw = writeProvider('p');
+        registry.add(raw);
+        const cases: [Record<string, unknown>, RegExp][] = [
+            [{ action: 'setRead', ref }, /read/],
+            [{ action: 'setRead', ref, read: 'yes' }, /read/],
+            [{ action: 'setRead', read: true }, /ref/],
+            [{ action: 'setFlag', ref, flag: 'urgent' }, /flag/],
+            [{ action: 'setFlag', ref, flag: 'complete', dueDate: '2026-05-01' }, /dueDate/],
+            [{ action: 'setFlag', ref, flag: 'open', dueDate: '01.05.2026' }, /dueDate/],
+            [{ action: 'setFlag', ref, flag: 'open', dueDate: '2026-13-45' }, /dueDate/],
+            [{ action: 'assignScope', ref, scope: '@Inbox' }, /scope/],
+            [{ action: 'assignScope', ref }, /scope/],
+            [{ action: 'createReplyDraft', ref, body: '' }, /body/],
+            [{ action: 'createReplyDraft', ref, body: 'x'.repeat(20001) }, /body/],
+            [{ action: 'createReplyDraft', ref, body: 'x', replyAll: 'no' }, /replyAll/],
+            [{ action: 'ensureScope' }, /scope/],
+            [{ action: 'ensureScope', scope: 'A', dryRun: 1 }, /dryRun/],
+            [{ action: 'reveal', ref, read: true }, /read/],
+            [{ action: 'get', ref, unread: true }, /unread/],
+            [{ action: 'accounts', account: 'acc' }, /account/],
+        ];
+        for (const [input, message] of cases) {
+            await expect(runMailTool(registry, input), JSON.stringify(input).slice(0, 80)).rejects.toThrow(message);
+        }
+        for (const fn of ['setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal'] as const) {
+            expect(raw.mail![fn]).not.toHaveBeenCalled();
+        }
+        await expect(runMailTool(registry, { action: 'send', ref })).rejects.toThrow(/Unknown action/);
+        await expect(runMailTool(registry, { action: 'reveal', ref, body: 'x' })).rejects.toThrow(/does not belong/);
+    });
+
+    it('routes by ref.provider and returns item, ensureScope fields and revealed', async () => {
+        const registry = new PimProviderRegistry();
+        const raw = writeProvider('p');
+        registry.add(raw);
+        const flagged = await runMailTool(registry, { action: 'setFlag', ref, flag: 'open', dueDate: '2026-05-01' }) as { item: MailSummary };
+        expect(firstArgs(raw.mail!.setFlag)).toEqual([ref, { state: 'open', dueDate: '2026-05-01' }]);
+        expect(flagged.item.subject).toBe('2026-01-01T10:00:00+01:00');
+        await runMailTool(registry, { action: 'setFlag', ref, flag: 'clear' });
+        expect(firstArgs(raw.mail!.setFlag, 1)).toEqual([ref, { state: 'clear' }]);
+        await runMailTool(registry, { action: 'setRead', ref, read: false });
+        expect(firstArgs(raw.mail!.setRead)).toEqual([ref, false]);
+        const moved = await runMailTool(registry, { action: 'assignScope', ref, scope: 'Proj' }) as { item: MailSummary };
+        expect(moved.item.ref.id).toBe('e:new');
+        await runMailTool(registry, { action: 'createReplyDraft', ref, body: 'Thanks', replyAll: true });
+        expect(firstArgs(raw.mail!.createReplyDraft)).toEqual([ref, { body: 'Thanks', replyAll: true }]);
+        expect(await runMailTool(registry, { action: 'reveal', ref })).toEqual({ revealed: true });
+        expect(await runMailTool(registry, { action: 'ensureScope', scope: 'Proj', dryRun: true }))
+            .toEqual({ account: 'acc', scope: 'Proj', exists: false, created: true });
+        expect(firstArgs(raw.mail!.ensureScope)).toEqual(['Proj', { dryRun: true }]);
+        expect(await runMailTool(registry, { action: 'reveal', ref: { ...ref, provider: 'nope' } }))
+            .toEqual({ error: { code: 'notFound', message: 'Unknown provider: nope' } });
+    });
+
+    it('routes ensureScope to the only provider and demands provider when several exist', async () => {
+        const registry = new PimProviderRegistry();
+        const first = writeProvider('p');
+        registry.add(first);
+        await runMailTool(registry, { action: 'ensureScope', scope: 'A' });
+        expect(first.mail!.ensureScope).toHaveBeenCalledTimes(1);
+        const second = writeProvider('q');
+        registry.add(second);
+        await expect(runMailTool(registry, { action: 'ensureScope', scope: 'A' })).rejects.toThrow(/provider/);
+        await runMailTool(registry, { action: 'ensureScope', scope: 'A', provider: 'q', account: 'acc' });
+        expect(firstArgs(second.mail!.ensureScope)).toEqual(['A', { account: 'acc' }]);
+        expect(first.mail!.ensureScope).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns a provider failure as an error and answers unsupported when the capability is not listed', async () => {
+        const registry = new PimProviderRegistry();
+        const raw = writeProvider('p', { reveal: vi.fn(async () => { throw new PimError('needsUserInteraction', 'protected'); }) });
+        registry.add({ ...raw, capabilities: { mail: ['list', 'get', 'scopes', 'reveal'] } });
+        expect(await runMailTool(registry, { action: 'reveal', ref }))
+            .toEqual({ error: { code: 'needsUserInteraction', message: 'protected' } });
+        expect(await runMailTool(registry, { action: 'assignScope', ref, scope: 'A' }))
+            .toMatchObject({ error: { code: 'unsupported' } });
+        expect(raw.mail!.assignScope).not.toHaveBeenCalled();
+        expect((await runMailTool(registry, { action: 'list' }) as { items: unknown[] }).items).toHaveLength(1);
+    });
+});
+
+describe('SPEC_OLK_MAILWRITE: Outlook mail facet write calls', () => {
+    const ref = { provider: 'outlook', account: 'S1', id: 'm:1' };
+    const raw = { account: 'S1', accountName: 'Mail', id: 'm:1', subject: 's', received: '2026-01-01T10:00:00+01:00', unread: false, flag: 'open', dueDate: '2026-05-01', status: 'ok', preview: '', body: '', from: null, to: [], cc: [] };
+    function answer(stdout: string, error?: Record<string, unknown>) {
+        execFile.mockImplementation((file: string, _a: string[], _o: unknown, cb: (...x: unknown[]) => void) => {
+            if (file === 'tasklist') { cb(null, 'OUTLOOK.EXE', ''); return; }
+            cb(error ? Object.assign(new Error('failed'), error) : null, stdout, (error?.stderr as string) ?? '');
+        });
+    }
+    const powershellCall = () => execFile.mock.calls.find(call => call[0] === 'powershell') as [string, string[], { env: Record<string, string> }];
+    const facet = () => new OutlookMailFacet({ warn: () => {} });
+
+    it('passes every input, including the reply text, as data and never in the script', async () => {
+        vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+        answer(JSON.stringify(raw));
+        const body = "Zaphod's \"reply\" $(Get-Date)";
+        await facet().createReplyDraft(ref, { body, replyAll: true });
+        const [, args, options] = powershellCall();
+        expect(args[2]).not.toContain('Zaphod');
+        expect(JSON.parse(options.env.JARVIS_PIM_INPUT)).toMatchObject({ id: 'm:1', body, replyAll: true });
+        expect(args[2]).toMatch(/\$fresh\.ReplyAll\(\)/);
+        expect(args[2]).toMatch(/\$draft\.Save\(\)/);
+    });
+
+    it('opens fresh items, saves and closes discarding, and reads back before returning', async () => {
+        vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+        answer(JSON.stringify(raw));
+        const summary = await facet().setFlag(ref, { state: 'open', dueDate: '2026-05-01' });
+        expect(summary).toMatchObject({ flag: 'open', dueDate: '2026-05-01', ref: { provider: 'outlook', account: 'S1', id: 'm:1' } });
+        const script = powershellCall()[1][2];
+        expect(script).toContain("Locate $store $in.id");
+        expect(script).toMatch(/\$it\.Save\(\)\n\$it\.Close\(1\)\n\$back = Fresh/);
+        expect(script).toContain("throw 'PIM:unavailable'");
+        expect(JSON.parse(powershellCall()[2].env.JARVIS_PIM_INPUT)).toMatchObject({ op: 'setFlag', flag: 'open', dueDate: '2026-05-01' });
+    });
+
+    it('refuses protected mail before opening it and retries a move conflict at most three times', async () => {
+        vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+        answer('', { code: 1, stderr: 'Exception: PIM:needsUserInteraction' });
+        await expect(facet().setRead(ref, true)).rejects.toMatchObject({ code: 'needsUserInteraction' });
+        const script = powershellCall()[1][2];
+        expect(script.indexOf("if (Protected $item) { throw 'PIM:needsUserInteraction' }")).toBeGreaterThan(-1);
+        expect(script.indexOf("StartsWith('s:')) { throw 'PIM:needsUserInteraction' }")).toBeLessThan(script.indexOf('$item = Fresh'));
+        execFile.mockReset();
+        answer(JSON.stringify(raw));
+        await facet().assignScope(ref, 'Proj');
+        const move = powershellCall()[1][2];
+        expect(move).toMatch(/\$try -lt 4/);
+        expect(move).toContain("-notmatch 'changed' -or $try -ge 3");
+        expect(move).toContain('Start-Sleep -Milliseconds 500');
+        expect(move).toContain('$back = Fresh ([string]$moved.EntryID) $store');
+    });
+
+    it('refuses @Inbox and invalid scope names without a process call', async () => {
+        vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+        answer('{}');
+        await expect(facet().assignScope(ref, '@Inbox')).rejects.toMatchObject({ code: 'unsupported' });
+        for (const name of ['', '@Inbox', '@Other', 'a/b', 'a\\b']) {
+            await expect(facet().ensureScope(name)).rejects.toMatchObject({ code: 'unsupported' });
+        }
+        expect(execFile).not.toHaveBeenCalled();
+    });
+
+    it('reports ensureScope as plain flags and a timeout as possibly applied', async () => {
+        vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+        answer(JSON.stringify({ account: 'S1', scope: 'Proj', exists: true, created: false }));
+        expect(await facet().ensureScope('Proj', { dryRun: true }))
+            .toEqual({ account: 'S1', scope: 'Proj', exists: true, created: false });
+        expect(JSON.parse(powershellCall()[2].env.JARVIS_PIM_INPUT)).toMatchObject({ scope: 'Proj', dryRun: true });
+        answer('', { killed: true });
+        await expect(facet().setRead(ref, false)).rejects.toMatchObject({ code: 'timeout', message: expect.stringContaining('may have been applied') });
+    });
+
+    it('matches the list scope against folder names case-insensitively', async () => {
+        vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+        answer('[]');
+        await facet().listMessages({ scope: 'proj', limit: 5 });
+        const script = powershellCall()[1][2];
+        expect(script).toContain('$f.Name -eq $in.scope');
+        expect(script).not.toContain('-ceq');
+    });
+
+    it('restores UnRead after Display in the reveal script (REQ_PIM_MAILWRITE AC-7)', async () => {
+        vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+        answer(JSON.stringify({ revealed: true }));
+        await facet().reveal(ref);
+        const script = powershellCall()[1][2];
+        expect(script.indexOf('$found.Display()')).toBeLessThan(script.indexOf('$again.UnRead = $true'));
+    });
+
+    it('rejects every write on a foreign platform and offers the six capabilities but no send or delete', async () => {
+        vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
+        answer('{}');
+        await expect(facet().reveal(ref)).rejects.toMatchObject({ code: 'unavailable' });
+        await expect(facet().createReplyDraft(ref, { body: 'x' })).rejects.toMatchObject({ code: 'unavailable' });
+        const provider = createOutlookProvider({ mail: true, tasks: false, categories: false }, { warn: () => {} });
+        expect(provider.capabilities.mail).toEqual([
+            'list', 'get', 'scopes', 'scopeStatus', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal',
+        ]);
+        for (const dir of ['packages/pim-outlook-com/src', 'packages/pim/src']) {
+            for (const file of fs.readdirSync(path.join(root, dir)).filter(name => name.endsWith('.ts'))) {
+                const text = fs.readFileSync(path.join(root, dir, file), 'utf8');
+                if (file === 'TaskService.ts' || file.startsWith('Outlook') && file.includes('Task') || file.includes('Categor') || file === 'ITaskProvider.ts') { continue; }
+                expect(text, file).not.toMatch(/\.Send\s*\(|\.Delete\s*\(|\.Remove\s*\(|deleteMessage|sendMail/);
+            }
+        }
+    });
+});
 describe('SPEC_PIM_MAILSKILL: bundled skill', () => {
     const skill = fs.readFileSync(path.join(root, 'packages/pim/skills/jarvis-pim-mail/SKILL.md'), 'utf8');
 
@@ -203,8 +419,8 @@ describe('SPEC_PIM_MAILSKILL: bundled skill', () => {
         expect(skill).toMatch(/^---\r?\nname: jarvis-pim-mail\r?\n/);
     });
 
-    it('states the read-only boundary and the tool it documents', () => {
+    it('states the boundary and the tool it documents', () => {
         expect(skill).toContain('jarvis_pim_mail');
-        expect(skill).toMatch(/read-only/i);
+        expect(skill).toMatch(/never sends|cannot send/i);
     });
 });

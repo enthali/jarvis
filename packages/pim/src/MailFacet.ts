@@ -1,5 +1,5 @@
-// Implementation: SPEC_PIM_IMAILPROVIDER
-// Requirements: REQ_PIM_MAILPROVIDER
+// Implementation: SPEC_PIM_IMAILPROVIDER, SPEC_PIM_MAILWRITE
+// Requirements: REQ_PIM_MAILPROVIDER, REQ_PIM_MAILWRITE
 
 import type { CallOptions, ItemRef } from './api';
 
@@ -53,9 +53,30 @@ export interface ScopeStatus {
     checked: boolean;     // false when the flag lookup was skipped or failed
 }
 
+export type MailFlagChange =
+    | { state: 'open'; dueDate?: string }   // dueDate: ISO date YYYY-MM-DD
+    | { state: 'complete' }
+    | { state: 'clear' };
+
+export interface EnsureScopeParams { account?: string; dryRun?: boolean }  // account omitted: default account
+export interface EnsureScopeResult {
+    account: string;
+    scope: string;
+    exists: boolean;     // the scope existed before the call
+    created: boolean;    // the call created it; always false with dryRun
+}
+export interface ReplyDraftParams { body: string; replyAll?: boolean }
+
 export interface MailFacet {
     listMessages(query: MailQuery, options?: CallOptions): Promise<MailSummary[]>;
     getMessage(ref: ItemRef, options?: CallOptions): Promise<MailMessage>;
     listScopes(account: string, options?: CallOptions): Promise<MailScopeInfo[]>;
     getScopeStatus(scopes: string[], options?: CallOptions): Promise<ScopeStatus[]>;
+    // optional write operations, each gated by its capability (SPEC_PIM_MAILWRITE)
+    setRead?(ref: ItemRef, read: boolean, options?: CallOptions): Promise<MailSummary>;
+    setFlag?(ref: ItemRef, flag: MailFlagChange, options?: CallOptions): Promise<MailSummary>;
+    assignScope?(ref: ItemRef, scope: string, options?: CallOptions): Promise<MailSummary>;
+    ensureScope?(scope: string, params?: EnsureScopeParams, options?: CallOptions): Promise<EnsureScopeResult>;
+    createReplyDraft?(ref: ItemRef, params: ReplyDraftParams, options?: CallOptions): Promise<MailSummary>;
+    reveal?(ref: ItemRef, options?: CallOptions): Promise<void>;
 }

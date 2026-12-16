@@ -211,10 +211,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         }
     ));
 
-    // Tool: jarvis_pim_mail (read-only)
+    // Tool: jarvis_pim_mail (read and draft-only write actions)
     context.subscriptions.push(api.registerTool(
         'jarvis_pim_mail',
-        'Read mail: list, get, accounts, scopes. Read-only.',
+        'Read and handle mail: list, get, accounts, scopes, setRead, setFlag, assignScope, ensureScope, createReplyDraft, reveal. Never sends or deletes mail.',
         async (options, _token) => {
             void _token;
             const result = await runMailTool(registry, options.input);

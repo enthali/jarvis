@@ -21,7 +21,10 @@ export function facetKey(enabled: EnabledFacets): string {
 export function createOutlookProvider(enabled: EnabledFacets, log: Log): PimProvider {
     const mailFacet = new OutlookMailFacet(log);
     const capabilities: ProviderCapabilities = {
-        ...(enabled.mail ? { mail: ['list', 'get', 'scopes', 'scopeStatus'] as const } : {}),
+        ...(enabled.mail ? { mail: [
+            'list', 'get', 'scopes', 'scopeStatus',
+            'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal',
+        ] as const } : {}),
         ...(enabled.tasks ? { tasks: ['read', 'create', 'update', 'delete'] as const } : {}),
         ...(enabled.categories ? { categories: ['read', 'set', 'delete', 'rename'] as const } : {}),
     };
@@ -36,6 +39,12 @@ export function createOutlookProvider(enabled: EnabledFacets, log: Log): PimProv
                 getMessage: (ref, options) => mailFacet.getMessage(ref, options),
                 listScopes: (account, options) => mailFacet.listScopes(account, options),
                 getScopeStatus: (scopes, options) => getScopeStatus(scopes, options, log),
+                setRead: (ref, read, options) => mailFacet.setRead(ref, read, options),
+                setFlag: (ref, flag, options) => mailFacet.setFlag(ref, flag, options),
+                assignScope: (ref, scope, options) => mailFacet.assignScope(ref, scope, options),
+                ensureScope: (scope, params, options) => mailFacet.ensureScope(scope, params, options),
+                createReplyDraft: (ref, params, options) => mailFacet.createReplyDraft(ref, params, options),
+                reveal: (ref, options) => mailFacet.reveal(ref, options),
             },
         } : {}),
         ...(enabled.tasks ? { tasks: new OutlookTaskProvider(log as never) } : {}),

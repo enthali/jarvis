@@ -1,8 +1,9 @@
-// Implementation: SPEC_OLK_MAILREAD
-// Requirements: REQ_OLK_MAILREAD
+// Implementation: SPEC_OLK_MAILREAD, SPEC_OLK_MAILWRITE
+// Requirements: REQ_OLK_MAILREAD, REQ_OLK_MAILWRITE
 
 import type {
-    CallOptions, ItemRef, MailAddress, MailMessage, MailQuery, MailScopeInfo, MailSummary, PimAccount,
+    CallOptions, EnsureScopeParams, EnsureScopeResult, ItemRef, MailAddress, MailFlagChange, MailMessage, MailQuery,
+    MailScopeInfo, MailSummary, PimAccount, ReplyDraftParams,
 } from 'jarvis-pim';
 import { ATTACH_SNIPPET, execPowershell, PimError, timeoutFor, type Log } from './ComRunner';
 
@@ -13,7 +14,7 @@ const RECIPIENT_CAP = 10;
 
 /**
  * Shared PowerShell helpers. Every input arrives as JSON in JARVIS_PIM_INPUT; nothing is concatenated
- * into script text (SPEC_OLK_MAILREAD). Scripts only read: the one write is restoring UnRead (see GET).
+ * into script text (SPEC_OLK_MAILREAD). The read scripts only read: the one write is restoring UnRead (see GET).
  */
 const PRELUDE = `
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -138,7 +139,7 @@ foreach ($store in @(Stores $in.account)) {
     $inbox = InboxOf $store
     if ($in.scope -and $in.scope -ne '@Inbox') {
         $known = $false
-        foreach ($f in $inbox.Folders) { if ($f.Name -ceq $in.scope) { $known = $true } }
+        foreach ($f in $inbox.Folders) { if ($f.Name -eq $in.scope) { $known = $true } }
         if (-not $known) { continue }    # a scope without a folder lists nothing
     }
     foreach ($folder in @(Folders $inbox $in.scope)) {
@@ -228,6 +229,163 @@ $list = @(foreach ($s in @(Stores $null)) { [pscustomobject]@{ id = [string]$s.S
 ConvertTo-Json -InputObject @($list) -Compress
 `;
 
+/**
+ * Write scripts (SPEC_OLK_MAILWRITE). Every input arrives as JSON in JARVIS_PIM_INPUT, never in the script text.
+ * Each change is made on a freshly opened item, saved and closed discarding, then read back and compared.
+ */
+const WRITE_HELPERS = `
+function StoreOf($id) { foreach ($s in $ns.Stores) { if ($s.StoreID -eq $id) { return $s } }; throw 'PIM:staleRef' }
+function Protected($it) { $c = [string]$it.MessageClass; $c -like 'IPM.Note.SMIME*' -or $c -like 'IPM.Note.Secure*' }
+function Fresh($entryId, $store) {
+    if (-not $entryId) { throw 'PIM:staleRef' }
+    try { $ns.GetItemFromID($entryId, $store.StoreID) } catch { throw 'PIM:staleRef' }
+}
+# Resolves the mail of a ref and refuses a protected mail before anything else touches it
+function Locate($store, $id) {
+    $item = $null
+    if ($id.StartsWith('s:')) { throw 'PIM:needsUserInteraction' }
+    if ($id.StartsWith('e:')) {
+        $item = Fresh $id.Substring(2) $store
+    } elseif ($id.StartsWith('m:')) {
+        $mid = $id.Substring(2).Replace("'", "''")
+        $inbox = InboxOf $store
+        if (-not $inbox) { throw 'PIM:staleRef' }
+        foreach ($folder in @(Folders $inbox $null)) {
+            $hit = $folder.Items.Find('@SQL="' + $MSGID + '" = ''' + $mid + '''')
+            if ($hit) { $item = $hit; break }
+        }
+    }
+    if (-not $item) { throw 'PIM:staleRef' }
+    if (Protected $item) { throw 'PIM:needsUserInteraction' }
+    $item
+}
+function FlagName($status) { if ($status -eq 2) { 'open' } elseif ($status -eq 1) { 'complete' } else { 'none' } }
+`;
+
+const PROPERTY_SCRIPT = `${PRELUDE}${ITEM_FIELDS}${WRITE_HELPERS}
+$store = StoreOf $in.account
+$found = Locate $store $in.id
+$entry = [string]$found.EntryID
+$wasFlag = FlagName $found.FlagStatus
+$it = Fresh $entry $store
+$wasUnread = [bool]$it.UnRead
+if ($in.op -eq 'setRead') {
+    $it.UnRead = -not [bool]$in.read
+} elseif ($in.flag -eq 'open') {
+    $it.FlagStatus = 2
+    if ($in.dueDate) {
+        $due = [DateTime]::ParseExact([string]$in.dueDate, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+        $it.TaskStartDate = $due
+        $it.TaskDueDate = $due
+    }
+} elseif ($in.flag -eq 'complete') {
+    $it.FlagStatus = 1
+} else {
+    $it.ClearTaskFlag()
+}
+$it.Save()
+$it.Close(1)
+$back = Fresh $entry $store
+# Flagging must not change the read state
+if ($in.op -eq 'setFlag' -and [bool]$back.UnRead -ne $wasUnread) {
+    $back.UnRead = $wasUnread
+    $back.Save()
+    $back.Close(1)
+    $back = Fresh $entry $store
+}
+$sum = Summary $back $store $false
+if ($in.op -eq 'setRead') {
+    if ($sum.unread -ne (-not [bool]$in.read) -or $sum.flag -ne $wasFlag) { throw 'PIM:unavailable' }
+} else {
+    $want = if ($in.flag -eq 'clear') { 'none' } else { [string]$in.flag }
+    if ($sum.flag -ne $want -or $sum.unread -ne $wasUnread) { throw 'PIM:unavailable' }
+    if ($in.flag -eq 'open' -and $in.dueDate -and $sum.dueDate -ne [string]$in.dueDate) { throw 'PIM:unavailable' }
+}
+ConvertTo-Json -InputObject $sum -Depth 6 -Compress
+`;
+
+const ASSIGN_SCRIPT = `${PRELUDE}${ITEM_FIELDS}${WRITE_HELPERS}
+$store = StoreOf $in.account
+$found = Locate $store $in.id
+$inbox = InboxOf $store
+if (-not $inbox) { throw 'PIM:staleRef' }
+$target = $null
+try { $target = $inbox.Folders.Item([string]$in.scope) } catch { }
+if (-not $target) { throw 'PIM:notFound' }
+$entry = [string]$found.EntryID
+$fresh = Fresh $entry $store
+if ([string]$fresh.Parent.EntryID -eq [string]$target.EntryID) {
+    $back = $fresh
+} else {
+    $moved = $null
+    for ($try = 0; $try -lt 4; $try++) {
+        try { $moved = $fresh.Move($target); break }
+        catch {
+            if (([string]$_.Exception.Message) -notmatch 'changed' -or $try -ge 3) { throw 'PIM:unavailable' }
+            Start-Sleep -Milliseconds 500
+            $fresh = Fresh $entry $store
+        }
+    }
+    if (-not $moved) { throw 'PIM:unavailable' }
+    # The move changes the EntryID: the new ref comes from the moved item
+    $back = Fresh ([string]$moved.EntryID) $store
+    if ([string]$back.Parent.EntryID -ne [string]$target.EntryID) { throw 'PIM:unavailable' }
+}
+ConvertTo-Json -InputObject (Summary $back $store $false) -Depth 6 -Compress
+`;
+
+const ENSURE_SCRIPT = `${PRELUDE}${WRITE_HELPERS}
+$store = $null
+if ($in.account) { foreach ($s in $ns.Stores) { if ($s.StoreID -eq $in.account) { $store = $s } } } else { $store = $ns.DefaultStore }
+if (-not $store) { throw 'PIM:notFound' }
+$inbox = InboxOf $store
+if (-not $inbox) { throw 'PIM:notFound' }
+$existing = $null
+try { $existing = $inbox.Folders.Item([string]$in.scope) } catch { }
+$exists = [bool]$existing
+$created = $false
+if (-not $exists -and -not [bool]$in.dryRun) {
+    $null = $inbox.Folders.Add([string]$in.scope, 6)    # olFolderInbox: a folder for mail items
+    $check = $null
+    try { $check = $inbox.Folders.Item([string]$in.scope) } catch { }
+    if (-not $check) { throw 'PIM:unavailable' }
+    $created = $true
+}
+ConvertTo-Json -InputObject ([pscustomobject]@{ account = [string]$store.StoreID; scope = [string]$in.scope; exists = $exists; created = $created }) -Compress
+`;
+
+const REPLY_SCRIPT = `${PRELUDE}${ITEM_FIELDS}${WRITE_HELPERS}
+$store = StoreOf $in.account
+$found = Locate $store $in.id
+$entry = [string]$found.EntryID
+$wasUnread = [bool]$found.UnRead
+$fresh = Fresh $entry $store
+$draft = if ([bool]$in.replyAll) { $fresh.ReplyAll() } else { $fresh.Reply() }
+$nl = [Environment]::NewLine
+$draft.Body = [string]$in.body + $nl + $nl + [string]$draft.Body
+$draft.Save()
+$draftEntry = [string]$draft.EntryID
+$draft.Close(1)
+# The original keeps its read state
+$orig = Fresh $entry $store
+if ([bool]$orig.UnRead -ne $wasUnread) { $orig.UnRead = $wasUnread; $orig.Save(); $orig.Close(1) }
+$back = Fresh $draftEntry $store
+$norm = { param($t) ([string]$t -replace '\\s+', ' ').Trim() }
+if ($back.Sent -or -not (& $norm $back.Body).Contains((& $norm $in.body))) { throw 'PIM:unavailable' }
+ConvertTo-Json -InputObject (Summary $back $store $false) -Depth 6 -Compress
+`;
+
+const REVEAL_SCRIPT = `${PRELUDE}${WRITE_HELPERS}
+$store = StoreOf $in.account
+$found = Locate $store $in.id
+$wasUnread = [bool]$found.UnRead
+$found.Display()
+if ($wasUnread) {
+    $again = Fresh $found.EntryID $store
+    if (-not [bool]$again.UnRead) { $again.UnRead = $true; $again.Save() }    # Display marks the mail read; the inspector must stay open
+}
+ConvertTo-Json -InputObject ([pscustomobject]@{ revealed = $true }) -Compress
+`;
 interface RawAddress { name?: string; address?: string }
 interface RawMail {
     account: string; accountName: string; id: string; subject: string; received: string; unread: boolean;
@@ -312,5 +470,61 @@ export class OutlookMailFacet {
     async listScopes(account: string, options?: CallOptions): Promise<MailScopeInfo[]> {
         const names = asArray<string>(await this.run(SCOPES_SCRIPT, { account }, options));
         return names.map(scope => ({ account, scope }));
+    }
+
+    private async runWrite(operation: string, script: string, input: object, options: CallOptions | undefined): Promise<unknown> {
+        const started = Date.now();
+        try {
+            const result = await this.run(script, input, options);
+            this.log.debug?.(`[Outlook] mail.${operation} ok in ${Date.now() - started} ms`);
+            return result;
+        } catch (err) {
+            const code = err instanceof PimError ? err.code : 'error';
+            this.log.debug?.(`[Outlook] mail.${operation} ${code} after ${Date.now() - started} ms`);
+            if (err instanceof PimError && err.code === 'timeout') {
+                throw new PimError('timeout', `${err.message}; the change may have been applied`);
+            }
+            throw err;
+        }
+    }
+
+    async setRead(ref: ItemRef, read: boolean, options?: CallOptions): Promise<MailSummary> {
+        const raw = await this.runWrite('setRead', PROPERTY_SCRIPT, { op: 'setRead', account: ref.account, id: ref.id, read }, options);
+        return toSummary(raw as RawMail);
+    }
+
+    async setFlag(ref: ItemRef, flag: MailFlagChange, options?: CallOptions): Promise<MailSummary> {
+        const input = {
+            op: 'setFlag', account: ref.account, id: ref.id, flag: flag.state,
+            ...(flag.state === 'open' && flag.dueDate !== undefined && { dueDate: flag.dueDate }),
+        };
+        return toSummary(await this.runWrite('setFlag', PROPERTY_SCRIPT, input, options) as RawMail);
+    }
+
+    async assignScope(ref: ItemRef, scope: string, options?: CallOptions): Promise<MailSummary> {
+        if (scope === INBOX_SCOPE) { throw new PimError('unsupported', 'a mail cannot be assigned to @Inbox'); }
+        const raw = await this.runWrite('assignScope', ASSIGN_SCRIPT, { account: ref.account, id: ref.id, scope }, options);
+        return toSummary(raw as RawMail);
+    }
+
+    async ensureScope(scope: string, params?: EnsureScopeParams, options?: CallOptions): Promise<EnsureScopeResult> {
+        if (scope === '' || scope.startsWith('@') || /[\\/]/.test(scope)) {
+            throw new PimError('unsupported', 'a scope name must be an Actor name without @ prefix or path separator');
+        }
+        const raw = await this.runWrite(
+            'ensureScope', ENSURE_SCRIPT,
+            { scope, ...(params?.account !== undefined && { account: params.account }), dryRun: params?.dryRun === true },
+            options,
+        ) as EnsureScopeResult;
+        return { account: raw.account, scope: raw.scope, exists: raw.exists === true, created: raw.created === true };
+    }
+
+    async createReplyDraft(ref: ItemRef, params: ReplyDraftParams, options?: CallOptions): Promise<MailSummary> {
+        const input = { account: ref.account, id: ref.id, body: params.body, replyAll: params.replyAll === true };
+        return toSummary(await this.runWrite('createReplyDraft', REPLY_SCRIPT, input, options) as RawMail);
+    }
+
+    async reveal(ref: ItemRef, options?: CallOptions): Promise<void> {
+        await this.runWrite('reveal', REVEAL_SCRIPT, { account: ref.account, id: ref.id }, options);
     }
 }
