@@ -42,7 +42,7 @@ Outlook Requirements
    **Description:**
    The ``enthali.jarvis-pim-outlook-com`` extension SHALL provide a boolean
    setting ``jarvis.outlook.enabled`` in its ``"Connection"`` settings group
-   (under the ``"Jarvis PIM - Outlook COM"`` extension entry) that controls
+   (under the ``"Jarvis PIM Outlook COM"`` extension entry) that controls
    whether the Outlook COM provider, with its mail, task, and category
    facets, is registered with ``JarvisPimApi`` (``REQ_PIM_API``).
 
@@ -60,7 +60,7 @@ Outlook Requirements
      without requiring a window reload by dynamically registering or disposing
      the Outlook providers through ``JarvisPimApi`` (``REQ_PIM_API`` AC-2)
    * AC-4: The extension ``displayName``, its settings entry, and its output
-     channel SHALL be ``Jarvis PIM - Outlook COM`` (ASCII hyphen)
+     channel SHALL be ``Jarvis PIM Outlook COM``
 
 
 .. req:: Outlook Task Provider (COM Bridge)

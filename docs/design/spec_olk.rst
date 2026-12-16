@@ -122,12 +122,12 @@ Outlook Design Specifications
 
    **Description:**
    ``packages/pim-outlook-com/package.json`` declares two configuration groups
-   under its ``"Jarvis PIM - Outlook COM"`` extension entry in order:
+   under its ``"Jarvis PIM Outlook COM"`` extension entry in order:
    ``"Connection"`` (``jarvis.outlook.enabled``) and ``"Features"``
    (``jarvis.outlook.categories.enabled``, ``jarvis.outlook.tasks.enabled``).
    ``packages/pim-outlook-com/src/extension.ts`` dynamically registers and
    disposes one Outlook COM provider (``id: 'outlook'``, display name
-   ``Jarvis PIM - Outlook COM``) through ``JarvisPimApi`` (v2) on activation and
+   ``Jarvis PIM Outlook COM``) through ``JarvisPimApi`` (v2) on activation and
    on every ``jarvis.outlook`` configuration change; the facets it offers
    follow the settings.
 

@@ -8,7 +8,7 @@ import { OutlookMailFacet, PROVIDER_ID } from './OutlookMailFacet';
 import { OutlookTaskProvider } from './OutlookTaskProvider';
 import type { Log } from './ComRunner';
 
-export const DISPLAY_NAME = 'Jarvis PIM - Outlook COM';
+export const DISPLAY_NAME = 'Jarvis PIM Outlook COM';
 
 export interface EnabledFacets { mail: boolean; tasks: boolean; categories: boolean }
 

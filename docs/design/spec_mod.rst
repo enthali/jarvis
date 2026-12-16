@@ -107,7 +107,7 @@ Modular Delivery Design Specifications
    provider (one ``outlook`` provider registration with the facets
    ``OutlookCategoryProvider``, ``OutlookTaskProvider`` and ``OutlookMailFacet``)
    and contributes two configuration groups under its
-   ``"Jarvis PIM - Outlook COM"`` extension entry: ``"Connection"``
+   ``"Jarvis PIM Outlook COM"`` extension entry: ``"Connection"``
    (``jarvis.outlook.enabled``) and ``"Features"``
    (``jarvis.outlook.categories.enabled``, ``jarvis.outlook.tasks.enabled``).
    It contributes no views, commands, tools, or custom editors; on activation
@@ -122,7 +122,7 @@ Modular Delivery Design Specifications
    * AC-2: Manifest contributes only the ``"Connection"``
      (``jarvis.outlook.enabled``) and ``"Features"``
      (``jarvis.outlook.categories.enabled``, ``jarvis.outlook.tasks.enabled``)
-     configuration groups under its ``"Jarvis PIM - Outlook COM"`` extension
+     configuration groups under its ``"Jarvis PIM Outlook COM"`` extension
      entry, and zero views, commands, tools, or custom editors.
    * AC-3: Activation checks ``pimApi?.version === 2`` and logs an error
      without throwing if unavailable or incompatible.

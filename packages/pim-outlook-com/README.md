@@ -1,4 +1,4 @@
-# Jarvis PIM - Outlook COM
+# Jarvis PIM Outlook COM
 
 EXPERIMENTAL — supplies classic Outlook COM category, task, and mail
 providers to Jarvis PIM: Actor mail indicators and mail handling (read, flag,

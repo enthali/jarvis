@@ -28,7 +28,7 @@ capability modules. Install only what you need.
 | Module | Role |
 |--------|------|
 | **Jarvis Core** | The harness: actors and sessions, inter-actor messaging, reminders, heartbeat scheduler, and the engine |
-| **Jarvis PIM** | Personal Information Manager: provider-agnostic categories, tasks, Actor mail indicators, and mail handling that never sends or deletes (with **Jarvis PIM - Outlook COM** for Outlook Classic) |
+| **Jarvis PIM** | Personal Information Manager: provider-agnostic categories, tasks, Actor mail indicators, and mail handling that never sends or deletes (with **Jarvis PIM Outlook COM** for Outlook Classic) |
 | **Jarvis Recorder** | Meeting recording with local speech recognition (Windows only): the transcript lands in the Actor's folder and the Actor is told |
 | **Jarvis MCP** | MCP server exposing Jarvis tools over HTTP transport |
 | **Jarvis Message Flow** | Interactive visualization and history of inter-actor message traffic |
@@ -47,8 +47,8 @@ capability modules. Install only what you need.
 
 ### Jarvis PIM
 
-- **Categories & tasks** — provider-agnostic Categories view and `.jarvis-task` Task Editor via `JarvisPimApi`; install **Jarvis PIM - Outlook COM** (`enthali.jarvis-pim-outlook-com`) for Windows + Outlook Classic integration
-- **Actor mail indicators** — flag and mail icons on Actor nodes supplied by registered mail providers (for example Outlook Inbox subfolders matching Actor names via **Jarvis PIM - Outlook COM**)
+- **Categories & tasks** — provider-agnostic Categories view and `.jarvis-task` Task Editor via `JarvisPimApi`; install **Jarvis PIM Outlook COM** (`enthali.jarvis-pim-outlook-com`) for Windows + Outlook Classic integration
+- **Actor mail indicators** — flag and mail icons on Actor nodes supplied by registered mail providers (for example Outlook Inbox subfolders matching Actor names via **Jarvis PIM Outlook COM**)
 - **Mail tool** — `#jarvis_pim_mail` lets Actors list and read mail from registered providers and handle it (mark read, flag, file into Actor folders, prepare reply drafts), with a bundled `jarvis-pim-mail` skill; it never sends and never deletes mail
 
 ### Jarvis Recorder

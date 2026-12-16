@@ -1,6 +1,6 @@
 {
   "name": "jarvis-pim-outlook-com",
-  "displayName": "Jarvis PIM - Outlook COM",
+  "displayName": "Jarvis PIM Outlook COM",
   "description": "EXPERIMENTAL — Classic Outlook COM category, task, and Actor mail providers for Jarvis PIM",
   "version": "0.43.0",
   "publisher": "enthali",
