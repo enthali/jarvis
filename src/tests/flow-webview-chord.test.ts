@@ -62,6 +62,7 @@ function fakeEl() {
 
 let els: Record<string, ReturnType<typeof fakeEl>>;
 let windowListeners: Record<string, Listener>;
+const posted: Array<{ type: string; listenerAttached: boolean }> = [];
 
 const entry = (i: number, text = `m${i}`) => ({
     timestamp: `2026-01-01T00:00:0${i}.000Z`, sender: i % 2 ? 'A' : 'B', destination: i % 2 ? 'B' : 'A', text,
@@ -76,6 +77,7 @@ async function load(
     recorded.on.length = 0;
     recorded.text.length = 0;
     recorded.select = 0;
+    posted.length = 0;
     els = {};
     for (const id of ['flow-empty', 'flow-controls', 'flow-svg', 'flow-tooltip', 'drag-tooltip', 'lens-range', 'lens-start', 'lens-end', 'load-more-btn', 'flow-root']) {
         els[id] = fakeEl();
@@ -98,13 +100,22 @@ async function load(
     });
     vi.stubGlobal('window', { addEventListener: (t: string, f: Listener) => { windowListeners[t] = f; } });
     vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '' }));
-    vi.stubGlobal('acquireVsCodeApi', () => ({ postMessage: () => {} }));
+    vi.stubGlobal('acquireVsCodeApi', () => ({
+        postMessage: (m: { type: string }) => { posted.push({ type: m.type, listenerAttached: windowListeners.message !== undefined }); },
+    }));
     await import('../../packages/flow/webview/chord');
     windowListeners.message({ data: { type: 'data', payload: { nodes: [], edges: [], entries } } });
 }
 
 beforeEach(() => { recorded.on.length = 0; recorded.text.length = 0; recorded.select = 0; });
 afterEach(() => { vi.unstubAllGlobals(); });
+
+describe('SPEC_FLOW_WEBVIEW AC-10: ready handshake', () => {
+    it('posts ready exactly once, after the message listener is attached', async () => {
+        await load([entry(1)]);
+        expect(posted.filter(p => p.type === 'ready')).toEqual([{ type: 'ready', listenerAttached: true }]);
+    });
+});
 
 describe('SPEC_FLOW_CHORDRENDER AC-5: node tooltip shows a message sample', () => {
     const long = 'x'.repeat(200);

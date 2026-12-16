@@ -35,9 +35,8 @@ Message Flow Visualization User Stories
    * AC-5: Clicking an actor/session node opens that actor's chat, using the
      same predictable placement behavior as clicking it in the ACTORS tree
      (``US_MSG_EDITORPLACEMENT``).
-   * AC-6: The diagram reflects new messages without the user needing to
-     manually refresh (a periodic refresh is acceptable — near-real-time,
-     not necessarily instant).
+   * AC-6: The diagram reflects new messages shortly after they are
+     archived, without the user needing to manually refresh.
    * AC-7: The feature is delivered as a separate, optionally-installed
      add-on module — the core extension and other add-ons are unaffected if
      it is not installed.
@@ -60,6 +59,9 @@ Message Flow Visualization User Stories
      previously had the diagram open restores it automatically; switching to a
      session without a saved diagram leaves it closed until opened from the
      Command Palette.
+   * AC-12: Opening the diagram shows the most recent messages at once and
+     does not make the editor unresponsive, however large the message history
+     is.
 
 
 .. story:: Message Log Viewer
@@ -92,7 +94,7 @@ Message Flow Visualization User Stories
      shift while reading).
    * AC-4: A "Jump to Top" button, visible only when not scrolled to the
      top, scrolls the list back to the top and resumes the automatic
-     refresh at once, without waiting for the next periodic refresh.
+     refresh at once.
    * AC-5: The user can redeliver a logged message addressed to a local
      recipient to its original recipient without creating a new entry in the
      message log; entries addressed to another workspace cannot be redelivered
@@ -114,3 +116,5 @@ Message Flow Visualization User Stories
      Message Log open restores it automatically; switching to a session without
      a saved Message Log leaves it closed until opened from the Command
      Palette.
+   * AC-9: Opening the viewer shows the newest entries at once and does not
+     make the editor unresponsive, however large the message history is.

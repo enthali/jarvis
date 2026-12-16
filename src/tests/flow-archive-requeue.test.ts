@@ -4,8 +4,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { loadFlowData, loadMessageLogEntries } from '../../packages/flow/src/dataService';
+import { loadFlowData as loadFromCache, loadMessageLogEntries as logFromCache, ArchiveCache } from '../../packages/flow/src/dataService';
 import { requeueToInbox } from '../../packages/flow/src/requeueService';
+
+const loadFlowData = (dir: string) => loadFromCache(new ArchiveCache(dir));
+const loadMessageLogEntries = (dir: string) => logFromCache(new ArchiveCache(dir));
 
 let tmpDir: string;
 let archiveDir: string;
@@ -26,25 +29,25 @@ afterEach(() => {
 const entry = (text: string, timestamp: string) => ({ destination: 'A', sender: 'B', text, timestamp });
 
 describe('SPEC_FLOW_DATASERVICE: archive reader', () => {
-    it('reads every archive file, sorted by file name, newest first for the log viewer', () => {
+    it('reads every archive file, sorted by file name, newest first for the log viewer', async () => {
         fs.writeFileSync(path.join(archiveDir, '2026-01-02T00-00-00.000Z-b.json'), JSON.stringify(entry('second', '2026-01-02T00:00:00.000Z')));
         fs.writeFileSync(path.join(archiveDir, '2026-01-01T00-00-00.000Z-a.json'), JSON.stringify(entry('first', '2026-01-01T00:00:00.000Z')));
 
-        expect(loadMessageLogEntries(archiveDir).map(e => e.text)).toEqual(['second', 'first']);
-        expect(loadFlowData(archiveDir).entries).toHaveLength(2);
+        expect((await loadMessageLogEntries(archiveDir)).map(e => e.text)).toEqual(['second', 'first']);
+        expect((await loadFlowData(archiveDir)).entries).toHaveLength(2);
     });
 
-    it('skips hidden tmp files and malformed files, and never modifies the archive', () => {
+    it('skips hidden tmp files and malformed files, and never modifies the archive', async () => {
         fs.writeFileSync(path.join(archiveDir, '.x.json.tmp'), '{"half');
         fs.writeFileSync(path.join(archiveDir, 'bad.json'), '{nope');
         fs.writeFileSync(path.join(archiveDir, 'ok.json'), JSON.stringify(entry('ok', '2026-01-01T00:00:00.000Z')));
 
-        expect(loadFlowData(archiveDir).entries.map(e => e.text)).toEqual(['ok']);
+        expect((await loadFlowData(archiveDir)).entries.map(e => e.text)).toEqual(['ok']);
         expect(fs.readdirSync(archiveDir).sort()).toEqual(['.x.json.tmp', 'bad.json', 'ok.json']);
     });
 
-    it('a missing archive directory is an empty result', () => {
-        expect(loadMessageLogEntries(path.join(tmpDir, 'nope'))).toEqual([]);
+    it('a missing archive directory is an empty result', async () => {
+        expect(await loadMessageLogEntries(path.join(tmpDir, 'nope'))).toEqual([]);
     });
 });
 
