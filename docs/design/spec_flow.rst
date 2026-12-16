@@ -17,6 +17,13 @@ Message Flow Visualization Design Specifications
    ``act-<sha256>.json`` activity entries interleave chronologically.
    No permanent dual-read of legacy JSON arrays (``REQ_MSG_MIGRATION`` AC-5).
 
+   All archive I/O uses ``fs.promises`` (no ``fs.*Sync`` call on any path of
+   ``packages/flow``). An ``ArchiveCache`` instance owns the parsed content
+   of one archive directory, keyed by file name: archive files are immutable
+   once published (``SPEC_MSG_AUDITLOG``'s ``.tmp`` + rename), so a file is
+   parsed once and never re-read. The cache's lifecycle, change detection and
+   sharing between panels are ``SPEC_FLOW_ARCHIVEWATCH``.
+
    ``loadFlowData`` takes an explicit ``cap`` parameter
    (``REQ_FLOW_LOADMORE`` AC-1), and ``FlowData`` carries the raw, capped, entry
    list (``entries``) next to the aggregation, so the webview can recompute the
@@ -53,9 +60,19 @@ Message Flow Visualization Design Specifications
 
       export const DEFAULT_CAP = 30;
 
-      function loadFlowData(logPath: string, cap: number = DEFAULT_CAP, legacyLogPath?: string): FlowData {
-        const raw = unionReadLog(logPath, legacyLogPath); // tolerant readers, current + superseded path
-        const capped = raw.slice(-cap); // most recent `cap` entries, no time boundary
+      class ArchiveCache {
+        constructor(readonly archiveDir: string) {}
+        /** readdir, drop kept names that vanished, read every non-prefixed name not kept yet, then walk the prefixed names
+            newest first until `newestPrefixed` of them hold a valid entry (invalid files do not count), reading those
+            not kept yet; at most READ_CONCURRENCY (16) files in flight; undefined walks every name. */
+        sync(newestPrefixed?: number): Promise<void>;
+        /** Kept entries, ascending by (timestamp, filename). */
+        snapshot(): LoggedMessage[];
+      }
+
+      async function loadFlowData(cache: ArchiveCache, cap: number = DEFAULT_CAP): Promise<FlowData> {
+        await cache.sync(cap);
+        const capped = cache.snapshot().slice(-cap); // most recent `cap` entries, no time boundary
         return {
           ...aggregate(capped),
           entries: capped.map(e => ({ sender: e.sender, destination: e.destination, timestamp: e.timestamp, text: e.text }))
@@ -64,7 +81,7 @@ Message Flow Visualization Design Specifications
 
    **Acceptance Criteria:**
 
-   * AC-1: If the audit log does not exist at either path or fails to parse,
+   * AC-1: If the archive directory does not exist or no file parses,
      returns
      ``{ nodes: [], edges: [], entries: [] }`` (empty state, no thrown error)
      — mirrors the existing tolerant-parse pattern in
@@ -84,19 +101,45 @@ Message Flow Visualization Design Specifications
    * AC-4: ``cap`` defaults to ``DEFAULT_CAP`` (30) for the first load of a
      newly created panel; ``SPEC_FLOW_LOADMORE`` governs how and when a
      larger ``cap`` value is supplied on subsequent calls.
-   * AC-5: ``resolveArchiveDir()`` in ``packages/flow/src/extension.ts``
+   * AC-5: ``resolveWorkspaceRoot()`` in ``packages/flow/src/extension.ts``
      resolves ``<workspaceRoot>`` via
      ``coreApi.resolveWorkspaceRoot?.() ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath``
-     (``SPEC_ENG_API`` AC-13) and returns
-     ``path.join(root, '.jarvis', 'messages', 'archive')`` (or ``undefined``
-     when no workspace root is open), so linked Git worktrees read the main
-     repository's shared archive directory.
+     (``SPEC_ENG_API`` AC-13) and is injected into ``createArchiveFeed``
+     (``SPEC_FLOW_ARCHIVEWATCH``), which uses
+     ``path.join(root, '.jarvis', 'messages', 'archive')`` for the cache (no
+     cache and no watcher when no workspace root is open), so linked Git
+     worktrees read the main repository's shared archive directory.
+   * AC-6: ``sync()`` lists ``archive/`` with ``fs.promises.readdir``,
+     ignores hidden dotfiles and names not ending in ``.json``, and removes
+     kept entries whose names are no longer listed. A missing directory yields
+     an empty cache without throwing. A file whose read fails with ``ENOENT``
+     is skipped (removed during the scan); a file with malformed JSON or
+     missing string fields is kept as a skipped name so it is not parsed
+     again.
+   * AC-7: A capped ``sync(cap)`` reads every name that does not start with a
+     timestamp prefix (``act-<sha256>.json``, whose entry timestamp is not in
+     the name), and walks the prefixed names (``<timestampSafe>-<id>.json``,
+     ``SPEC_MSG_AUDITLOG``) newest first by file name, reading those not yet
+     kept in chunks, until ``cap`` of the walked names hold a valid entry or
+     the names run out. A name whose file is unparsable or lacks a string field
+     counts as no entry, so newer invalid files never hide older valid ones
+     (``REQ_FLOW_DATASOURCE`` AC-8). Every prefixed name older than the stop
+     point cannot belong to the ``cap`` newest entries, because the prefix is
+     the entry timestamp, so ``loadFlowData`` returns the same entries and
+     order as a read of the whole directory. ``loadMessageLogEntries`` calls
+     ``sync()`` without a window because the Message Log lists every entry. The
+     ``act-`` names are read in full on the first ``sync`` and kept: their
+     count grows with reminders, heartbeats and activity entries, which is
+     the residual of the bounded first load.
+   * AC-8: Concurrent callers of ``sync()`` on one cache share the in-flight
+     run, and a call made while a run is in flight schedules exactly one more
+     run afterwards, so no file is parsed twice and no change is missed.
 
 
 .. spec:: Flow Webview Panel
    :id: SPEC_FLOW_WEBVIEW
    :status: implemented
-   :links: REQ_FLOW_WEBVIEWPANEL; REQ_FLOW_LOADMORE; SPEC_FLOW_DATASERVICE; SPEC_MSG_EDITORPLACEMENT; SPEC_ENG_API
+   :links: REQ_FLOW_WEBVIEWPANEL; REQ_FLOW_LOADMORE; SPEC_FLOW_DATASERVICE; SPEC_FLOW_ARCHIVEWATCH; SPEC_MSG_EDITORPLACEMENT; SPEC_ENG_API
 
    **Description:**
    ``packages/flow/src/extension.ts`` registers ``jarvis.openMessageFlow``
@@ -113,25 +156,22 @@ Message Flow Visualization Design Specifications
 
       const FLOW_VIEWTYPE = 'jarvisMessageFlow';
       const DOCS_COLUMN = vscode.ViewColumn.Two;
-      const POLL_MS = 5000;
 
       function makeOpenMessageFlow(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): () => void {
         let panel: vscode.WebviewPanel | undefined;
-        let pollHandle: ReturnType<typeof setInterval> | undefined;
         let currentCap = DEFAULT_CAP;
+        let feed: ArchiveFeed | undefined;        // cache + watcher of the resolved root (SPEC_FLOW_ARCHIVEWATCH)
+        let gate: LoadGate | undefined;           // single-flight, stale-result guard (SPEC_FLOW_ARCHIVEWATCH)
 
-        function postData(): void {
-          if (!panel) { return; }
-          const logPath = resolveMessageLogPath();
-          const payload = logPath
-            ? loadFlowData(logPath, currentCap, resolveLegacyMessageLogPath())
-            : { nodes: [], edges: [], entries: [] };
-          panel.webview.postMessage({ type: 'data', payload });
+        async function postData(isCurrent: () => boolean, reset = false): Promise<void> {
+          const payload = feed?.cache ? await loadFlowData(feed.cache, currentCap) : EMPTY_FLOW;
+          if (isCurrent() && panel) { panel.webview.postMessage({ type: 'data', payload, reset }); }
         }
 
         return function openMessageFlow(): void {
           if (panel) {
             panel.reveal(DOCS_COLUMN);
+            gate?.request();                      // catches up on anything a missed notification left behind
             return;
           }
           currentCap = DEFAULT_CAP; // REQ_FLOW_LOADMORE AC-4 — resets per new panel
@@ -141,24 +181,30 @@ Message Flow Visualization Design Specifications
               localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'out')] }
           );
           panel.webview.html = renderHtml(panel.webview, context.extensionUri);
+          feed = createArchiveFeed({ resolveRoot: resolveWorkspaceRoot });
+          gate = createLoadGate(isCurrent => postData(isCurrent), () => panel?.visible === true);
+          const changeSubscription = feed.onDidChange(() => gate!.request());
 
           panel.webview.onDidReceiveMessage(msg => {
-            if (msg?.type === 'actorClick' && typeof msg.name === 'string') {
+            if (msg?.type === 'ready') {
+              gate!.request();                    // REQ_FLOW_WEBVIEWPANEL AC-9 — first and every later push
+            } else if (msg?.type === 'actorClick' && typeof msg.name === 'string') {
               handleActorClick(msg.name).catch(e => log.warn(`[Flow] actorClick failed: ${e}`));
             } else if (msg?.type === 'increaseCap') {
               // REQ_FLOW_LOADMORE AC-1/AC-2 — grow cap, reload, push immediately
               currentCap += 30;
-              postData();
+              gate!.request();
             }
           });
 
+          panel.onDidChangeViewState(() => { if (panel?.visible) { gate!.request(); } });
           panel.onDidDispose(() => {
             panel = undefined;
-            if (pollHandle) { clearInterval(pollHandle); pollHandle = undefined; }
+            changeSubscription.dispose();
+            gate?.dispose();
+            feed?.dispose();
+            feed = undefined;
           });
-
-          pollHandle = setInterval(() => { if (panel?.visible) { postData(); } }, POLL_MS);
-          postData();
         };
       }
 
@@ -167,9 +213,12 @@ Message Flow Visualization Design Specifications
    * AC-1: ``jarvis.openMessageFlow`` creates the panel on first call and
      reveals the existing instance (``panel.reveal(DOCS_COLUMN)``) on
      subsequent calls — exactly one panel instance ever exists.
-   * AC-2: Poll interval is 5000 ms, matching the 5-second tick of the extension's inbox and reminder loop;
-     polling is skipped while ``panel.visible`` is false (backgrounded tab)
-     to avoid needless work.
+   * AC-2: The panel has no timer: refreshes are triggered by
+     ``SPEC_FLOW_ARCHIVEWATCH``'s debounced archive change notification, by the
+     webview ``ready`` message (AC-10), by ``increaseCap``, by a root change
+     (AC-7) and by the panel becoming visible or revealed. While
+     ``panel.visible`` is false the gate loads nothing and remembers that a
+     refresh is due (``SPEC_FLOW_ARCHIVEWATCH`` AC-5).
    * AC-3: The title-bar button contribution (``package.json`` ``menus``,
      ``view/title`` for ``jarvisMessages``, group ``navigation@2``) invokes
      the same ``jarvis.openMessageFlow`` command.
@@ -183,9 +232,10 @@ Message Flow Visualization Design Specifications
      set back to ``DEFAULT_CAP`` whenever a panel is created from scratch
      (not on reveal) — it is not persisted anywhere, per
      ``REQ_FLOW_LOADMORE`` AC-4.
-   * AC-6: Both the regular 5 s poll tick and an ``increaseCap`` message use
-     the same ``postData()`` call, which loads with ``currentCap`` — an ``increaseCap``
-     response is indistinguishable in shape from a normal poll update; the
+   * AC-6: Both an archive change notification and an ``increaseCap`` message
+     use the same ``postData()`` call, which loads with ``currentCap`` — an
+     ``increaseCap`` response is indistinguishable in shape from a normal live
+     update; the
      webview client applies the same rank-rederivation logic
      (``REQ_FLOW_TIMELENS`` AC-1) to both.
    * AC-7: While the panel is open, ``extension.ts`` subscribes to
@@ -196,7 +246,9 @@ Message Flow Visualization Design Specifications
      ``coreApi.resolveWorkspaceRoot?.()``: if the root key changed (including
      to or from ``undefined``), it updates the tracked root, resets
      ``currentCap = DEFAULT_CAP``, and posts
-     ``{ type: 'data', payload, reset: true }`` (which instructs ``chord.ts``
+     ``{ type: 'data', payload, reset: true }`` after ``feed`` has been
+     rebound to the new root (``SPEC_FLOW_ARCHIVEWATCH`` AC-4; ``reset``
+     instructs ``chord.ts``
      to reset ``lensState`` to ``{ start: { mode: 'live' }, end: { id: '' } }``
      before rendering); if the root key is unchanged (e.g. switching between
      two linked worktrees of the same repository), it posts
@@ -216,11 +268,103 @@ Message Flow Visualization Design Specifications
      duplicate ``restoredPanel`` and reveals the existing panel to preserve
      AC-1), configures ``restoredPanel.webview.options`` (``enableScripts:
      true``, ``localResourceRoots: [out]``), attaches the same HTML/CSP,
-     message handler, 5 s poll timer, ``onDidChangeWorkspaceFolders`` listener,
-     and ``onDidDispose`` cleanup, sets ``currentCap = DEFAULT_CAP``, baselines
-     ``lastResolvedRoot`` to the current resolved workspace root, and calls
-     ``postData()`` (``REQ_FLOW_WEBVIEWPANEL`` AC-8).
+     message handler, archive feed, ``onDidChangeWorkspaceFolders`` listener,
+     and ``onDidDispose`` cleanup, sets ``currentCap = DEFAULT_CAP``, and
+     baselines ``lastResolvedRoot`` to the current resolved workspace root;
+     the restored webview's ``ready`` message triggers the first push
+     (``REQ_FLOW_WEBVIEWPANEL`` AC-8).
+   * AC-10: ``packages/flow/webview/chord.ts`` posts ``{ type: 'ready' }``
+     once, after its ``message`` listener is attached
+     (``REQ_FLOW_WEBVIEWPANEL`` AC-9). The host sends no data from
+     ``openMessageFlow``/``deserializeWebviewPanel`` themselves, so no
+     ``postMessage`` can precede the listener; a later ``ready`` (webview
+     reloaded) is handled like the first. ``ready`` replies carry no
+     ``reset``.
 
+
+.. spec:: Flow Archive Cache, Watcher and Load Gate
+   :id: SPEC_FLOW_ARCHIVEWATCH
+   :status: implemented
+   :links: REQ_FLOW_DATASOURCE; REQ_FLOW_WEBVIEWPANEL; REQ_FLOW_LOGVIEWER; SPEC_FLOW_DATASERVICE; SPEC_ENG_API
+
+   **Description:**
+   ``packages/flow/src/extension.ts`` (or a module it imports) gives both
+   panels one shared way to follow the archive without polling. It replaces
+   the former ``setInterval`` re-read and is read-only toward ``archive/``
+   (``REQ_FLOW_DATASOURCE``). Three parts:
+
+   .. code-block:: typescript
+
+      const WATCH_DEBOUNCE_MS = 150;
+
+      interface ArchiveFeed {
+        /** Cache of the resolved root's archive; undefined while no workspace root resolves. */
+        readonly cache: ArchiveCache | undefined;
+        /** Fires once per coalesced burst of archive/*.json create/change/delete events. */
+        onDidChange(listener: () => void): vscode.Disposable;
+        /** Re-resolves the root (through the injected resolver); when its comparison key changed, drops the cache lease
+            and watcher and acquires new ones. Returns whether the key changed. */
+        rebind(): boolean;
+        dispose(): void;
+      }
+      interface RootResolver { resolveRoot(): string | undefined; } // coreApi.resolveWorkspaceRoot, injected by extension.ts
+      declare function createArchiveFeed(resolver: RootResolver): ArchiveFeed;
+
+      interface LoadGate {
+        /** Asks for a load; coalesced. */
+        request(): void;
+        /** Discards the result of any load in flight (root changed). */
+        invalidate(): void;
+        dispose(): void;
+      }
+      declare function createLoadGate(
+        load: (isCurrent: () => boolean) => Promise<void>,
+        mayLoad: () => boolean       // panel visible (and, for Message Log, not paused)
+      ): LoadGate;
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``createArchiveFeed(resolver)`` (``packages/flow/src/archiveFeed.ts``; the resolver is injected so the module does not import ``extension.ts``) creates one
+     ``vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(<workspaceRoot>/.jarvis/messages), 'archive/*.json'))``
+     and subscribes to its create, change and delete events; events for names
+     starting with ``.`` (``.tmp``) are ignored. The base is the ``messages``
+     folder, not ``archive/``, so a not yet existing ``archive/`` needs no
+     separate handling. No ``setInterval`` and no other timer survives in
+     ``packages/flow/src/extension.ts`` except the debounce of AC-2.
+   * AC-2: ``onDidChange`` listeners fire once, ``WATCH_DEBOUNCE_MS`` (150 ms)
+     after the last event of a burst (trailing debounce); the timer is cleared
+     in ``dispose()``.
+   * AC-3: ``ArchiveCache`` instances are shared per archive directory through a
+     reference-counted registry (both panels open on the same root use one
+     cache); the last release drops the cache and its kept entries, so a closed
+     panel retains no archive content.
+   * AC-4: When ``onDidChangeWorkspaceFolders`` fires, the panel calls
+     ``feed.rebind()``. If the root key changed it disposes the old watcher,
+     releases the old cache lease, acquires cache and watcher for the new root
+     (``undefined`` root: ``cache`` is ``undefined``), calls
+     ``gate.invalidate()``, and then requests the ``reset: true`` load of
+     ``SPEC_FLOW_WEBVIEW`` AC-7 / ``SPEC_FLOW_LOGVIEWER`` AC-8. If the key is
+     unchanged the feed is kept, so a worktree switch within one repository
+     neither drops the cache nor recreates the watcher.
+   * AC-5: ``LoadGate.request()`` runs ``load`` at most once at a time. A
+     request made while a load is in flight schedules exactly one further
+     load after it. While ``mayLoad()`` is false a request loads nothing and is
+     remembered; it runs when ``request()`` is called again with
+     ``mayLoad()`` true (the panels do so from ``onDidChangeViewState``, from
+     reveal and, for Message Log, on resume). ``load`` receives
+     ``isCurrent()``, which is false once ``invalidate()`` or ``dispose()``
+     ran after the load started, and posts nothing when it is false, so a
+     result for a previous workspace root never reaches the webview.
+   * AC-6: A failure in ``load`` (including a rejected ``sync()``) is logged
+     with ``log.warn`` and ends that run without throwing; the next request
+     loads again.
+   * AC-7: A file written while its watcher event is lost (for example because
+     ``.jarvis/messages`` did not exist when the watcher was created) is
+     found at the next load because ``sync()`` lists the directory instead of
+     trusting events; the loads at ``ready``, at reveal and at becoming
+     visible bound how long it stays missing. Open: whether VS Code reports
+     events for a watched folder that is created later; the Tester confirms it
+     in the Extension Development Host, and AC-7 is the stated fallback.
 
 .. spec:: Chord Diagram Renderer
    :id: SPEC_FLOW_CHORDRENDER
@@ -322,7 +466,7 @@ Message Flow Visualization Design Specifications
 
    * AC-1: Node arcs and edge ribbons render from the lens-windowed subset
      of ``FlowData.entries``, re-aggregated client-side, with no server
-     round-trip other than the 5 s poll / an explicit ``REQ_FLOW_LOADMORE``
+     round-trip other than a live update / an explicit ``REQ_FLOW_LOADMORE``
      cap increase (``SPEC_FLOW_WEBVIEW``).
    * AC-2: Moving either lens handle only affects rendering (windowed
      re-aggregation + ``opacityFor``), never triggers a new ``postMessage``
@@ -402,7 +546,7 @@ Message Flow Visualization Design Specifications
         return { startIdx, endIdx, startRank: rankOf(entries, startIdx), endRank: rankOf(entries, endIdx) };
       }
 
-   Whenever new ``FlowData`` arrives (regular 5 s poll, or a
+   Whenever new ``FlowData`` arrives (archive change notification, or a
    ``REQ_FLOW_LOADMORE`` cap-increase response — indistinguishable in shape,
    ``SPEC_FLOW_WEBVIEW`` AC-6), ``currentWindow()`` is recomputed against the
    new ``entries`` array; the window's rendered content only changes if the
@@ -477,7 +621,7 @@ Message Flow Visualization Design Specifications
       });
 
    The resulting ``FlowData`` update is applied through the exact same
-   code path as a regular poll tick (``SPEC_FLOW_WEBVIEW`` AC-6): existing
+   code path as a regular live update (``SPEC_FLOW_WEBVIEW`` AC-6): existing
    lens state (live or anchored) is preserved by ``SPEC_FLOW_TIMELENS``'s
    identity-based resolution — the newly reachable history simply becomes
    draggable-to via the end handle, without moving anything automatically.
@@ -544,16 +688,16 @@ Message Flow Visualization Design Specifications
 .. spec:: Message Log Viewer Panel
    :id: SPEC_FLOW_LOGVIEWER
    :status: implemented
-   :links: REQ_FLOW_LOGVIEWER; SPEC_FLOW_WEBVIEW; SPEC_MSG_EDITORPLACEMENT; SPEC_ENG_API
+   :links: REQ_FLOW_LOGVIEWER; SPEC_FLOW_WEBVIEW; SPEC_FLOW_ARCHIVEWATCH; SPEC_MSG_EDITORPLACEMENT; SPEC_ENG_API
 
    **Description:**
    ``packages/flow/src/extension.ts`` registers ``jarvis.openMessageLog``,
    a second singleton ``vscode.WebviewPanel`` alongside the existing
    ``jarvis.openMessageFlow`` panel (``SPEC_FLOW_WEBVIEW``), reusing the
    same viewtype-per-panel/reveal/Content-column pattern. It reads
-   the audit log directly (the same file ``SPEC_FLOW_DATASERVICE``
-   reads for the chord diagram, resolved the same way and with the same
-   migration union) via a small reader in ``dataService.ts`` — the log
+   the archive directly (the same directory ``SPEC_FLOW_DATASERVICE``
+   reads for the chord diagram, resolved the same way, through the same
+   ``ArchiveCache``) via a small reader in ``dataService.ts`` — the log
    viewer's reader returns the raw, un-aggregated entry list
    (reverse-chronological), rather than the chord diagram's
    node/edge-aggregated ``FlowData`` shape, since it displays individual
@@ -564,13 +708,13 @@ Message Flow Visualization Design Specifications
 
    .. code-block:: typescript
 
-      export function loadMessageLogEntries(logPath: string, legacyLogPath?: string): LoggedMessage[] {
-          const raw = unionReadLog(logPath, legacyLogPath); // same tolerant union reader as loadFlowData
-          return [...raw].reverse(); // newest first (REQ_FLOW_LOGVIEWER AC-5)
+      export async function loadMessageLogEntries(cache: ArchiveCache): Promise<LoggedMessage[]> {
+          await cache.sync(); // every entry, no window (SPEC_FLOW_DATASERVICE AC-7)
+          return [...cache.snapshot()].reverse(); // newest first (REQ_FLOW_LOGVIEWER AC-5)
       }
 
-   ``unionReadLog()`` (``SPEC_FLOW_DATASERVICE``) already
-   returns ``[]`` on a missing/unparseable file — the empty-state handling
+   ``ArchiveCache`` (``SPEC_FLOW_DATASERVICE``) already
+   yields an empty snapshot for a missing directory — the empty-state handling
    (``REQ_FLOW_LOGVIEWER`` AC-4) is therefore already satisfied by reuse,
    no new tolerant-parse logic is needed. The webview shows
    "No messages logged yet." for an empty list. For metadata-only entries whose
@@ -591,18 +735,19 @@ Message Flow Visualization Design Specifications
           log: vscode.LogOutputChannel
       ): () => void {
           let panel: vscode.WebviewPanel | undefined;
-          let pollHandle: ReturnType<typeof setInterval> | undefined;
+          let feed: ArchiveFeed | undefined;      // SPEC_FLOW_ARCHIVEWATCH
+          let gate: LoadGate | undefined;
+          let paused = false;                     // true between 'scrolledDown' and the next 'atTop'/'ready'
 
-          function postData(): void {
-              if (!panel) { return; }
-              const logPath = resolveMessageLogPath();
-              const entries = logPath ? loadMessageLogEntries(logPath, resolveLegacyMessageLogPath()) : [];
-              panel.webview.postMessage({ type: 'logData', payload: entries });
+          async function postData(isCurrent: () => boolean, reset = false): Promise<void> {
+              const entries = feed?.cache ? await loadMessageLogEntries(feed.cache) : [];
+              if (isCurrent() && panel) { panel.webview.postMessage({ type: 'logData', payload: entries, reset }); }
           }
 
           return function openMessageLog(): void {
               if (panel) {
                   panel.reveal(DOCS_COLUMN);
+                  if (!paused) { gate?.request(); }
                   return;
               }
               panel = vscode.window.createWebviewPanel(
@@ -616,21 +761,28 @@ Message Flow Visualization Design Specifications
                   }
               );
               panel.webview.html = renderLogViewerHtml(panel.webview, context.extensionUri);
+              feed = createArchiveFeed({ resolveRoot: resolveWorkspaceRoot });
+              gate = createLoadGate(isCurrent => postData(isCurrent), () => panel?.visible === true && !paused);
+              const changeSubscription = feed.onDidChange(() => gate!.request());
               panel.onDidDispose(() => {
                   panel = undefined;
-                  if (pollHandle) { clearInterval(pollHandle); pollHandle = undefined; }
+                  changeSubscription.dispose();
+                  gate?.dispose();
+                  feed?.dispose();
+                  feed = undefined;
               });
 
               panel.webview.onDidReceiveMessage(msg => {
-                  if (msg?.type === 'atTop') {
-                      // REQ_FLOW_LOGVIEWER AC-7a/AC-7c — (re)start polling, refresh immediately
-                      if (!pollHandle) {
-                          postData();
-                          pollHandle = setInterval(() => { if (panel?.visible) { postData(); } }, POLL_MS);
-                      }
+                  if (msg?.type === 'ready') {
+                      // REQ_FLOW_LOGVIEWER AC-15 — a (re)loaded webview starts at the top
+                      paused = false;
+                      gate!.request();
+                  } else if (msg?.type === 'atTop') {
+                      // REQ_FLOW_LOGVIEWER AC-7a/AC-7c — resume updates, one immediate refresh
+                      if (paused) { paused = false; gate!.request(); }
                   } else if (msg?.type === 'scrolledDown') {
-                      // REQ_FLOW_LOGVIEWER AC-7b — pause polling, freeze current list
-                      if (pollHandle) { clearInterval(pollHandle); pollHandle = undefined; }
+                      // REQ_FLOW_LOGVIEWER AC-7b — pause updates, freeze current list
+                      paused = true;
                   } else if (msg?.type === 'requeue') {
                       handleRequeue(msg.entry, log)
                           .then(ok => panel?.webview.postMessage({ type: 'requeueResult', ok }))
@@ -641,8 +793,7 @@ Message Flow Visualization Design Specifications
                   }
               });
 
-              postData();
-              pollHandle = setInterval(() => { if (panel?.visible) { postData(); } }, POLL_MS);
+              panel.onDidChangeViewState(() => { if (panel?.visible && !paused) { gate!.request(); } });
           };
       }
 
@@ -650,11 +801,13 @@ Message Flow Visualization Design Specifications
    not the host:** the extension host has no visibility into the webview's
    DOM scroll position; the webview-side script tracks ``scrollTop`` on its
    own list container and posts ``{ type: 'atTop' }`` /
-   ``{ type: 'scrolledDown' }`` transitions to the host, which starts/stops
-   the ``setInterval`` accordingly (``REQ_FLOW_LOGVIEWER`` AC-7). This is
+   ``{ type: 'scrolledDown' }`` transitions to the host, which sets or
+   clears its ``paused`` flag accordingly (``REQ_FLOW_LOGVIEWER`` AC-7);
+   while ``paused`` the gate loads and pushes nothing, so the rendered list
+   never shifts, and the cache still takes up changes on the next load. This is
    the same split responsibility already used for ``increaseCap``
    (``SPEC_FLOW_LOADMORE``) — webview owns UI/interaction state, host owns
-   data loading and timers.
+   data loading.
 
    **HTML/CSS (theme-consistent, per user decision):**
 
@@ -714,14 +867,15 @@ Message Flow Visualization Design Specifications
       the existing instance on subsequent calls.
    2. The panel opens at the fixed Content column (``DOCS_COLUMN``), same as
       the chord-diagram panel.
-   3. ``loadMessageLogEntries()`` reuses the existing tolerant
-      ``unionReadLog()`` reader and only reverses order — no duplicated
-      parse/empty-state logic.
-   4. Auto-refresh start/stop is driven by webview-posted ``atTop``/
+   3. ``loadMessageLogEntries()`` reuses ``ArchiveCache`` and only reverses
+      order — no duplicated parse/empty-state logic.
+   4. Auto-refresh pause/resume is driven by webview-posted ``atTop``/
       ``scrolledDown`` messages, not by any host-side scroll awareness (the
       host has none).
-   5. Polling uses the same 5000 ms interval and the same
-      "skip while not ``panel.visible``" guard as the chord diagram.
+   5. The panel has no timer: it uses the same archive feed, load gate and
+      "load nothing while not ``panel.visible``" rule as the chord diagram
+      (``SPEC_FLOW_ARCHIVEWATCH``); on becoming visible again while not
+      ``paused`` it refreshes once.
    6. HTML/CSS uses VS Code theme CSS variables throughout (background,
       foreground, font, button colors) — no hardcoded color values.
    7. Entries whose ``destination`` contains ``:`` (foreign-workspace
@@ -733,13 +887,13 @@ Message Flow Visualization Design Specifications
       last resolved workspace root (case-folded on Windows). On each
       workspace-folder change, it recomputes the resolved root via
       ``coreApi.resolveWorkspaceRoot?.()``: if the root key changed (including
-      to or from ``undefined``), it updates the tracked root, ensures the
-      5000 ms poll interval is active again (clearing any scroll-down pause),
+      to or from ``undefined``), it updates the tracked root, rebinds
+      ``feed`` to it (``SPEC_FLOW_ARCHIVEWATCH`` AC-4), clears ``paused``,
       and posts ``{ type: 'logData', payload: entries, reset: true }`` (which
       instructs ``logviewer.ts`` to reset ``scrollTop = 0``, clear its
       scrolled-down state, and hide "Jump to Top" before rendering); if the
       root key is unchanged, it posts ``{ type: 'logData', payload: entries }``
-      without resetting scroll state or poll pause.
+      without resetting scroll state or the paused state.
    9. When the resolved workspace root is ``undefined``, ``postData()`` posts
       an empty ``payload: []`` with no thrown exception and no error
       notification, showing the clean empty state ("No messages logged yet.").
@@ -751,11 +905,16 @@ Message Flow Visualization Design Specifications
        the duplicate ``restoredPanel`` and reveals the existing panel to
        preserve AC-1), configures ``restoredPanel.webview.options``
        (``enableScripts: true``, ``localResourceRoots: [out]``), attaches the
-       same HTML/CSP, ``atTop``/``scrolledDown``/``requeue`` message handler,
-       5 s poll timer, ``onDidChangeWorkspaceFolders`` listener, and
-       ``onDidDispose`` cleanup, baselines ``lastResolvedRoot`` to the current
-       resolved workspace root, and calls ``postData()``
-       (``REQ_FLOW_LOGVIEWER`` AC-13).
+       same HTML/CSP, ``ready``/``atTop``/``scrolledDown``/``requeue`` message
+       handler, archive feed, ``onDidChangeWorkspaceFolders`` listener, and
+       ``onDidDispose`` cleanup, and baselines ``lastResolvedRoot`` to the
+       current resolved workspace root; the restored webview's ``ready``
+       message triggers the first push (``REQ_FLOW_LOGVIEWER`` AC-13).
+   11. ``packages/flow/webview/logviewer.ts`` posts ``{ type: 'ready' }`` once,
+       after its ``message`` listener is attached (``REQ_FLOW_LOGVIEWER``
+       AC-15). The host sends no data from ``openMessageLog``/
+       ``deserializeWebviewPanel`` themselves; a later ``ready`` (webview
+       reloaded) clears ``paused`` and is handled like the first.
 
 
 .. spec:: Message Requeue (Redelivery)

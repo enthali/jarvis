@@ -13,8 +13,9 @@ Outlook Requirements
 
    **Acceptance Criteria:**
 
-   * AC-1: The provider SHALL implement the ``ICategoryProvider`` interface
-     with ``source: "outlook"``
+   * AC-1: The provider SHALL implement the ``categories`` facet of the Outlook
+     provider registration (provider ``id: "outlook"``, the source tag of its
+     categories)
    * AC-2: COM calls SHALL be made via ``child_process.execFile`` executing
      PowerShell scripts — no native Node.js COM binding
    * AC-3: The provider SHALL be stateless — it only performs COM calls and
@@ -41,9 +42,9 @@ Outlook Requirements
    **Description:**
    The ``enthali.jarvis-pim-outlook-com`` extension SHALL provide a boolean
    setting ``jarvis.outlook.enabled`` in its ``"Connection"`` settings group
-   (under the ``"Jarvis PIM — Outlook COM"`` extension entry) that controls
-   whether the Outlook COM category, task, and actor-mail providers are
-   registered with ``JarvisPimApi`` (``REQ_PIM_API``).
+   (under the ``"Jarvis PIM - Outlook COM"`` extension entry) that controls
+   whether the Outlook COM provider, with its mail, task, and category
+   facets, is registered with ``JarvisPimApi`` (``REQ_PIM_API``).
 
    **Acceptance Criteria:**
 
@@ -58,6 +59,8 @@ Outlook Requirements
    * AC-3: Changing ``jarvis.outlook.enabled`` SHALL take effect immediately
      without requiring a window reload by dynamically registering or disposing
      the Outlook providers through ``JarvisPimApi`` (``REQ_PIM_API`` AC-2)
+   * AC-4: The extension ``displayName``, its settings entry, and its output
+     channel SHALL be ``Jarvis PIM - Outlook COM`` (ASCII hyphen)
 
 
 .. req:: Outlook Task Provider (COM Bridge)
@@ -69,12 +72,12 @@ Outlook Requirements
    **Description:**
    The extension SHALL provide an ``OutlookTaskProvider`` that reads and writes
    Outlook Tasks via COM automation on Windows using PowerShell, implementing
-   the ``ITaskProvider`` interface.
+   the ``tasks`` facet of the single Outlook provider registration.
 
    **Acceptance Criteria:**
 
-   * AC-1: The provider SHALL implement ``ITaskProvider`` with
-     ``source: "outlook"``
+   * AC-1: The provider SHALL implement the ``tasks`` facet with provider
+     ``id: "outlook"`` (the source tag of its tasks)
    * AC-2: COM calls SHALL be made via ``child_process.execFile`` executing
      PowerShell scripts — no native Node.js COM binding
    * AC-3: The provider SHALL be stateless — it only performs COM calls and
@@ -102,22 +105,22 @@ Outlook Requirements
    **Description:**
    The ``enthali.jarvis-pim-outlook-com`` extension SHALL provide a boolean
    setting ``jarvis.outlook.tasks.enabled`` that controls whether the Outlook
-   task provider is registered with ``JarvisPimApi``, independent of the
-   category provider.
+   provider registration offers the ``tasks`` facet, independent of the
+   ``categories`` facet.
 
    **Acceptance Criteria:**
 
    * AC-1: ``jarvis.outlook.tasks.enabled`` SHALL be a boolean setting with
      default ``true``, declared in ``packages/pim-outlook-com/package.json``
      under the ``"Features"`` settings group
-   * AC-2: The Outlook task provider SHALL be registered with ``JarvisPimApi``
+   * AC-2: The Outlook provider registration SHALL offer the ``tasks`` facet
      only when BOTH ``jarvis.outlook.enabled === true`` AND
      ``jarvis.outlook.tasks.enabled === true``
    * AC-3: When either toggle is ``false``, no task COM calls SHALL be made and
-     no Outlook task provider SHALL be registered
+     the Outlook provider SHALL offer no ``tasks`` facet
    * AC-4: Changing ``jarvis.outlook.tasks.enabled`` SHALL take effect
-     immediately without requiring a window reload by dynamically registering
-     or disposing the Outlook task provider through ``JarvisPimApi``
+     immediately without requiring a window reload by re-registering the
+     Outlook provider with the changed facet set through ``JarvisPimApi``
 
 
 .. req:: Categories Feature Sub-Toggle
@@ -129,7 +132,7 @@ Outlook Requirements
    **Description:**
    The ``enthali.jarvis-pim-outlook-com`` extension SHALL provide a boolean
    setting ``jarvis.outlook.categories.enabled`` that controls whether the
-   Outlook category provider is registered with ``JarvisPimApi`` (which in turn
+   Outlook provider registration offers the ``categories`` facet (which in turn
    drives ``jarvis.pim.hasCategoryProviders`` and Categories view visibility in
    ``REQ_PIM_CATVIEW``). It replaces the legacy setting
    ``jarvis.pim.showCategories``, which SHALL no longer exist.
@@ -139,14 +142,137 @@ Outlook Requirements
    * AC-1: ``jarvis.outlook.categories.enabled`` SHALL be a boolean setting with
      default ``false``, declared in ``packages/pim-outlook-com/package.json``
      under the ``"Features"`` settings group
-   * AC-2: The Outlook category provider SHALL be registered with
-     ``JarvisPimApi`` only when BOTH ``jarvis.outlook.enabled === true`` AND
+   * AC-2: The Outlook provider registration SHALL offer the ``categories``
+     facet only when BOTH ``jarvis.outlook.enabled === true`` AND
      ``jarvis.outlook.categories.enabled === true``
    * AC-3: When either toggle is ``false``, no category COM calls SHALL be made
-     and no Outlook category provider SHALL be registered (so the Categories
-     view is not shown unless another category provider is registered)
+     and the Outlook provider SHALL offer no ``categories`` facet (so the
+     Categories view is not shown unless another category provider is
+     registered)
    * AC-4: Changing ``jarvis.outlook.categories.enabled`` SHALL take effect
-     immediately without requiring a window reload by dynamically registering
-     or disposing the Outlook category provider through ``JarvisPimApi``
+     immediately without requiring a window reload by re-registering the
+     Outlook provider with the changed facet set through ``JarvisPimApi``
    * AC-5: The setting ``jarvis.pim.showCategories`` SHALL NOT be declared in
      any manifest; no automatic migration of a previous value SHALL take place
+
+
+.. req:: Outlook Mail Read (COM Bridge)
+   :id: REQ_OLK_MAILREAD
+   :status: implemented
+   :priority: required
+   :links: US_PIM_MAILREAD; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; REQ_OLK_ENABLE
+
+   **Description:**
+   The Outlook COM provider SHALL offer a ``mail`` facet that serves
+   ``jarvis_pim_mail`` and the Actor mail indicators from classic Outlook via
+   COM automation on Windows using PowerShell, with the provider ``id``
+   ``"outlook"``. The facet is offered whenever ``jarvis.outlook.enabled`` is
+   ``true``.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``accounts()`` SHALL return one account per Outlook store that has a
+     default Inbox, with the store display name as ``displayName``; a store
+     without an Inbox SHALL be skipped silently.
+   * AC-2: The scope ``@Inbox`` SHALL map to the default Inbox of the account
+     and any other scope name to the direct child folder of that Inbox with
+     exactly that name; the default Inbox SHALL be located through the default
+     folder constant, never through a localized name.
+   * AC-3: The durable key of a mail SHALL be its ``PR_INTERNET_MESSAGE_ID``;
+     a mail without one SHALL be identified by its ``EntryID`` together with
+     its ``StoreID``. Resolving a Message-ID SHALL search only the Inbox and
+     its direct child folders of the account of the ``ItemRef``; a mail that
+     is not found there, or whose ``EntryID`` no longer resolves, SHALL fail
+     with ``staleRef``.
+   * AC-4: A call without ``background: true`` SHALL start Outlook when it is
+     not running and continue; a call with ``background: true`` SHALL attach to
+     a running Outlook only and fail with ``unavailable`` otherwise.
+   * AC-5: ``getMessage`` SHALL leave the unread state of the mail as it was
+     before the call, restoring it when reading changed it, and no read
+     operation of the facet SHALL change any other state of a mail, folder, or
+     store.
+   * AC-6: A mail whose message class starts with ``IPM.Note.SMIME`` SHALL be
+     recognized before the mail item is opened; ``listMessages`` reports it with
+     status ``needsUserInteraction`` and ``getMessage`` fails with
+     ``needsUserInteraction``, and no PIN dialog SHALL be triggered.
+   * AC-7: Senders and recipients SHALL be resolved to a display name and an
+     SMTP address, including Exchange-internal addresses; timestamps SHALL be
+     ISO-8601 with the local offset; a completed follow-up flag SHALL be
+     reported as ``complete``, never as ``open``; an empty result SHALL be an
+     empty array. A list resolves at most 10 recipients each for ``to`` and
+     ``cc`` of a mail and marks a mail where it cut either list; ``getMessage``
+     resolves all recipients (resolving an Exchange recipient costs about 2.5 ms,
+     and mass mails carry hundreds).
+   * AC-8: An item whose message class is not a mail message (``IPM.Note``
+     family), such as meeting requests and reports, SHALL NOT appear in
+     ``listMessages`` results.
+   * AC-9: Queries SHALL sort and stop early, and the body of a mail SHALL be
+     read only by ``getMessage``.
+   * AC-10: Every input value (scope names, account identifiers, Message-IDs,
+     query values) SHALL reach the PowerShell script as data in an environment
+     variable and SHALL NOT be concatenated into the script text; a Message-ID
+     used in a DASL filter SHALL have its single quotes doubled.
+   * AC-11: COM calls SHALL be made via ``child_process.execFile`` executing
+     PowerShell, with one process per call; a call that exceeds its time limit
+     SHALL fail with ``timeout``, and on a non-Windows platform every call SHALL
+     fail with ``unavailable``.
+
+
+.. req:: Outlook COM Mail Write Operations
+   :id: REQ_OLK_MAILWRITE
+   :status: implemented
+   :priority: required
+   :links: US_PIM_MAILWRITE; REQ_PIM_MAILWRITE; REQ_PIM_MAILTOOL; REQ_OLK_MAILREAD; REQ_OLK_ENABLE
+
+   **Description:**
+   The ``mail`` facet of the Outlook COM provider SHALL implement the write
+   operations of ``REQ_PIM_MAILWRITE`` against classic Outlook through the same
+   COM automation as ``REQ_OLK_MAILREAD``, and SHALL handle the quirks of
+   Outlook writes inside the provider so that Actors need no scripts of their
+   own. The write capabilities are offered together with the facet whenever
+   ``jarvis.outlook.enabled`` is ``true``; there is no separate switch.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Every write operation SHALL resolve its mail as in
+     ``REQ_OLK_MAILREAD`` AC-3 and AC-4 and SHALL check the message class of
+     the mail before opening it; a mail whose message class starts with
+     ``IPM.Note.SMIME`` SHALL fail with ``needsUserInteraction`` without being
+     opened, so that no PIN dialog appears.
+   * AC-2: A property change SHALL be made on a freshly opened item of the
+     mail, saved, and the item SHALL be closed discarding further changes so
+     that a cached Exchange mailbox flushes the change; the provider SHALL then
+     read the mail back and compare it with the requested state, and SHALL
+     fail with ``unavailable`` on a difference.
+   * AC-3: Reading the state back SHALL NOT change the unread state of the
+     mail, and ``setFlag`` SHALL restore the unread state the mail had before
+     the call when the flag change altered it.
+   * AC-4: ``setFlag`` SHALL map open to the marked follow-up state (with the
+     given due date as start and due date), complete to the completed state and
+     clear to no flag; ``getMessage`` and ``listMessages`` report these as
+     ``open``, ``complete`` and ``none`` (``REQ_OLK_MAILREAD`` AC-7).
+   * AC-5: ``assignScope`` SHALL move the mail into the direct child folder of
+     the default Inbox of the account of the mail whose name equals the scope,
+     SHALL never create that folder and SHALL refuse ``@Inbox``. Because a move
+     changes the ``EntryID`` of the mail, the returned ``ref`` SHALL be taken
+     from the moved mail (its Message-ID where present, else its new
+     ``EntryID``). A "message has been changed" conflict SHALL be retried up to
+     three times with a short pause before the call fails with ``unavailable``.
+   * AC-6: ``ensureScope`` SHALL create the scope as a direct child folder of
+     the default Inbox that holds mail items, with exactly the scope name; an
+     existing folder with that name (matched as Outlook matches folder names)
+     SHALL be left untouched.
+   * AC-7: ``createReplyDraft`` SHALL create the reply with Outlook's reply or
+     reply-all of the freshly opened original, put the text above the quoted
+     original as plain text, and save it into the drafts folder. The provider
+     SHALL contain no call that sends a mail and no call that deletes a mail or
+     folder.
+   * AC-8: ``reveal`` SHALL open the mail or draft in an Outlook window, starting
+     Outlook as in ``REQ_OLK_MAILREAD`` AC-4.
+   * AC-9: Every input value, including the reply text, SHALL reach the
+     PowerShell script as data in an environment variable and SHALL NOT be
+     concatenated into the script text (``REQ_OLK_MAILREAD`` AC-10); calls are
+     made one process per call with the time limits of ``REQ_OLK_MAILREAD``
+     AC-11.
+   * AC-10: A write operation SHALL change nothing but the named property of
+     the one mail, the named folder or the one draft it creates.

@@ -884,8 +884,8 @@ Actor Design Specifications
 
 .. spec:: Actor Context Menus
    :id: SPEC_ACTOR_CONTEXTMENU
-   :status: approved
-   :links: REQ_ACTOR_CONTEXTACTIONS; REQ_ACTOR_FILES_TREE; REQ_ACTOR_RECENTFILES; SPEC_ACTOR_TREE; SPEC_ACTOR_FILES; SPEC_ACTOR_RECENTFILES; SPEC_COM_OPEN
+   :status: implemented
+   :links: REQ_ACTOR_CONTEXTACTIONS; REQ_ACTOR_FILES_TREE; REQ_ACTOR_RECENTFILES; SPEC_ACTOR_SESSIONRESET; SPEC_ACTOR_TREE; SPEC_ACTOR_FILES; SPEC_ACTOR_RECENTFILES; SPEC_COM_OPEN
 
    **Description:**
    Right-click menus on Actor nodes, Context file children, and Recent Files
@@ -933,7 +933,7 @@ Actor Design Specifications
         - Group ``clipboard@1..3``
       * - ``jarvisActor``
         - ``jarvis.openActorSession``; ``jarvis.revealInExplorer``, ``jarvis.revealInOS``, ``jarvis.openInTerminal``
-        - ``jarvis.copyPath``, ``jarvis.copyFullPath``
+        - ``jarvis.copyPath``, ``jarvis.copyFullPath``; group ``session@9`` (after the clipboard group): ``jarvis.resetActorSession`` (``SPEC_ACTOR_SESSIONRESET``)
       * - ``jarvisActorFile`` / ``jarvisActorFile:transcript`` (``viewItem =~ /^jarvisActorFile(:|$)/``)
         - ``jarvis.openActorFile``
         - ``jarvis.copyPath``, ``jarvis.copyFullPath``, ``jarvis.copyFileName``
@@ -943,7 +943,7 @@ Actor Design Specifications
 
    Titles: "Open", "Open With...", "Reveal in Explorer", "Reveal in File
    Explorer", "Open in Terminal", "Copy Path", "Copy Full Path", "Copy File
-   Name". Categories, day nodes, and folders have no context menu.
+   Name", "Delete Chat Session...". Categories, day nodes, and folders have no context menu.
 
    **Acceptance Criteria:**
 
@@ -951,6 +951,75 @@ Actor Design Specifications
    * AC-2: Reveal, Terminal and both Copy Path commands on an Actor node act
      on the Actor folder.
    * AC-3: None of these commands appears in the Command Palette.
+
+
+.. spec:: Reset an Actor's Chat
+   :id: SPEC_ACTOR_SESSIONRESET
+   :status: implemented
+   :links: REQ_ACTOR_SESSIONRESET; SPEC_ACTOR_CONTEXTMENU; SPEC_ACTOR_TREE; SPEC_COM_BINDING; SPEC_COM_OPEN; SPEC_COM_STATE; SPEC_COM_CLIENTMODULE
+
+   **Description:**
+   The command ``jarvis.resetActorSession`` is registered in ``extension.ts``
+   with the other Actor-node commands (``SPEC_ACTOR_CONTEXTMENU``), takes an
+   ``ActorNode`` and runs the steps below. The AHP calls sit in the client
+   (``SPEC_COM_BINDING`` "Disposing the chat of an Actor"); the command holds no
+   session state of its own and keeps the extension free of RPC details.
+
+   **Steps:**
+
+   .. code-block:: typescript
+
+      async (n: ActorNode) => {
+          const actor = scanner.getActor(n.id);
+          if (!actor) { return; }
+          if (!client.isConnected()) { info('Jarvis: not connected to the Agent Host'); return; }     // AC-8
+          const sessions = await client.findActorChatSessions(actor.name, workingFolderOf(actor));  // addresses; archived ones too
+          if (sessions.length === 0) { info(`Jarvis: ${actor.name} has no chat`); return; }  // AC-8
+          const busy = ['working', 'waiting'].includes(activity.stateOf(actor.id));
+          const ok = await window.showWarningMessage(
+              `Delete the chat of "${actor.name}"?` + (sessions.length > 1 ? ` (${sessions.length} sessions)` : '') +
+              (busy ? ' The Actor is busy; its running turn is lost.' : ''),
+              { modal: true, detail: 'The Actor, its files and queued messages stay.' }, 'Delete Chat');
+          if (ok !== 'Delete Chat') { return; }                                // AC-2: nothing changed
+          await closeTabsOf(sessions);                                         // AC-3
+          await client.disposeChatSessions(actor.address ?? actor.name, sessions);  // AC-4, AC-5; throws with the reason on failure
+          actorTree.refresh();                                                 // AC-5
+      }
+
+   **Closing tabs:** ``closeTabsOf`` reads ``vscode.window.tabGroups.all`` and
+   closes with ``tabGroups.close`` every tab whose ``tab.input.uri.toString()``
+   equals the editor address ``agent-host-<provider>:/<id>`` of one of the
+   sessions (the same derivation as ``SPEC_COM_OPEN`` step 2); a tab label is never
+   used. A tab that is not there is no error. The tabs close before the
+   sessions are disposed, so no read-only tab of a gone session remains.
+
+   **Errors:** ``disposeChatSessions`` disposes every session it is given, also
+   after one fails, and throws once at the end with the first reason. The command
+   shows that reason as an error notification. The client's own failure is logged
+   by ``SPEC_COM_LOGGING``.
+
+   **Scope:** the command reads the Actor only for its name, working folder and
+   state; it writes no file of the Actor and does not touch the Inbox
+   (``REQ_ACTOR_SESSIONRESET`` AC-6). After the reset the next ``Open`` runs
+   ``SPEC_COM_OPEN`` step 1 and creates a new chat because the lookup finds none.
+
+   **Residual (USER REVIEW REQUIRED):** every session that matches the name and
+   working folder of the Actor is deleted, not only the one the lookup would pick,
+   because a surviving older session would be found again and the Actor would not
+   start afresh. The confirmation names the count when it is more than one. The
+   deletion cannot be undone.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The confirmation precedes every other effect, and its text differs
+     when the state of the Actor is Working or Waiting.
+   * AC-2: Tabs are closed by comparing the editor address of the tab, not
+     the label; a tab of another Actor stays open.
+   * AC-3: With two sessions of the same name and folder, both are disposed and
+     the next ``Open`` creates one new chat.
+   * AC-4: When one disposal fails, the others still run and the command shows
+     the first reason.
+   * AC-5: No file of the Actor and no queued message changes.
 
 
 .. spec:: Actor Creation

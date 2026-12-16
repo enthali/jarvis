@@ -3,14 +3,17 @@
 
 import * as vscode from 'vscode';
 import type { JarvisCoreApi } from 'jarvis-core';
-import type { IMailProvider } from './IMailProvider';
+import type { PimProvider } from './api';
 
 type Kind = 'flag' | 'mail';
+interface ProviderState { unread: number; flagged: boolean }
 export interface MailStatusLog { warn(message: string): void; debug?(message: string): void; }
 
 export class ActorMailStatus implements vscode.Disposable {
     private readonly _held = new Map<string, { kind: Kind; indicator: vscode.Disposable }>();
-    private readonly _providers: IMailProvider[] = [];
+    private readonly _providers: PimProvider[] = [];
+    // Last successful result of each provider by Actor name; a failed read reuses it.
+    private readonly _last = new Map<PimProvider, Map<string, ProviderState>>();
     private readonly _subscription: vscode.Disposable | undefined;
     private readonly _api: JarvisCoreApi | undefined;
     private _running = false;
@@ -28,15 +31,17 @@ export class ActorMailStatus implements vscode.Disposable {
         if (initialRead) { void this._read(); }
     }
 
-    addProvider(provider: IMailProvider): void {
+    addProvider(provider: PimProvider): void {
+        if (!provider.mail) { return; }
         this._providers.push(provider);
         this.requestRead();
     }
 
-    removeProvider(provider: IMailProvider): boolean {
+    removeProvider(provider: PimProvider): boolean {
         const index = this._providers.indexOf(provider);
         if (index < 0) { return false; }
         this._providers.splice(index, 1);
+        this._last.delete(provider);
         this._generation++;
         if (this._providers.length === 0 && this._api) {
             this._reconcile(this._api, new Map());
@@ -91,33 +96,46 @@ export class ActorMailStatus implements vscode.Disposable {
 
         const desired = new Map<string, Kind>();
         const matched = new Set<string>();
-        let providerFolders = 0;
+        let providerScopes = 0;
         let checkedMissing = false;
         const started = Date.now();
-        for (const provider of this._providers) {
-            let folders;
+        for (const provider of [...this._providers]) {
+            const mail = provider.mail;
+            if (!mail) { continue; }
+            const previous = this._last.get(provider);
+            let current: Map<string, ProviderState> | undefined;
             try {
-                folders = await provider.readActorMail(candidates.map(actor => actor.name));
+                const statuses = await mail.getScopeStatus(candidates.map(actor => actor.name), { background: true });
+                current = new Map();
+                for (const status of statuses) {
+                    providerScopes++;
+                    if (!status.checked) { checkedMissing = true; }
+                    // A skipped or failed flag lookup keeps the flag state this provider last reported.
+                    const flagged = status.checked ? status.flagged : previous?.get(status.scope)?.flagged ?? false;
+                    current.set(status.scope, { unread: status.unread, flagged });
+                }
             } catch (err) {
                 const reason = err instanceof Error ? err.message : String(err);
-                this._log.warn(`[Mail] ${provider.source} read failed: ${reason}`);
-                continue;
+                this._log.warn(`[Mail] ${provider.id} read failed: ${reason}`);
             }
-            providerFolders += folders.length;
-            checkedMissing ||= folders.some(folder => !folder.checked);
+            if (generation === this._generation && current && this._providers.includes(provider)) {
+                this._last.set(provider, current);
+            }
+            const state = current ?? previous;
+            if (!state) { continue; }
             for (const actor of candidates) {
-                const folder = folders.find(candidate => candidate.name === actor.name);
-                if (!folder) { continue; }
+                const entry = state.get(actor.name);
+                if (!entry) { continue; }
                 matched.add(actor.id);
-                if (folder.flagged) { desired.set(actor.id, 'flag'); }
-                else if (folder.unread > 0 && desired.get(actor.id) !== 'flag') { desired.set(actor.id, 'mail'); }
+                if (entry.flagged) { desired.set(actor.id, 'flag'); }
+                else if (entry.unread > 0 && desired.get(actor.id) !== 'flag') { desired.set(actor.id, 'mail'); }
             }
         }
         if (this._disposed || generation !== this._generation) { return; }
         if (checkedMissing) {
             this._log.warn('[Mail] flag lookup skipped or failed for at least one folder; unread still shown');
         }
-        this._debug(`[Mail] read: candidates=${candidates.length} inboxFolders=${providerFolders} matched=${matched.size} indicators=${desired.size} (flag=${[...desired.values()].filter(kind => kind === 'flag').length}) elapsed=${Date.now() - started} ms`);
+        this._debug(`[Mail] read: candidates=${candidates.length} scopes=${providerScopes} matched=${matched.size} indicators=${desired.size} (flag=${[...desired.values()].filter(kind => kind === 'flag').length}) elapsed=${Date.now() - started} ms`);
         this._reconcile(api, desired);
     }
 

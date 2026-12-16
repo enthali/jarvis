@@ -56,7 +56,7 @@ describe('REQ_FLOW_REQUEUE AC-4/AC-5: requeue shows a notification', () => {
                 postMessage: (m: { type?: string; ok?: boolean }) => { posted.push(m); return Promise.resolve(true); },
                 onDidReceiveMessage: (fn: (m: unknown) => void) => { handler = fn; return { dispose() {} }; },
             },
-            onDidDispose: () => ({ dispose() {} }), reveal() {}, visible: true,
+            onDidDispose: () => ({ dispose() {} }), onDidChangeViewState: () => ({ dispose() {} }), reveal() {}, visible: true,
         };
         Object.assign(vscode.window, {
             createWebviewPanel: vi.fn(() => panel),

@@ -1,16 +1,19 @@
-// Implementation: SPEC_MOD_FLOW_PKG, SPEC_FLOW_WEBVIEW, SPEC_FLOW_ACTORCLICK, SPEC_FLOW_LOGVIEWER, SPEC_FLOW_REQUEUE
+// Implementation: SPEC_MOD_FLOW_PKG, SPEC_FLOW_WEBVIEW, SPEC_FLOW_ARCHIVEWATCH, SPEC_FLOW_ACTORCLICK, SPEC_FLOW_LOGVIEWER, SPEC_FLOW_REQUEUE
 // Requirements: REQ_FLOW_PACKAGE, REQ_FLOW_WEBVIEWPANEL, REQ_FLOW_ACTORCLICK, REQ_FLOW_LOGVIEWER, REQ_FLOW_REQUEUE
 
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { loadFlowData, loadMessageLogEntries, DEFAULT_CAP } from './dataService';
+import { createArchiveFeed, ArchiveFeed } from './archiveFeed';
+import { createLoadGate, LoadGate } from './loadGate';
 import { requeueToInbox, QueuedMessageCopy } from './requeueService';
+import type { FlowData } from './types';
 import type { JarvisCoreApi } from 'jarvis-core';
 
 const FLOW_VIEWTYPE = 'jarvisMessageFlow';
 const LOGVIEWER_VIEWTYPE = 'jarvisMessageLog';
 const DOCS_COLUMN = vscode.ViewColumn.Two; // aka "Content" column (SPEC_MSG_EDITORPLACEMENT)
-const POLL_MS = 5000; // SPEC_FLOW_WEBVIEW AC-2
+const EMPTY_FLOW: FlowData = { nodes: [], edges: [], entries: [] };
 
 /** <workspaceRoot>/.jarvis/messages/archive — the audit trail the diagram and the log viewer read (SPEC_FLOW_DATASERVICE). */
 let coreApi: Pick<JarvisCoreApi, 'resolveWorkspaceRoot'> | undefined;
@@ -20,20 +23,10 @@ function resolveWorkspaceRoot(): string | undefined {
     return coreApi?.resolveWorkspaceRoot?.() ?? fallback;
 }
 
-function rootKey(root: string | undefined): string | undefined {
-    if (!root) { return undefined; }
-    return process.platform === 'win32' ? path.normalize(root).toLowerCase() : path.normalize(root);
-}
-
 function onDidChangeWorkspaceFolders(listener: () => void): vscode.Disposable {
     return typeof vscode.workspace.onDidChangeWorkspaceFolders === 'function'
         ? vscode.workspace.onDidChangeWorkspaceFolders(listener)
         : new vscode.Disposable(() => {});
-}
-
-function resolveArchiveDir(): string | undefined {
-    const root = resolveWorkspaceRoot();
-    return root ? path.join(root, '.jarvis', 'messages', 'archive') : undefined;
 }
 
 /** <workspaceRoot>/.jarvis/messages/inbox — where a requeued message goes (SPEC_FLOW_REQUEUE). */
@@ -115,60 +108,76 @@ function makeOpenMessageFlow(
     log: vscode.LogOutputChannel
 ): { open: () => void; deserialize: vscode.WebviewPanelSerializer } {
     let panel: vscode.WebviewPanel | undefined;
-    let pollHandle: ReturnType<typeof setInterval> | undefined;
+    let feed: ArchiveFeed | undefined;
+    let gate: LoadGate | undefined;
     let currentCap = DEFAULT_CAP; // SPEC_FLOW_LOADMORE, SPEC_FLOW_WEBVIEW
-    let lastRoot: string | undefined;
+    let pendingReset = false;
 
-    function postData(reset = false): void {
-        if (!panel) { return; }
-        const archiveDir = resolveArchiveDir();
-        const payload = archiveDir ? loadFlowData(archiveDir, currentCap) : { nodes: [], edges: [], entries: [] };
-        panel.webview.postMessage({ type: 'data', payload, reset });
+    async function postData(isCurrent: () => boolean): Promise<void> {
+        const reset = pendingReset;
+        pendingReset = false;
+        const payload = feed?.cache ? await loadFlowData(feed.cache, currentCap) : EMPTY_FLOW;
+        if (isCurrent() && panel) {
+            panel.webview.postMessage({ type: 'data', payload, reset });
+        } else if (reset) {
+            pendingReset = true;
+        }
     }
 
     function attach(restored: vscode.WebviewPanel): void {
-        lastRoot = rootKey(resolveWorkspaceRoot());
         currentCap = DEFAULT_CAP; // reset cap on new panel creation
+        pendingReset = false;
         panel = restored;
         panel.webview.options = {
             enableScripts: true,
             localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'out')],
         };
         panel.webview.html = renderHtml(panel.webview, context.extensionUri);
+        const activeFeed = feed = createArchiveFeed({ resolveRoot: resolveWorkspaceRoot });
+        const activeGate = gate = createLoadGate(
+            isCurrent => postData(isCurrent),
+            () => panel?.visible === true,
+            e => log.warn(`[Flow] load failed: ${e}`)
+        );
+        const changeSubscription = activeFeed.onDidChange(() => activeGate.request());
         const workspaceSubscription = onDidChangeWorkspaceFolders(() => {
-            const nextRoot = rootKey(resolveWorkspaceRoot());
-            const reset = nextRoot !== lastRoot;
-            lastRoot = nextRoot;
-            if (reset) { currentCap = DEFAULT_CAP; }
-            postData(reset);
+            if (activeFeed.rebind()) {
+                currentCap = DEFAULT_CAP;
+                pendingReset = true;
+                activeGate.invalidate();
+            }
+            activeGate.request();
         });
 
         panel.webview.onDidReceiveMessage(msg => {
-            if (msg?.type === 'actorClick' && typeof msg.name === 'string') {
+            if (msg?.type === 'ready') {
+                activeGate.request(); // REQ_FLOW_WEBVIEWPANEL AC-9: the first and every later push
+            } else if (msg?.type === 'actorClick' && typeof msg.name === 'string') {
                 handleActorClick(msg.name).catch(e => log.warn(`[Flow] actorClick failed: ${e}`));
             } else if (msg?.type === 'increaseCap') {
                 // SPEC_FLOW_LOADMORE AC-1: increase cap by 30, immediate reload + push
                 currentCap += 30;
                 log.info(`[Flow] cap increased to ${currentCap}`);
-                postData();
+                activeGate.request();
             }
         });
 
+        panel.onDidChangeViewState(() => { if (panel?.visible) { activeGate.request(); } });
         panel.onDidDispose(() => {
             panel = undefined;
+            changeSubscription.dispose();
             workspaceSubscription.dispose();
-            if (pollHandle) { clearInterval(pollHandle); pollHandle = undefined; }
+            activeGate.dispose();
+            activeFeed.dispose();
+            feed = undefined;
+            gate = undefined;
         });
-
-        pollHandle = setInterval(() => {
-            if (panel?.visible) { postData(); }
-        }, POLL_MS);
-        postData();
     }
 
     const open = (): void => {
         if (panel) {
             panel.reveal(DOCS_COLUMN);
+            gate?.request(); // catches up on anything a missed notification left behind
             return;
         }
         const created = vscode.window.createWebviewPanel(
@@ -233,49 +242,67 @@ function makeOpenMessageLog(
     log: vscode.LogOutputChannel
 ): { open: () => void; deserialize: vscode.WebviewPanelSerializer } {
     let panel: vscode.WebviewPanel | undefined;
-    let pollHandle: ReturnType<typeof setInterval> | undefined;
-    let lastRoot: string | undefined;
+    let feed: ArchiveFeed | undefined;
+    let gate: LoadGate | undefined;
+    let paused = false; // true between 'scrolledDown' and the next 'atTop'/'ready'
+    let pendingReset = false;
 
-    function postData(reset = false): void {
-        if (!panel) { return; }
-        const archiveDir = resolveArchiveDir();
-        const entries = archiveDir ? loadMessageLogEntries(archiveDir) : [];
-        panel.webview.postMessage({ type: 'logData', payload: entries, reset });
+    async function postData(isCurrent: () => boolean): Promise<void> {
+        const reset = pendingReset;
+        pendingReset = false;
+        const entries = feed?.cache ? await loadMessageLogEntries(feed.cache) : [];
+        if (isCurrent() && panel) {
+            panel.webview.postMessage({ type: 'logData', payload: entries, reset });
+        } else if (reset) {
+            pendingReset = true;
+        }
     }
 
     function attach(restored: vscode.WebviewPanel): void {
-        lastRoot = rootKey(resolveWorkspaceRoot());
+        paused = false;
+        pendingReset = false;
         panel = restored;
         panel.webview.options = {
             enableScripts: true,
             localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'out')],
         };
         panel.webview.html = renderLogViewerHtml(panel.webview, context.extensionUri);
+        const activeFeed = feed = createArchiveFeed({ resolveRoot: resolveWorkspaceRoot });
+        const activeGate = gate = createLoadGate(
+            isCurrent => postData(isCurrent),
+            () => panel?.visible === true && !paused,
+            e => log.warn(`[Flow] load failed: ${e}`)
+        );
+        const changeSubscription = activeFeed.onDidChange(() => activeGate.request());
         const workspaceSubscription = onDidChangeWorkspaceFolders(() => {
-            const nextRoot = rootKey(resolveWorkspaceRoot());
-            const reset = nextRoot !== lastRoot;
-            lastRoot = nextRoot;
-            if (reset && !pollHandle) {
-                pollHandle = setInterval(() => { if (panel?.visible) { postData(); } }, POLL_MS);
+            if (activeFeed.rebind()) {
+                paused = false;
+                pendingReset = true;
+                activeGate.invalidate();
             }
-            postData(reset);
+            activeGate.request();
         });
         panel.onDidDispose(() => {
             panel = undefined;
+            changeSubscription.dispose();
             workspaceSubscription.dispose();
-            if (pollHandle) { clearInterval(pollHandle); pollHandle = undefined; }
+            activeGate.dispose();
+            activeFeed.dispose();
+            feed = undefined;
+            gate = undefined;
         });
 
         panel.webview.onDidReceiveMessage(msg => {
-            if (msg?.type === 'atTop') {
-                // AC-7a/AC-7c \u2014 (re)start polling, refresh immediately
-                if (!pollHandle) {
-                    postData();
-                    pollHandle = setInterval(() => { if (panel?.visible) { postData(); } }, POLL_MS);
-                }
+            if (msg?.type === 'ready') {
+                // REQ_FLOW_LOGVIEWER AC-15: a (re)loaded webview starts at the top
+                paused = false;
+                activeGate.request();
+            } else if (msg?.type === 'atTop') {
+                // AC-7a/AC-7c: resume updates, one immediate refresh
+                if (paused) { paused = false; activeGate.request(); }
             } else if (msg?.type === 'scrolledDown') {
-                // AC-7b \u2014 pause polling, freeze current list
-                if (pollHandle) { clearInterval(pollHandle); pollHandle = undefined; }
+                // AC-7b: pause updates, freeze current list
+                paused = true;
             } else if (msg?.type === 'requeue') {
                 handleRequeue(msg.entry, log)
                     .then(ok => panel?.webview.postMessage({ type: 'requeueResult', ok }))
@@ -286,13 +313,13 @@ function makeOpenMessageLog(
             }
         });
 
-        postData();
-        pollHandle = setInterval(() => { if (panel?.visible) { postData(); } }, POLL_MS);
+        panel.onDidChangeViewState(() => { if (panel?.visible && !paused) { activeGate.request(); } });
     }
 
     const open = (): void => {
         if (panel) {
             panel.reveal(DOCS_COLUMN);
+            if (!paused) { gate?.request(); }
             return;
         }
         const created = vscode.window.createWebviewPanel(

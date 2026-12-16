@@ -1,0 +1,530 @@
+// Implementation: SPEC_OLK_MAILREAD, SPEC_OLK_MAILWRITE
+// Requirements: REQ_OLK_MAILREAD, REQ_OLK_MAILWRITE
+
+import type {
+    CallOptions, EnsureScopeParams, EnsureScopeResult, ItemRef, MailAddress, MailFlagChange, MailMessage, MailQuery,
+    MailScopeInfo, MailSummary, PimAccount, ReplyDraftParams,
+} from 'jarvis-pim';
+import { ATTACH_SNIPPET, execPowershell, PimError, timeoutFor, type Log } from './ComRunner';
+
+export const INBOX_SCOPE = '@Inbox';
+export const PROVIDER_ID = 'outlook';
+const PREVIEW_MAX = 300;
+const RECIPIENT_CAP = 10;
+
+/**
+ * Shared PowerShell helpers. Every input arrives as JSON in JARVIS_PIM_INPUT; nothing is concatenated
+ * into script text (SPEC_OLK_MAILREAD). The read scripts only read: the one write is restoring UnRead (see GET).
+ */
+const PRELUDE = `
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$ErrorActionPreference = 'Stop'
+$in = ConvertFrom-Json $env:JARVIS_PIM_INPUT
+$background = [bool]$in.background
+${ATTACH_SNIPPET}
+$ns = $ol.Session
+$MSGID = 'http://schemas.microsoft.com/mapi/proptag/0x1035001F'
+function Key($it) { if ($it.EntryID) { [string]$it.EntryID } else { [string]$it.Subject + "|" + (Iso $it.ReceivedTime) } }    # S/MIME items can have an empty EntryID
+function Iso($d) { ([DateTimeOffset]$d).ToString('o') }
+$addrCache = @{}
+# Resolving an Exchange address entry is slow, so repeated senders and recipients are answered from a per-call cache
+function Addr($key, $resolve) {
+    if ($key -and $addrCache.ContainsKey($key)) { return $addrCache[$key] }
+    $res = & $resolve
+    if ($key) { $addrCache[$key] = $res }
+    $res
+}
+function Smtp($ae, $fallback) {
+    try {
+        if ($ae -and $ae.Type -eq 'EX') {
+            $u = $ae.GetExchangeUser()
+            if ($u -and $u.PrimarySmtpAddress) { return [string]$u.PrimarySmtpAddress }
+        }
+        if ($ae -and $ae.Address) { return [string]$ae.Address }
+    } catch { }
+    if ($fallback -and $fallback -match '@') { return [string]$fallback }
+    return ''
+}
+# PR_SMTP_ADDRESS through the property accessor is several times cheaper than resolving the address entry
+function RecipientSmtp($r) {
+    try { $p = [string]$r.PropertyAccessor.GetProperty('http://schemas.microsoft.com/mapi/proptag/0x39FE001E'); if ($p) { return $p } } catch { }
+    Smtp $r.AddressEntry $r.Address
+}
+function InboxOf($store) { try { $store.GetDefaultFolder(6) } catch { $null } }    # olFolderInbox
+function Stores($account) {
+    foreach ($s in $ns.Stores) {
+        if ($account -and $s.StoreID -ne $account) { continue }
+        if (InboxOf $s) { $s }
+    }
+}
+function Folders($inbox, $scope) {
+    if ($scope -eq '@Inbox') { return ,$inbox }
+    if ($scope) {
+        try { return ,$inbox.Folders.Item($scope) } catch { return @() }
+    }
+    $all = @($inbox)
+    foreach ($f in $inbox.Folders) { $all += $f }
+    return $all
+}
+`;
+
+const ITEM_FIELDS = `
+function Summary($it, $store, $withBody) {
+    $class = [string]$it.MessageClass
+    $secure = $class -like 'IPM.Note.SMIME*' -or $class -like 'IPM.Note.Secure*'
+    $mid = ''
+    try { $mid = [string]$it.PropertyAccessor.GetProperty($MSGID) } catch { }
+    # A protected mail can lack both ids; 's:' keeps such mails apart and get reports them as needing the User
+    $ref = if ($mid) { 'm:' + $mid } elseif ($it.EntryID) { 'e:' + $it.EntryID } elseif ($secure) { 's:' + (Key $it) } else { 'e:' }
+    $o = [ordered]@{
+        entryId = [string]$it.EntryID
+        account = [string]$store.StoreID
+        accountName = [string]$store.DisplayName
+        id = $ref
+        subject = [string]$it.Subject
+        received = (Iso $it.ReceivedTime)
+        unread = [bool]$it.UnRead
+        flag = 'none'
+        dueDate = $null
+        status = 'ok'
+        preview = ''
+        body = ''
+        from = $null
+        to = @()
+        cc = @()
+        recipientsTruncated = $false
+    }
+    if ($it.FlagStatus -eq 2) {
+        $o.flag = 'open'
+        try { if ($it.TaskDueDate.Year -lt 4000) { $o.dueDate = $it.TaskDueDate.ToString('yyyy-MM-dd') } } catch { }
+    } elseif ($it.FlagStatus -eq 1) { $o.flag = 'complete' }
+    if ($secure) { $o.status = 'needsUserInteraction'; return [pscustomobject]$o }
+    $o.from = [pscustomobject]@{ name = [string]$it.SenderName; address = (Addr ([string]$it.SenderEmailAddress) { Smtp $it.Sender $it.SenderEmailAddress }) }
+    $to = @(); $cc = @()
+    $cap = if ($withBody) { [int]::MaxValue } else { ${RECIPIENT_CAP} }    # list cuts long recipient lists; resolving each costs ~2.5 ms
+    # Walking hundreds of recipients is slow; the display strings tell how many there are and when to stop
+    $toWant = $cap; $ccWant = $cap
+    if (-not $withBody) {
+        $toN = if ($it.To) { @(([string]$it.To) -split ';').Count } else { 0 }
+        $ccN = if ($it.CC) { @(([string]$it.CC) -split ';').Count } else { 0 }
+        if ($toN -gt $cap -or $ccN -gt $cap) { $o.recipientsTruncated = $true }
+        $toWant = [Math]::Min($cap, $toN); $ccWant = [Math]::Min($cap, $ccN)
+    }
+    foreach ($r in $it.Recipients) {
+        if (-not $withBody -and $to.Count -ge $toWant -and $cc.Count -ge $ccWant) { break }
+        $type = $r.Type
+        if (($type -eq 1 -and $to.Count -ge $cap) -or ($type -eq 2 -and $cc.Count -ge $cap)) { continue }
+        if ($type -ne 1 -and $type -ne 2) { continue }
+        $a = [pscustomobject]@{ name = [string]$r.Name; address = (Addr ([string]$r.Address) { RecipientSmtp $r }) }
+        if ($type -eq 1) { $to += $a } else { $cc += $a }
+    }
+    $o.to = $to; $o.cc = $cc
+    $text = [string]$it.Body
+    if ($withBody) { $o.body = $text }
+    $head = if ($text.Length -gt ${PREVIEW_MAX} * 4) { $text.Substring(0, ${PREVIEW_MAX} * 4) } else { $text }    # whitespace-heavy bodies need a longer head than the preview
+    $o.preview = ($head -replace '\\s+', ' ').Trim()
+    if ($o.preview.Length -gt ${PREVIEW_MAX}) { $o.preview = $o.preview.Substring(0, ${PREVIEW_MAX}) }
+    [pscustomobject]$o
+}
+`;
+
+const LIST_SCRIPT = `${PRELUDE}${ITEM_FIELDS}
+$limit = [int]$in.limit
+$since = if ($in.since) { [DateTime]::Parse($in.since) } else { $null }
+$filtered = [bool]($in.unread -or $in.openFlag)
+$cand = @()
+$flaggedOut = @()
+$work = @()
+foreach ($store in @(Stores $in.account)) {
+    $inbox = InboxOf $store
+    if ($in.scope -and $in.scope -ne '@Inbox') {
+        $known = $false
+        foreach ($f in $inbox.Folders) { if ($f.Name -eq $in.scope) { $known = $true } }
+        if (-not $known) { continue }    # a scope without a folder lists nothing
+    }
+    foreach ($folder in @(Folders $inbox $in.scope)) {
+        $seen = @{}
+        if ($in.openFlag) {
+            # Open flags are never cut by limit, so they are read through a server-side restriction without scanning the folder
+            $flagged = $folder.Items.Restrict('[FlagStatus] >= 2')    # '= 2' matches nothing on some stores
+            foreach ($it in $flagged) {
+                if ($it.MessageClass -notlike 'IPM.Note*') { continue }
+                if ($since -and $it.ReceivedTime -lt $since) { continue }
+                $seen[(Key $it)] = $true
+                $flaggedOut += Summary $it $store $false
+            }
+        }
+        # Restricting to mail keeps non-mail items out of the folder counts the cutoff below relies on
+        $items = @(); if ($in.unread) { $items = $folder.Items.Restrict('[UnRead] = true') } elseif (-not $filtered) { $items = $folder.Items }
+        if ($items.Count -gt 0) { $items = $items.Restrict('@SQL="http://schemas.microsoft.com/mapi/proptag/0x001A001F" like ''IPM.Note%'''); }
+        if ($items.Count -gt 0) {
+            $items.Sort('[ReceivedTime]', $true)
+            $work += [pscustomobject]@{ Store = $store; Items = $items; Seen = $seen }
+        }
+    }
+}
+# The limit-th newest item of a folder bounds the cutoff: nothing older can be among the newest $limit overall
+$cutoff = $null
+foreach ($w in $work) {
+    if ($w.Items.Count -lt $limit) { continue }
+    $edge = $w.Items.Item($limit).ReceivedTime
+    if (-not $cutoff -or $edge -gt $cutoff) { $cutoff = $edge }
+}
+foreach ($w in $work) {
+    $kept = 0
+    foreach ($it in $w.Items) {
+        if ($kept -ge $limit) { break }
+        $time = $it.ReceivedTime
+        if ($since -and $time -lt $since) { break }
+        if ($cutoff -and $time -lt $cutoff) { break }
+        if ($w.Seen.Count -gt 0 -and $w.Seen.ContainsKey((Key $it))) { continue }
+        $cand += [pscustomobject]@{ Item = $it; Store = $w.Store; Time = $time }
+        $kept++
+    }
+}
+# Only the newest $limit other candidates pay for recipients and preview
+$out = @($flaggedOut)
+foreach ($c in @($cand | Sort-Object Time -Descending | Select-Object -First $limit)) { $it = $c.Item; $store = $c.Store; $out += Summary $it $store $false }
+ConvertTo-Json -InputObject @($out) -Depth 6 -Compress
+`;
+
+const GET_SCRIPT = `${PRELUDE}${ITEM_FIELDS}
+$store = $null
+foreach ($s in $ns.Stores) { if ($s.StoreID -eq $in.account) { $store = $s } }
+if (-not $store) { throw 'PIM:staleRef' }
+$item = $null
+if ($in.id.StartsWith('s:')) { throw 'PIM:needsUserInteraction' }
+if ($in.id.StartsWith('e:')) {
+    try { $item = $ns.GetItemFromID($in.id.Substring(2), $store.StoreID) } catch { throw 'PIM:staleRef' }
+} elseif ($in.id.StartsWith('m:')) {
+    $mid = $in.id.Substring(2).Replace("'", "''")
+    $inbox = InboxOf $store
+    if (-not $inbox) { throw 'PIM:staleRef' }
+    foreach ($folder in @(Folders $inbox $null)) {
+        $hit = $folder.Items.Find('@SQL="' + $MSGID + '" = ''' + $mid + '''')
+        if ($hit) { $item = $hit; break }
+    }
+}
+if (-not $item) { throw 'PIM:staleRef' }
+if (([string]$item.MessageClass) -like 'IPM.Note.SMIME*' -or ([string]$item.MessageClass) -like 'IPM.Note.Secure*') { throw 'PIM:needsUserInteraction' }
+$wasUnread = [bool]$item.UnRead
+$result = Summary $item $store $true
+if ([bool]$item.UnRead -ne $wasUnread) { $item.UnRead = $wasUnread; $item.Save() }    # reading must not mark the mail read
+ConvertTo-Json -InputObject $result -Depth 6 -Compress
+`;
+
+const SCOPES_SCRIPT = `${PRELUDE}
+$store = $null
+foreach ($s in $ns.Stores) { if ($s.StoreID -eq $in.account) { $store = $s } }
+if (-not $store) { throw 'PIM:notFound' }
+$inbox = InboxOf $store
+if (-not $inbox) { throw 'PIM:notFound' }
+$names = @('@Inbox')
+foreach ($f in $inbox.Folders) { $names += [string]$f.Name }
+ConvertTo-Json -InputObject @($names) -Compress
+`;
+
+const ACCOUNTS_SCRIPT = `${PRELUDE}
+$list = @(foreach ($s in @(Stores $null)) { [pscustomobject]@{ id = [string]$s.StoreID; displayName = [string]$s.DisplayName } })
+ConvertTo-Json -InputObject @($list) -Compress
+`;
+
+/**
+ * Write scripts (SPEC_OLK_MAILWRITE). Every input arrives as JSON in JARVIS_PIM_INPUT, never in the script text.
+ * Each change is made on a freshly opened item, saved and closed discarding, then read back and compared.
+ */
+const WRITE_HELPERS = `
+function StoreOf($id) { foreach ($s in $ns.Stores) { if ($s.StoreID -eq $id) { return $s } }; throw 'PIM:staleRef' }
+function Protected($it) { $c = [string]$it.MessageClass; $c -like 'IPM.Note.SMIME*' -or $c -like 'IPM.Note.Secure*' }
+function Fresh($entryId, $store) {
+    if (-not $entryId) { throw 'PIM:staleRef' }
+    try { $ns.GetItemFromID($entryId, $store.StoreID) } catch { throw 'PIM:staleRef' }
+}
+# Resolves the mail of a ref and refuses a protected mail before anything else touches it
+function Locate($store, $id) {
+    $item = $null
+    if ($id.StartsWith('s:')) { throw 'PIM:needsUserInteraction' }
+    if ($id.StartsWith('e:')) {
+        $item = Fresh $id.Substring(2) $store
+    } elseif ($id.StartsWith('m:')) {
+        $mid = $id.Substring(2).Replace("'", "''")
+        $inbox = InboxOf $store
+        if (-not $inbox) { throw 'PIM:staleRef' }
+        foreach ($folder in @(Folders $inbox $null)) {
+            $hit = $folder.Items.Find('@SQL="' + $MSGID + '" = ''' + $mid + '''')
+            if ($hit) { $item = $hit; break }
+        }
+    }
+    if (-not $item) { throw 'PIM:staleRef' }
+    if (Protected $item) { throw 'PIM:needsUserInteraction' }
+    $item
+}
+function FlagName($status) { if ($status -eq 2) { 'open' } elseif ($status -eq 1) { 'complete' } else { 'none' } }
+`;
+
+const PROPERTY_SCRIPT = `${PRELUDE}${ITEM_FIELDS}${WRITE_HELPERS}
+$store = StoreOf $in.account
+$found = Locate $store $in.id
+$entry = [string]$found.EntryID
+$wasFlag = FlagName $found.FlagStatus
+$it = Fresh $entry $store
+$wasUnread = [bool]$it.UnRead
+if ($in.op -eq 'setRead') {
+    $it.UnRead = -not [bool]$in.read
+} elseif ($in.flag -eq 'open') {
+    $it.FlagStatus = 2
+    if ($in.dueDate) {
+        $due = [DateTime]::ParseExact([string]$in.dueDate, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+        $it.TaskStartDate = $due
+        $it.TaskDueDate = $due
+    }
+} elseif ($in.flag -eq 'complete') {
+    $it.FlagStatus = 1
+} else {
+    $it.ClearTaskFlag()
+}
+$it.Save()
+$it.Close(1)
+$back = Fresh $entry $store
+# Flagging must not change the read state
+if ($in.op -eq 'setFlag' -and [bool]$back.UnRead -ne $wasUnread) {
+    $back.UnRead = $wasUnread
+    $back.Save()
+    $back.Close(1)
+    $back = Fresh $entry $store
+}
+$sum = Summary $back $store $false
+if ($in.op -eq 'setRead') {
+    if ($sum.unread -ne (-not [bool]$in.read) -or $sum.flag -ne $wasFlag) { throw 'PIM:unavailable' }
+} else {
+    $want = if ($in.flag -eq 'clear') { 'none' } else { [string]$in.flag }
+    if ($sum.flag -ne $want -or $sum.unread -ne $wasUnread) { throw 'PIM:unavailable' }
+    if ($in.flag -eq 'open' -and $in.dueDate -and $sum.dueDate -ne [string]$in.dueDate) { throw 'PIM:unavailable' }
+}
+ConvertTo-Json -InputObject $sum -Depth 6 -Compress
+`;
+
+const ASSIGN_SCRIPT = `${PRELUDE}${ITEM_FIELDS}${WRITE_HELPERS}
+$store = StoreOf $in.account
+$found = Locate $store $in.id
+$inbox = InboxOf $store
+if (-not $inbox) { throw 'PIM:staleRef' }
+$target = $null
+try { $target = $inbox.Folders.Item([string]$in.scope) } catch { }
+if (-not $target) { throw 'PIM:notFound' }
+$entry = [string]$found.EntryID
+$fresh = Fresh $entry $store
+if ([string]$fresh.Parent.EntryID -eq [string]$target.EntryID) {
+    $back = $fresh
+} else {
+    $moved = $null
+    for ($try = 0; $try -lt 4; $try++) {
+        try { $moved = $fresh.Move($target); break }
+        catch {
+            if (([string]$_.Exception.Message) -notmatch 'changed' -or $try -ge 3) { throw 'PIM:unavailable' }
+            Start-Sleep -Milliseconds 500
+            $fresh = Fresh $entry $store
+        }
+    }
+    if (-not $moved) { throw 'PIM:unavailable' }
+    # The move changes the EntryID: the new ref comes from the moved item
+    $back = Fresh ([string]$moved.EntryID) $store
+    if ([string]$back.Parent.EntryID -ne [string]$target.EntryID) { throw 'PIM:unavailable' }
+}
+ConvertTo-Json -InputObject (Summary $back $store $false) -Depth 6 -Compress
+`;
+
+const ENSURE_SCRIPT = `${PRELUDE}${WRITE_HELPERS}
+$store = $null
+if ($in.account) { foreach ($s in $ns.Stores) { if ($s.StoreID -eq $in.account) { $store = $s } } } else { $store = $ns.DefaultStore }
+if (-not $store) { throw 'PIM:notFound' }
+$inbox = InboxOf $store
+if (-not $inbox) { throw 'PIM:notFound' }
+$existing = $null
+try { $existing = $inbox.Folders.Item([string]$in.scope) } catch { }
+$exists = [bool]$existing
+$created = $false
+if (-not $exists -and -not [bool]$in.dryRun) {
+    $null = $inbox.Folders.Add([string]$in.scope, 6)    # olFolderInbox: a folder for mail items
+    $check = $null
+    try { $check = $inbox.Folders.Item([string]$in.scope) } catch { }
+    if (-not $check) { throw 'PIM:unavailable' }
+    $created = $true
+}
+ConvertTo-Json -InputObject ([pscustomobject]@{ account = [string]$store.StoreID; scope = [string]$in.scope; exists = $exists; created = $created }) -Compress
+`;
+
+const REPLY_SCRIPT = `${PRELUDE}${ITEM_FIELDS}${WRITE_HELPERS}
+$store = StoreOf $in.account
+$found = Locate $store $in.id
+$entry = [string]$found.EntryID
+$wasUnread = [bool]$found.UnRead
+$fresh = Fresh $entry $store
+$draft = if ([bool]$in.replyAll) { $fresh.ReplyAll() } else { $fresh.Reply() }
+$nl = [Environment]::NewLine
+$draft.Body = [string]$in.body + $nl + $nl + [string]$draft.Body
+$draft.Save()
+$draftEntry = [string]$draft.EntryID
+$draft.Close(1)
+# The original keeps its read state
+$orig = Fresh $entry $store
+if ([bool]$orig.UnRead -ne $wasUnread) { $orig.UnRead = $wasUnread; $orig.Save(); $orig.Close(1) }
+$back = Fresh $draftEntry $store
+$norm = { param($t) ([string]$t -replace '\\s+', ' ').Trim() }
+if ($back.Sent -or -not (& $norm $back.Body).Contains((& $norm $in.body))) { throw 'PIM:unavailable' }
+ConvertTo-Json -InputObject (Summary $back $store $false) -Depth 6 -Compress
+`;
+
+const REVEAL_SCRIPT = `${PRELUDE}${WRITE_HELPERS}
+$store = StoreOf $in.account
+$found = Locate $store $in.id
+$wasUnread = [bool]$found.UnRead
+$found.Display()
+if ($wasUnread) {
+    $again = Fresh $found.EntryID $store
+    if (-not [bool]$again.UnRead) { $again.UnRead = $true; $again.Save() }    # Display marks the mail read; the inspector must stay open
+}
+ConvertTo-Json -InputObject ([pscustomobject]@{ revealed = $true }) -Compress
+`;
+interface RawAddress { name?: string; address?: string }
+interface RawMail {
+    account: string; accountName: string; id: string; subject: string; received: string; unread: boolean;
+    flag: 'none' | 'open' | 'complete'; dueDate: string | null; status: 'ok' | 'needsUserInteraction';
+    preview: string; body: string; from: RawAddress | null; to: unknown; cc: unknown; recipientsTruncated?: boolean;
+}
+
+function asArray<T>(value: unknown): T[] {
+    if (Array.isArray(value)) { return value as T[]; }
+    return value === null || value === undefined || value === '' ? [] : [value as T];
+}
+
+function address(raw: RawAddress | null | undefined): MailAddress {
+    return { name: raw?.name ?? '', address: raw?.address ?? '' };
+}
+
+function parse(stdout: string): unknown {
+    try {
+        return JSON.parse(stdout.trim());
+    } catch {
+        throw new PimError('unavailable', 'Outlook returned unreadable output');
+    }
+}
+
+function toSummary(raw: RawMail): MailSummary {
+    const secure = raw.status === 'needsUserInteraction';
+    return {
+        ref: { provider: PROVIDER_ID, account: raw.account, id: raw.id },
+        accountName: raw.accountName,
+        subject: raw.subject,
+        from: address(raw.from),
+        to: asArray<RawAddress>(raw.to).map(address),
+        cc: asArray<RawAddress>(raw.cc).map(address),
+        recipientsTruncated: raw.recipientsTruncated === true,
+        received: raw.received,
+        unread: raw.unread,
+        flag: raw.flag,
+        dueDate: raw.dueDate ?? null,
+        preview: secure ? '' : raw.preview,
+        status: raw.status,
+    };
+}
+
+export class OutlookMailFacet {
+    constructor(private readonly log: Log) {}
+
+    private async run(script: string, input: object, options: CallOptions | undefined): Promise<unknown> {
+        const background = options?.background === true;
+        const timeout = await timeoutFor(background);
+        const stdout = await execPowershell(
+            script, { JARVIS_PIM_INPUT: JSON.stringify({ ...input, background }) }, timeout, this.log,
+        );
+        return parse(stdout);
+    }
+
+    async accounts(options?: CallOptions): Promise<PimAccount[]> {
+        return asArray<PimAccount>(await this.run(ACCOUNTS_SCRIPT, {}, options));
+    }
+
+    async listMessages(query: MailQuery, options?: CallOptions): Promise<MailSummary[]> {
+        const raw = asArray<RawMail>(await this.run(LIST_SCRIPT, query, options));
+        const mails = raw.map(toSummary);
+        // Open flags first by due date, then the rest newest first (SPEC_PIM_MAILTOOL order, applied per provider).
+        mails.sort((a, b) => {
+            const aOpen = a.flag === 'open', bOpen = b.flag === 'open';
+            if (aOpen !== bOpen) { return aOpen ? -1 : 1; }
+            if (aOpen && a.dueDate !== b.dueDate) {
+                if (!a.dueDate) { return 1; }
+                if (!b.dueDate) { return -1; }
+                return a.dueDate < b.dueDate ? -1 : 1;
+            }
+            return Date.parse(b.received) - Date.parse(a.received);
+        });
+        return mails.slice(0, query.limit);
+    }
+
+    async getMessage(ref: ItemRef, options?: CallOptions): Promise<MailMessage> {
+        const raw = await this.run(GET_SCRIPT, { account: ref.account, id: ref.id }, options) as RawMail;
+        return { ...toSummary(raw), body: raw.status === 'ok' ? raw.body ?? '' : '' };
+    }
+
+    async listScopes(account: string, options?: CallOptions): Promise<MailScopeInfo[]> {
+        const names = asArray<string>(await this.run(SCOPES_SCRIPT, { account }, options));
+        return names.map(scope => ({ account, scope }));
+    }
+
+    private async runWrite(operation: string, script: string, input: object, options: CallOptions | undefined): Promise<unknown> {
+        const started = Date.now();
+        try {
+            const result = await this.run(script, input, options);
+            this.log.debug?.(`[Outlook] mail.${operation} ok in ${Date.now() - started} ms`);
+            return result;
+        } catch (err) {
+            const code = err instanceof PimError ? err.code : 'error';
+            this.log.debug?.(`[Outlook] mail.${operation} ${code} after ${Date.now() - started} ms`);
+            if (err instanceof PimError && err.code === 'timeout') {
+                throw new PimError('timeout', `${err.message}; the change may have been applied`);
+            }
+            throw err;
+        }
+    }
+
+    async setRead(ref: ItemRef, read: boolean, options?: CallOptions): Promise<MailSummary> {
+        const raw = await this.runWrite('setRead', PROPERTY_SCRIPT, { op: 'setRead', account: ref.account, id: ref.id, read }, options);
+        return toSummary(raw as RawMail);
+    }
+
+    async setFlag(ref: ItemRef, flag: MailFlagChange, options?: CallOptions): Promise<MailSummary> {
+        const input = {
+            op: 'setFlag', account: ref.account, id: ref.id, flag: flag.state,
+            ...(flag.state === 'open' && flag.dueDate !== undefined && { dueDate: flag.dueDate }),
+        };
+        return toSummary(await this.runWrite('setFlag', PROPERTY_SCRIPT, input, options) as RawMail);
+    }
+
+    async assignScope(ref: ItemRef, scope: string, options?: CallOptions): Promise<MailSummary> {
+        if (scope === INBOX_SCOPE) { throw new PimError('unsupported', 'a mail cannot be assigned to @Inbox'); }
+        const raw = await this.runWrite('assignScope', ASSIGN_SCRIPT, { account: ref.account, id: ref.id, scope }, options);
+        return toSummary(raw as RawMail);
+    }
+
+    async ensureScope(scope: string, params?: EnsureScopeParams, options?: CallOptions): Promise<EnsureScopeResult> {
+        if (scope === '' || scope.startsWith('@') || /[\\/]/.test(scope)) {
+            throw new PimError('unsupported', 'a scope name must be an Actor name without @ prefix or path separator');
+        }
+        const raw = await this.runWrite(
+            'ensureScope', ENSURE_SCRIPT,
+            { scope, ...(params?.account !== undefined && { account: params.account }), dryRun: params?.dryRun === true },
+            options,
+        ) as EnsureScopeResult;
+        return { account: raw.account, scope: raw.scope, exists: raw.exists === true, created: raw.created === true };
+    }
+
+    async createReplyDraft(ref: ItemRef, params: ReplyDraftParams, options?: CallOptions): Promise<MailSummary> {
+        const input = { account: ref.account, id: ref.id, body: params.body, replyAll: params.replyAll === true };
+        return toSummary(await this.runWrite('createReplyDraft', REPLY_SCRIPT, input, options) as RawMail);
+    }
+
+    async reveal(ref: ItemRef, options?: CallOptions): Promise<void> {
+        await this.runWrite('reveal', REVEAL_SCRIPT, { account: ref.account, id: ref.id }, options);
+    }
+}

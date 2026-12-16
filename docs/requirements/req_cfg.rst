@@ -198,7 +198,7 @@ Configuration Requirements
    Actors, Messages, Prompt Templates, Heartbeat, Reminders, Resources,
    Gitignore, Updates. Each add-on SHALL contribute its own settings in its own
    ``package.json`` groups under its own extension entry: PIM Outlook COM
-   ("Connection" and "Features" under "Jarvis PIM — Outlook COM";
+   ("Connection" and "Features" under "Jarvis PIM - Outlook COM";
    ``enthali.jarvis-pim`` contributes no configuration group), recorder ("Jarvis
    Recorder"), MCP ("Jarvis MCP"), kanban ("Jarvis Kanban").
 

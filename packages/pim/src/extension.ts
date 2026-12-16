@@ -9,6 +9,8 @@ import { CategoryService } from './CategoryService';
 import { CategoryTreeProvider } from './CategoryTreeProvider';
 import { TaskEditorProvider } from './TaskEditorProvider';
 import { ActorMailStatus } from './ActorMailStatus';
+import { PimProviderRegistry } from './PimProviderRegistry';
+import { runMailTool } from './MailTool';
 import type { JarvisPimApi } from './api';
 
 // --- Activation -----------------------------------------------------------------
@@ -28,6 +30,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
 
     // --- Provider-agnostic PIM services ---
     const taskService = new TaskService();
+    const registry = new PimProviderRegistry(log);
     const categoryService = new CategoryService(log);
     const categoryTreeProvider = new CategoryTreeProvider(categoryService);
 
@@ -208,45 +211,58 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         }
     ));
 
+    // Tool: jarvis_pim_mail (read and draft-only write actions)
+    context.subscriptions.push(api.registerTool(
+        'jarvis_pim_mail',
+        'Read and handle mail: list, get, accounts, scopes, setRead, setFlag, assignScope, ensureScope, createReplyDraft, reveal. Never sends or deletes mail.',
+        async (options, _token) => {
+            void _token;
+            const result = await runMailTool(registry, options.input);
+            return new vscode.LanguageModelToolResult([
+                new vscode.LanguageModelTextPart(typeof result === 'string' ? result : JSON.stringify(result))
+            ]);
+        }
+    ));
+
     // --- Actor mail indicators (SPEC_ACTOR_MAIL) ---
     const actorMail = new ActorMailStatus(api, log);
     context.subscriptions.push(
         actorMail,
     );
 
-    log.info('[PIM] activated — categories + tasks (2 tools) registered');
-    const registerCategoryProvider: JarvisPimApi['registerCategoryProvider'] = provider => {
-        categoryService.addProvider(provider);
-        void vscode.commands.executeCommand('setContext', 'jarvis.pim.hasCategoryProviders', categoryService.hasProviders());
-        void categoryTreeProvider.refresh();
-        let disposed = false;
-        return new vscode.Disposable(() => {
-            if (disposed) { return; }
-            disposed = true;
-            categoryService.removeProvider(provider);
+    // --- Bundled skills (SPEC_PIM_MAILSKILL) ---
+    void api.provisionModuleAssets(context, {
+        namespace: 'jarvis-pim',
+        skillsSourceDir: context.asAbsolutePath('skills'),
+    }).catch(err => log.warn(`[PIM] Asset provisioning failed: ${err instanceof Error ? err.message : err}`));
+
+    log.info('[PIM] activated — categories + tasks + mail (3 tools) registered');
+    const registerProvider: JarvisPimApi['registerProvider'] = provider => {
+        const guarded = registry.add(provider);
+        const categories = guarded.categories && { source: guarded.id, ...guarded.categories };
+        const tasks = guarded.tasks && { source: guarded.id, ...guarded.tasks };
+        if (categories) { categoryService.addProvider(categories); }
+        if (tasks) { taskService.addProvider(tasks); }
+        if (guarded.mail) { actorMail.addProvider(guarded); }
+        const syncCategories = (): void => {
             void vscode.commands.executeCommand('setContext', 'jarvis.pim.hasCategoryProviders', categoryService.hasProviders());
             void categoryTreeProvider.refresh();
-        });
-    };
-    const registerTaskProvider: JarvisPimApi['registerTaskProvider'] = provider => {
-        taskService.addProvider(provider);
+        };
+        if (categories) { syncCategories(); }
         let disposed = false;
         return new vscode.Disposable(() => {
             if (disposed) { return; }
             disposed = true;
-            taskService.removeProvider(provider);
+            registry.remove(guarded);
+            if (tasks) { taskService.removeProvider(tasks); }
+            if (guarded.mail) { actorMail.removeProvider(guarded); }
+            if (categories) {
+                categoryService.removeProvider(categories);
+                syncCategories();
+            }
         });
     };
-    const registerMailProvider: JarvisPimApi['registerMailProvider'] = provider => {
-        actorMail.addProvider(provider);
-        let disposed = false;
-        return new vscode.Disposable(() => {
-            if (disposed) { return; }
-            disposed = true;
-            actorMail.removeProvider(provider);
-        });
-    };
-    return { version: 1, registerCategoryProvider, registerTaskProvider, registerMailProvider };
+    return { version: 2, registerProvider };
 }
 
 export function deactivate(): void {

@@ -31,6 +31,12 @@ export class SessionState {
         this.emit();
     }
 
+    /** Removes a session the client disposed itself, without waiting for `root/sessionRemoved` (SPEC_COM_STATE). */
+    remove(session: string): void {
+        if (this.pending) { this.pending.push({ method: 'root/sessionRemoved', params: { session } }); return; }
+        if (this.sessions.delete(session)) { this.emit(); }
+    }
+
     notify(method: string, params: unknown): void {
         if (!['root/sessionAdded', 'root/sessionSummaryChanged', 'root/sessionRemoved'].includes(method)
             || !params || typeof params !== 'object') { return; }

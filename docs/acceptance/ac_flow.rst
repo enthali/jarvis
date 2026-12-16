@@ -82,7 +82,7 @@ PASS.
 
 .. ac:: The lens shows the most recent messages, moves live, and a new message shows up without a manual refresh
    :id: AC_FLOW_LENS_JOURNEY
-   :status: approved
+   :status: verified
    :validates: US_FLOW_CHORDVIEW
 
    **Given** ``jarvis.messages.logging`` enabled, ``message-log-flow-cap.json`` materialized
@@ -96,9 +96,9 @@ PASS.
       reaches older messages (ranks 31 to 60).
 
    2. **When** the tester has ``TestSender`` send one message to ``TestTarget`` and
-      receives it, then waits about five seconds
-      **Then** the node ``TestTarget`` and its edge appear without any action in the
-      diagram, and the start handle stays at rank 1 on the new latest message.
+      receives it, then looks at the diagram without any action
+      **Then** the node ``TestTarget`` and its edge appear within a few seconds without a
+      manual refresh or reopening, and the start handle stays at rank 1 on the new latest message.
 
    3. **When** the tester drags the start handle to rank 5 and then the end handle to
       another rank, then sends and receives three to five messages to/from
@@ -108,9 +108,19 @@ PASS.
       the number shown at the start handle has grown (for example from 5 to 8) while the
       near edge of the window stays at the same message and does not visibly jump.
 
+   4. **When** the tester closes the diagram, opens it again (the archive holds more
+      than 500 entries), and uses the editor (typing, switching tabs) while it opens
+      **Then** the diagram shows the 30 most recent messages at once without a blank
+      wait, and the editor stays responsive throughout.
+
+   5. **When** the tester switches the diagram to a background tab, has ``TestSender``
+      send a message to ``TestTarget``, receives it, and then brings the diagram tab
+      back to the front
+      **Then** the diagram shows the message right away without a manual refresh.
+
 .. ac:: Message Flow and Message Log open in the Agents Window and follow workspace and worktree switches
    :id: AC_FLOW_AGENTS_WINDOW_JOURNEY
-   :status: approved
+   :status: verified
    :validates: US_FLOW_CHORDVIEW; US_FLOW_LOGVIEWER
 
    **Given** ``enthali.jarvis-core`` and ``enthali.jarvis-flow`` installed in VS Code
@@ -157,7 +167,7 @@ PASS.
       to 10 seconds
       **Then** in (a) the same messages remain visible, the adjusted lens and
       expanded cap remain, and the log stays at its previous scroll position
-      without resuming polling; in (b) both open panels automatically reload to
+      without resuming live updates; in (b) both open panels automatically reload to
       show the second workspace's message archive, Message Flow resets its cap
       and Time Lens to default live mode, and Message Log returns to the top and
       shows the new message without manual refresh.
@@ -171,4 +181,9 @@ PASS.
    6. **When** the tester opens a classic VS Code editor window on the main repository
       and uses the Messages view title-bar buttons for Message Flow and Message Log
       **Then** both panels open in column 2 and retain all classic-window behavior
-      (diagram rendering, polling, log viewing, and requeue).
+      (diagram rendering, live updates, log viewing, and requeue).
+
+   7. **When** the tester closes Message Log and opens it again on an archive with
+      more than 500 entries, and uses the editor while it opens
+      **Then** the newest entries appear at once, the editor stays responsive, and a
+      message archived while the log is at the top appears without a manual refresh.

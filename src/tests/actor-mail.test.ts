@@ -9,7 +9,8 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { ActorScanner } from '../../packages/core/src/engine/actors/actorScanner';
 import { ActorMailStatus } from '../../packages/pim/src/ActorMailStatus';
-import { OutlookActorMail, parseFolderMail, READ_SCRIPT } from '../../packages/pim-outlook-com/src/OutlookActorMail';
+import { parseFolderMail, READ_SCRIPT } from '../../packages/pim-outlook-com/src/OutlookActorMail';
+import { createOutlookProvider } from '../../packages/pim-outlook-com/src/OutlookProvider';
 
 const { execFile } = vi.hoisted(() => ({ execFile: vi.fn() }));
 vi.mock('child_process', async (importOriginal) => ({
@@ -61,7 +62,7 @@ function setPlatform(value: string): void {
 
 /** Folder entry as the read script prints it. */
 function folder(name: string, unread: number, flagged = false, checked = true) {
-    return { name, unread, flagged, checked };
+    return { account: '', name, unread, flagged, checked };
 }
 function out(...entries: ReturnType<typeof folder>[]): { stdout: string } {
     return { stdout: JSON.stringify(entries) };
@@ -101,7 +102,7 @@ async function setup(names: string[], outlookOn = true) {
     const fake = fakeApi(names);
     const warn = vi.fn();
     const status = new ActorMailStatus(fake.api, { warn }, false);
-    const provider = new OutlookActorMail({ warn });
+    const provider = outlookMail({ warn });
     if (outlookOn) {
         mockExecFile({ stdout: '[]' });
         status.addProvider(provider);
@@ -109,6 +110,10 @@ async function setup(names: string[], outlookOn = true) {
         execFile.mockReset();
     }
     return { ...fake, status, warn, provider };
+}
+
+function outlookMail(log: { warn(m: string): void }) {
+    return createOutlookProvider({ mail: true, tasks: false, categories: false }, log);
 }
 
 /** The read script without its PowerShell comments. */
@@ -180,7 +185,7 @@ describe('SPEC_ACTOR_MAIL: read script', () => {
         const readOnly = new Set([
             'Application', 'Diagnostics', 'ElapsedMilliseconds', 'Encoding', 'EndOfTable', 'Folders',
             'GetActiveObject', 'GetDefaultFolder', 'GetTable', 'InteropServices', 'Marshal', 'Name',
-            'Runtime', 'Session', 'Stopwatch', 'StartNew', 'Text', 'UnReadItemCount', 'env', 'f', 'name', 'unread',
+            'Runtime', 'Session', 'Stopwatch', 'StartNew', 'StoreID', 'Text', 'UnReadItemCount', 'account', 'env', 'f', 'name', 'unread',
         ]);
         const members = [...code.matchAll(/\.([A-Za-z_]\w*)/g)].map(m => m[1]);
         expect(members.filter(m => !readOnly.has(m))).toEqual([]);
@@ -198,7 +203,7 @@ describe('SPEC_ACTOR_MAIL: read script', () => {
         const code = codeOf(READ_SCRIPT);
         expect(code).toContain("GetTable('[FlagStatus] >= 2')");
         expect(code).toContain('-ccontains $r.name');
-        expect(code).toContain('ElapsedMilliseconds -lt 5000');
+        expect(code).toContain('ElapsedMilliseconds -lt 50000');
     });
 
     it('passes execFile no shell option, and the names as data, not in the script (AC-10)', async () => {
@@ -207,7 +212,7 @@ describe('SPEC_ACTOR_MAIL: read script', () => {
         const tricky = 'It\'s "odd"';
         const fake = fakeApi(['Solo', tricky]);
         const status = new ActorMailStatus(fake.api, { warn: () => {} });
-        status.addProvider(new OutlookActorMail({ warn: () => {} }));
+        status.addProvider(outlookMail({ warn: () => {} }));
         await flush();
         status.dispose();
         const [, args, options] = execFile.mock.calls[0] as [string, string[], Record<string, unknown> & { env: Record<string, string> }];
@@ -271,10 +276,10 @@ describe('SPEC_ACTOR_MAIL: ActorMailStatus reads', () => {
     });
 
     it.each([
-        ['non-zero exit', { error: Object.assign(new Error('Command failed'), { code: 1 }), stderr: 'boom\r\nsecond line' }, 'exit 1: boom'],
-        ['timeout', { error: Object.assign(new Error('Command failed'), { killed: true }) }, 'timed out after 10 s'],
+        ['non-zero exit', { error: Object.assign(new Error('Command failed'), { code: 1 }), stderr: 'boom\r\nsecond line' }, 'Outlook COM call failed (exit 1)'],
+        ['timeout', { error: Object.assign(new Error('Command failed'), { killed: true }) }, 'timed out after 60 s'],
         ['output not a JSON array', { stdout: '{"name":"Test2","unread":1}' }, 'output is not a JSON array'],
-    ])('on a failed read (%s) removes the indicator and logs one line (T-18)', async (_label, outcome, reason) => {
+    ])('on a failed read (%s) keeps the last indicator and logs one line (T-18)', async (_label, outcome, reason) => {
         const { scan, shown, warn } = await setup(['Test2']);
         const notifyWarning = vi.spyOn(vscode.window, 'showWarningMessage');
         const notifyInfo = vi.spyOn(vscode.window, 'showInformationMessage');
@@ -284,7 +289,7 @@ describe('SPEC_ACTOR_MAIL: ActorMailStatus reads', () => {
 
         mockExecFile(outcome);
         await scan();
-        expect(shown('id0')).toBeUndefined();
+        expect(shown('id0')).toBe('mail');
         expect(warn).toHaveBeenCalledTimes(1);
         expect(String(warn.mock.calls[0][0])).toContain(reason);
         expect(notifyWarning).not.toHaveBeenCalled();
@@ -396,7 +401,7 @@ describe('SPEC_ACTOR_MAIL: ActorMailStatus reads', () => {
         mockExecFile(out(folder('Solo', 1)));
         const fake = fakeApi(['Solo']);
         const status = new ActorMailStatus(fake.api, { warn: () => {} }, false);
-        status.addProvider(new OutlookActorMail({ warn: () => {} }));
+        status.addProvider(outlookMail({ warn: () => {} }));
         await flush();
         expect(execFile).toHaveBeenCalledTimes(1);
         expect(fake.shown('id0')).toBe('mail');
@@ -423,14 +428,14 @@ describe('SPEC_ACTOR_MAIL: ActorMailStatus reads', () => {
         const debug = vi.fn();
         const status = new ActorMailStatus(api, { warn, debug }, false);
         mockExecFile(out(folder('Secret1', 2, true), folder('Other', 5)));
-        status.addProvider(new OutlookActorMail({ warn, debug }));
+        status.addProvider(outlookMail({ warn, debug }));
         await flush();
         debug.mockClear();
         await scan();
         status.dispose();
         expect(debug).toHaveBeenCalledTimes(1);
         const line = String(debug.mock.calls[0][0]);
-        expect(line).toMatch(/candidates=2 inboxFolders=2 matched=1 indicators=1 \(flag=1\) elapsed=\d+ ms/);
+        expect(line).toMatch(/candidates=2 scopes=1 matched=1 indicators=1 \(flag=1\) elapsed=\d+ ms/);
         expect(line).not.toMatch(/Secret|Other/);
         expect(warn).not.toHaveBeenCalled();
     });

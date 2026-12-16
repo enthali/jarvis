@@ -1,13 +1,14 @@
 # Jarvis PIM
 
 > **EXPERIMENTAL.** Email triage is not part of a Jarvis PIM release; it
-> remains in an externally maintained skill.
+> remains in an externally maintained skill. Jarvis PIM never sends or deletes mail.
 
-Jarvis Personal Information Manager — provider-agnostic categories, tasks and
-Actor mail indicators.
+Jarvis Personal Information Manager — provider-agnostic categories, tasks,
+Actor mail indicators and mail handling (never sending or deleting).
 
 Adds a **Categories** view to the Jarvis sidebar, a custom Task Editor for
-`.jarvis-task` files, and provider-driven flag and mail icons on Actor nodes.
+`.jarvis-task` files, provider-driven flag and mail icons on Actor nodes, and
+the `#jarvis_pim_mail` tool with the bundled `jarvis-pim-mail` skill.
 Provider extensions register capabilities through `JarvisPimApi`.
 
 ## Features
@@ -15,6 +16,7 @@ Provider extensions register capabilities through `JarvisPimApi`.
 - **Categories** view — appears when at least one category provider is registered
 - **Task Editor** — custom editor for `.jarvis-task` files
 - **Mail indicators on Actors** — registered mail providers supply unread and flag state for matching Actor names; PIM merges providers into one indicator per Actor.
+- **Mail tool** — `#jarvis_pim_mail` lists and reads mail (`list`, `get`, `accounts`, `scopes`) and handles it (`setRead`, `setFlag`, `ensureScope`, `assignScope`, `createReplyDraft`, `reveal`) across all registered mail providers; it never sends and never deletes mail, and a reply is only a draft for you to review. A tool call starts Outlook when needed; the indicator polling does not. See the [Jarvis PIM guide](https://github.com/enthali/Jarvis/blob/main/docs/user%20guides/pim.md).
 
 ## Configuration
 

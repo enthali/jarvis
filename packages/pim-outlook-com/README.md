@@ -1,7 +1,8 @@
-# Jarvis PIM — Outlook COM
+# Jarvis PIM - Outlook COM
 
-EXPERIMENTAL — supplies classic Outlook COM category, task, and Actor mail
-providers to Jarvis PIM.
+EXPERIMENTAL — supplies classic Outlook COM category, task, and mail
+providers to Jarvis PIM: Actor mail indicators and mail handling (read, flag,
+file, reply drafts; never send or delete) for the `#jarvis_pim_mail` tool.
 
 Requires the `enthali.jarvis-pim` extension. Enable the providers with
 `jarvis.outlook.enabled`; categories and tasks have independent toggles, and

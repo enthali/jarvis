@@ -1,0 +1,132 @@
+// Implementation: SPEC_PIM_API
+// Requirements: REQ_PIM_API
+
+import {
+    PIM_ERROR_CODES, PimError,
+    type CallOptions, type CategoryFacet, type PimProvider, type TaskFacet,
+} from './api';
+import type { MailFacet } from './MailFacet';
+
+export interface ProviderLog { warn(message: string): void; debug?(message: string): void }
+
+/**
+ * PimError of this or another bundle: a provider extension cannot import the class at runtime,
+ * so a rejection with `name: 'PimError'` and a known `code` counts as one.
+ */
+function toPimError(err: unknown, provider: PimProvider, log: ProviderLog | undefined): PimError {
+    if (err instanceof PimError) { return err; }
+    if (err instanceof Error && err.name === 'PimError') {
+        const code = (err as { code?: unknown }).code;
+        if (typeof code === 'string' && (PIM_ERROR_CODES as readonly string[]).includes(code)) {
+            return new PimError(code as PimError['code'], err.message);
+        }
+    }
+    // The raw reason may carry process output: log it, never pass it on.
+    const reason = err instanceof Error ? err.message : String(err);
+    log?.debug?.(`[PIM] ${provider.id} operation failed: ${reason}`);
+    return new PimError('unavailable', `${provider.displayName} is unavailable`);
+}
+
+/** A facet operation of `capability` rejects with `unsupported` before the provider is called when unlisted. */
+function gate<A extends unknown[], R>(
+    provider: PimProvider, facet: 'mail' | 'tasks' | 'categories', capability: string, log: ProviderLog | undefined,
+    operation: (...args: A) => Promise<R>,
+): (...args: A) => Promise<R> {
+    return async (...args: A): Promise<R> => {
+        const listed = provider.capabilities[facet] as ReadonlyArray<string> | undefined;
+        if (!listed?.includes(capability)) {
+            throw new PimError('unsupported', `${provider.displayName} does not support ${facet}.${capability}`);
+        }
+        try {
+            return await operation(...args);
+        } catch (err) {
+            throw toPimError(err, provider, log);
+        }
+    };
+}
+
+/** A capability listed without its member counts as unsupported. */
+function implemented<F extends (...args: never[]) => unknown>(provider: PimProvider, member: F | undefined): F {
+    if (!member) { throw new PimError('unsupported', `${provider.displayName} lists a mail operation it does not implement`); }
+    return member;
+}
+
+/** Wraps a registered provider so that every facet operation is capability-gated and fails only with PimError. */
+export function guardProvider(provider: PimProvider, log?: ProviderLog): PimProvider {
+    const mail = provider.mail;
+    const tasks = provider.tasks;
+    const categories = provider.categories;
+    const guardedMail: MailFacet | undefined = mail && {
+        listMessages: gate(provider, 'mail', 'list', log, (q, o) => mail.listMessages(q, o)),
+        getMessage: gate(provider, 'mail', 'get', log, (r, o) => mail.getMessage(r, o)),
+        listScopes: gate(provider, 'mail', 'scopes', log, (a, o) => mail.listScopes(a, o)),
+        getScopeStatus: gate(provider, 'mail', 'scopeStatus', log, (s, o) => mail.getScopeStatus(s, o)),
+        setRead: gate(provider, 'mail', 'setRead', log, (r, v, o) => implemented(provider, mail.setRead?.bind(mail))(r, v, o)),
+        setFlag: gate(provider, 'mail', 'setFlag', log, (r, f, o) => implemented(provider, mail.setFlag?.bind(mail))(r, f, o)),
+        assignScope: gate(provider, 'mail', 'assignScope', log, (r, s, o) => implemented(provider, mail.assignScope?.bind(mail))(r, s, o)),
+        ensureScope: gate(provider, 'mail', 'ensureScope', log, (s, p, o) => implemented(provider, mail.ensureScope?.bind(mail))(s, p, o)),
+        createReplyDraft: gate(provider, 'mail', 'createReplyDraft', log, (r, p, o) => implemented(provider, mail.createReplyDraft?.bind(mail))(r, p, o)),
+        reveal: gate(provider, 'mail', 'reveal', log, (r, o) => implemented(provider, mail.reveal?.bind(mail))(r, o)),
+    };
+    const guardedTasks: TaskFacet | undefined = tasks && {
+        getTasks: gate(provider, 'tasks', 'read', log, () => tasks.getTasks()),
+        setTask: gate(provider, 'tasks', 'create', log, t => tasks.setTask(t)),
+        modifyTask: gate(provider, 'tasks', 'update', log, (id, c) => tasks.modifyTask(id, c)),
+        deleteTask: gate(provider, 'tasks', 'delete', log, id => tasks.deleteTask(id)),
+    };
+    const guardedCategories: CategoryFacet | undefined = categories && {
+        getCategories: gate(provider, 'categories', 'read', log, () => categories.getCategories()),
+        setCategory: gate(provider, 'categories', 'set', log, (n, c) => categories.setCategory(n, c)),
+        deleteCategory: gate(provider, 'categories', 'delete', log, n => categories.deleteCategory(n)),
+        renameCategory: gate(provider, 'categories', 'rename', log, (o, n) => categories.renameCategory(o, n)),
+    };
+    return {
+        id: provider.id,
+        displayName: provider.displayName,
+        capabilities: provider.capabilities,
+        accounts: async (options?: CallOptions) => {
+            try {
+                return await provider.accounts(options);
+            } catch (err) {
+                throw toPimError(err, provider, log);
+            }
+        },
+        ...(guardedMail && { mail: guardedMail }),
+        ...(guardedTasks && { tasks: guardedTasks }),
+        ...(guardedCategories && { categories: guardedCategories }),
+    };
+}
+
+/** Registered providers by `id`; entries are the guarded wrappers. */
+export class PimProviderRegistry {
+    private readonly _providers = new Map<string, PimProvider>();
+
+    constructor(private readonly _log?: ProviderLog) {}
+
+    /** Adds the guarded provider and returns it; throws when the `id` is registered. */
+    add(provider: PimProvider): PimProvider {
+        if (this._providers.has(provider.id)) {
+            throw new Error(`A PIM provider with id '${provider.id}' is already registered.`);
+        }
+        const guarded = guardProvider(provider, this._log);
+        this._providers.set(provider.id, guarded);
+        return guarded;
+    }
+
+    remove(provider: PimProvider): boolean {
+        if (this._providers.get(provider.id) !== provider) { return false; }
+        return this._providers.delete(provider.id);
+    }
+
+    get(id: string): PimProvider | undefined {
+        return this._providers.get(id);
+    }
+
+    all(): PimProvider[] {
+        return [...this._providers.values()];
+    }
+
+    mailProviders(): PimProvider[] {
+        return this.all().filter(provider => provider.mail !== undefined);
+    }
+}

@@ -475,3 +475,6 @@ window.addEventListener('message', (event: MessageEvent) => {
 window.addEventListener('resize', () => {
     if (currentData.entries.length > 0) { render(); }
 });
+
+// SPEC_FLOW_WEBVIEW AC-10: the host sends no data before this, so no message can precede the listener above.
+vscodeApi.postMessage({ type: 'ready' });

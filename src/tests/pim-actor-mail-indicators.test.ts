@@ -17,7 +17,8 @@ import { JarvisEngine } from '../../packages/core/src/engine/core/coreApi';
 import { ActorScanner } from '../../packages/core/src/engine/actors/actorScanner';
 import { ActorTreeProvider } from '../../packages/core/src/engine/actors/actorTreeProvider';
 import { ActorMailStatus } from '../../packages/pim/src/ActorMailStatus';
-import { OutlookActorMail, READ_SCRIPT, parseFolderMail } from '../../packages/pim-outlook-com/src/OutlookActorMail';
+import { READ_SCRIPT, parseFolderMail } from '../../packages/pim-outlook-com/src/OutlookActorMail';
+import { createOutlookProvider } from '../../packages/pim-outlook-com/src/OutlookProvider';
 
 const root = path.resolve(__dirname, '../..');
 const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -65,7 +66,7 @@ describe('REQ_ACTOR_MAIL AC-15 / SPEC_ACTOR_MAIL: PIM uses only three Core API m
     it('PIM extension.ts constructs ActorMailStatus once and exposes mail-provider registration', () => {
         const src = read('packages/pim/src/extension.ts');
         expect(src.match(/new ActorMailStatus\(/g)).toHaveLength(1);
-        expect(src).toContain('registerMailProvider');
+        expect(src).toContain('registerProvider');
         expect(src).not.toContain('jarvis.outlook');
         expect(src).toMatch(/context\.subscriptions\.push\(\s*actorMail,/);
     });
@@ -150,7 +151,7 @@ describe('Journey AC_ACTOR_MAIL_FLAG_JOURNEY: PIM status over the real engine, s
         const { scanner, engine, iconOf } = await rig(['Test1', 'Test2']);
         const status = new ActorMailStatus(engine, { warn: () => {} }, false);
         outlookReturns([]);
-        status.addProvider(new OutlookActorMail({ warn: () => {} }));
+        status.addProvider(createOutlookProvider({ mail: true, tasks: false, categories: false }, { warn: () => {} }));
         await flush();
         execFile.mockReset();
         const states: [object[], string | undefined, string | undefined][] = [
@@ -174,7 +175,7 @@ describe('Journey AC_ACTOR_MAIL_FLAG_JOURNEY: PIM status over the real engine, s
         const { scanner, engine, iconOf } = await rig(['Test2'], 'working');
         const status = new ActorMailStatus(engine, { warn: () => {} }, false);
         outlookReturns([]);
-        status.addProvider(new OutlookActorMail({ warn: () => {} }));
+        status.addProvider(createOutlookProvider({ mail: true, tasks: false, categories: false }, { warn: () => {} }));
         await flush();
         execFile.mockReset();
         outlookReturns([{ name: 'Test2', unread: 0, flagged: true, checked: true }]);
@@ -189,7 +190,7 @@ describe('Journey AC_ACTOR_MAIL_FLAG_JOURNEY: PIM status over the real engine, s
         const { scanner, engine, iconOf } = await rig(['Test2']);
         const status = new ActorMailStatus(engine, { warn: () => {} }, false);
         outlookReturns([]);
-        status.addProvider(new OutlookActorMail({ warn: () => {} }));
+        status.addProvider(createOutlookProvider({ mail: true, tasks: false, categories: false }, { warn: () => {} }));
         await flush();
         execFile.mockReset();
         outlookReturns([{ name: 'Test2', unread: 2, flagged: false, checked: true }]);
@@ -205,7 +206,7 @@ describe('Journey AC_ACTOR_MAIL_FLAG_JOURNEY: PIM status over the real engine, s
 describe.skipIf(process.platform !== 'win32')('SPEC_ACTOR_MAIL read script: behaviour against a fake Outlook', () => {
     const FAKE = `
 $spec = ConvertFrom-Json $env:FAKE_FOLDERS | ForEach-Object { $_ }
-$inbox = [pscustomobject]@{ Folders = @(foreach ($s in $spec) {
+$inbox = [pscustomobject]@{ StoreID = 'S1'; Folders = @(foreach ($s in $spec) {
     $o = [pscustomobject]@{ Name = $s.name; UnReadItemCount = $s.unread; Mode = $s.flag; Pause = $s.pause }
     $o | Add-Member -MemberType ScriptMethod -Name GetTable -Value {
         param($filter)
@@ -218,7 +219,9 @@ $inbox = [pscustomobject]@{ Folders = @(foreach ($s in $spec) {
 }) }`;
     const lines = READ_SCRIPT.split('\n');
     const attach = lines.findIndex(l => l.includes('GetActiveObject'));
-    const fakeScript = [...lines.slice(0, attach), FAKE, ...lines.slice(attach + 2)].join('\n');
+    const attachEnd = lines.findIndex(l => l.startsWith('$inbox = $ol.Session.GetDefaultFolder(6)'));
+    const fakeScript = [...lines.slice(0, attach), FAKE, ...lines.slice(attachEnd + 1)].join('\n')
+        .replace('ElapsedMilliseconds -lt 50000', 'ElapsedMilliseconds -lt 5000');
 
     function run(names: string[], folders: object[]) {
         const stdout = childProcess.execFileSync('powershell', ['-NoProfile', '-Command', fakeScript], {
@@ -230,7 +233,7 @@ $inbox = [pscustomobject]@{ Folders = @(foreach ($s in $spec) {
 
     it('the script parses and the attach line is where the fake takes over', () => {
         expect(attach).toBeGreaterThan(0);
-        expect(lines[attach + 1]).toContain('GetDefaultFolder(6)');
+        expect(attachEnd).toBeGreaterThan(attach);
     }, 20000);
 
     it('flags only candidate folders: marked counts, none does not, case differs, non-candidates are not looked up', () => {

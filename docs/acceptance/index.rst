@@ -16,8 +16,8 @@ not pass records.
 
 * **Documentation and convention review (no live Extension Development Host
   required):** :doc:`ac_actor_skills`.
-* **Windows with Outlook Classic:** :doc:`ac_actor_mail` and
-  :doc:`ac_outlookcategories`. The mail indicator procedure also uses the
+* **Windows with Outlook Classic:** :doc:`ac_actor_mail`, :doc:`ac_pim_mailread`,
+  :doc:`ac_pim_mailwrite` and :doc:`ac_outlookcategories`. The mail indicator procedure also uses the
   Windows-only Recorder.
 * **Windows or Linux with PowerShell in the extension host environment:**
   :doc:`ac_heartbeat` and :doc:`ac_heartbeat_pause`. The full Heartbeat
@@ -30,7 +30,7 @@ not pass records.
   the endpoint from the host where it is listening.
 * **Use a desktop setup with an authenticated agent and working Actor
   chats for the full journey:** :doc:`ac_actor_identity`,
-  :doc:`ac_actor_phase1`, :doc:`ac_actor_worktrees`, :doc:`ac_autodelivery`,
+  :doc:`ac_actor_phase1`, :doc:`ac_actor_sessionreset`, :doc:`ac_actor_worktrees`, :doc:`ac_autodelivery`,
   :doc:`ac_cross_workspace_messaging`, :doc:`ac_flow`,
   :doc:`ac_kanban_mgmt`, :doc:`ac_kanban_skill`, :doc:`ac_kanban_update_valid`,
   :doc:`ac_messagelogging`, :doc:`ac_msgqueue`, :doc:`ac_reminders` and

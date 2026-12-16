@@ -45,6 +45,7 @@ jarvis-*
 # Package resources (VSIX icons/assets) — must stay tracked despite managed jarvis-* rule
 !packages/jarvis-*/
 !packages/*/resources/**/jarvis-*
+!packages/*/skills/**
 packages/*/resources/**/*.vsix
 packages/*/resources/**/*.pyc
 

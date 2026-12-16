@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 import { activate } from '../../packages/pim/src/extension';
-import type { ICategoryProvider, IMailProvider, ITaskProvider } from '../../packages/pim/src/api';
+import type { PimProvider } from '../../packages/pim/src/api';
 
 vi.mock('vscode', async importOriginal => {
     const original = await importOriginal<typeof import('vscode')>();
@@ -24,6 +24,7 @@ describe('REQ_PIM_API: activated provider lifecycle', () => {
         const held = new Map<string, string>();
         const core = {
             version: 2,
+            provisionModuleAssets: async () => {},
             registerTool: (name: string, _description: string, handler: (options: { input: { action: string } }) => Promise<vscode.LanguageModelToolResult>) => {
                 tools.set(name, handler);
                 return new vscode.Disposable(() => tools.delete(name));
@@ -38,41 +39,45 @@ describe('REQ_PIM_API: activated provider lifecycle', () => {
         vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue({ exports: core } as vscode.Extension<unknown>);
         const contexts = vi.spyOn(vscode.commands, 'executeCommand');
         const subscriptions: vscode.Disposable[] = [];
-        const api = await activate({ subscriptions } as vscode.ExtensionContext);
-        expect(api?.version).toBe(1);
+        const api = await activate({ subscriptions, asAbsolutePath: (p: string) => p } as unknown as vscode.ExtensionContext);
+        expect(api?.version).toBe(2);
         if (!api) { throw new Error('PIM did not activate'); }
 
-        const category = (name: string): ICategoryProvider => ({
-            source: 'same-source',
-            getCategories: async () => [{ name, color: 0, source: 'same-source' }],
-            setCategory: async () => {}, deleteCategory: async () => {}, renameCategory: async () => {},
-        });
-        const task = (id: string): ITaskProvider => {
-            const value = { id, subject: id, status: 'notStarted' as const, priority: 'normal' as const, isComplete: false, categories: [], source: 'same-source' };
-            return {
-                source: 'same-source', getTasks: async () => [value], setTask: async () => value,
+        const taskOf = (id: string) => ({ id, subject: id, status: 'notStarted' as const, priority: 'normal' as const, isComplete: false, categories: [], source: 'x' });
+        const provider = (id: string, parts: { category?: string | null; task?: string; mail?: boolean }): PimProvider => ({
+            id, displayName: id, accounts: async () => [],
+            capabilities: {
+                ...(parts.category !== undefined ? { categories: ['read', 'set', 'delete', 'rename'] as const } : {}),
+                ...(parts.task ? { tasks: ['read', 'create', 'update', 'delete'] as const } : {}),
+                ...(parts.mail !== undefined ? { mail: ['scopeStatus'] as const } : {}),
+            },
+            ...(parts.category !== undefined ? { categories: {
+                getCategories: async () => (parts.category === null ? [] : [{ name: parts.category!, color: 0, source: id }]),
+                setCategory: async () => {}, deleteCategory: async () => {}, renameCategory: async () => {},
+            } } : {}),
+            ...(parts.task ? { tasks: {
+                getTasks: async () => [taskOf(parts.task!)], setTask: async () => taskOf(parts.task!),
                 modifyTask: async () => {}, deleteTask: async () => {},
-            };
-        };
-        const get = async (name: string) => {
+            } } : {}),
+            ...(parts.mail !== undefined ? { mail: {
+                listMessages: async () => [], getMessage: async () => { throw new Error('unused'); }, listScopes: async () => [],
+                getScopeStatus: async () => [{ account: 'x', scope: 'Actor', unread: 1, flagged: parts.mail!, checked: true }],
+            } } : {}),
+        });        const get = async (name: string) => {
             const tool = tools.get(name);
             if (!tool) { throw new Error(`Missing tool ${name}`); }
             const result = await tool({ input: { action: 'get' } });
             return (result.content[0] as vscode.LanguageModelTextPart).value;
         };
 
-        const catA = api.registerCategoryProvider(category('A'));
-        const catB = api.registerCategoryProvider(category('B'));
-        const taskA = api.registerTaskProvider(task('A'));
-        const taskB = api.registerTaskProvider(task('B'));
+        const pA = api.registerProvider(provider('pa', { category: 'A', task: 'A' }));
+        const pB = api.registerProvider(provider('pb', { category: 'B', task: 'B' }));
         await vi.waitFor(async () => {
             expect(JSON.parse(await get('jarvis_pim_category')).categories.map((c: { name: string }) => c.name)).toEqual(['A', 'B']);
         });
         expect(JSON.parse(await get('jarvis_pim_task')).tasks.map((t: { id: string }) => t.id)).toEqual(['A', 'B']);
-        catA.dispose();
-        catA.dispose();
-        taskA.dispose();
-        taskA.dispose();
+        pA.dispose();
+        pA.dispose();
         expect(JSON.parse(await get('jarvis_pim_category')).categories.map((c: { name: string }) => c.name)).toEqual(['B']);
         expect(JSON.parse(await get('jarvis_pim_task')).tasks.map((t: { id: string }) => t.id)).toEqual(['B']);
         expect(contexts).toHaveBeenLastCalledWith('setContext', 'jarvis.pim.hasCategoryProviders', true);
@@ -80,17 +85,13 @@ describe('REQ_PIM_API: activated provider lifecycle', () => {
         const tree = vi.mocked(vscode.window.registerTreeDataProvider).mock.calls
             .find(([id]) => id === 'jarvisCategories')?.[1];
         if (!tree) { throw new Error('Categories tree was not registered'); }
-        const empty = api.registerCategoryProvider({ ...category('unused'), getCategories: async () => [] });
+        const empty = api.registerProvider(provider('empty', { category: null }));
         const mixedNodes = await tree.getChildren?.();
         expect(mixedNodes).toHaveLength(1);
         expect((await tree.getTreeItem(mixedNodes![0])).label).toBe('B');
 
-        const mail = (flagged: boolean): IMailProvider => ({
-            source: 'same-source',
-            readActorMail: async () => [{ name: 'Actor', unread: 1, flagged, checked: true }],
-        });
-        const unread = api.registerMailProvider(mail(false));
-        const flagged = api.registerMailProvider(mail(true));
+        const unread = api.registerProvider(provider('mu', { mail: false }));
+        const flagged = api.registerProvider(provider('mf', { mail: true }));
         await vi.waitFor(() => expect(held.get('a')).toBe('flag'));
         flagged.dispose();
         flagged.dispose();
@@ -98,8 +99,7 @@ describe('REQ_PIM_API: activated provider lifecycle', () => {
         unread.dispose();
         await vi.waitFor(() => expect(held.has('a')).toBe(false));
 
-        catB.dispose();
-        taskB.dispose();
+        pB.dispose();
         expect(contexts).toHaveBeenLastCalledWith('setContext', 'jarvis.pim.hasCategoryProviders', true);
         const nodes = await tree.getChildren?.();
         expect(nodes).toHaveLength(1);

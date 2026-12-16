@@ -3,7 +3,7 @@
 
 import * as vscode from 'vscode';
 import * as childProcess from 'child_process';
-import type { Task, ITaskProvider, TaskStatus, TaskPriority } from 'jarvis-pim';
+import type { Task, TaskFacet, TaskStatus, TaskPriority } from 'jarvis-pim';
 
 function escapePs(s: string): string {
     return s.replace(/'/g, "''");
@@ -104,7 +104,7 @@ function buildPatchStatements(changes: Partial<Task>): string {
     return lines.join('\n');
 }
 
-export class OutlookTaskProvider implements ITaskProvider {
+export class OutlookTaskProvider implements TaskFacet {
     readonly source = 'outlook';
 
     constructor(private _log: vscode.LogOutputChannel) {}

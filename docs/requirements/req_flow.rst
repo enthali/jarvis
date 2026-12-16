@@ -86,6 +86,18 @@ Message Flow Visualization Requirements
      falling back to the first VS Code workspace folder when the additive
      member is absent), so linked Git worktree sessions read the main
      repository's shared ``.jarvis/messages/archive/``.
+   * AC-6: Reading the archive SHALL NOT block the Extension Host: every
+     archive file system access is asynchronous, so the editor stays
+     responsive while a large archive loads.
+   * AC-7: An archive file SHALL be read at most once while it remains in
+     the archive: its parsed content is kept in memory and reused by every
+     later load for the same resolved workspace root, dropped when the file
+     disappears, and discarded together with all other kept content when the
+     resolved root changes. A later load reads only files not yet kept.
+   * AC-8: A capped load (AC-2) SHALL NOT read every archive file merely to
+     select the most recent entries; it SHALL read only the files that can
+     belong to them and SHALL return exactly the entries, in exactly the
+     order, that a read of the whole archive would return.
 
 
 .. req:: Chord Diagram Visualization
@@ -155,7 +167,7 @@ Message Flow Visualization Requirements
    * AC-1: Every loaded message entry has a **rank**, counted from the
      true-latest loaded entry (rank 1) growing toward history (rank 2, 3,
      ... up to the currently loaded total). Ranks are recomputed whenever
-     the loaded entry set changes (poll update, or ``REQ_FLOW_LOADMORE``
+     the loaded entry set changes (live update, or ``REQ_FLOW_LOADMORE``
      cap increase) — they are a derived position, not a stored value.
    * AC-2: The lens exposes two handles: a **start** handle (near/newest
      edge of the window) and an **end** handle (far/oldest edge). At all
@@ -255,11 +267,15 @@ Message Flow Visualization Requirements
    * AC-3: If the panel is already open (in any column, including one the
      user manually moved it to), the command/button SHALL reveal/focus the
      existing panel rather than creating a second instance.
-   * AC-4: The panel's content SHALL refresh by polling the audit log
-     every 5 seconds while the panel is visible — matching the 5-second tick
-     of the extension's inbox and reminder loop; no
-     file-watcher is introduced for v1, since delivery itself is not faster
-     than this interval.
+   * AC-4: While the panel is visible, a message archived under the
+     resolved workspace root (``REQ_FLOW_DATASOURCE`` AC-5) SHALL appear in
+     the diagram shortly after its archive file is created, driven by file
+     system change notifications for ``archive/`` — not by a periodic re-read
+     of the archive. A burst of changes SHALL be coalesced into one update, and
+     an update SHALL load only archive files not yet read
+     (``REQ_FLOW_DATASOURCE`` AC-7). While the panel is hidden no update is
+     pushed; when it becomes visible again it SHALL show the current archive
+     state.
    * AC-5: Because a Webview Panel tab is not a chat tab and not a plain file
      tab (no ``.uri``), it SHALL
      be identified by its VS Code ``viewType`` when the placement logic
@@ -285,9 +301,14 @@ Message Flow Visualization Requirements
      panel automatically when returning to an Agents Window session (or
      reloading a window) whose saved editor working set includes it. A restored
      panel SHALL bind to the same singleton lifecycle (HTML, CSP, message
-     bridge, polling, workspace-folder listener, and disposal) and load the
-     currently active resolved workspace root; a session without a saved
-     working set starts without the panel until opened via command.
+     bridge, archive change notifications, workspace-folder listener, and
+     disposal) and load the currently active resolved workspace root; a
+     session without a saved working set starts without the panel until opened
+     via command.
+   * AC-9: The webview SHALL tell the extension host when it is ready to
+     receive data, and the host SHALL then push the current data at once; the
+     diagram therefore renders on first open, on restore, and after a webview
+     reload without waiting for a later archive change.
 
 
 .. req:: Actor Node Click Opens Chat
@@ -321,7 +342,7 @@ Message Flow Visualization Requirements
    :id: REQ_FLOW_LOGVIEWER
    :status: implemented
    :priority: optional
-   :links: US_FLOW_LOGVIEWER; REQ_FLOW_PACKAGE; REQ_MSG_AUDITLOG; REQ_MSG_EDITORPLACEMENT; REQ_ENG_WORKTREEROOT
+   :links: US_FLOW_LOGVIEWER; REQ_FLOW_PACKAGE; REQ_FLOW_DATASOURCE; REQ_MSG_AUDITLOG; REQ_MSG_EDITORPLACEMENT; REQ_ENG_WORKTREEROOT
 
    **Description:**
    A command ``jarvis.openMessageLog`` SHALL create (or reveal, if already
@@ -361,23 +382,24 @@ Message Flow Visualization Requirements
      scroll position, with no separate toggle control:
 
      a. While the list's scroll container is at ``scrollTop === 0``, the
-        panel SHALL poll for new entries every 5000 ms (matching
-        ``REQ_FLOW_WEBVIEWPANEL`` AC-4's existing poll interval) and
-        silently prepend any new entries found — no jump, no flash, no
-        loss of the user's (top) scroll position.
+        panel SHALL silently prepend new entries as they are archived
+        (change notifications and coalescing as in ``REQ_FLOW_WEBVIEWPANEL``
+        AC-4) — no jump, no flash, no loss of the user's (top) scroll
+        position.
      b. As soon as the user scrolls away from the top (``scrollTop > 0``),
-        polling SHALL pause — the currently rendered list SHALL NOT change
+        updates SHALL pause — the currently rendered list SHALL NOT change
         until the user returns to the top.
      c. Scrolling back to ``scrollTop === 0`` manually, or clicking "Jump
-        to Top" (AC-8), SHALL reactivate polling AND trigger one immediate
-        refresh (not waiting for the next 5 s tick).
+        to Top" (AC-8), SHALL reactivate updates AND trigger one immediate
+        refresh that includes every entry archived while paused.
 
    * AC-8: A "Jump to Top" button SHALL be visible only when the scroll
      container is not at the top (``scrollTop > 0``); clicking it SHALL
      scroll the list to the top and satisfy AC-7c.
-   * AC-9: Polling SHALL be skipped entirely while the panel is not
+   * AC-9: No update SHALL be loaded or pushed while the panel is not
      ``visible`` (backgrounded tab) — same resource-conscious precedent as
-     ``REQ_FLOW_WEBVIEWPANEL`` AC-4.
+     ``REQ_FLOW_WEBVIEWPANEL`` AC-4; when it becomes visible again at the top
+     of the list, it SHALL refresh once.
    * AC-10: The panel's styling SHALL use VS Code's theme CSS variables
      (``--vscode-editor-background``, ``--vscode-editor-foreground``,
      ``--vscode-font-family``, etc.) for background/foreground/font, the
@@ -387,10 +409,10 @@ Message Flow Visualization Requirements
    * AC-11: While the Message Log panel is open, it SHALL subscribe to VS Code
      workspace-folder changes and reload immediately for the newly resolved
      workspace root (``REQ_FLOW_DATASOURCE`` AC-5), even if auto-refresh
-     polling was paused while scrolled down in the previous workspace. When
+     was paused while scrolled down in the previous workspace. When
      the resolved root changes to a different workspace (or to no workspace),
      the list SHALL reset its scroll position to the top and resume
-     auto-refresh polling; when switching between folders that resolve to the
+     auto-refresh; when switching between folders that resolve to the
      same main repository root, the panel SHALL refresh without resetting
      scroll state.
    * AC-12: When no accessible workspace is active (including after switching
@@ -403,9 +425,18 @@ Message Flow Visualization Requirements
      panel automatically when returning to an Agents Window session (or
      reloading a window) whose saved editor working set includes it. A restored
      panel SHALL bind to the same singleton lifecycle (HTML, CSP, scroll-driven
-     polling, requeue bridge, workspace-folder listener, and disposal) and load
-     the currently active resolved workspace root; a session without a saved
-     working set starts without the panel until opened via command.
+     auto-refresh, archive change notifications, requeue bridge,
+     workspace-folder listener, and disposal) and load the currently active
+     resolved workspace root; a session without a saved working set starts
+     without the panel until opened via command.
+   * AC-14: The panel SHALL read the archive through the same asynchronous,
+     memory-reusing reading as the diagram (``REQ_FLOW_DATASOURCE`` AC-6 and
+     AC-7) and still list every entry; opening it SHALL NOT block the
+     Extension Host.
+   * AC-15: The webview SHALL tell the extension host when it is ready to
+     receive data, and the host SHALL then push the current list at once, so
+     the list renders on first open, on restore, and after a webview reload
+     without waiting for a later archive change.
 
 
 .. req:: Message Requeue (Redelivery)

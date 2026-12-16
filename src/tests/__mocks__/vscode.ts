@@ -57,6 +57,10 @@ export class EventEmitter {
     dispose() { this._listeners = []; }
 }
 
+export class RelativePattern {
+    constructor(public base: unknown, public pattern: string) {}
+}
+
 export class Disposable {
     static from(...disposables: { dispose: () => void }[]): Disposable {
         return new Disposable(() => { for (const d of disposables) { d.dispose(); } });
@@ -100,6 +104,11 @@ export const workspace = {
         get: () => undefined,
     }),
     onDidChangeConfiguration: () => ({ dispose: () => {} }),
+    createFileSystemWatcher: (_pattern?: unknown) => {
+        void _pattern;
+        const subscribe = () => ({ dispose: () => {} });
+        return { onDidCreate: subscribe, onDidChange: subscribe, onDidDelete: subscribe, dispose: () => {} };
+    },
     fs: {
         stat: async () => ({ type: 1, size: 0, ctime: 0, mtime: 0 }),
     },

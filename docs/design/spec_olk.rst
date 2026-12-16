@@ -122,12 +122,14 @@ Outlook Design Specifications
 
    **Description:**
    ``packages/pim-outlook-com/package.json`` declares two configuration groups
-   under its ``"Jarvis PIM — Outlook COM"`` extension entry in order:
+   under its ``"Jarvis PIM - Outlook COM"`` extension entry in order:
    ``"Connection"`` (``jarvis.outlook.enabled``) and ``"Features"``
    (``jarvis.outlook.categories.enabled``, ``jarvis.outlook.tasks.enabled``).
    ``packages/pim-outlook-com/src/extension.ts`` dynamically registers and
-   disposes the three Outlook COM providers through ``JarvisPimApi`` (v1) on
-   activation and on every ``jarvis.outlook`` configuration change.
+   disposes one Outlook COM provider (``id: 'outlook'``, display name
+   ``Jarvis PIM - Outlook COM``) through ``JarvisPimApi`` (v2) on activation and
+   on every ``jarvis.outlook`` configuration change; the facets it offers
+   follow the settings.
 
    **package.json configuration groups (``packages/pim-outlook-com/package.json``):**
 
@@ -167,48 +169,53 @@ Outlook Design Specifications
 
       const pimExt = vscode.extensions.getExtension('enthali.jarvis-pim');
       const pimApi = pimExt?.exports as JarvisPimApi | undefined;
-      if (!pimApi || pimApi.version !== 1) {
-          log.error('[Outlook COM] Jarvis PIM API v1 unavailable — skipping provider registration.');
+      if (!pimApi || pimApi.version !== 2) {
+          log.error('[Outlook COM] Jarvis PIM API v2 unavailable - skipping provider registration.');
           return;
       }
 
-      let catReg: vscode.Disposable | undefined;
-      let taskReg: vscode.Disposable | undefined;
-      let mailReg: vscode.Disposable | undefined;
+      let registration: vscode.Disposable | undefined;
+      let registeredKey = '';
 
-      function syncProviders(): void {
+      function syncProvider(): void {
           const cfg = vscode.workspace.getConfiguration('jarvis');
           const enabled = cfg.get<boolean>('outlook.enabled', false);
           const wantCats = enabled && cfg.get<boolean>('outlook.categories.enabled', false);
           const wantTasks = enabled && cfg.get<boolean>('outlook.tasks.enabled', true);
-          const wantMail = enabled;
+          const key = enabled ? `mail${wantTasks ? '+tasks' : ''}${wantCats ? '+categories' : ''}` : '';
+          if (key === registeredKey) { return; }
 
-          if (wantCats && !catReg) { catReg = pimApi.registerCategoryProvider(new OutlookCategoryProvider(log)); }
-          else if (!wantCats && catReg) { catReg.dispose(); catReg = undefined; }
-
-          if (wantTasks && !taskReg) { taskReg = pimApi.registerTaskProvider(new OutlookTaskProvider(log)); }
-          else if (!wantTasks && taskReg) { taskReg.dispose(); taskReg = undefined; }
-
-          if (wantMail && !mailReg) { mailReg = pimApi.registerMailProvider(new OutlookActorMail(log)); }
-          else if (!wantMail && mailReg) { mailReg.dispose(); mailReg = undefined; }
+          registration?.dispose();
+          registration = undefined;
+          registeredKey = key;
+          if (!enabled) { return; }
+          registration = pimApi.registerProvider(
+              createOutlookProvider(log, { mail: true, tasks: wantTasks, categories: wantCats }));
       }
 
-      syncProviders();
+      syncProvider();
       context.subscriptions.push(
           vscode.workspace.onDidChangeConfiguration(e => {
-              if (e.affectsConfiguration('jarvis.outlook')) { syncProviders(); }
+              if (e.affectsConfiguration('jarvis.outlook')) { syncProvider(); }
           }),
-          { dispose: () => { catReg?.dispose(); taskReg?.dispose(); mailReg?.dispose(); } },
+          { dispose: () => { registration?.dispose(); } },
       );
 
    **Design notes:**
 
+   * ``createOutlookProvider`` returns a ``PimProvider`` whose facets and
+     ``capabilities`` contain exactly the requested facets: ``mail``
+     (``OutlookMailFacet``, ``SPEC_OLK_ACTORMAIL`` and ``SPEC_OLK_MAILREAD``),
+     ``tasks`` (``OutlookTaskProvider``) and ``categories``
+     (``OutlookCategoryProvider``).
+   * A change of the facet set disposes the registration and registers a new one;
+     an unchanged facet set registers nothing again.
    * Toggling ``jarvis.outlook.enabled``, ``jarvis.outlook.categories.enabled``,
      or ``jarvis.outlook.tasks.enabled`` takes effect immediately without
      requiring a window reload (``REQ_OLK_ENABLE`` AC-3,
      ``REQ_OLK_TASKENABLE`` AC-4, ``REQ_OLK_CATENABLE`` AC-4).
-   * Disposing the extension disposes all held ``JarvisPimApi`` registrations so
-     no stale providers remain in ``enthali.jarvis-pim``.
+   * Disposing the extension disposes the held ``JarvisPimApi`` registration so
+     no stale provider remains in ``enthali.jarvis-pim``.
 
 
 .. spec:: OutlookTaskProvider (COM Bridge)
@@ -324,12 +331,12 @@ Outlook Design Specifications
    ``"Features"`` configuration group of
    ``packages/pim-outlook-com/package.json`` (``SPEC_OLK_SETTINGS``). The task
    editor custom editor (``jarvis.taskEditor``) remains contributed by
-   ``packages/pim/package.json`` (provider-agnostic). ``syncProviders()`` in
-   ``packages/pim-outlook-com/src/extension.ts`` registers
-   ``OutlookTaskProvider`` via ``JarvisPimApi.registerTaskProvider`` iff BOTH
+   ``packages/pim/package.json`` (provider-agnostic). ``syncProvider()`` in
+   ``packages/pim-outlook-com/src/extension.ts`` offers the
+   ``tasks`` facet of the Outlook provider registration (``OutlookTaskProvider``, via ``JarvisPimApi.registerProvider``) iff BOTH
    ``jarvis.outlook.enabled === true`` AND
-   ``jarvis.outlook.tasks.enabled === true``, and disposes it immediately when
-   either toggle becomes ``false``.
+   ``jarvis.outlook.tasks.enabled === true``, and re-registers the provider
+   without it immediately when either toggle becomes ``false``.
 
 
 .. spec:: Categories Sub-Toggle Setting
@@ -342,12 +349,12 @@ Outlook Design Specifications
    the ``"Features"`` configuration group of
    ``packages/pim-outlook-com/package.json`` (``SPEC_OLK_SETTINGS``). The legacy
    setting ``jarvis.pim.showCategories`` does not exist in any manifest.
-   ``syncProviders()`` in ``packages/pim-outlook-com/src/extension.ts``
-   registers ``OutlookCategoryProvider`` via
-   ``JarvisPimApi.registerCategoryProvider`` iff BOTH
+   ``syncProvider()`` in ``packages/pim-outlook-com/src/extension.ts``
+   offers the ``categories`` facet (``OutlookCategoryProvider``) of the Outlook provider
+   registration via ``JarvisPimApi.registerProvider`` iff BOTH
    ``jarvis.outlook.enabled === true`` AND
-   ``jarvis.outlook.categories.enabled === true``, and disposes it immediately
-   when either toggle becomes ``false``. Registering/disposing the provider
+   ``jarvis.outlook.categories.enabled === true``, and re-registers the provider
+   without it immediately when either toggle becomes ``false``. Registering/disposing a provider with a categories facet
    updates ``jarvis.pim.hasCategoryProviders`` inside ``enthali.jarvis-pim``
    (``SPEC_PIM_API``, ``SPEC_PIM_CATVIEW``), showing or hiding the Categories
    view without requiring a window reload.
@@ -368,32 +375,212 @@ Outlook Design Specifications
 .. spec:: OutlookActorMail Provider (COM Bridge)
    :id: SPEC_OLK_ACTORMAIL
    :status: implemented
-   :links: REQ_ACTOR_MAIL; REQ_PIM_MAILPROVIDER; SPEC_PIM_IMAILPROVIDER; SPEC_ACTOR_MAIL; SPEC_OLK_SETTINGS; SPEC_MOD_PIM_OLK_PKG
+   :links: REQ_ACTOR_MAIL; REQ_PIM_MAILPROVIDER; SPEC_PIM_IMAILPROVIDER; SPEC_ACTOR_MAIL; SPEC_OLK_SETTINGS; SPEC_MOD_PIM_OLK_PKG; SPEC_OLK_MAILREAD
 
    **Description:**
    File ``packages/pim-outlook-com/src/OutlookActorMail.ts`` implements
-   ``IMailProvider`` (``source = 'outlook'``) and preserves the read-only
+   ``MailFacet.getScopeStatus`` (provider ``id`` ``'outlook'``) and preserves the read-only
    PowerShell COM ``READ_SCRIPT`` and ``parseFolderMail`` parser previously
-   hosted in ``packages/pim/src/outlookIntegration/OutlookActorMail.ts``.
+   hosted in ``packages/pim/src/outlookIntegration/OutlookActorMail.ts``. The
+   other facet operations are specified in ``SPEC_OLK_MAILREAD``.
 
    **COM execution & safety rules:**
 
-   * Non-Windows platform (``process.platform !== 'win32'``) → throws / rejects
+   * Non-Windows platform (``process.platform !== 'win32'``) → rejects with
+     ``PimError('unavailable')``
      so ``ActorMailStatus`` logs one warning and contributes no indicator
      (``REQ_ACTOR_MAIL`` AC-10).
    * Starts one PowerShell process via ``child_process.execFile('powershell',
-     ['-NoProfile', '-Command', READ_SCRIPT], { timeout: 10_000, windowsHide:
+     ['-NoProfile', '-Command', READ_SCRIPT], { timeout: 60_000, windowsHide:
      true, env })`` with candidate names passed as a JSON array in
      ``env.JARVIS_ACTOR_NAMES`` (never concatenated into ``READ_SCRIPT``,
      ``REQ_ACTOR_MAIL`` AC-18).
    * Attaches to a running Outlook via
      ``[Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application')``
-     and never starts Outlook (``REQ_ACTOR_MAIL`` AC-9).
+     and never starts Outlook when called with ``background: true``, which is
+     how ``ActorMailStatus`` calls it (``REQ_ACTOR_MAIL`` AC-9).
    * Reads direct children of the default store's Inbox
      (``GetDefaultFolder(6)``, ``Folders``) only; runs the follow-up flag lookup
      ``GetTable('[FlagStatus] >= 2')`` only for folders matching a candidate
-     name within a 5 000 ms budget (``REQ_ACTOR_MAIL`` AC-17).
+     name within a 50 000 ms budget, shorter than the 60 000 ms limit of the
+     whole read (``REQ_ACTOR_MAIL`` AC-17); a lookup that exceeds it reports
+     ``checked: false`` for the affected scopes.
    * Read-only: changes no item, flag, folder, or store (``REQ_ACTOR_MAIL``
      AC-8).
    * Diagnostics (aggregate counts and elapsed time, no Actor names or mail
      content) are written at Debug level on the provider's ``LogOutputChannel``.
+
+
+.. spec:: Outlook Mail Read Facet (COM Bridge)
+   :id: SPEC_OLK_MAILREAD
+   :status: implemented
+   :links: REQ_OLK_MAILREAD; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_API; SPEC_OLK_ACTORMAIL; SPEC_OLK_SETTINGS; SPEC_OLK_MAILWRITE
+
+   **Description:**
+   File ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` implements
+   ``MailFacet`` (``listMessages``, ``getMessage``, ``listScopes``) and the
+   provider's ``accounts()`` using PowerShell COM automation; ``getScopeStatus``
+   stays in ``OutlookActorMail.ts`` (``SPEC_OLK_ACTORMAIL``) and the write
+   operations are specified in ``SPEC_OLK_MAILWRITE``.
+
+   **Execution:**
+
+   * One ``child_process.execFile('powershell', ['-NoProfile', '-Command',
+     script], { windowsHide: true, env, timeout })`` per call; no long-lived
+     worker (deferred, K121). Inputs travel as one JSON document in
+     ``env.JARVIS_PIM_INPUT`` and are never concatenated into the script text.
+   * Timeouts: 30 000 ms for a call that attaches to a running Outlook, 60 000 ms
+     when the call has to start Outlook, 60 000 ms for ``background: true``
+     (the background read of ``getScopeStatus`` is the slow one on a large
+     mailbox; its follow-up flag lookup has a 50 000 ms budget inside it,
+     ``SPEC_OLK_ACTORMAIL``). An
+     expired timeout rejects with ``PimError('timeout')``.
+   * Outlook is attached with ``GetActiveObject('Outlook.Application')``; without
+     ``background: true`` and with no running Outlook, ``New-Object -ComObject
+     Outlook.Application`` starts it. With ``background: true`` and no running
+     Outlook the call rejects with ``PimError('unavailable')``.
+   * A COM failure maps to ``unavailable``; a missing item to ``notFound`` or
+     ``staleRef``; every other error to ``unavailable`` with the message logged.
+
+   **Accounts and scopes:**
+
+   * ``accounts()``: one entry per store in ``Namespace.Stores`` whose
+     ``GetDefaultFolder(6)`` succeeds; ``id`` is the store ``StoreID``,
+     ``displayName`` the store display name. Stores without an Inbox are skipped.
+   * ``@Inbox`` is ``store.GetDefaultFolder(6)``; any other scope is
+     ``Inbox.Folders[name]`` (exact name, case-insensitive as Outlook matches it).
+     ``listScopes`` returns ``@Inbox`` plus every direct child folder name.
+
+   **Item reference:**
+
+   * ``ItemRef.id`` is ``m:<Message-ID>`` when ``PR_INTERNET_MESSAGE_ID``
+     (``http://schemas.microsoft.com/mapi/proptag/0x1035001F``) exists, else
+     ``e:<EntryID>``; ``ItemRef.account`` carries the ``StoreID``.
+   * ``m:`` is resolved with a DASL filter on the Inbox and its direct child
+     folders of that store, single quotes doubled; ``e:`` with
+     ``GetItemFromID(EntryID, StoreID)``. A miss rejects with ``staleRef``.
+
+   **Query:**
+
+   * Items are taken from ``folder.Items`` restricted to message classes of the
+     ``IPM.Note`` family, sorted by ``[ReceivedTime]`` descending, and the loop
+     stops once ``limit`` matching items are collected; the follow-up-flag part
+     uses ``Restrict('[FlagStatus] = 2')``, is not cut by ``limit`` and needs no
+     folder scan; the caller cuts the merged result to ``limit``. Open-flag items come first by ascending
+     ``TaskDueDate``; unread items and all-mail queries follow in received order.
+   * Recipient resolution in lists stops at 10 entries per ``to`` and ``cc``
+     (one constant) and sets ``recipientsTruncated``; only ``getMessage``
+     resolves every recipient. A ``scope`` folder that does not exist yields ``[]``.
+   * ``preview`` is read from ``Body`` and cut to 300 characters; ``body`` is read
+     only in ``getMessage``.
+   * Before opening an item, ``MessageClass`` is checked; ``IPM.Note.SMIME*``
+     yields ``status: 'needsUserInteraction'`` with an empty preview in lists
+     and ``PimError('needsUserInteraction')`` in ``getMessage``.
+   * ``getMessage`` records ``UnRead`` before opening the item and writes it back
+     when it changed; no other property is written.
+   * The sender SMTP address comes from ``Sender.GetExchangeUser().PrimarySmtpAddress``
+     for Exchange senders and from ``SenderEmailAddress`` otherwise; recipients
+     likewise through ``Recipients``. Timestamps use ``ToString('o')`` of the local time.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``accounts()`` skips a store without Inbox and the facet never uses a
+     localized folder name to find the Inbox.
+   * AC-2: ``listMessages`` returns no item outside the ``IPM.Note`` family, at
+     most ``limit`` items, in the order of ``SPEC_PIM_IMAILPROVIDER``, with at
+     most 10 recipients each in ``to`` and ``cc``.
+   * AC-3: ``getMessage`` leaves ``UnRead`` as before and writes no other
+     property; an S/MIME mail rejects with ``needsUserInteraction`` without being
+     opened.
+   * AC-4: A Message-ID containing a single quote is found, and no input value
+     appears in the script text.
+   * AC-5: With ``background: true`` and no running Outlook every operation
+     rejects with ``unavailable`` and Outlook stays closed.
+   * AC-6: On a non-Windows platform every operation rejects with
+     ``unavailable``.
+
+
+.. spec:: Outlook Mail Write Operations (COM Bridge)
+   :id: SPEC_OLK_MAILWRITE
+   :status: implemented
+   :links: REQ_OLK_MAILWRITE; REQ_PIM_MAILWRITE; SPEC_PIM_MAILWRITE; SPEC_OLK_MAILREAD; SPEC_PIM_API
+
+   **Description:**
+   ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` implements the write
+   operations of ``SPEC_PIM_MAILWRITE`` and lists their capabilities in
+   ``capabilities.mail`` of provider ``outlook``. Execution, timeouts, Outlook
+   attach and start, item references, scope mapping, the S/MIME pre-check and
+   error mapping are those of ``SPEC_OLK_MAILREAD``; this spec adds what is
+   specific to writing.
+
+   **Write sequence (``setRead``, ``setFlag``):**
+
+   1. Resolve the item as in ``SPEC_OLK_MAILREAD``; read ``MessageClass``; an
+      ``IPM.Note.SMIME*`` item rejects with ``needsUserInteraction`` before it is
+      opened.
+   2. Open a fresh item with ``GetItemFromID(EntryID, StoreID)``, record
+      ``UnRead``, change only the named property, ``Save()``, then
+      ``Close(olDiscard)`` so that a cached Exchange mailbox flushes the change.
+   3. Open the item once more and read back ``UnRead``, ``FlagStatus`` and
+      ``TaskDueDate`` through property reads only (no ``Display``; the body is
+      read only for the ``preview`` of the returned summary, never written),
+      restoring ``UnRead`` to the recorded value when a flag change
+      altered it and the request was not ``setRead``; compare with the request;
+      a difference rejects with ``unavailable``.
+   4. Return the ``MailSummary`` built from the read-back.
+
+   **Operations:**
+
+   * ``setRead``: writes ``UnRead = !read``.
+   * ``setFlag``: ``open`` marks the item as a follow-up (``FlagStatus = 2``) and
+     with ``dueDate`` sets ``TaskStartDate`` and ``TaskDueDate`` to that date;
+     ``complete`` sets ``FlagStatus = 1``; ``clear`` calls ``ClearTaskFlag()``.
+     The Developer verifies each against live Outlook and records deviations
+     in the Contract.
+   * ``assignScope``: resolves the target as ``Inbox.Folders[scope]`` of the
+     store of the item (never creating it; missing: ``notFound``; ``@Inbox``:
+     ``unsupported``), calls ``Move(target)`` on the item and, because the move
+     changes the ``EntryID``, builds the returned ``ref`` from the moved item
+     (``m:<Message-ID>`` where present, else ``e:<new EntryID>``) and reads the
+     state back from it. A "message has been changed" COM error is retried up
+     to three times with a pause of about 500 ms, then rejects with
+     ``unavailable``. An item already in the target folder is returned as is.
+   * ``ensureScope``: finds ``Inbox.Folders[scope]``; when missing and not
+     ``dryRun``, ``Folders.Add(scope, olFolderInbox-type mail folder)``; the
+     result reports ``exists`` (before) and ``created``. ``account`` defaults to
+     the default store.
+   * ``createReplyDraft``: opens a fresh item, calls ``Reply()`` or
+     ``ReplyAll()``, writes ``body`` as plain text above the quoted text,
+     ``Save()`` and ``Close(olDiscard)`` of the draft, never ``Send()``, reads
+     the draft back (subject, recipients, ``ref``) and returns it. The original
+     keeps its ``UnRead`` value.
+   * ``reveal``: opens the item and calls ``Display()``; Outlook is started
+     when not running; an ``IPM.Note.SMIME*`` item rejects with
+     ``needsUserInteraction``.
+   * A ``timeout`` rejects with a message that the change may have been applied.
+   * The reply ``body`` and every other input travel in ``env.JARVIS_PIM_INPUT``
+     as JSON; the body is limited to 20000 characters by the tool.
+   * Provider diagnostics log operation, outcome and elapsed time at Debug
+     level, never subjects, addresses or text.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``setRead`` and ``setFlag`` on an unread mail leave its ``UnRead``
+     and the other property as before, and the returned summary equals a fresh
+     ``getMessage`` of the mail without its ``body``.
+   * AC-2: A write whose read-back differs from the request rejects with
+     ``unavailable``; no write returns success without the read-back.
+   * AC-3: ``assignScope`` returns a ``ref`` that resolves to the moved mail in
+     the target folder, refuses ``@Inbox``, does not create a missing folder and
+     retries a "message has been changed" conflict at most three times.
+   * AC-4: ``ensureScope`` creates a missing folder directly under the default
+     Inbox once and reports ``created: true``; a second call reports
+     ``exists: true`` and ``created: false``; ``dryRun`` creates nothing.
+   * AC-5: ``createReplyDraft`` leaves a saved draft with the text above the
+     quoted original and nothing in the sent items; ``packages/pim-outlook-com``
+     contains no call that sends a mail and none that deletes a mail or folder.
+   * AC-6: Every write operation on an S/MIME mail rejects with
+     ``needsUserInteraction`` without opening the item.
+   * AC-7: No input value, including the reply text, appears in the script text.
+   * AC-8: On a non-Windows platform, and with ``background: true`` and no
+     running Outlook, every write operation rejects with ``unavailable``.

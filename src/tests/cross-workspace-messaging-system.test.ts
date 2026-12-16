@@ -17,8 +17,10 @@ import {
     ONLINE_THRESHOLD_MS, listWorkspaces, registerWorkspace, resolveWorkspace, startWorkspaceHeartbeat,
 } from '../../packages/core/src/engine/core/workspaceRegistry';
 import { appendMessage, appendMessageRecord, archiveMessage, popMessage, readArchive, readQueue } from '../../packages/core/src/engine/sessions/messageQueue';
-import { loadFlowData } from '../../packages/flow/src/dataService';
+import { loadFlowData as loadFromCache, ArchiveCache } from '../../packages/flow/src/dataService';
 import { requeueToInbox } from '../../packages/flow/src/requeueService';
+
+const loadFlowData = (dir: string) => loadFromCache(new ArchiveCache(dir));
 
 const repoRoot = path.resolve(__dirname, '../..');
 let base: string;
@@ -177,7 +179,7 @@ describe('AC_CROSS_WORKSPACE_MESSAGING_JOURNEY: Lead in ws-alpha talks to Actors
         const back = await a.call(TOOL_RECEIVE, {});
         expect(back.text).toContain('Scout@lab:ws-beta');
         expect(back.text).toContain('all green');
-        const flow = loadFlowData(path.join(alpha.messages, 'archive'));
+        const flow = await loadFlowData(path.join(alpha.messages, 'archive'));
         expect(flow.nodes.sort()).toEqual(['Lead', 'Scout@lab:ws-beta']);
         expect(flow.edges.map(edge => `${edge.source}->${edge.target}`).sort()).toEqual([
             'Lead->Scout@lab:ws-beta',
@@ -457,7 +459,7 @@ describe('REQ_MSG_QUEUE / REQ_FLOW_REQUEUE: messages of the store in Flow', () =
         readArchive(ws.messages);
 
         const archiveDir = path.join(ws.messages, 'archive');
-        const flow = loadFlowData(archiveDir);
+        const flow = await loadFlowData(archiveDir);
         expect(JSON.stringify(flow)).toContain('from history');
         expect(JSON.stringify(flow)).toContain('Lead:other');
 

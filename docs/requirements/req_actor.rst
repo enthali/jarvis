@@ -728,6 +728,46 @@ Actor Requirements
      OS path of the Actor folder to the clipboard.
    * AC-4: These commands SHALL NOT appear in the Command Palette.
 
+.. req:: Reset an Actor's Chat
+   :id: REQ_ACTOR_SESSIONRESET
+   :status: implemented
+   :priority: optional
+   :links: US_ACTOR_SESSIONRESET; REQ_ACTOR_CONTEXTACTIONS; REQ_ACTOR_BINDING; REQ_COM_OPEN; REQ_COM_CHATNAME
+
+   **Description:**
+   Right-clicking an Actor node (``contextValue`` ``jarvisActor``) SHALL offer
+   **Delete Chat Session...**, which deletes the Agent Host sessions that make up
+   the chat of that Actor (``REQ_COM_CHATNAME`` AC-2, AC-3) and every trace of
+   them in Jarvis and in the editor, and nothing else.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The command ``jarvis.resetActorSession`` SHALL appear on Actor nodes
+     only and SHALL NOT appear in the Command Palette.
+   * AC-2: Before it changes anything, the command SHALL ask for confirmation in
+     a modal dialog that names the Actor. When the state of the Actor is Working
+     or Waiting (``REQ_COM_STATE``), the text SHALL say that a turn is running or
+     waiting for input and is lost. Cancelling or dismissing the dialog SHALL
+     leave sessions, editor tabs and Jarvis state unchanged.
+   * AC-3: After confirmation, every editor tab that shows one of those sessions
+     SHALL be closed; a tab is matched by the editor address of the session, never
+     by its label.
+   * AC-4: After the tabs are closed, each of those sessions SHALL be disposed on
+     the Agent Host. A session that the host no longer knows counts as disposed.
+   * AC-5: Disposing SHALL remove the sessions from Jarvis state and refresh the
+     ACTORS tree at once, so the node shows no state of the deleted chat; it
+     SHALL NOT depend on the host announcing the removal.
+   * AC-6: The command SHALL NOT create, change or delete the ``actor.yaml``, the
+     ``context.md``, any memory or other file of the Actor, or any queued message.
+   * AC-7: Clicking or opening the Actor after the reset SHALL create a fresh chat
+     (``REQ_COM_OPEN`` AC-2).
+   * AC-8: When the Actor has no chat, the command SHALL show an information
+     message and call nothing on the host. While the client has no connection to
+     the Agent Host, it SHALL show a message that says so and change nothing. When
+     disposing fails for a reason other than an unknown session, the command SHALL
+     show an error with the reason; the tabs stay closed and the sessions that
+     were not disposed stay known.
+
 .. req:: Actor File Children
    :id: REQ_ACTOR_FILES_TREE
    :status: implemented

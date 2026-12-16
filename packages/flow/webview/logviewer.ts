@@ -116,11 +116,13 @@ window.addEventListener('message', (event: MessageEvent) => {
         }
         render();
     } else if (msg?.type === 'requeueResult') {
-        // Re-render restores button state (next logData poll also does this,
-        // but this gives immediate feedback without waiting for the next tick).
+        // Re-render restores button state without waiting for the next archive update.
         render();
     }
 });
 
-// Initial state: at top, auto-refresh active (host starts polling on panel open).
+// Initial state: at top, updates active (the host pushes the first payload after `ready`).
 checkScroll();
+
+// SPEC_FLOW_LOGVIEWER AC-11: the host sends no data before this, so no message can precede the listener above.
+vscodeApi.postMessage({ type: 'ready' });

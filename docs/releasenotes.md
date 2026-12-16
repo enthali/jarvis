@@ -1,5 +1,26 @@
 # Release Notes
 
+## v0.43.0 (Pre-Release) - Actors Read and Draft Mail, Faster Message Flow, and Chat Session Reset
+
+*2026-12-16*
+
+### Changes
+
+- **Faster Message Flow:** Large message archives open quickly and stay current as new messages arrive, without periodic reloading.
+- **Mail for your actors:** Actors can now read your Outlook mail — list and open messages and browse accounts and folders — through the bundled mail skill.
+- **Triage without sending:** Actors can mark mail read, set flags, assign mail to actors, and prepare reply drafts. Nothing is ever sent or deleted on your behalf.
+- **Steadier mail indicators:** Actor Tree mail icons keep their last state when Outlook is slow to answer, and Outlook gets more time to respond.
+- **Reset an actor's chat:** Use *Delete Chat Session...* on an actor in the Actor Tree to start fresh, with a confirmation and an immediate refresh.
+- **For provider authors:** The PIM provider API moves to version 2 and replaces version 1 directly; classic Outlook support now appears as `Jarvis PIM - Outlook COM`.
+
+### Limits
+
+- Mail access is Windows-only and needs classic Outlook with the `Jarvis PIM - Outlook COM` extension installed.
+- Search, conversation threads, attachments, forwarding, and bulk operations are not available yet.
+- This is a pre-release: please report anything unexpected with real mailboxes, where wider validation happens.
+
+---
+
 ## v0.42.0 - Pluggable PIM Providers, Agents-Window Flow, and Shared Actor Skills
 
 *2026-12-12*
