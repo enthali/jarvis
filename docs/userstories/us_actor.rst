@@ -335,6 +335,34 @@ Actor User Stories
      command; no custom file-system logic is needed.
 
 
+.. story:: Reset an Actor's Chat from the ACTORS Tree
+   :id: US_ACTOR_SESSIONRESET
+   :status: implemented
+   :tracked_by: MOD_ACTOR
+   :priority: optional
+   :links: US_ACTOR_TREE; US_ACTOR_CONTEXTACTIONS
+
+   **As a** Jarvis User,
+   **I want** to delete the chat of an Actor from the ACTORS tree,
+   **so that** I can recover an Actor whose chat is stuck without leaving the
+   tree.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Right-clicking an Actor node offers an action that deletes the
+     Actor's chat.
+   * AC-2: Before anything is deleted, I am asked to confirm; when the Actor is
+     working or waiting for input, the question says so. Declining or dismissing
+     it changes nothing.
+   * AC-3: After I confirm, the Actor's chat is gone, no editor still shows it,
+     and the Actor's tree node is up to date.
+   * AC-4: The Actor itself stays: its folder, files, memory and queued messages
+     are untouched.
+   * AC-5: Opening the Actor afterwards gives it a fresh chat.
+   * AC-6: When the Actor has no chat, or Jarvis has no connection to its host,
+     I am told so and nothing changes.
+
+
 .. story:: Actor File Children in the ACTORS Tree
    :id: US_ACTOR_FILES_TREE
    :status: implemented

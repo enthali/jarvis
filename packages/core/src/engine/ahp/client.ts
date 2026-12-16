@@ -133,6 +133,16 @@ export class AhpClient {
 
     async findActorChat(actorName: string, workingFolder: string): Promise<string | undefined> { return this.needPath().findActorChat(actorName, workingFolder); }
 
+    /** Every session of an Actor (name and working folder), archived ones too. */
+    async findActorChatSessions(actorName: string, workingFolder: string): Promise<string[]> {
+        return this.needPath().findActorChatSessions(actorName, workingFolder);
+    }
+
+    /** Deletes the sessions on the host and forgets them in the message path and in the set of sessions at once. Throws the first failure after trying all. */
+    async disposeChatSessions(address: string, sessions: string[]): Promise<void> {
+        await this.needPath().disposeChatSessions(address, sessions, session => this.sessions.remove(session));
+    }
+
     /** Finds the chat of an Actor by its name, or creates it. */
     async ensureActorChat(req: ActorChatRequest): Promise<ActorChat> { return this.needPath().ensureActorChat(req); }
 

@@ -43,6 +43,7 @@ import type { ActorChatRequest } from './engine/ahp/messagePath';
 import { createActorMessageTools } from './engine/sessions/actorMessageTools';
 import { createAnnouncer } from './engine/sessions/actorAnnouncements';
 import { openActorChat } from './engine/sessions/openActorChat';
+import { resetActorSession } from './engine/sessions/resetActorSession';
 import { ResourceStore } from './engine/resources/resourceStore';
 import { createResourceTools } from './engine/resources/resourceTools';
 import { ResourceTreeProvider, type ResourceTreeNode } from './apps/session/resourceTreeProvider';
@@ -777,6 +778,37 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         }
     );
 
+    // Delete Chat Session command (SPEC_ACTOR_SESSIONRESET)
+    const resetActorSessionCommand = vscode.commands.registerCommand(
+        'jarvis.resetActorSession',
+        async (element: ActorNode) => {
+            const entity = actorScanner.getActor(element?.id);
+            if (!entity) { return; }
+            const workingFolder = workingFolderOf(entity);
+            const address = entity.address ?? entity.name;
+            const state = activity.state(entity.id);
+            try {
+                await resetActorSession({ name: entity.name, busy: state === 'working' || state === 'waiting' }, {
+                    connected: () => !!ahpClient?.isConnected(),
+                    findSessions: () => ahpClient!.findActorChatSessions(entity.name, workingFolder),
+                    confirm: async (message, detail) =>
+                        await vscode.window.showWarningMessage(message, { modal: true, detail }, 'Delete Chat') === 'Delete Chat',
+                    openTabs: () => vscode.window.tabGroups.all.flatMap(group => group.tabs.map(tab => ({
+                        tab,
+                        uri: (tab.input as { uri?: vscode.Uri } | undefined)?.uri?.toString(),
+                    }))),
+                    closeTab: async tab => { await vscode.window.tabGroups.close(tab as vscode.Tab); },
+                    dispose: sessions => ahpClient!.disposeChatSessions(address, sessions),
+                    refreshTree: () => { activity.refresh(); actorTreeProvider?.refresh(); },
+                    info: text => { void vscode.window.showInformationMessage(text); },
+                    error: text => { void vscode.window.showErrorMessage(text); },
+                });
+            } catch (err) {
+                void vscode.window.showErrorMessage(`Jarvis: Could not delete the chat of "${entity.name}": ${err instanceof Error ? err.message : err}`);
+            }
+        }
+    );
+
     // Delete message command
     const deleteMessageCommand = vscode.commands.registerCommand(
         'jarvis.deleteMessage',
@@ -1140,6 +1172,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         copyFullPathCommand,
         copyFileNameCommand,
         openActorSessionCommand,
+        resetActorSessionCommand,
         checkForUpdatesCommand,
         showReleaseNotesCommand,
         ...(createActorTool ? [createActorTool] : []),

@@ -160,7 +160,7 @@ export class MessagePath {
     /** Calls already answered; the host may still ask for their execution afterwards. */
     private readonly finished = new Set<string>();
     private readonly echoes = new Map<number, (outcome: string | undefined) => void>();
-    private readonly creating = new Map<string, Promise<ActorChat>>();
+    private readonly creating = new Map<string, Promise<unknown>>();
     private readonly subscribes = new Map<string, Promise<unknown>>();
     private readonly publishing = new Map<string, Promise<void>>();
     private readonly announcedIds = new Map<string, Set<string>>();
@@ -260,12 +260,65 @@ export class MessagePath {
 
     /** Finds the chat of an Actor, or creates it (REQ_COM_CHATNAME AC-3). Calls for one Actor run one after the other. */
     ensureActorChat(req: ActorChatRequest): Promise<ActorChat> {
-        const prior: Promise<unknown> = this.creating.get(req.address) ?? Promise.resolve();
-        const run = prior.catch(() => undefined).then(() => this.findOrCreate(req));
-        this.creating.set(req.address, run);
-        const clear = (): void => { if (this.creating.get(req.address) === run) { this.creating.delete(req.address); } };
+        return this.serialized(req.address, () => this.findOrCreate(req));
+    }
+
+    /** Runs `work` after the earlier call for the same canonical address, so a disposal and a creation never overlap (SPEC_COM_BINDING AC-4, AC-7). */
+    private serialized<T>(address: string, work: () => Promise<T>): Promise<T> {
+        const prior: Promise<unknown> = this.creating.get(address) ?? Promise.resolve();
+        const run = prior.catch(() => undefined).then(work);
+        this.creating.set(address, run);
+        const clear = (): void => { if (this.creating.get(address) === run) { this.creating.delete(address); } };
         run.then(clear, clear);
         return run;
+    }
+
+    /** Every session that carries the name and working folder of an Actor, archived ones too (SPEC_COM_BINDING, Disposing the chat of an Actor). */
+    async findActorChatSessions(actorName: string, workingFolder: string): Promise<string[]> {
+        return (await this.listActorChatSessions(workingFolder))
+            .filter(s => s.title === actorName)
+            .map(s => s.session);
+    }
+
+    /**
+     * Disposes the sessions on the host and forgets them at once. A session the host does not know is answered with
+     * no error (probe, K123), so it counts as disposed. Every session is tried; the first error is thrown at the end
+     * and the sessions that failed stay known.
+     */
+    disposeChatSessions(address: string, sessions: string[], onDisposed?: (session: string) => void): Promise<void> {
+        return this.serialized(address, async () => {
+            const link = this.need();
+            let first: unknown;
+            for (const session of sessions) {
+                try {
+                    await link.request('disposeSession', { channel: session });
+                    this.forget(session);
+                    onDisposed?.(session);
+                    this.log('info', `disposed the chat session ${session}`);
+                } catch (err) {
+                    this.log('warn', `cannot dispose ${session}: ${err instanceof Error ? err.message : err}`);
+                    first ??= err;
+                }
+            }
+            if (first !== undefined) { throw first instanceof Error ? first : new Error(String(first)); }
+        });
+    }
+
+    /** Drops every entry of a disposed session, so a later `root/sessionRemoved` finds nothing to change. */
+    private forget(session: string): void {
+        const chats = new Set(this.tracked.get(session)?.chats ?? []);
+        for (const [chat, owner] of this.chatToSession) { if (owner === session) { chats.add(chat); } }
+        this.tracked.delete(session);
+        this.published.delete(session);
+        this.publishing.delete(session);
+        this.subscribes.delete(session);
+        for (const chat of chats) {
+            this.chatToSession.delete(chat);
+            this.subscribes.delete(chat);
+            this.announcedIds.delete(chat);
+            this.pendingBatches.delete(chat);
+            for (const [id, call] of this.calls) { if (call.chat === chat) { this.calls.delete(id); } }
+        }
     }
 
     async resolveActorTarget(

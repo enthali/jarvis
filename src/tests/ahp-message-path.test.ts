@@ -65,6 +65,8 @@ class RichHost {
     sessions = new Map<string, FakeSession>();
     dispatched: Dispatched[] = [];
     createParams: FakeParams[] = [];
+    disposed: string[] = [];
+    failDispose = new Set<string>();
     clientIds: string[] = [];
     /** Names of the agent files the host lists in the customizations of a session; `undefined` list means none. */
     agents: { name: string; uri: string }[] = [];
@@ -162,6 +164,13 @@ class RichHost {
             result = { protocolVersion: p.protocolVersions[0], serverSeq: 1, snapshots: [{ resource: 'ahp-root://', fromSeq: 1, state: { agents: [], activeSessions: 0 } }] };
         } else if (msg.method === 'listSessions') {
             result = { items: [...this.sessions.values()].map(s => ({ resource: s.uri, provider: 'copilotcli', title: s.title, status: s.status, modifiedAt: s.modifiedAt, workingDirectories: s.workingDirectories })) };
+        } else if (msg.method === 'disposeSession') {
+            this.disposed.push(p.channel);
+            if (this.failDispose.has(p.channel)) {
+                this.ws?.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: `cannot dispose ${p.channel}` } }));
+                return;
+            }
+            this.sessions.delete(p.channel);
         } else if (msg.method === 'createSession') {
             this.createParams.push(p);
             const s = this.addSession('', '', new Date().toISOString(), p.channel);
@@ -471,6 +480,54 @@ describe('SPEC_COM_BINDING: finding the chat of an Actor (REQ_COM_CHATNAME AC-2,
         expect(host.createParams).toHaveLength(1);
     });
 
+    it('finds every session of an Actor, archived ones too, and disposes them all (SPEC_ACTOR_SESSIONRESET)', async () => {
+        const host = await new RichHost().start();
+        host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z', 'copilotcli:/a');
+        host.addSession('Developer', WORKSPACE, '2026-10-28T11:00:00Z', 'copilotcli:/b').status = 97;
+        host.addSession('Architect', WORKSPACE, '2026-10-28T11:00:00Z', 'copilotcli:/other');
+        const { client } = await connected(host);
+        const sessions = await client.findActorChatSessions('Developer', WORKSPACE);
+        expect(sessions.sort()).toEqual(['copilotcli:/a', 'copilotcli:/b']);
+        await client.disposeChatSessions('Developer', sessions);
+        expect(host.disposed.sort()).toEqual(['copilotcli:/a', 'copilotcli:/b']);
+        expect(await client.findActorChatSessions('Developer', WORKSPACE)).toEqual([]);
+        expect(await client.findActorChatSessions('Architect', WORKSPACE)).toEqual(['copilotcli:/other']);
+    });
+
+    it('after a disposal the next open creates a fresh chat', async () => {
+        const host = await new RichHost().start();
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const { client } = await connected(host);
+        const first = await client.ensureActorChat(REQ('Developer'));
+        await client.disposeChatSessions('Developer', [first.session]);
+        const second = await client.ensureActorChat(REQ('Developer'));
+        expect(second.created).toBe(true);
+        expect(host.createParams).toHaveLength(2);
+    });
+
+    it('disposes every session even when one fails, throws the first failure and keeps the failed one', async () => {
+        const host = await new RichHost().start();
+        host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z', 'copilotcli:/a');
+        host.addSession('Developer', WORKSPACE, '2026-10-28T11:00:00Z', 'copilotcli:/b');
+        host.failDispose.add('copilotcli:/a');
+        const { client } = await connected(host);
+        await expect(client.disposeChatSessions('Developer', ['copilotcli:/a', 'copilotcli:/b'])).rejects.toThrow(/cannot dispose copilotcli:\/a/);
+        expect(host.disposed).toEqual(['copilotcli:/a', 'copilotcli:/b']);
+        expect(await client.findActorChatSessions('Developer', WORKSPACE)).toEqual(['copilotcli:/a']);
+    });
+
+    it('a disposal waits for a creation of the same Actor in progress', async () => {
+        const host = await new RichHost().start();
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const { client } = await connected(host);
+        const creating = client.ensureActorChat(REQ('Developer'));
+        const disposing = client.disposeChatSessions('Developer', ['copilotcli:/never']);
+        const chat = await creating;
+        await disposing;
+        expect(host.sessions.has(chat.session)).toBe(true);
+        expect(host.disposed).toEqual(['copilotcli:/never']);
+    });
+
     it('two calls for one Actor at the same time create one chat', async () => {
         const host = await new RichHost().start();
         host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
@@ -508,6 +565,28 @@ describe('SPEC_COM_BINDING: chats of Actors in worktrees (REQ_ACTOR_WORKTREE)', 
         expect(warn[0]).not.toContain(WORKSPACE);
         await client.findActorChat('Developer', WORKSPACE);
         expect(lines.filter(l => l.startsWith('warn') && l.includes('chats carry the name'))).toHaveLength(1);
+    });
+
+    it('SPEC_ACTOR_SESSIONRESET: the same title in another folder is another Actor and is neither found nor disposed', async () => {
+        const host = await new RichHost().start();
+        host.addSession('Developer', WORKSPACE, '2026-10-28T12:00:00Z', 'copilotcli:/root');
+        host.addSession('Developer', WT, '2026-10-28T10:00:00Z', 'copilotcli:/wt-a');
+        host.addSession('Developer', WT, '2026-10-28T11:00:00Z', 'copilotcli:/wt-b').status = 97;
+        const { client } = await connected(host);
+        const sessions = await client.findActorChatSessions('Developer', WT);
+        expect(sessions.sort()).toEqual(['copilotcli:/wt-a', 'copilotcli:/wt-b']);
+        await client.disposeChatSessions('Developer@wt', sessions);
+        expect(host.disposed.sort()).toEqual(['copilotcli:/wt-a', 'copilotcli:/wt-b']);
+        expect(await client.findActorChatSessions('Developer', WORKSPACE)).toEqual(['copilotcli:/root']);
+        expect(await client.findActorChat('Developer', WORKSPACE)).toBe('copilotcli:/root');
+    });
+
+    it('SPEC_ACTOR_SESSIONRESET: a disposal of no sessions or of a session unknown to the host is not an error', async () => {
+        const host = await new RichHost().start();
+        const { client } = await connected(host);
+        await expect(client.disposeChatSessions('Developer', [])).resolves.toBeUndefined();
+        await expect(client.disposeChatSessions('Developer', ['copilotcli:/gone'])).resolves.toBeUndefined();
+        await expect(client.disposeChatSessions('Developer', ['copilotcli:/gone'])).resolves.toBeUndefined();
     });
 
     it('creates the chat in the working folder of the Actor, titled with the bare name, one chat per address', async () => {

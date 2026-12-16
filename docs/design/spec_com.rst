@@ -11,8 +11,8 @@ confirm** are assumptions that no run has checked yet.
 
 .. spec:: Jarvis AHP Client Module
    :id: SPEC_COM_CLIENTMODULE
-   :status: verified
-   :links: REQ_COM_CLIENT; SPEC_COM_AHPDISCOVERY; SPEC_COM_LOGGING
+   :status: implemented
+   :links: SPEC_ACTOR_SESSIONRESET; REQ_COM_CLIENT; SPEC_COM_AHPDISCOVERY; SPEC_COM_LOGGING
 
    **Description:**
    The Jarvis AHP Client is a module in ``packages/core/src/engine/ahp/``. It
@@ -47,7 +47,8 @@ confirm** are assumptions that no run has checked yet.
    **Interface in step 1:** ``start()`` and ``dispose()``.
 
    **Interface in the message path step:** ``listActorChatSessions()``,
-   ``createActorChatSession(actor)`` (``SPEC_COM_BINDING``),
+   ``createActorChatSession(actor)``, ``findActorChatSessions(name, workingFolder)`` and
+   ``disposeChatSessions(address, sessions)`` (``SPEC_COM_BINDING``),
    ``readActorChatHistory(actorName, workingFolder)`` and
    ``onToolCallComplete(listener)`` (``SPEC_ACTOR_RECENTFILES``), the
    announcement of waiting messages (``SPEC_COM_INBOX``) and the registration
@@ -811,7 +812,7 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Actor Session Binding
    :id: SPEC_COM_BINDING
    :status: implemented
-   :links: REQ_COM_CHATNAME; REQ_ACTOR_WORKTREE; US_COM_NAME; US_COM_SENDER; SPEC_ACTOR_ADDRESS; SPEC_ACTOR_WORKTREE; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE
+   :links: REQ_ACTOR_SESSIONRESET; REQ_COM_CHATNAME; REQ_ACTOR_WORKTREE; US_COM_NAME; US_COM_SENDER; SPEC_ACTOR_ADDRESS; SPEC_ACTOR_WORKTREE; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE
 
    **Description:**
    How the client knows which session is the chat of which Actor.
@@ -880,6 +881,26 @@ confirm** are assumptions that no run has checked yet.
    (``SPEC_COM_TOOLS``) covers the chats of the Actors of every location: each
    session that ``actorOfChat`` matches to an Actor gets the tools.
 
+   **Disposing the chat of an Actor** (``SPEC_ACTOR_SESSIONRESET``,
+   ``REQ_ACTOR_SESSIONRESET`` AC-4 and AC-5): the client offers two calls.
+
+   * ``findActorChatSessions(name, workingFolder)`` returns the addresses of every session that
+     matches the Actor by step 1 of "Finding the chat of an Actor", archived ones
+     included, from ``listSessions``.
+   * ``disposeChatSessions(address, sessions)`` runs under the lock of the
+     canonical ``address`` of the Actor, so it does not overlap a creation. For each session it
+     sends ``disposeSession`` with ``channel`` set to the session address (live
+     verified, K123 Contract). The host answers ``null`` without an error for a session it does
+     not know or has already disposed (live probe, K123), so that case needs no
+     special handling. After a disposal the client
+     forgets the session at once: it drops it from ``tracked`` and from
+     ``chatToSession`` with its chats, from the subscriptions, the announced ids
+     and the pending messages of the message path, and it removes it from the
+     set of ``SPEC_COM_STATE``, which emits to its listeners. A later
+     ``root/sessionRemoved`` finds nothing and changes nothing. Any other error
+     is kept, the remaining sessions are still disposed, and the call throws the
+     first error at the end.
+
    **Title:** The harness keeps a title that a client has set and generates one
    only when none is set. A title set right after the first item stayed through
    all turns (``FI-2026-10-28``, this build and the default model).
@@ -911,6 +932,11 @@ confirm** are assumptions that no run has checked yet.
    * AC-5: When several sessions match an Actor in one working folder, the
      logged warning includes ``workingFolder`` while chat selection (non-archived
      first, then most recently modified) and routing stay unchanged.
+   * AC-6: After ``disposeChatSessions`` the client holds no entry for the
+     disposed session in any map of the message path, and the lookup of the
+     Actor's chat finds none of them.
+   * AC-7: ``disposeChatSessions`` and a creation for the same canonical address
+     do not overlap.
 
 .. spec:: Opening an Actor Chat
    :id: SPEC_COM_OPEN
@@ -958,7 +984,7 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Actor State in the Tree
    :id: SPEC_COM_STATE
    :status: implemented
-   :links: REQ_COM_STATE; REQ_ACTOR_WORKTREE; SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING
+   :links: SPEC_ACTOR_SESSIONRESET; REQ_COM_STATE; REQ_ACTOR_WORKTREE; SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING
 
    **Description:**
    How the client turns the status of the sessions into the state of the Actors
@@ -969,6 +995,8 @@ confirm** are assumptions that no run has checked yet.
    one, because notifications are not repeated. After that it follows
    ``root/sessionAdded``, ``root/sessionSummaryChanged`` and
    ``root/sessionRemoved``. A change arrives about 100 ms after the action. The
+   module removes a session that it disposed itself at once and emits, without
+   waiting for ``root/sessionRemoved`` (``SPEC_COM_BINDING``). The
    module offers ``onSessionsChanged(listener)``; the listener receives the
    sessions with address, title, working folders, status, and ``modifiedAt``.
 

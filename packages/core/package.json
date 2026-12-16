@@ -113,6 +113,7 @@
       { "command": "jarvis.resumeDelivery", "title": "Resume Auto-Delivery", "icon": "$(play)" },
       { "command": "jarvis.deleteMessage", "title": "Jarvis: Delete Queued Message", "icon": "$(trash)" },
       { "command": "jarvis.openActorSession", "title": "Open" },
+      { "command": "jarvis.resetActorSession", "title": "Delete Chat Session..." },
       { "command": "jarvis.newActor", "title": "Jarvis: New Actor", "icon": "$(add)" },
       { "command": "jarvis.checkForUpdates", "title": "Jarvis: Check for Updates" },
       { "command": "jarvis.showReleaseNotes", "title": "Jarvis: Show Release Notes" },
@@ -145,6 +146,7 @@
     "menus": {
       "commandPalette": [
         { "command": "jarvis.openActorSession", "when": "false" },
+        { "command": "jarvis.resetActorSession", "when": "false" },
         { "command": "jarvis.newActor", "when": "false" },
         { "command": "jarvis.rescan", "when": "false" },
         { "command": "jarvis.runJob", "when": "false" },
@@ -203,6 +205,7 @@
         { "command": "jarvis.openInTerminal", "when": "viewItem == jarvisActor", "group": "context-actions" },
         { "command": "jarvis.copyPath", "when": "viewItem == jarvisActor", "group": "clipboard@1" },
         { "command": "jarvis.copyFullPath", "when": "viewItem == jarvisActor", "group": "clipboard@2" },
+        { "command": "jarvis.resetActorSession", "when": "viewItem == jarvisActor", "group": "session@9" },
         { "command": "jarvis.openActorFile", "when": "viewItem =~ /^jarvisActorFile(:|$)/", "group": "open" },
         { "command": "jarvis.copyPath", "when": "viewItem =~ /^jarvisActorFile(:|$)/", "group": "clipboard@1" },
         { "command": "jarvis.copyFullPath", "when": "viewItem =~ /^jarvisActorFile(:|$)/", "group": "clipboard@2" },
