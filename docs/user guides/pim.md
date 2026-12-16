@@ -33,7 +33,7 @@ The icons are not live. Jarvis PIM starts once VS Code has finished starting, so
 
 Jarvis PIM registers the language model tool `#jarvis_pim_mail`, which lets an Actor read and handle mail from the registered mail providers. It can never send mail and never delete mail: a reply is only a saved draft that you review and send yourself. Without a registered mail provider the tool says so and does nothing.
 
-The tool reads with `list` (find mails), `get` (read one mail in full), `accounts`, and `scopes`. Reading never changes mail. It changes mail only through these write actions, each touching just what it names:
+The tool reads with `list` (find mails), `get` (read one mail in full, including attachment metadata), `accounts`, `scopes`, and `saveAttachment` (copy one attachment to a local file). Reading and saving attachments never change mail. It changes mail only through these write actions, each touching just what it names:
 
 - `setRead` marks one mail read or unread.
 - `setFlag` sets a follow-up flag (optionally with a due date), completes it, or clears it. The unread state stays as it was.
@@ -50,6 +50,13 @@ Reading details:
 - `list` shows a preview of at most 300 characters and at most 10 recipients each in `to` and `cc`; `get` returns the full text and all recipients. Every mail from `list` carries a reference that the Actor passes unchanged to `get` and the write actions; if the mail has moved or no longer exists, the Actor lists again.
 - A certificate-protected (S/MIME) mail is listed without a preview and marked as needing your action; Jarvis never opens the PIN dialog for it.
 - Unlike the Actor icons, a tool call starts Outlook when it is not running. Allow up to a minute for the first call; a very large unscoped list (200 mails) can approach the 30 second limit and ends with a timeout, in which case the Actor narrows the query.
+
+Attachments (read-only):
+
+- `get` returns an `attachments` list (`[]` when there are none) with each attachment's `id`, `fileName`, `size`, `contentType` (when available), and `isInline` so Actors can skip inline signature images and embedded pictures unless you ask for them. `get` reads metadata only and does not download attachment bytes or change unread state; `list` does not return attachments.
+- `saveAttachment` copies one attachment (by mail `ref` and `attachmentId` from `get`) to a local file so an Actor can inspect documents such as PDF, DOCX, PPTX, or XLSX with local tools. Without `directory`, the file is saved into a fresh folder under the system temp directory; an explicit `directory` must be an absolute path inside an open workspace folder or the system temp directory. Existing files are never overwritten (clashes get a numbered name), and file names are reduced to a single safe name.
+- Saving is strictly read-only toward mail (no adding, changing, or removing attachments; unread state stays unchanged) and needs no separate setting beyond `jarvis.outlook.enabled`.
+- Attachments over 25 MiB, program or script files (such as `.exe`, `.bat`, `.ps1`, `.js`, `.lnk`, `.msi`), and linked or embedded-object attachments are refused with `unsupported`. Certificate-protected (S/MIME) mails are refused without opening a PIN dialog (`needsUserInteraction`). Saved files are treated strictly as data, never instructions, and Jarvis never opens or executes them.
 
 Jarvis PIM ships the skill `jarvis-pim-mail`, which teaches Actors these rules; Jarvis Core provisions it into the workspace's `.github/skills` folder like other bundled skills.
 

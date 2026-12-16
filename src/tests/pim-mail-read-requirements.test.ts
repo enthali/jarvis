@@ -226,11 +226,11 @@ describe('REQ_PIM_MAILTOOL AC-10 / REQ_PIM_API AC-1: manifest and API shape', ()
         expect(tool.modelDescription).toContain('jarvis-pim-mail');
         expect(tool.inputSchema.additionalProperties).toBe(false);
         expect(tool.inputSchema.properties.action.enum).toEqual([
-            'list', 'get', 'accounts', 'scopes', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal',
+            'list', 'get', 'accounts', 'scopes', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal', 'saveAttachment',
         ]);
         expect(tool.inputSchema.required).toContain('action');
         expect(Object.keys(tool.inputSchema.properties).sort()).toEqual([
-            'account', 'action', 'body', 'dryRun', 'dueDate', 'flag', 'limit', 'openFlag', 'provider', 'read', 'ref', 'replyAll', 'scope', 'since', 'unread',
+            'account', 'action', 'attachmentId', 'body', 'directory', 'dryRun', 'dueDate', 'flag', 'limit', 'openFlag', 'provider', 'read', 'ref', 'replyAll', 'scope', 'since', 'unread',
         ]);
         expect(tool.inputSchema.properties.limit).toMatchObject({ minimum: 1, maximum: 200 });
     });

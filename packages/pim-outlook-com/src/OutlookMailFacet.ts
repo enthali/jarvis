@@ -3,7 +3,7 @@
 
 import type {
     CallOptions, EnsureScopeParams, EnsureScopeResult, ItemRef, MailAddress, MailFlagChange, MailMessage, MailQuery,
-    MailScopeInfo, MailSummary, PimAccount, ReplyDraftParams,
+    MailScopeInfo, MailSummary, PimAccount, ReplyDraftParams, SaveAttachmentParams, SavedAttachment, MailAttachment,
 } from 'jarvis-pim';
 import { ATTACH_SNIPPET, execPowershell, PimError, timeoutFor, type Log } from './ComRunner';
 
@@ -11,6 +11,12 @@ export const INBOX_SCOPE = '@Inbox';
 export const PROVIDER_ID = 'outlook';
 const PREVIEW_MAX = 300;
 const RECIPIENT_CAP = 10;
+const SAVE_TIMEOUT_MS = 60_000;
+/** Same set as RUN_CODE_EXTENSIONS of `jarvis-pim` (external, so not importable at runtime). */
+const RUN_CODE_EXTENSIONS = [
+    '.exe', '.com', '.scr', '.bat', '.cmd', '.ps1', '.psm1', '.vbs', '.vbe', '.js', '.jse', '.wsf', '.wsh',
+    '.msi', '.msp', '.lnk', '.jar', '.hta', '.cpl', '.reg', '.dll', '.pif',
+];
 
 /**
  * Shared PowerShell helpers. Every input arrives as JSON in JARVIS_PIM_INPUT; nothing is concatenated
@@ -69,6 +75,41 @@ function Folders($inbox, $scope) {
 `;
 
 const ITEM_FIELDS = `
+$PR_MIME = 'http://schemas.microsoft.com/mapi/proptag/0x370E001F'
+$PR_HIDDEN = 'http://schemas.microsoft.com/mapi/proptag/0x7FFE000B'
+$PR_CID = 'http://schemas.microsoft.com/mapi/proptag/0x3712001F'
+$MIME_BY_EXT = @{
+    '.pdf' = 'application/pdf'; '.txt' = 'text/plain'; '.csv' = 'text/csv'; '.htm' = 'text/html'; '.html' = 'text/html'
+    '.png' = 'image/png'; '.jpg' = 'image/jpeg'; '.jpeg' = 'image/jpeg'; '.gif' = 'image/gif'; '.bmp' = 'image/bmp'
+    '.doc' = 'application/msword'; '.xls' = 'application/vnd.ms-excel'; '.ppt' = 'application/vnd.ms-powerpoint'
+    '.docx' = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    '.xlsx' = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    '.pptx' = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+    '.zip' = 'application/zip'; '.msg' = 'application/vnd.ms-outlook'; '.ics' = 'text/calendar'; '.json' = 'application/json'; '.xml' = 'application/xml'
+}
+function ContentTypeOf($a, $name) {
+    try { $t = [string]$a.PropertyAccessor.GetProperty($PR_MIME); if ($t) { return $t } } catch { }
+    if ([string]$name -match '(\\.[^.\\\\/]+)$') {
+        $ext = $matches[1].ToLowerInvariant()
+        if ($MIME_BY_EXT.ContainsKey($ext)) { return $MIME_BY_EXT[$ext] }
+    }
+    return $null
+}
+# Metadata only: an attachment is never saved, opened or displayed here
+function AttachmentInfos($it) {
+    $list = @()
+    $n = 0
+    foreach ($a in $it.Attachments) {
+        $n++
+        $name = [string]$a.FileName
+        if (-not $name) { $name = [string]$a.DisplayName }
+        $inline = $false
+        try { if ([bool]$a.PropertyAccessor.GetProperty($PR_HIDDEN)) { $inline = $true } } catch { }
+        try { if ([string]$a.PropertyAccessor.GetProperty($PR_CID)) { $inline = $true } } catch { }
+        $list += [pscustomobject]@{ id = [string]$n; fileName = $name; size = [int64]$a.Size; contentType = (ContentTypeOf $a $name); isInline = $inline }
+    }
+    ,$list
+}
 function Summary($it, $store, $withBody) {
     $class = [string]$it.MessageClass
     $secure = $class -like 'IPM.Note.SMIME*' -or $class -like 'IPM.Note.Secure*'
@@ -93,6 +134,7 @@ function Summary($it, $store, $withBody) {
         to = @()
         cc = @()
         recipientsTruncated = $false
+        attachments = @()
     }
     if ($it.FlagStatus -eq 2) {
         $o.flag = 'open'
@@ -120,7 +162,7 @@ function Summary($it, $store, $withBody) {
     }
     $o.to = $to; $o.cc = $cc
     $text = [string]$it.Body
-    if ($withBody) { $o.body = $text }
+    if ($withBody) { $o.body = $text; $o.attachments = AttachmentInfos $it }
     $head = if ($text.Length -gt ${PREVIEW_MAX} * 4) { $text.Substring(0, ${PREVIEW_MAX} * 4) } else { $text }    # whitespace-heavy bodies need a longer head than the preview
     $o.preview = ($head -replace '\\s+', ' ').Trim()
     if ($o.preview.Length -gt ${PREVIEW_MAX}) { $o.preview = $o.preview.Substring(0, ${PREVIEW_MAX}) }
@@ -386,11 +428,63 @@ if ($wasUnread) {
 }
 ConvertTo-Json -InputObject ([pscustomobject]@{ revealed = $true }) -Compress
 `;
+const SAVE_ATTACHMENT_SCRIPT = `${PRELUDE}${ITEM_FIELDS}${WRITE_HELPERS}
+$RUN_CODE = @(${RUN_CODE_EXTENSIONS.map(ext => `'${ext}'`).join(',')})
+function SafeName($raw, $isMail) {
+    $n = [string]$raw
+    $n = @($n -split '[\\\\/]')[-1]
+    $n = [regex]::Replace([string]$n, '[\\x00-\\x1f<>:"/\\\\|?*]', '_')
+    $n = $n.TrimEnd('.', ' ')
+    if (-not $n) { $n = 'attachment' }
+    $dot = $n.LastIndexOf('.')
+    if ($dot -gt 0) { $stem = $n.Substring(0, $dot); $ext = $n.Substring($dot) } else { $stem = $n; $ext = '' }
+    if ($isMail -and $ext -ne '.msg') { $stem = $n; $ext = '.msg' }
+    if ($ext.Length -gt 20) { $ext = $ext.Substring(0, 20) }
+    if ($stem -match '^(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$') { $stem = '_' + $stem }
+    if ($stem.Length + $ext.Length -gt 120) { $stem = $stem.Substring(0, 120 - $ext.Length) }
+    @($stem, $ext)
+}
+$dir = [string]$in.directory
+if (-not [IO.Path]::IsPathRooted($dir) -or -not (Test-Path -LiteralPath $dir -PathType Container)) { throw 'PIM:unavailable' }
+$store = StoreOf $in.account
+$found = Locate $store $in.id
+$entry = [string]$found.EntryID
+$it = Fresh $entry $store
+$wasUnread = [bool]$it.UnRead
+$idx = 0
+if (-not [int]::TryParse([string]$in.attachmentId, [ref]$idx) -or $idx -lt 1 -or $idx -gt $it.Attachments.Count) { throw 'PIM:notFound' }
+$att = $it.Attachments.Item($idx)
+$type = [int]$att.Type
+if ($type -eq 4 -or $type -eq 6) { throw 'PIM:unsupported' }
+if ([int64]$att.Size -gt [int64]$in.maxBytes) { throw 'PIM:unsupported' }
+$rawName = [string]$att.FileName
+if (-not $rawName) { $rawName = [string]$att.DisplayName }
+$parts = SafeName $rawName ($type -eq 5)
+$stem = [string]$parts[0]; $ext = [string]$parts[1]
+if ($RUN_CODE -contains $ext.ToLowerInvariant()) { throw 'PIM:unsupported' }
+$name = $stem + $ext
+$target = Join-Path $dir $name
+$k = 2
+while (Test-Path -LiteralPath $target) { $name = $stem + ' (' + $k + ')' + $ext; $target = Join-Path $dir $name; $k++ }
+$att.SaveAsFile($target)
+if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw 'PIM:unavailable' }
+$size = (Get-Item -LiteralPath $target).Length
+$contentType = ContentTypeOf $att $name
+$it.Close(1)
+if ($wasUnread) {
+    $again = Fresh $entry $store
+    if (-not [bool]$again.UnRead) { $again.UnRead = $true; $again.Save(); $again.Close(1) }
+}
+ConvertTo-Json -InputObject ([pscustomobject]@{ path = [string]$target; fileName = $name; size = [int64]$size; contentType = $contentType }) -Compress
+`;
+
 interface RawAddress { name?: string; address?: string }
+interface RawAttachment { id: string; fileName: string; size: number; contentType?: string | null; isInline: boolean }
 interface RawMail {
     account: string; accountName: string; id: string; subject: string; received: string; unread: boolean;
     flag: 'none' | 'open' | 'complete'; dueDate: string | null; status: 'ok' | 'needsUserInteraction';
     preview: string; body: string; from: RawAddress | null; to: unknown; cc: unknown; recipientsTruncated?: boolean;
+    attachments?: unknown;
 }
 
 function asArray<T>(value: unknown): T[] {
@@ -408,6 +502,14 @@ function parse(stdout: string): unknown {
     } catch {
         throw new PimError('unavailable', 'Outlook returned unreadable output');
     }
+}
+
+function toAttachment(raw: RawAttachment): MailAttachment {
+    return {
+        id: String(raw.id), fileName: raw.fileName ?? '', size: Number(raw.size) || 0,
+        ...(raw.contentType ? { contentType: raw.contentType } : {}),
+        isInline: raw.isInline === true,
+    };
 }
 
 function toSummary(raw: RawMail): MailSummary {
@@ -432,9 +534,9 @@ function toSummary(raw: RawMail): MailSummary {
 export class OutlookMailFacet {
     constructor(private readonly log: Log) {}
 
-    private async run(script: string, input: object, options: CallOptions | undefined): Promise<unknown> {
+    private async run(script: string, input: object, options: CallOptions | undefined, minTimeout = 0): Promise<unknown> {
         const background = options?.background === true;
-        const timeout = await timeoutFor(background);
+        const timeout = Math.max(await timeoutFor(background), minTimeout);
         const stdout = await execPowershell(
             script, { JARVIS_PIM_INPUT: JSON.stringify({ ...input, background }) }, timeout, this.log,
         );
@@ -464,7 +566,23 @@ export class OutlookMailFacet {
 
     async getMessage(ref: ItemRef, options?: CallOptions): Promise<MailMessage> {
         const raw = await this.run(GET_SCRIPT, { account: ref.account, id: ref.id }, options) as RawMail;
-        return { ...toSummary(raw), body: raw.status === 'ok' ? raw.body ?? '' : '' };
+        const ok = raw.status === 'ok';
+        return {
+            ...toSummary(raw), body: ok ? raw.body ?? '' : '',
+            attachments: ok ? asArray<RawAttachment>(raw.attachments).map(toAttachment) : [],
+        };
+    }
+
+    async saveAttachment(ref: ItemRef, params: SaveAttachmentParams, options?: CallOptions): Promise<SavedAttachment> {
+        const raw = await this.runWrite(
+            'saveAttachment', SAVE_ATTACHMENT_SCRIPT,
+            { account: ref.account, id: ref.id, attachmentId: params.attachmentId, directory: params.directory, maxBytes: params.maxBytes },
+            options, SAVE_TIMEOUT_MS,
+        ) as SavedAttachment;
+        return {
+            path: raw.path, fileName: raw.fileName, size: raw.size,
+            ...(raw.contentType ? { contentType: raw.contentType } : {}),
+        };
     }
 
     async listScopes(account: string, options?: CallOptions): Promise<MailScopeInfo[]> {
@@ -472,10 +590,10 @@ export class OutlookMailFacet {
         return names.map(scope => ({ account, scope }));
     }
 
-    private async runWrite(operation: string, script: string, input: object, options: CallOptions | undefined): Promise<unknown> {
+    private async runWrite(operation: string, script: string, input: object, options: CallOptions | undefined, minTimeout = 0): Promise<unknown> {
         const started = Date.now();
         try {
-            const result = await this.run(script, input, options);
+            const result = await this.run(script, input, options, minTimeout);
             this.log.debug?.(`[Outlook] mail.${operation} ok in ${Date.now() - started} ms`);
             return result;
         } catch (err) {

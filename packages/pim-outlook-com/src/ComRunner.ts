@@ -24,7 +24,7 @@ export const START_TIMEOUT_MS = 60_000;
 export const BACKGROUND_TIMEOUT_MS = 60_000;
 
 /** Markers a script writes with `throw 'PIM:<code>'`; the rest of its stderr is never passed on. */
-const MARKER = /PIM:(unavailable|notFound|staleRef|needsUserInteraction)/;
+const MARKER = /PIM:(unavailable|notFound|staleRef|needsUserInteraction|unsupported)/;
 
 /** Whether Outlook runs now; a failed check counts as not running, which only selects the longer timeout. */
 export function isOutlookRunning(): Promise<boolean> {
@@ -80,7 +80,8 @@ export function execPowershell(
 function markerMessage(code: string): string {
     switch (code) {
         case 'staleRef': return 'the mail can no longer be resolved; list again';
-        case 'notFound': return 'unknown account or scope';
+        case 'notFound': return 'unknown account, scope or attachment';
+        case 'unsupported': return 'the attachment cannot be saved (kind, size or file type)';
         case 'needsUserInteraction': return 'the mail is certificate-protected and needs the User';
         default: return 'Outlook is not running or not reachable';
     }

@@ -63,6 +63,42 @@ Outlook Requirements
      channel SHALL be ``Jarvis PIM Outlook COM``
 
 
+.. req:: Outlook COM Mail Attachments
+   :id: REQ_OLK_MAILATTACHMENT
+   :status: implemented
+   :priority: required
+   :links: US_PIM_MAILATTACHMENT; REQ_PIM_MAILATTACHMENT; REQ_OLK_MAILREAD; REQ_OLK_ENABLE
+
+   **Description:**
+   The ``mail`` facet of the Outlook COM provider SHALL implement
+   ``REQ_PIM_MAILATTACHMENT`` against classic Outlook through the same COM
+   automation as ``REQ_OLK_MAILREAD``. ``saveAttachment`` is offered together
+   with the facet whenever ``jarvis.outlook.enabled`` is ``true``; there is no
+   separate switch.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The attachment ``id`` SHALL be the 1-based position of the attachment
+     in the mail's attachment collection as a string. ``fileName`` and ``size``
+     SHALL come from the attachment properties, ``contentType`` from its MIME type
+     where it has one and otherwise from the file extension, and ``isInline``
+     SHALL be ``true`` when the attachment is hidden or carries a Content-ID.
+     Reading the metadata SHALL NOT save, open or load the attachment.
+   * AC-2: ``saveAttachment`` SHALL resolve and pre-check the mail as in
+     ``REQ_OLK_MAILWRITE`` AC-1 (S/MIME: ``needsUserInteraction`` without opening
+     the item), open a fresh item, save the one attachment to the target path
+     with the attachment's own save call, and close the item discarding changes.
+   * AC-3: The provider SHALL record ``UnRead`` before opening the item and
+     restore it when it changed, and SHALL write no property of the mail.
+   * AC-4: An attachment that is not a file (reference or link) SHALL fail with
+     ``unsupported``; embedded mail items SHALL be saved as a mail file.
+   * AC-5: Every input value, including the target path and the attachment id,
+     SHALL reach the PowerShell script as data in an environment variable and
+     SHALL NOT be concatenated into the script text; one process per call with a
+     time limit of 60 seconds.
+   * AC-6: The provider SHALL NOT call any method that opens, runs or displays an
+     attachment.
+
 .. req:: Outlook Task Provider (COM Bridge)
    :id: REQ_OLK_TASKPROVIDER
    :status: implemented
@@ -160,7 +196,7 @@ Outlook Requirements
    :id: REQ_OLK_MAILREAD
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILREAD; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; REQ_OLK_ENABLE
+   :links: US_PIM_MAILREAD; REQ_OLK_MAILATTACHMENT; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; REQ_OLK_ENABLE
 
    **Description:**
    The Outlook COM provider SHALL offer a ``mail`` facet that serves
@@ -216,6 +252,8 @@ Outlook Requirements
      PowerShell, with one process per call; a call that exceeds its time limit
      SHALL fail with ``timeout``, and on a non-Windows platform every call SHALL
      fail with ``unavailable``.
+   * AC-12: ``getMessage`` SHALL return the attachment metadata of
+     ``REQ_OLK_MAILATTACHMENT`` AC-1 without reading attachment content.
 
 
 .. req:: Outlook COM Mail Write Operations

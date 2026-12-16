@@ -1,8 +1,13 @@
 // Implementation: SPEC_PIM_MAILTOOL
 // Requirements: REQ_PIM_MAILTOOL
 
+import * as fs from 'fs/promises';
+import * as os from 'os';
+import * as path from 'path';
 import { PimError, type ItemRef, type MailSummary, type PimProvider } from './api';
-import { INBOX_SCOPE, type MailFlagChange } from './MailFacet';
+import {
+    ATTACHMENT_MAX_BYTES, INBOX_SCOPE, RUN_CODE_EXTENSIONS, type MailFlagChange, type SavedAttachment,
+} from './MailFacet';
 import type { PimProviderRegistry } from './PimProviderRegistry';
 
 export const NO_MAIL_PROVIDERS =
@@ -20,10 +25,11 @@ const ACTION_PARAMETERS: Record<string, readonly string[]> = {
     ensureScope: ['scope', 'provider', 'account', 'dryRun'],
     createReplyDraft: ['ref', 'body', 'replyAll'],
     reveal: ['ref'],
+    saveAttachment: ['ref', 'attachmentId', 'directory'],
 };
 const ALL_PARAMETERS = new Set(['action', ...Object.values(ACTION_PARAMETERS).flat()]);
 const MAX_BODY = 20000;
-const WRITE_ACTIONS = new Set(['setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal']);
+const WRITE_ACTIONS = new Set(['setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal', 'saveAttachment']);
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 function isCalendarDate(value: string): boolean {
     const date = new Date(value);
@@ -86,8 +92,15 @@ function requireDefined<T>(value: T | undefined, key: string, action: string): T
 function parseWrite(action: string, input: Record<string, unknown>): {
     ref?: ItemRef; read?: boolean; flag?: MailFlagChange; scope?: string;
     body?: string; replyAll?: boolean; provider?: string; account?: string; dryRun?: boolean;
+    attachmentId?: string; directory?: string;
 } {
     switch (action) {
+        case 'saveAttachment':
+            return {
+                ref: parseRef(input.ref, action),
+                attachmentId: requireDefined(requireString(input, 'attachmentId'), 'attachmentId', action),
+                directory: requireString(input, 'directory'),
+            };
         case 'setRead':
             return { ref: parseRef(input.ref, action), read: requireDefined(requireBoolean(input, 'read'), 'read', action) };
         case 'setFlag': {
@@ -130,9 +143,79 @@ function parseWrite(action: string, input: Record<string, unknown>): {
     }
 }
 
+/** Where a saved attachment may land: inside a workspace folder or the temp directory. */
+export interface MailToolEnv { workspaceFolders?: readonly string[] }
+
+const ATTACHMENT_TEMP_DIR = 'jarvis-pim-attachments';
+const sameCase = (value: string): string => process.platform === 'win32' ? value.toLowerCase() : value;
+
+function isInside(root: string, target: string): boolean {
+    const relative = path.relative(sameCase(root), sameCase(target));
+    return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+}
+
+/** Real path of the deepest existing ancestor plus the not yet existing rest. */
+async function realWithRest(target: string): Promise<string> {
+    const rest: string[] = [];
+    let current = target;
+    for (;;) {
+        try {
+            return path.join(await fs.realpath(current), ...rest.reverse());
+        } catch {
+            const parent = path.dirname(current);
+            if (parent === current) { return target; }
+            rest.push(path.basename(current));
+            current = parent;
+        }
+    }
+}
+
+async function realRoot(root: string): Promise<string> {
+    try { return await fs.realpath(root); } catch { return path.resolve(root); }
+}
+
+/** Resolves and creates the target directory; rejects a relative or outside path before any provider call. */
+async function resolveAttachmentDirectory(directory: string | undefined, env: MailToolEnv): Promise<string> {
+    if (directory === undefined) {
+        const base = path.join(await realRoot(os.tmpdir()), ATTACHMENT_TEMP_DIR);
+        await fs.mkdir(base, { recursive: true });
+        return fs.mkdtemp(path.join(base, 'a-'));
+    }
+    if (!path.isAbsolute(directory)) { throw new Error('directory must be an absolute path'); }
+    const target = await realWithRest(path.resolve(directory));
+    const roots = await Promise.all([os.tmpdir(), ...(env.workspaceFolders ?? [])].map(realRoot));
+    if (!roots.some(root => isInside(root, target))) {
+        throw new Error('directory must be inside a workspace folder or the temp directory');
+    }
+    await fs.mkdir(target, { recursive: true });
+    return target;
+}
+
+/** The tool's own check of what a provider reports; it never opens or reads the content. */
+async function verifySavedAttachment(saved: SavedAttachment, directory: string): Promise<SavedAttachment> {
+    const fail = async (): Promise<never> => {
+        const inDirectory = typeof saved?.path === 'string' && path.isAbsolute(saved.path)
+            && sameCase(path.dirname(saved.path)) === sameCase(directory);
+        if (inDirectory) { await fs.unlink(saved.path).catch(() => undefined); }
+        throw new PimError('unavailable', 'the saved attachment failed the check and was removed');
+    };
+    if (!saved || typeof saved.path !== 'string' || typeof saved.fileName !== 'string' || !path.isAbsolute(saved.path)) {
+        return fail();
+    }
+    const stat = await fs.lstat(saved.path).catch(() => undefined);
+    if (!stat || !stat.isFile()
+        || sameCase(path.dirname(saved.path)) !== sameCase(directory)
+        || path.basename(saved.path) !== saved.fileName
+        || RUN_CODE_EXTENSIONS.includes(path.extname(saved.fileName).toLowerCase())
+        || stat.size !== saved.size || stat.size > ATTACHMENT_MAX_BYTES) {
+        return fail();
+    }
+    return { path: saved.path, fileName: saved.fileName, size: saved.size, ...(saved.contentType !== undefined && { contentType: saved.contentType }) };
+}
+
 /** Runs a write action; a provider failure is returned as `{ error }`. */
 async function runWrite(
-    registry: PimProviderRegistry, mailProviders: PimProvider[], action: string, input: Record<string, unknown>,
+    registry: PimProviderRegistry, mailProviders: PimProvider[], action: string, input: Record<string, unknown>, env: MailToolEnv,
 ): Promise<object> {
     const params = parseWrite(action, input);
     let provider: PimProvider | undefined;
@@ -150,6 +233,7 @@ async function runWrite(
         providerId = provider.id;
     }
     if (!provider) { return { error: { code: 'notFound', message: `Unknown provider: ${providerId}` } }; }
+    const directory = action === 'saveAttachment' ? await resolveAttachmentDirectory(params.directory, env) : undefined;
     try {
         const mail = provider.mail;
         if (!mail) { throw new PimError('unsupported', `${provider.displayName} offers no mail`); }
@@ -162,6 +246,12 @@ async function runWrite(
             case 'reveal':
                 await mail.reveal!(params.ref!);
                 return { revealed: true };
+            case 'saveAttachment': {
+                const saved = await mail.saveAttachment!(params.ref!, {
+                    attachmentId: params.attachmentId!, directory: directory!, maxBytes: ATTACHMENT_MAX_BYTES,
+                });
+                return { attachment: await verifySavedAttachment(saved, directory!) };
+            }
             default:
                 return await mail.ensureScope!(params.scope!, {
                     ...(params.account !== undefined && { account: params.account }),
@@ -175,7 +265,7 @@ async function runWrite(
 }
 
 /** Handler of `jarvis_pim_mail`; returns a plain string for the informational message, else a JSON-able object. */
-export async function runMailTool(registry: PimProviderRegistry, rawInput: unknown): Promise<string | object> {
+export async function runMailTool(registry: PimProviderRegistry, rawInput: unknown, env: MailToolEnv = {}): Promise<string | object> {
     const input = (rawInput ?? {}) as Record<string, unknown>;
     const unknownKey = Object.keys(input).find(key => !ALL_PARAMETERS.has(key));
     if (unknownKey) { throw new Error(`Unknown parameter: ${unknownKey}`); }
@@ -188,7 +278,7 @@ export async function runMailTool(registry: PimProviderRegistry, rawInput: unkno
     const mailProviders = registry.mailProviders();
     if (mailProviders.length === 0) { return NO_MAIL_PROVIDERS; }
 
-    if (WRITE_ACTIONS.has(action)) { return runWrite(registry, mailProviders, action, input); }
+    if (WRITE_ACTIONS.has(action)) { return runWrite(registry, mailProviders, action, input, env); }
 
     if (action === 'get') {
 
