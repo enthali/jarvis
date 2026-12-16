@@ -3,7 +3,7 @@
 
 import * as vscode from 'vscode';
 import * as childProcess from 'child_process';
-import type { Category, ICategoryProvider } from 'jarvis-pim';
+import type { Category, CategoryFacet } from 'jarvis-pim';
 
 function escapePs(s: string): string {
     return s.replace(/'/g, "''");
@@ -38,7 +38,7 @@ function runPowerShell(script: string, log: vscode.LogOutputChannel): Promise<st
     });
 }
 
-export class OutlookCategoryProvider implements ICategoryProvider {
+export class OutlookCategoryProvider implements CategoryFacet {
     readonly source = 'outlook';
 
     constructor(private _log: vscode.LogOutputChannel) {}

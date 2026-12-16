@@ -12,7 +12,7 @@ Configuration Design Specifications
    ``REQ_CFG_GROUPS``: Actors, Messages, Prompt Templates, Heartbeat,
    Reminders, Resources, Gitignore, Updates. Add-ons contribute their own groups
    in their own manifests: PIM Outlook COM ("Connection" and "Features" under
-   "Jarvis PIM — Outlook COM", ``SPEC_OLK_SETTINGS``; ``enthali.jarvis-pim``
+   "Jarvis PIM - Outlook COM", ``SPEC_OLK_SETTINGS``; ``enthali.jarvis-pim``
    contributes no configuration group), recorder ("Jarvis Recorder"), MCP
    ("Jarvis MCP"), kanban ("Jarvis Kanban").
 

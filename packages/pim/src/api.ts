@@ -1,13 +1,53 @@
+// Implementation: SPEC_PIM_API
+// Requirements: REQ_PIM_API
+
 import type * as vscode from 'vscode';
 import type { Category, ICategoryProvider } from './ICategoryProvider';
-import type { FolderMail, IMailProvider } from './IMailProvider';
 import type { ITaskProvider, Task, TaskPriority, TaskStatus } from './ITaskProvider';
+import type { MailFacet } from './MailFacet';
 
-export type { Category, ICategoryProvider, FolderMail, IMailProvider, ITaskProvider, Task, TaskPriority, TaskStatus };
+export type { Category, Task, TaskPriority, TaskStatus };
+export type { MailFacet, MailQuery, MailAddress, MailSummary, MailMessage, MailScopeInfo, ScopeStatus } from './MailFacet';
+
+export type PimErrorCode =
+    'unsupported' | 'notFound' | 'staleRef' | 'unavailable' | 'needsUserInteraction' | 'timeout';
+
+export const PIM_ERROR_CODES: readonly PimErrorCode[] =
+    ['unsupported', 'notFound', 'staleRef', 'unavailable', 'needsUserInteraction', 'timeout'];
+
+export class PimError extends Error {
+    constructor(readonly code: PimErrorCode, message: string) {
+        super(message);
+        this.name = 'PimError';
+    }
+}
+
+/** `id` is opaque outside the issuing provider. */
+export interface ItemRef { provider: string; account: string; id: string }
+export interface PimAccount { id: string; displayName: string }
+/** `background: true` means the provider never starts its backend application. */
+export interface CallOptions { background?: boolean }
+
+export type CategoryFacet = Omit<ICategoryProvider, 'source'>;
+export type TaskFacet = Omit<ITaskProvider, 'source'>;
+
+export interface ProviderCapabilities {
+    readonly mail?: ReadonlyArray<'list' | 'get' | 'scopes' | 'scopeStatus'>;
+    readonly tasks?: ReadonlyArray<'read' | 'create' | 'update' | 'delete'>;
+    readonly categories?: ReadonlyArray<'read' | 'set' | 'delete' | 'rename'>;
+}
+
+export interface PimProvider {
+    readonly id: string;                 // unique; source tag of categories and tasks
+    readonly displayName: string;
+    readonly capabilities: ProviderCapabilities;
+    accounts(options?: CallOptions): Promise<PimAccount[]>;
+    readonly mail?: MailFacet;
+    readonly tasks?: TaskFacet;
+    readonly categories?: CategoryFacet;
+}
 
 export interface JarvisPimApi {
-    readonly version: 1;
-    registerCategoryProvider(provider: ICategoryProvider): vscode.Disposable;
-    registerTaskProvider(provider: ITaskProvider): vscode.Disposable;
-    registerMailProvider(provider: IMailProvider): vscode.Disposable;
+    readonly version: 2;
+    registerProvider(provider: PimProvider): vscode.Disposable;
 }

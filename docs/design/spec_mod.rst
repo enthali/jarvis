@@ -68,16 +68,17 @@ Modular Delivery Design Specifications
 .. spec:: PIM Package
    :id: SPEC_MOD_PIM_PKG
    :status: implemented
-   :links: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_ENG_TOOLNS; REQ_PIM_API; SPEC_REL_PKGCONTRACT; SPEC_ENG_API; SPEC_PIM_API; SPEC_ACTOR_MAIL; SPEC_ENG_ACTORINDICATOR
+   :links: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_ENG_TOOLNS; REQ_PIM_API; SPEC_REL_PKGCONTRACT; SPEC_ENG_API; SPEC_PIM_API; SPEC_ACTOR_MAIL; SPEC_ENG_ACTORINDICATOR; SPEC_PIM_MAILTOOL; SPEC_PIM_MAILSKILL
 
    **Description:**
    ``packages/pim`` builds ``enthali.jarvis-pim`` with
    ``extensionDependencies: ["enthali.jarvis-core"]``. On activation it checks
    ``api.version === 2``, registers the PIM tools (``jarvis_pim_*``), the
    Categories view (gated on ``jarvis.pim.hasCategoryProviders``), and the task
-   editor, starts ``ActorMailStatus`` (``SPEC_ACTOR_MAIL``), and returns
-   ``JarvisPimApi`` (v1, ``SPEC_PIM_API``) so separate provider extensions can
-   register category, task, and mail providers. It contains zero Outlook COM
+   editor, starts ``ActorMailStatus`` (``SPEC_ACTOR_MAIL``), provisions its
+   bundled skill ``jarvis-pim-mail`` (``SPEC_PIM_MAILSKILL``), and returns
+   ``JarvisPimApi`` (v2, ``SPEC_PIM_API``) so separate provider extensions can
+   register one provider offering mail, task, and category facets. It contains zero Outlook COM
    code, zero ``jarvis.outlook.*`` settings, and contributes no configuration
    group. It registers no entity kind and no tree decorator.
 
@@ -87,7 +88,7 @@ Modular Delivery Design Specifications
    * AC-2: PIM registers its tools via ``registerTool`` and uses no other
      engine registration, except that the Actor mail indicators use ``listActors``,
      ``onDidScanActors`` and ``indicateActor`` (``SPEC_ACTOR_MAIL``).
-   * AC-3: ``activate()`` exports ``JarvisPimApi`` (``version: 1``); ``packages/pim``
+   * AC-3: ``activate()`` exports ``JarvisPimApi`` (``version: 2``); ``packages/pim``
      contains zero Outlook COM code, zero ``jarvis.outlook.*`` settings, and
      zero ``jarvis.projects.*`` / ``jarvis.events.*`` settings.
    * AC-4: When PIM is not installed, none of its contributions exist (per
@@ -97,20 +98,21 @@ Modular Delivery Design Specifications
 .. spec:: PIM Outlook COM Provider Package
    :id: SPEC_MOD_PIM_OLK_PKG
    :status: implemented
-   :links: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_OLK_ENABLE; REQ_PIM_API; SPEC_REL_PKGCONTRACT; SPEC_PIM_API; SPEC_OLK_SETTINGS; SPEC_OLK_ACTORMAIL
+   :links: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_OLK_ENABLE; REQ_PIM_API; SPEC_REL_PKGCONTRACT; SPEC_PIM_API; SPEC_OLK_SETTINGS; SPEC_OLK_ACTORMAIL; SPEC_OLK_MAILREAD
 
    **Description:**
    ``packages/pim-outlook-com`` builds ``enthali.jarvis-pim-outlook-com`` with
    ``extensionDependencies: ["enthali.jarvis-pim"]`` and
-   ``activationEvents: ["onStartupFinished"]``. It owns all classic Outlook COM
-   providers (``OutlookCategoryProvider``, ``OutlookTaskProvider``,
-   ``OutlookActorMail``) and contributes two configuration groups under its
-   ``"Jarvis PIM — Outlook COM"`` extension entry: ``"Connection"``
+   ``activationEvents: ["onStartupFinished"]``. It owns the classic Outlook COM
+   provider (one ``outlook`` provider registration with the facets
+   ``OutlookCategoryProvider``, ``OutlookTaskProvider`` and ``OutlookMailFacet``)
+   and contributes two configuration groups under its
+   ``"Jarvis PIM - Outlook COM"`` extension entry: ``"Connection"``
    (``jarvis.outlook.enabled``) and ``"Features"``
    (``jarvis.outlook.categories.enabled``, ``jarvis.outlook.tasks.enabled``).
    It contributes no views, commands, tools, or custom editors; on activation
-   it verifies ``JarvisPimApi.version === 1`` and dynamically registers/disposes
-   its providers in response to ``jarvis.outlook.*`` configuration changes and
+   it verifies ``JarvisPimApi.version === 2`` and dynamically registers/disposes
+   its provider in response to ``jarvis.outlook.*`` configuration changes and
    deactivation.
 
    **Acceptance Criteria:**
@@ -120,9 +122,9 @@ Modular Delivery Design Specifications
    * AC-2: Manifest contributes only the ``"Connection"``
      (``jarvis.outlook.enabled``) and ``"Features"``
      (``jarvis.outlook.categories.enabled``, ``jarvis.outlook.tasks.enabled``)
-     configuration groups under its ``"Jarvis PIM — Outlook COM"`` extension
+     configuration groups under its ``"Jarvis PIM - Outlook COM"`` extension
      entry, and zero views, commands, tools, or custom editors.
-   * AC-3: Activation checks ``pimApi?.version === 1`` and logs an error
+   * AC-3: Activation checks ``pimApi?.version === 2`` and logs an error
      without throwing if unavailable or incompatible.
    * AC-4: Follows ``SPEC_REL_PKGCONTRACT`` (``build.js``, ``icon``,
      ``README.md`` marked ``EXPERIMENTAL``, ``LICENSE``, ``.vscodeignore``) and

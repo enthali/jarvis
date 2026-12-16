@@ -40,7 +40,7 @@ describe('SPEC_PIM_CATVIEW: Categories integration is provider-driven', () => {
     });
 
     it('PIM exposes provider registration instead of constructing Outlook providers', () => {
-        expect(extensionSrc).toContain('registerCategoryProvider');
+        expect(extensionSrc).toContain('registerProvider');
         expect(extensionSrc).not.toContain('OutlookCategoryProvider');
     });
 

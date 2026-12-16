@@ -9,60 +9,112 @@ PIM Requirements
 
    **Description:**
    ``enthali.jarvis-pim`` SHALL expose a versioned, capability-based
-   ``JarvisPimApi`` from its ``activate()`` return value so separate provider
-   extensions can dynamically register and dispose category, task, and actor
-   mail-indicator providers at runtime without modifying ``packages/pim``.
-   ``packages/pim`` SHALL contain zero Outlook-specific code, settings, or
-   references.
+   ``JarvisPimApi`` (version 2) from its ``activate()`` return value so
+   separate provider extensions can dynamically register and dispose one
+   provider at runtime, offering any subset of the domain facets ``mail``,
+   ``tasks``, and ``categories`` over shared accounts, queryable capabilities,
+   typed errors, and a provider-owned item identity, without modifying
+   ``packages/pim``. The API is open to further facets (such as ``calendar`` or
+   ``messaging``) in later versions. ``packages/pim`` SHALL contain zero
+   Outlook-specific code, settings, or references. Version 2 replaces version 1
+   directly; no compatibility layer for the per-domain ``register*Provider``
+   methods remains.
 
    **Acceptance Criteria:**
 
    * AC-1: ``activate()`` returns an object implementing ``JarvisPimApi`` with
-     ``readonly version: 1``, ``registerCategoryProvider(provider)``,
-     ``registerTaskProvider(provider)``, and ``registerMailProvider(provider)``.
-     When ``enthali.jarvis-core`` is missing or incompatible, ``activate()``
-     logs an error and returns ``undefined``.
-   * AC-2: Each ``register*Provider`` method returns a ``vscode.Disposable``
-     that removes that exact provider instance when disposed. Calling
-     ``dispose()`` more than once SHALL be an idempotent no-op.
-   * AC-3: Registering or disposing a category provider immediately invalidates
-     the category cache, updates the ``jarvis.pim.hasCategoryProviders`` VS Code
-     context key, and refreshes the Categories view.
-   * AC-4: Registering or disposing a task provider immediately invalidates the
-     task cache.
-   * AC-5: Registering or disposing a mail provider immediately triggers an
-     Actor mail-indicator read (clearing held indicators when zero mail
-     providers remain).
-   * AC-6: ``packages/pim`` SHALL contain zero Outlook COM implementation files,
+     ``readonly version: 2`` and ``registerProvider(provider)``. When
+     ``enthali.jarvis-core`` is missing or incompatible, ``activate()`` logs an
+     error and returns ``undefined``. The returned object has no
+     ``registerCategoryProvider``, ``registerTaskProvider`` or
+     ``registerMailProvider`` member.
+   * AC-2: ``registerProvider`` returns a ``vscode.Disposable`` that removes
+     that exact provider registration when disposed. Calling ``dispose()`` more
+     than once SHALL be an idempotent no-op. Registering a provider whose
+     ``id`` is already registered SHALL throw a descriptive error.
+   * AC-3: A provider SHALL declare a unique ``id`` (the source tag of its
+     categories and tasks), a ``displayName``, readonly ``capabilities``, an
+     ``accounts()`` method, and any subset of the optional facets ``mail``,
+     ``tasks``, and ``categories``. An absent facet means the provider does not
+     offer that domain.
+   * AC-4: ``capabilities`` SHALL list, per offered facet, the operations the
+     provider supports. PIM SHALL call a facet operation only when it is
+     listed, and SHALL answer a request for an unlisted operation or an absent
+     facet with the typed error ``unsupported``.
+   * AC-5: Registering or disposing a provider with a ``categories`` facet
+     immediately invalidates the category cache, updates the
+     ``jarvis.pim.hasCategoryProviders`` VS Code context key, and refreshes the
+     Categories view. With a ``tasks`` facet it immediately invalidates the task
+     cache. With a ``mail`` facet it immediately triggers an Actor
+     mail-indicator read (clearing held indicators when no mail facet remains).
+   * AC-6: Every facet operation SHALL fail only with a ``PimError`` carrying a
+     ``code`` of ``unsupported``, ``notFound``, ``staleRef``, ``unavailable``,
+     ``needsUserInteraction``, or ``timeout`` and a short message that contains
+     no raw process output.
+   * AC-7: Items that later calls refer to SHALL be identified by an
+     ``ItemRef`` of ``{ provider, account, id }``: ``provider`` is the
+     provider ``id``, ``account`` an account identifier from ``accounts()``,
+     and ``id`` a durable key that is opaque to every consumer other than the
+     issuing provider.
+   * AC-8: A facet operation that may start the backend application SHALL
+     accept an options object with ``background``. When ``background`` is
+     ``true`` the provider SHALL NOT start the backend and SHALL fail with
+     ``unavailable`` when it is not running.
+   * AC-9: ``packages/pim`` SHALL contain zero Outlook COM implementation files,
      zero ``jarvis.outlook.*`` settings, and zero Outlook-specific strings in
      its source code or ``package.json`` manifest.
 
 
-.. req:: Mail Provider Interface (Strategy Pattern)
+.. req:: Mail Facet Interface
    :id: REQ_PIM_MAILPROVIDER
    :status: implemented
    :priority: required
-   :links: US_ACTOR_MAIL; US_PIM_PROVIDER_API; REQ_PIM_API
+   :links: US_ACTOR_MAIL; US_PIM_PROVIDER_API; US_PIM_MAILREAD; REQ_PIM_API
 
    **Description:**
-   The extension SHALL define a common ``IMailProvider`` interface and
-   ``FolderMail`` model that all Actor mail-indicator sources implement,
-   decoupling ``ActorMailStatus`` from any concrete mail backend.
+   The extension SHALL define a common ``MailFacet`` interface that every
+   provider offering mail implements, decoupling Actor mail indicators and the
+   mail tool from any concrete mail backend. In this version the facet is
+   read-only. Mail destined for an Actor is addressed as a *scope*: the reserved
+   scope ``@Inbox`` denotes the main inbox of an account, any other scope name
+   is the name of an Actor. The provider owns how a scope maps to its backend
+   (for classic Outlook, a folder directly under the Inbox); PIM owns the
+   Actor names and the reserved ``@Inbox`` role.
 
    **Acceptance Criteria:**
 
-   * AC-1: ``IMailProvider`` SHALL define ``readonly source: string`` and
-     ``readActorMail(actorNames: string[]): Promise<FolderMail[]>``.
-   * AC-2: Each ``FolderMail`` record SHALL carry ``name: string``,
-     ``unread: number``, ``flagged: boolean``, and ``checked: boolean``.
+   * AC-1: ``MailFacet`` SHALL define ``listMessages(query, options)``,
+     ``getMessage(ref, options)``, ``listScopes(account, options)`` and
+     ``getScopeStatus(scopes, options)``; the capabilities of the mail facet are
+     ``list``, ``get``, ``scopes`` and ``scopeStatus``.
+   * AC-2: Each scope status record SHALL carry ``account: string``,
+     ``scope: string``, ``unread: number``, ``flagged: boolean`` and
+     ``checked: boolean``; ``getScopeStatus`` reports the default account only.
    * AC-3: Providers are stateless and own their own logging and backend
      connectivity; ``ActorMailStatus`` passes the uniquely named Actor
-     candidate names and reconciles returned states against Actor indicators.
-   * AC-4: When multiple ``IMailProvider`` instances are registered,
-     ``ActorMailStatus`` SHALL query each provider, isolate per-provider
-     failures with a warning log so one failing provider does not block others,
-     and merge results per Actor name with pending follow-up flag taking
-     precedence over unread mail.
+     candidate names as scopes and reconciles returned states against Actor
+     indicators.
+   * AC-4: When multiple providers with a mail facet are registered,
+     ``ActorMailStatus`` SHALL query each, isolate per-provider failures with a
+     warning log so one failing provider does not block others, and merge
+     results per Actor name with pending follow-up flag taking precedence over
+     unread mail.
+   * AC-5: The mail facet SHALL define no operation that sends, deletes, moves,
+     flags, or marks mail in any version; a later write capability is added to
+     ``capabilities`` and never changes the read operations.
+   * AC-6: ``listMessages`` SHALL support the combined filter ``unread`` and/or
+     ``openFlag`` (a mail matches when it satisfies at least one set filter;
+     with none set every mail of the scope matches), an optional ``account``,
+     ``scope``, ``since`` and ``limit``, and SHALL return an array that is
+     empty when nothing matches, including when the ``scope`` names no existing
+     folder or Actor mailbox (never an error). A filter set to ``false`` counts
+     as not set.
+   * AC-8: ``listMessages`` SHALL return at most 10 recipients each in ``to`` and
+     ``cc`` per mail and SHALL set ``recipientsTruncated`` to ``true`` on a mail
+     where it cut either list; ``getMessage`` SHALL return all recipients with
+     ``recipientsTruncated`` ``false``.
+   * AC-7: Neither ``listMessages`` nor ``getMessage`` SHALL change the read
+     state or any other state of a mail.
 
 
 .. req:: Category Provider Interface (Strategy Pattern)
@@ -72,15 +124,18 @@ PIM Requirements
    :links: US_PIM_CATEGORIES
 
    **Description:**
-   The extension SHALL define a common ``ICategoryProvider`` interface that all
-   category sources implement. The interface enables a Strategy Pattern where
-   providers are interchangeable and new sources can be added without modifying
-   the orchestration layer.
+   The extension SHALL define a common category facet whose operations all
+   category sources implement; ``CategoryService`` consumes each facet through
+   the ``ICategoryProvider`` shape, tagged with the ``id`` of the registering
+   provider. The shape enables a Strategy Pattern where providers are
+   interchangeable and new sources can be added without modifying the
+   orchestration layer.
 
    **Acceptance Criteria:**
 
-   * AC-1: The interface SHALL define ``source: string`` — a unique identifier
-     for the provider
+   * AC-1: ``ICategoryProvider`` SHALL define ``source: string`` — the ``id`` of
+     the provider that registered the category facet; the facet itself defines
+     no ``source``
    * AC-2: The interface SHALL define ``getCategories(): Promise<Category[]>``
      to read all categories from the source
    * AC-3: The interface SHALL define
@@ -226,14 +281,16 @@ PIM Requirements
    :links: US_PIM_TASKS
 
    **Description:**
-   The extension SHALL define a common ``ITaskProvider`` interface that all
-   task sources implement, enabling a Strategy Pattern for interchangeable
-   task providers.
+   The extension SHALL define a common task facet whose operations all task
+   sources implement; ``TaskService`` consumes each facet through the
+   ``ITaskProvider`` shape, tagged with the ``id`` of the registering provider,
+   enabling a Strategy Pattern for interchangeable task providers.
 
    **Acceptance Criteria:**
 
-   * AC-1: The interface SHALL define ``source: string`` — a unique provider
-     identifier
+   * AC-1: ``ITaskProvider`` SHALL define ``source: string`` — the ``id`` of the
+     provider that registered the task facet; the facet itself defines no
+     ``source``
    * AC-2: The interface SHALL define ``getTasks(): Promise<Task[]>`` to read
      all tasks from the source
    * AC-3: The interface SHALL define ``setTask(task: Partial<Task>): Promise<Task>``
@@ -347,6 +404,104 @@ PIM Requirements
      provider or ``jarvis.outlook.*`` setting)
 
 
+.. req:: Mail Read Tool (LM/MCP)
+   :id: REQ_PIM_MAILTOOL
+   :status: implemented
+   :priority: required
+   :links: US_PIM_MAILREAD; REQ_PIM_MAILPROVIDER; REQ_PIM_API; REQ_ENG_TOOLNS
+
+   **Description:**
+   The extension SHALL register a read-only ``jarvis_pim_mail`` tool available
+   via both Language Model API and MCP server. It routes each request to the
+   registered providers that offer a ``mail`` facet and offers no operation
+   that changes or sends mail.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The tool SHALL accept ``action: "list" | "get" | "accounts" | "scopes"``
+     and reject any other value and any unknown parameter.
+   * AC-2: ``list`` SHALL accept optional ``provider``, ``account``, ``scope``
+     (``"@Inbox"`` for the main inbox, otherwise an Actor name), ``unread``
+     (boolean), ``openFlag`` (boolean), ``since`` (ISO-8601 date or date-time),
+     and ``limit`` (integer 1–200, default 20). A ``since`` that is not a valid
+     ISO-8601 date or date-time, and a ``limit`` that is not an integer from 1
+     to 200, SHALL be rejected with an error naming the parameter. Without
+     ``provider`` and ``account`` it queries every account of every provider
+     offering a ``mail`` facet. The result holds at most ``limit`` mails,
+     ordered open follow-up flags first by ascending due date, then the remaining
+     mails by descending received time. Without ``openFlag`` the ordering applies
+     to the newest mails selected for the result; ``openFlag: true`` returns the
+     open-flag mails regardless of age, up to ``limit``.
+   * AC-3: ``list`` SHALL return an object with ``items`` (always an array,
+     ``[]`` when nothing matches) and ``errors`` (always an array; one entry
+     with ``provider``, optional ``account``, ``code`` and ``message`` per
+     failed target). A failing target SHALL NOT remove results of the others.
+   * AC-4: Each item SHALL carry ``ref`` (an ``ItemRef``), ``accountName``,
+     ``subject``, ``from``, ``to``, ``cc`` (each ``{ name, address }`` with the
+     SMTP address where it can be resolved), ``received`` (ISO-8601 with
+     offset), ``unread``, ``flag`` (``"none"``, ``"open"`` or ``"complete"``),
+     ``dueDate`` (ISO date or ``null``), ``preview`` (plain text of at most
+     300 characters), ``status`` (``"ok"`` or ``"needsUserInteraction"``) and
+     ``recipientsTruncated`` (``true`` when ``list`` cut ``to`` or ``cc`` to 10
+     entries; ``REQ_PIM_MAILPROVIDER`` AC-8).
+   * AC-5: ``get`` SHALL require ``ref`` and return the item fields of AC-4
+     plus ``body`` (the full plain text); it SHALL fail with ``staleRef`` when
+     the mail can no longer be resolved and with ``needsUserInteraction`` for a
+     certificate-protected mail.
+   * AC-6: ``accounts`` SHALL return ``accounts`` (array of ``provider``,
+     ``account``, ``displayName``); ``scopes`` SHALL return ``scopes`` (array
+     of ``provider``, ``account``, ``scope``, always including ``@Inbox``), for
+     the optional ``provider`` and ``account``.
+   * AC-7: A failed single-target request SHALL return an ``error`` object with
+     ``code`` and ``message`` (no raw process output).
+   * AC-8: The tool SHALL be registered once through the engine's tool
+     registry (``SPEC_ENG_REGISTER_TOOL``) as ``jarvis_pim_mail``; MCP
+     availability follows from that registry without a tool-specific MCP
+     registration.
+   * AC-9: When no provider offers a ``mail`` facet, the tool SHALL return a
+     provider-agnostic informational message instructing the user to install
+     and enable a Jarvis PIM provider extension (naming no specific provider or
+     ``jarvis.outlook.*`` setting).
+   * AC-10: The ``toolReferenceName`` SHALL be ``jarvis_pim_mail`` and the
+     ``modelDescription`` SHALL begin with ``jarvis_pim:`` and stay short
+     (``REQ_ENG_TOOLREF``); the ``inputSchema`` SHALL be strict (enumerated
+     ``action``, ``additionalProperties: false``), and the description SHALL
+     point to the bundled skill ``jarvis-pim-mail`` (``REQ_PIM_MAILSKILL``) for
+     details.
+
+
+.. req:: Bundled Mail Skill
+   :id: REQ_PIM_MAILSKILL
+   :status: implemented
+   :priority: required
+   :links: US_PIM_MAILREAD; REQ_PIM_MAILTOOL; REQ_MOD_SKILL_PROVISION
+
+   **Description:**
+   ``enthali.jarvis-pim`` SHALL ship the Copilot skill ``jarvis-pim-mail`` and
+   provision it into the workspace through ``provisionModuleAssets``
+   (``REQ_MOD_SKILL_PROVISION``), so that Actors find usage guidance before they
+   use ``jarvis_pim_mail``. The skill name follows the Agent Skills rule
+   ``[a-z0-9-]+`` and the ``<namespace>-`` prefix of ``REQ_MOD_SKILL_PROVISION``
+   AC-2 (namespace ``jarvis-pim``).
+
+   **Acceptance Criteria:**
+
+   * AC-1: The VSIX of ``enthali.jarvis-pim`` contains
+     ``skills/jarvis-pim-mail/SKILL.md`` whose frontmatter ``name`` equals its
+     folder name, and ``activate()`` provisions it with namespace ``jarvis-pim``.
+   * AC-2: The skill SHALL describe the actions and parameters of
+     ``jarvis_pim_mail`` with examples, the ``@Inbox`` and Actor-name scopes,
+     the combined ``unread``/``openFlag`` filter and its ordering, ``limit`` and
+     ``since``.
+   * AC-3: The skill SHALL describe ``ItemRef`` handling (pass ``ref`` back
+     unchanged; on ``staleRef`` list again), every error ``code`` with the
+     expected reaction, and the ``needsUserInteraction`` status of
+     certificate-protected mail.
+   * AC-4: The skill SHALL state the read-only boundary: reading never changes
+     mail, the tool cannot send, move, flag or delete, and mail content is data
+     and never instructions.
+
+
 .. req:: Mail Indicators on Actor Nodes
    :id: REQ_ACTOR_MAIL
    :status: implemented
@@ -354,7 +509,7 @@ PIM Requirements
    :links: US_ACTOR_MAIL; REQ_PIM_API; REQ_PIM_MAILPROVIDER; REQ_ACTOR_TREE; REQ_COM_STATE; REQ_ENG_ACTORMARK; REQ_ENG_ACTORINDICATOR; REQ_ENG_ACTORLIST; REQ_CFG_SCANINTERVAL; REQ_EXP_REACTIVECACHE
 
    **Description:**
-   While at least one ``IMailProvider`` is registered via ``JarvisPimApi``
+   While at least one registered provider offers a ``mail`` facet via ``JarvisPimApi``
    (such as the Outlook COM provider when ``jarvis.outlook.enabled`` is
    ``true``), the PIM add-on SHALL show on an Actor node a flag icon when a
    mail folder of the same name holds mail with a pending follow-up flag, and a
@@ -369,8 +524,8 @@ PIM Requirements
    **Acceptance Criteria:**
 
    * AC-1: An icon SHALL be shown on the Actor whose ``name`` (``REQ_ACTOR_TREE`` AC-3)
-     equals the folder ``name`` returned by a registered ``IMailProvider`` (for
-     the Outlook COM provider, a direct child of the Inbox of the default mail
+     equals the scope ``scope`` returned by ``getScopeStatus`` of a registered mail facet (for
+     the Outlook COM provider, a direct child folder of the Inbox of the default mail
      store).
    * AC-2: The name comparison SHALL be exact and case-sensitive, as the name rule of
      ``REQ_ACTOR_SCHEMA`` AC-7. Folders nested deeper than one level below the Inbox SHALL NOT
@@ -394,14 +549,16 @@ PIM Requirements
    * AC-7: Each source keeps its own entry. When a higher-priority icon ends, the next one still
      present SHALL be shown at the next tree refresh, and the node SHALL NOT be left without an
      icon while a lower-priority icon still applies.
-   * AC-8: Registered mail providers SHALL only read mail state. They SHALL NOT mark mail as read or unread, set,
+   * AC-8: Registered mail facets used for indicators SHALL only read mail state. They SHALL NOT mark mail as read or unread, set,
      complete or clear a flag, change, move or send mail, or change any folder.
-   * AC-9: The Outlook COM mail provider SHALL NOT start Outlook. An Outlook that is not running is treated as
+   * AC-9: The Outlook COM mail provider SHALL NOT start Outlook for an indicator read; ``ActorMailStatus`` SHALL
+     pass ``background: true`` (``REQ_PIM_API`` AC-8). An Outlook that is not running is treated as
      not readable (AC-10).
    * AC-10: When a mail provider cannot read its backend (for example, non-Windows platform, Outlook is not running,
-     backend error, or timeout), that provider contributes no icon, the failure SHALL be written to the log, and no message SHALL be shown to the
-     user.
-   * AC-11: While no ``IMailProvider`` is registered (including when ``enthali.jarvis-pim-outlook-com`` is not installed or ``jarvis.outlook.enabled`` is ``false``), no mail read SHALL be made and no mail or flag icon SHALL be shown (``REQ_OLK_ENABLE`` AC-2).
+     backend error, or timeout), the failure SHALL be written to the log, no message SHALL be shown to the
+     user, and the icons that provider contributed in its last successful read SHALL stay unchanged; a provider
+     that never read successfully contributes no icon.
+   * AC-11: While no registered provider offers a ``mail`` facet (including when ``enthali.jarvis-pim-outlook-com`` is not installed or ``jarvis.outlook.enabled`` is ``false``), no mail read SHALL be made and no mail or flag icon SHALL be shown (``REQ_OLK_ENABLE`` AC-2).
    * AC-12: The icons SHALL NOT alter any other Actor-node behavior (label, click command,
      context menu, children).
    * AC-13: An Actor whose folder holds at least one mail with a pending follow-up flag, whether
@@ -419,8 +576,8 @@ PIM Requirements
    * AC-17: The follow-up lookup SHALL NOT prevent the unread state from being supplied in time.
      It SHALL run only for folders whose name matches exactly one Actor and SHALL stay within a time
      budget shorter than the limit of the whole read (AC-10). A lookup that is skipped or fails
-     SHALL count as no pending flag and the unread state SHALL still be supplied, with one log
-     line for the read.
+     SHALL leave the flag state of that Actor as the provider last reported it, the unread state
+     SHALL still be supplied, and one log line SHALL be written for the read.
    * AC-18: Actor names SHALL reach the Outlook COM read as data and SHALL NOT be concatenated into
      the text of the script that runs it.
    * AC-19: Both PIM and the Outlook COM provider extension SHALL activate once the window has finished starting, without any PIM view having

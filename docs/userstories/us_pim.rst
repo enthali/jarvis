@@ -205,3 +205,51 @@ PIM User Stories
      PIM at the same time without modifying Jarvis PIM.
    * AC-5: Existing users who install the classic Outlook integration keep
      their existing Outlook preferences with no manual migration.
+   * AC-6: An integration may offer only some capabilities (for example mail
+     and tasks, but no categories); Jarvis PIM works with exactly those
+     capabilities and the others are simply absent.
+   * AC-7: A request for a capability that an installed integration does not
+     offer is answered with a clear "not supported" message, never with an
+     unexplained failure.
+
+
+.. story:: Read Mail Through PIM
+   :id: US_PIM_MAILREAD
+   :status: implemented
+   :tracked_by: MOD_PIM
+   :priority: required
+   :links: US_PIM_PROVIDER_API
+
+   **As an** Actor,
+   **I want** to list and read the mail in my User's mail accounts, including
+   the mail routed to my own mail folder, without changing anything in the
+   mailbox,
+   **so that** I can work through my User's mail safely and my User stays in
+   control of what happens to it.
+
+   **Acceptance Criteria:**
+
+   * AC-1: I can list unread mail, mail with an open follow-up flag, or both
+     together, across all of my User's mail accounts or in one chosen account,
+     for the main inbox or for the mail routed to a named Actor.
+   * AC-2: Every listed mail tells me its account, subject, sender, recipients,
+     received time including its time zone offset, read state, follow-up state,
+     follow-up due date and a short text preview; senders and recipients appear
+     as a name together with an address wherever the mail system can resolve
+     them.
+   * AC-3: A list without matches is an explicit empty result, never an error
+     or silence.
+   * AC-4: I can read the full text of one listed mail later; reading it leaves
+     it unread if it was unread.
+   * AC-5: Listing and reading leave the mailbox exactly as it was: no read
+     state, follow-up flag, folder or mail changes, and no way to send mail.
+   * AC-6: When the mail application is not running, my request starts it and
+     succeeds, or tells me the reason why it could not.
+   * AC-7: Mail that is protected by a certificate and needs my User's PIN is
+     reported as protected, and no PIN dialog appears on my User's screen.
+   * AC-8: A mail that was moved away after I listed it is reported as no longer
+     available instead of returning a different mail.
+   * AC-9: When one account or integration fails, I still receive the results
+     of the others, together with the failure.
+   * AC-10: I find usage guidance, with its limits, in my workspace before I
+     use these capabilities.

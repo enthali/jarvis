@@ -82,9 +82,10 @@ Modules
    :tracked_by: ROOT_JARVIS
 
    Personal information management through exchangeable providers: category
-   synchronisation and its tool and view, task synchronisation, the Outlook
-   COM bridge that serves as the Outlook provider, and the Outlook mail indicators
-   on Actor nodes.
+   synchronisation and its tool and view, task synchronisation, read-only mail
+   access for Actors with its usage guidance, the Outlook COM bridge that
+   serves as the Outlook provider, and the Outlook mail indicators on Actor
+   nodes.
 
 .. mod:: Recorder
    :id: MOD_RECORDER

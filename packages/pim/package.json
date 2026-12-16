@@ -1,7 +1,7 @@
 {
   "name": "jarvis-pim",
   "displayName": "Jarvis PIM",
-  "description": "EXPERIMENTAL — Jarvis PIM provides provider-agnostic category, task, and Actor mail integration. Email triage is not part of a Jarvis PIM release; it remains in an externally maintained skill.",
+  "description": "EXPERIMENTAL — Jarvis PIM provides provider-agnostic category, task, read-only mail and Actor mail integration. Email triage is not part of a Jarvis PIM release; it remains in an externally maintained skill.",
   "version": "0.42.0",
   "publisher": "enthali",
   "repository": {
@@ -242,6 +242,79 @@
           "required": [
             "action"
           ]
+        }
+      },
+      {
+        "name": "jarvis_pim_mail",
+        "displayName": "Read Mail",
+        "modelDescription": "jarvis_pim: Read mail from all configured PIM mail providers, read-only. Actions: list (unread and/or open-flag mails of the whole account, @Inbox or an Actor name), get (full text of one mail by its ref), accounts, scopes. Read the skill jarvis-pim-mail before first use. When no mail provider is configured, returns an informational message.",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "jarvis_pim_mail",
+        "icon": "$(mail)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "list",
+                "get",
+                "accounts",
+                "scopes"
+              ],
+              "description": "The action to perform"
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider id (omit for every mail provider)"
+            },
+            "account": {
+              "type": "string",
+              "description": "Account id from accounts (omit for every account)"
+            },
+            "scope": {
+              "type": "string",
+              "description": "list: \"@Inbox\" for the main inbox, otherwise an Actor name (omit for the whole account)"
+            },
+            "unread": {
+              "type": "boolean",
+              "description": "list: only unread mails; combined with openFlag as OR"
+            },
+            "openFlag": {
+              "type": "boolean",
+              "description": "list: only mails with an open follow-up flag; combined with unread as OR"
+            },
+            "since": {
+              "type": "string",
+              "description": "list: only mails received at or after this ISO-8601 date or date-time"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 20,
+              "description": "list: maximum number of mails (1-200, default 20)"
+            },
+            "ref": {
+              "type": "object",
+              "description": "get (required): the ref of a listed mail, passed back unchanged",
+              "properties": {
+                "provider": { "type": "string" },
+                "account": { "type": "string" },
+                "id": { "type": "string" }
+              },
+              "required": [
+                "provider",
+                "account",
+                "id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action"
+          ],
+          "additionalProperties": false
         }
       }
     ]

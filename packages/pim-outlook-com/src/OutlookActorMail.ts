@@ -1,42 +1,52 @@
-// Implementation: SPEC_ACTOR_MAIL
+// Implementation: SPEC_OLK_ACTORMAIL
 // Requirements: REQ_ACTOR_MAIL, REQ_OLK_ENABLE
 
-import * as childProcess from 'child_process';
-import type { FolderMail, IMailProvider } from 'jarvis-pim';
+import type { CallOptions, ScopeStatus } from 'jarvis-pim';
+import { ATTACH_SNIPPET, BACKGROUND_TIMEOUT_MS, execPowershell, PimError, timeoutFor, type Log } from './ComRunner';
 
-const READ_TIMEOUT_MS = 10_000;
+export type { Log };
 
-export interface Log { warn(message: string): void; debug?(message: string): void; }
+/** The flag lookup stops here, so the unread counts still arrive before the 60 s limit of the whole read. */
+export const FLAG_BUDGET_MS = 50_000;
 
-/**
- * Attach to a running Outlook only (never start it); read the direct Inbox subfolders (SPEC_ACTOR_MAIL).
- * Candidate names arrive in JARVIS_ACTOR_NAMES as data and are never part of this text (REQ_ACTOR_MAIL AC-18).
- */
-export const READ_SCRIPT = `
+export interface FolderStatus { account: string; name: string; unread: number; flagged: boolean; checked: boolean }
+
+function readScript(background: boolean): string {
+    return `
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $ErrorActionPreference = 'Stop'   # without it a failed attach exits 0 and prints []
+$background = $${background}
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $wanted = @(ConvertFrom-Json $env:JARVIS_ACTOR_NAMES | ForEach-Object { $_ })
-$ol = [Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application')  # attach only
+${ATTACH_SNIPPET}
 $inbox = $ol.Session.GetDefaultFolder(6)                                        # olFolderInbox
+$account = $inbox.StoreID
 $rows = @(foreach ($f in $inbox.Folders) {
     [pscustomobject]@{ f = $f; name = $f.Name; unread = $f.UnReadItemCount }
 })
 $list = @(foreach ($r in $rows) {
     $flagged = $false; $checked = $true
     if ($wanted -ccontains $r.name) {
-        if ($clock.ElapsedMilliseconds -lt 5000) {
+        if ($clock.ElapsedMilliseconds -lt ${FLAG_BUDGET_MS}) {
             try { $t = $r.f.GetTable('[FlagStatus] >= 2'); $flagged = -not $t.EndOfTable }   # 2 = olFlagMarked; '= 2' matches nothing on some stores, '>= 2' does
             catch { $checked = $false }
         } else { $checked = $false }
     }
-    [pscustomobject]@{ name = $r.name; unread = $r.unread; flagged = $flagged; checked = $checked }
+    [pscustomobject]@{ account = $account; name = $r.name; unread = $r.unread; flagged = $flagged; checked = $checked }
 })
 ConvertTo-Json -InputObject $list -Compress
 `;
+}
 
-/** Parses the read output; `undefined` when it is not a JSON array (SPEC_ACTOR_MAIL step 5). */
-export function parseFolderMail(stdout: string): FolderMail[] | undefined {
+/**
+ * Attach to a running Outlook only (never start it); read the direct Inbox subfolders (SPEC_OLK_ACTORMAIL).
+ * Candidate names arrive in JARVIS_ACTOR_NAMES as data and are never part of this text (REQ_ACTOR_MAIL AC-18).
+ */
+export const READ_SCRIPT = readScript(true);
+const READ_SCRIPT_START = readScript(false);
+
+/** Parses the read output; `undefined` when it is not a JSON array (SPEC_OLK_ACTORMAIL). */
+export function parseFolderMail(stdout: string): FolderStatus[] | undefined {
     let parsed: unknown;
     try {
         parsed = JSON.parse(stdout.trim());
@@ -44,12 +54,15 @@ export function parseFolderMail(stdout: string): FolderMail[] | undefined {
         return undefined;
     }
     if (!Array.isArray(parsed)) { return undefined; }
-    const folders: FolderMail[] = [];
+    const folders: FolderStatus[] = [];
     for (const entry of parsed) {
         if (entry && typeof entry === 'object') {
-            const { name, unread, flagged, checked } = entry as Record<string, unknown>;
+            const { account, name, unread, flagged, checked } = entry as Record<string, unknown>;
             if (typeof name === 'string' && typeof unread === 'number') {
-                folders.push({ name, unread, flagged: flagged === true, checked: checked !== false });
+                folders.push({
+                    account: typeof account === 'string' ? account : '',
+                    name, unread, flagged: flagged === true, checked: checked !== false,
+                });
             }
         }
     }
@@ -57,49 +70,22 @@ export function parseFolderMail(stdout: string): FolderMail[] | undefined {
 }
 
 /**
- * Stateless read of the Inbox subfolders (SPEC_ACTOR_MAIL step 4). Rejects on any failure:
- * non-Windows platform, non-zero exit, timeout or output that is not a JSON array.
+ * Stateless read of the Inbox subfolders (SPEC_OLK_ACTORMAIL). Rejects with PimError on any failure:
+ * non-Windows platform, Outlook not reachable, timeout or output that is not a JSON array.
  */
-export function readActorMail(actorNames: string[], _log: Log): Promise<FolderMail[]> {
-    void _log;
-    if (process.platform !== 'win32') {
-        return Promise.reject(new Error('platform is not Windows'));
-    }
-    return new Promise((resolve, reject) => {
-        childProcess.execFile(
-            'powershell',
-            ['-NoProfile', '-Command', READ_SCRIPT],
-            {
-                timeout: READ_TIMEOUT_MS,
-                windowsHide: true,
-                env: { ...process.env, JARVIS_ACTOR_NAMES: JSON.stringify(actorNames) },
-            },
-            (error, stdout, stderr) => {
-                if (error) {
-                    // Summarised on purpose: error.message would carry the whole script.
-                    const reason = error.killed
-                        ? `timed out after ${READ_TIMEOUT_MS / 1000} s`
-                        : `exit ${error.code ?? error.signal ?? 'error'}: ${(stderr ?? '').trim().split(/\r?\n/)[0] ?? ''}`;
-                    reject(new Error(reason));
-                    return;
-                }
-                const folders = parseFolderMail(stdout);
-                if (!folders) {
-                    reject(new Error('output is not a JSON array'));
-                    return;
-                }
-                resolve(folders);
-            },
-        );
-    });
-}
-
-export class OutlookActorMail implements IMailProvider {
-    readonly source = 'outlook';
-
-    constructor(private readonly log: Log) {}
-
-    readActorMail(actorNames: string[]): Promise<FolderMail[]> {
-        return readActorMail(actorNames, this.log);
-    }
+export async function getScopeStatus(scopes: string[], options: CallOptions | undefined, log: Log): Promise<ScopeStatus[]> {
+    const background = options?.background === true;
+    const timeout = background ? BACKGROUND_TIMEOUT_MS : await timeoutFor(false);
+    const stdout = await execPowershell(
+        background ? READ_SCRIPT : READ_SCRIPT_START,
+        { JARVIS_ACTOR_NAMES: JSON.stringify(scopes) },
+        timeout,
+        log,
+    );
+    const folders = parseFolderMail(stdout);
+    if (!folders) { throw new PimError('unavailable', 'output is not a JSON array'); }
+    const wanted = new Set(scopes);
+    return folders
+        .filter(folder => wanted.has(folder.name))
+        .map(({ account, name, unread, flagged, checked }) => ({ account, scope: name, unread, flagged, checked }));
 }

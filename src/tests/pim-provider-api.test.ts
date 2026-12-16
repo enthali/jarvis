@@ -6,7 +6,9 @@ import { ActorMailStatus } from '../../packages/pim/src/ActorMailStatus';
 import { CategoryService } from '../../packages/pim/src/CategoryService';
 import { TaskService } from '../../packages/pim/src/TaskService';
 import { activate as activateOutlook } from '../../packages/pim-outlook-com/src/extension';
-import type { ICategoryProvider, IMailProvider, ITaskProvider } from '../../packages/pim/src/api';
+import type { ICategoryProvider } from '../../packages/pim/src/ICategoryProvider';
+import type { ITaskProvider } from '../../packages/pim/src/ITaskProvider';
+import type { PimProvider, ScopeStatus } from '../../packages/pim/src/api';
 
 const root = path.resolve(__dirname, '../..');
 const read = (file: string): string => fs.readFileSync(path.join(root, file), 'utf8');
@@ -111,6 +113,14 @@ describe('SPEC_PIM_API: provider registration lifecycle', () => {
         expect(await service.getTasks()).toEqual([live]);
     });
 
+    function mailProvider(id: string, status: () => Promise<ScopeStatus[]>): PimProvider {
+        return {
+            id, displayName: id, capabilities: { mail: ['scopeStatus'] }, accounts: async () => [],
+            mail: { listMessages: vi.fn(), getMessage: vi.fn(), listScopes: vi.fn(), getScopeStatus: vi.fn(status) } as never,
+        };
+    }
+    const rows = (unread: number, flagged: boolean): ScopeStatus[] => [{ account: 'x', scope: 'A', unread, flagged, checked: true }];
+
     it('ActorMailStatus isolates provider failures and merges flag before unread', async () => {
         const emitter = new vscode.EventEmitter<void>();
         const held = new Map<string, string>();
@@ -125,18 +135,9 @@ describe('SPEC_PIM_API: provider registration lifecycle', () => {
         } as never;
         const warn = vi.fn();
         const status = new ActorMailStatus(api, { warn }, false);
-        const unread: IMailProvider = {
-            source: 'unread',
-            readActorMail: vi.fn(async () => [{ name: 'A', unread: 2, flagged: false, checked: true }]),
-        };
-        const flagged: IMailProvider = {
-            source: 'flagged',
-            readActorMail: vi.fn(async () => [{ name: 'A', unread: 0, flagged: true, checked: true }]),
-        };
-        const failing: IMailProvider = {
-            source: 'failed',
-            readActorMail: vi.fn(async () => { throw new Error('offline'); }),
-        };
+        const unread = mailProvider('unread', async () => rows(2, false));
+        const flagged = mailProvider('flagged', async () => rows(0, true));
+        const failing = mailProvider('failed', async () => { throw new Error('offline'); });
         status.addProvider(unread);
         status.addProvider(flagged);
         status.addProvider(failing);
@@ -153,7 +154,7 @@ describe('SPEC_PIM_API: provider registration lifecycle', () => {
     });
 
     it('does not publish an in-flight mail read after the last provider is removed', async () => {
-        let finish!: (folders: { name: string; unread: number; flagged: boolean; checked: boolean }[]) => void;
+        let finish!: (folders: ScopeStatus[]) => void;
         const held = new Map<string, string>();
         const api = {
             version: 2 as const,
@@ -165,14 +166,11 @@ describe('SPEC_PIM_API: provider registration lifecycle', () => {
             }),
         } as never;
         const status = new ActorMailStatus(api, { warn: vi.fn() }, false);
-        const provider: IMailProvider = {
-            source: 'deferred',
-            readActorMail: vi.fn(() => new Promise(resolve => { finish = resolve; })),
-        };
+        const provider = mailProvider('deferred', () => new Promise<ScopeStatus[]>(resolve => { finish = resolve; }));
         status.addProvider(provider);
-        await vi.waitFor(() => expect(provider.readActorMail).toHaveBeenCalled());
+        await vi.waitFor(() => expect(provider.mail!.getScopeStatus).toHaveBeenCalled());
         expect(status.removeProvider(provider)).toBe(true);
-        finish([{ name: 'A', unread: 0, flagged: true, checked: true }]);
+        finish(rows(0, true));
         await new Promise(resolve => setImmediate(resolve));
 
         expect(held.get('a')).toBeUndefined();
@@ -193,10 +191,7 @@ describe('SPEC_PIM_API: provider registration lifecycle', () => {
             }),
         } as never;
         const status = new ActorMailStatus(api, { warn: vi.fn() }, false);
-        const provider: IMailProvider = {
-            source: 'mail',
-            readActorMail: vi.fn(async () => [{ name: 'A', unread: 1, flagged: false, checked: true }]),
-        };
+        const provider = mailProvider('mail', async () => rows(1, false));
         status.addProvider(provider);
         await new Promise(resolve => setImmediate(resolve));
         expect(held.get('a')).toBe('mail');
@@ -205,10 +200,40 @@ describe('SPEC_PIM_API: provider registration lifecycle', () => {
         expect(held.get('a')).toBeUndefined();
         status.dispose();
     });
-});
 
+    it('a failed background read keeps the last indicator and the last flag (resilience)', async () => {
+        const emitter = new vscode.EventEmitter<void>();
+        const held = new Map<string, string>();
+        const api = {
+            version: 2 as const,
+            listActors: () => [{ id: 'a', name: 'A' }],
+            onDidScanActors: emitter.event,
+            indicateActor: vi.fn((id: string, icon: vscode.ThemeIcon) => {
+                held.set(id, icon.id);
+                return new vscode.Disposable(() => held.delete(id));
+            }),
+        } as never;
+        const results: (() => Promise<ScopeStatus[]>)[] = [
+            async () => rows(0, true),
+            async () => { throw new Error('timed out'); },
+            async () => [{ account: 'x', scope: 'A', unread: 0, flagged: false, checked: false }],
+            async () => rows(0, false),
+        ];
+        const status = new ActorMailStatus(api, { warn: vi.fn() }, false);
+        status.addProvider(mailProvider('p', () => results.shift()!()));
+        await new Promise(resolve => setImmediate(resolve));
+        expect(held.get('a')).toBe('flag');
+        const expected = ['flag', 'flag', undefined];
+        for (const kind of expected) {
+            emitter.fire();
+            await new Promise(resolve => setImmediate(resolve));
+            expect(held.get('a')).toBe(kind);
+        }
+        status.dispose();
+    });
+});
 describe('REQ_OLK_ENABLE / REQ_OLK_CATENABLE / REQ_OLK_TASKENABLE: live registration', () => {
-    it('switches each capability independently and disposes registrations on shutdown', () => {
+    it('registers one provider per facet set, re-registers only on change and disposes on shutdown', () => {
         const values = new Map<string, boolean>();
         const changes = new vscode.EventEmitter<vscode.ConfigurationChangeEvent>();
         vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({
@@ -216,56 +241,49 @@ describe('REQ_OLK_ENABLE / REQ_OLK_CATENABLE / REQ_OLK_TASKENABLE: live registra
         } as vscode.WorkspaceConfiguration);
         vi.spyOn(vscode.workspace, 'onDidChangeConfiguration').mockImplementation(changes.event);
 
-        const active = { category: new Set<object>(), task: new Set<object>(), mail: new Set<object>() };
-        const register = (kind: keyof typeof active) => vi.fn((provider: object) => {
-            active[kind].add(provider);
-            return new vscode.Disposable(() => { active[kind].delete(provider); });
+        const active = new Set<PimProvider>();
+        const registerProvider = vi.fn((provider: PimProvider) => {
+            active.add(provider);
+            return new vscode.Disposable(() => { active.delete(provider); });
         });
-        const api = {
-            version: 1,
-            registerCategoryProvider: register('category'),
-            registerTaskProvider: register('task'),
-            registerMailProvider: register('mail'),
-        };
-        vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue({ exports: api } as vscode.Extension<unknown>);
+        vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue({ exports: { version: 2, registerProvider } } as vscode.Extension<unknown>);
         const subscriptions: vscode.Disposable[] = [];
         activateOutlook({ subscriptions } as vscode.ExtensionContext);
-        const counts = () => [active.category.size, active.task.size, active.mail.size];
+        const facets = () => [...active].map(p => Object.keys(p.capabilities).sort().join('+'));
         const set = (key: string, value: boolean) => {
             values.set(key, value);
             changes.fire({ affectsConfiguration: section => section === 'jarvis.outlook' });
         };
 
-        expect(counts()).toEqual([0, 0, 0]);
+        expect(facets()).toEqual([]);
         set('outlook.enabled', true);
-        expect(counts()).toEqual([0, 1, 1]);
+        expect(facets()).toEqual(['mail+tasks']);
         set('outlook.categories.enabled', true);
-        expect(counts()).toEqual([1, 1, 1]);
-        const task = [...active.task][0];
-        const mail = [...active.mail][0];
-        set('outlook.categories.enabled', false);
-        expect(counts()).toEqual([0, 1, 1]);
-        expect(active.task.has(task)).toBe(true);
-        expect(active.mail.has(mail)).toBe(true);
+        expect(facets()).toEqual(['categories+mail+tasks']);
         set('outlook.tasks.enabled', false);
+        expect(facets()).toEqual(['categories+mail']);
+        expect(registerProvider).toHaveBeenCalledTimes(3);
         set('outlook.categories.enabled', true);
-        expect(counts()).toEqual([1, 0, 1]);
+        expect(registerProvider).toHaveBeenCalledTimes(3);
+        const [provider] = [...active];
+        expect(provider.id).toBe('outlook');
+        expect(provider.displayName).toBe('Jarvis PIM - Outlook COM');
+        expect(provider.capabilities.mail).toEqual(['list', 'get', 'scopes', 'scopeStatus']);
         set('outlook.enabled', false);
-        expect(counts()).toEqual([0, 0, 0]);
+        expect(facets()).toEqual([]);
         set('outlook.enabled', true);
-        expect(counts()).toEqual([1, 0, 1]);
+        expect(facets()).toHaveLength(1);
         subscriptions.forEach(subscription => subscription.dispose());
-        expect(counts()).toEqual([0, 0, 0]);
+        expect(facets()).toEqual([]);
     });
 });
 
 describe('SPEC_MOD_PIM_PKG / SPEC_MOD_PIM_OLK_PKG: extension boundary', () => {
-    it('PIM exports v1 and contains no concrete Outlook integration', () => {
+    it('PIM exports v2 and contains no concrete Outlook integration', () => {
         const source = read('packages/pim/src/extension.ts');
-        expect(source).toContain('version: 1');
-        expect(source).toContain('registerCategoryProvider');
-        expect(source).toContain('registerTaskProvider');
-        expect(source).toContain('registerMailProvider');
+        expect(source).toContain('version: 2');
+        expect(source).toContain('registerProvider');
+        expect(source).not.toContain('registerMailProvider');
         expect(source).not.toContain('OutlookCategoryProvider');
         expect(source).not.toContain('jarvis.outlook');
         const manifest = JSON.parse(read('packages/pim/package.json'));
@@ -276,12 +294,11 @@ describe('SPEC_MOD_PIM_PKG / SPEC_MOD_PIM_OLK_PKG: extension boundary', () => {
     it('Outlook COM depends on PIM and registers only under the provider settings', () => {
         const manifest = JSON.parse(read('packages/pim-outlook-com/package.json'));
         expect(manifest.extensionDependencies).toEqual(['enthali.jarvis-pim']);
+        expect(manifest.displayName).toBe('Jarvis PIM - Outlook COM');
         expect(manifest.contributes.views).toBeUndefined();
         expect(manifest.contributes.commands).toBeUndefined();
         const source = read('packages/pim-outlook-com/src/extension.ts');
-        expect(source).toContain('api.version !== 1');
-        expect(source).toContain('registerCategoryProvider');
-        expect(source).toContain('registerTaskProvider');
-        expect(source).toContain('registerMailProvider');
+        expect(source).toContain('api.version !== 2');
+        expect(source).toContain('registerProvider');
     });
 });

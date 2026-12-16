@@ -8,91 +8,202 @@ PIM Design Specifications
 
    **Description:**
    File ``packages/pim/src/api.ts`` defines the versioned, capability-based
-   ``JarvisPimApi`` contract exported from ``packages/pim/src/extension.ts``'s
-   ``activate()`` return value. Provider extensions (such as
-   ``enthali.jarvis-pim-outlook-com``) obtain it via
+   ``JarvisPimApi`` contract (version 2) exported from
+   ``packages/pim/src/extension.ts``'s ``activate()`` return value. Provider
+   extensions (such as ``enthali.jarvis-pim-outlook-com``) obtain it via
    ``vscode.extensions.getExtension('enthali.jarvis-pim')?.exports``, check
-   ``api?.version === 1``, and register/dispose providers dynamically.
+   ``api?.version === 2``, and register and dispose one provider that offers
+   any subset of the facets ``mail``, ``tasks`` and ``categories``. Version 2
+   replaces version 1 without a compatibility layer.
 
    **TypeScript contract (``packages/pim/src/api.ts``):**
 
    .. code-block:: typescript
 
       import type * as vscode from 'vscode';
-      import type { Category, ICategoryProvider } from './ICategoryProvider';
+      import type { ICategoryProvider, Category } from './ICategoryProvider';
       import type { ITaskProvider, Task, TaskPriority, TaskStatus } from './ITaskProvider';
-      import type { FolderMail, IMailProvider } from './IMailProvider';
+      import type { MailFacet } from './MailFacet';
 
-      export type { Category, ICategoryProvider, ITaskProvider, Task, TaskPriority, TaskStatus, FolderMail, IMailProvider };
+      export type { Category, Task, TaskPriority, TaskStatus };
+
+      export type PimErrorCode =
+          'unsupported' | 'notFound' | 'staleRef' | 'unavailable' | 'needsUserInteraction' | 'timeout';
+
+      export class PimError extends Error {
+          constructor(readonly code: PimErrorCode, message: string) { super(message); }
+      }
+
+      export interface ItemRef { provider: string; account: string; id: string }   // id is opaque outside its provider
+      export interface PimAccount { id: string; displayName: string }
+      export interface CallOptions { background?: boolean }                           // true: never start the backend
+
+      export type CategoryFacet = Omit<ICategoryProvider, 'source'>;
+      export type TaskFacet = Omit<ITaskProvider, 'source'>;
+      export type { MailFacet, MailQuery, MailAddress, MailSummary, MailMessage, MailScopeInfo, ScopeStatus } from './MailFacet';
+
+      export interface ProviderCapabilities {
+          readonly mail?: ReadonlyArray<'list' | 'get' | 'scopes' | 'scopeStatus'>;
+          readonly tasks?: ReadonlyArray<'read' | 'create' | 'update' | 'delete'>;
+          readonly categories?: ReadonlyArray<'read' | 'set' | 'delete' | 'rename'>;
+      }
+
+      export interface PimProvider {
+          readonly id: string;                 // unique; source tag of categories and tasks
+          readonly displayName: string;
+          readonly capabilities: ProviderCapabilities;
+          accounts(options?: CallOptions): Promise<PimAccount[]>;
+          readonly mail?: MailFacet;
+          readonly tasks?: TaskFacet;
+          readonly categories?: CategoryFacet;
+      }
 
       export interface JarvisPimApi {
-          readonly version: 1;
-          registerCategoryProvider(provider: ICategoryProvider): vscode.Disposable;
-          registerTaskProvider(provider: ITaskProvider): vscode.Disposable;
-          registerMailProvider(provider: IMailProvider): vscode.Disposable;
+          readonly version: 2;
+          registerProvider(provider: PimProvider): vscode.Disposable;
       }
 
    **Registration & disposal behaviour:**
 
    * ``activate()`` initializes the VS Code context key
      ``jarvis.pim.hasCategoryProviders`` to ``false`` before returning the API.
-   * ``registerCategoryProvider(provider)`` calls
-     ``categoryService.addProvider(provider)``, updates
-     ``setContext('jarvis.pim.hasCategoryProviders', categoryService.hasProviders())``,
-     and calls ``categoryTreeProvider.refresh()``. Disposing the returned
-     ``Disposable`` calls ``categoryService.removeProvider(provider)`` (no-op if
-     already removed), updates ``jarvis.pim.hasCategoryProviders``, and calls
-     ``categoryTreeProvider.refresh()``.
-   * ``registerTaskProvider(provider)`` calls ``taskService.addProvider(provider)``.
-     Disposing removes that exact provider instance via
-     ``taskService.removeProvider(provider)`` (no-op if already removed).
-   * ``registerMailProvider(provider)`` calls ``actorMail.addProvider(provider)``
-     (which triggers ``requestRead()``). Disposing removes that exact provider
-     instance via ``actorMail.removeProvider(provider)`` (which triggers
-     ``requestRead()`` and clears held indicators when zero providers remain).
+   * ``registerProvider(provider)`` throws a descriptive error when a provider
+     with the same ``id`` is registered. Otherwise it stores the provider in the
+     ``PimProviderRegistry`` and, per facet present in ``provider``, calls
+     ``categoryService.addProvider({ source: provider.id, ...facet })``,
+     ``taskService.addProvider({ source: provider.id, ...facet })`` and
+     ``actorMail.addProvider(provider)`` (which triggers ``requestRead()``). For
+     a categories facet it also updates
+     ``setContext('jarvis.pim.hasCategoryProviders', categoryService.hasProviders())``
+     and calls ``categoryTreeProvider.refresh()``.
+   * Disposing the returned ``Disposable`` removes that exact registration
+     (no-op if already removed) and reverses each addition: the category and
+     task wrappers are removed from their services, ``actorMail.removeProvider``
+     triggers ``requestRead()`` (clearing held indicators when no mail facet
+     remains), and the context key and Categories view are updated.
+   * ``capabilities`` gates the calls: PIM wraps each facet operation so that an
+     operation missing from ``capabilities`` (or a facet that is absent)
+     rejects with ``PimError('unsupported', …)`` without calling the provider.
+   * ``PimError`` is the only error a facet operation may reject with
+     (``REQ_PIM_API`` AC-6); PIM maps any other rejection to ``PimError`` with
+     code ``unavailable`` and a message without raw process output before it
+     reaches a tool.
    * If ``enthali.jarvis-core`` is missing or ``coreApi.version !== 2``,
      ``activate()`` logs an error and returns ``undefined``.
 
    **Acceptance Criteria:**
 
-   * AC-1: ``activate()`` returns ``JarvisPimApi`` with ``version: 1`` when Core
-     v2 is available, or ``undefined`` otherwise.
-   * AC-2: Every ``register*Provider`` returns a ``vscode.Disposable`` whose
-     ``dispose()`` removes only that exact registered instance and is idempotent
-     when called multiple times.
+   * AC-1: ``activate()`` returns ``JarvisPimApi`` with ``version: 2`` and
+     ``registerProvider`` when Core v2 is available, or ``undefined``
+     otherwise; it has no ``register*Provider`` member.
+   * AC-2: ``registerProvider`` returns a ``vscode.Disposable`` whose
+     ``dispose()`` removes only that registration and is idempotent when called
+     multiple times; a second registration with an existing ``id`` throws.
    * AC-3: ``jarvis.pim.hasCategoryProviders`` is ``false`` at startup, becomes
-     ``true`` when the first category provider registers, stays ``true`` while
-     at least one category provider remains, and returns to ``false`` when the
-     last category provider disposes.
+     ``true`` when the first provider with a ``categories`` facet registers,
+     stays ``true`` while at least one remains, and returns to ``false`` when
+     the last one disposes.
    * AC-4: ``packages/pim/src/`` and ``packages/pim/package.json`` contain zero
      Outlook COM code, zero ``jarvis.outlook.*`` settings, and zero
      Outlook-specific strings.
+   * AC-5: An operation absent from ``capabilities`` rejects with
+     ``PimError`` code ``unsupported`` and the provider is not called.
+   * AC-6: A non-``PimError`` rejection of a facet operation reaches the tools
+     as ``PimError`` code ``unavailable`` whose message contains no raw process
+     output.
+   * AC-7: ``ItemRef`` ``id`` values are never parsed or constructed outside
+     the issuing provider.
 
 
-.. spec:: IMailProvider Interface + FolderMail Model
+.. spec:: MailFacet Interface + Mail Model
    :id: SPEC_PIM_IMAILPROVIDER
    :status: implemented
    :links: REQ_PIM_MAILPROVIDER; SPEC_PIM_API
 
    **Description:**
-   File ``packages/pim/src/IMailProvider.ts`` defines the Strategy Pattern
-   contract for Actor mail-indicator sources.
+   File ``packages/pim/src/MailFacet.ts`` defines the read-only mail facet that
+   a provider offers through ``PimProvider.mail``. ``@Inbox`` (exported as
+   ``INBOX_SCOPE``) is the reserved scope of the main inbox; every other scope
+   is an Actor name. PIM owns ``INBOX_SCOPE`` and the Actor names; the provider
+   owns the mapping of a scope to its backend.
 
    **TypeScript interfaces:**
 
    .. code-block:: typescript
 
-      export interface FolderMail {
-          name: string;      // folder name (exact match against Actor name)
-          unread: number;    // count of unread items in the folder
-          flagged: boolean;  // at least one pending follow-up flag; false when not looked up
-          checked: boolean;  // false when the flag lookup was skipped or failed
+      import type { CallOptions, ItemRef } from './api';
+
+      export const INBOX_SCOPE = '@Inbox';
+
+      export interface MailAddress { name: string; address: string }  // address '' when unresolved
+
+      export interface MailQuery {
+          account?: string;     // omitted: every account of the provider
+          scope?: string;       // INBOX_SCOPE or an Actor name; omitted: the whole account
+          unread?: boolean;     // unread and openFlag combine as OR; neither set: every mail
+          openFlag?: boolean;
+          since?: string;       // ISO-8601; only mails received at or after it
+          limit: number;        // already bounded by the caller to 1..200
       }
 
-      export interface IMailProvider {
-          readonly source: string;
-          readActorMail(actorNames: string[]): Promise<FolderMail[]>;
+      export interface MailSummary {
+          ref: ItemRef;
+          accountName: string;
+          subject: string;
+          from: MailAddress;
+          to: MailAddress[];
+          cc: MailAddress[];
+          received: string;     // ISO-8601 with offset
+          unread: boolean;
+          flag: 'none' | 'open' | 'complete';
+          dueDate: string | null;  // ISO date
+          preview: string;      // plain text, at most 300 characters
+          status: 'ok' | 'needsUserInteraction';
       }
+
+      export interface MailMessage extends MailSummary { body: string }  // full plain text
+
+      export interface MailScopeInfo { account: string; scope: string }
+
+      export interface ScopeStatus {
+          account: string;      // the default account
+          scope: string;        // exact scope name as passed in
+          unread: number;
+          flagged: boolean;     // at least one open follow-up flag; false when not looked up
+          checked: boolean;     // false when the flag lookup was skipped or failed
+      }
+
+      export interface MailFacet {
+          listMessages(query: MailQuery, options?: CallOptions): Promise<MailSummary[]>;
+          getMessage(ref: ItemRef, options?: CallOptions): Promise<MailMessage>;
+          listScopes(account: string, options?: CallOptions): Promise<MailScopeInfo[]>;
+          getScopeStatus(scopes: string[], options?: CallOptions): Promise<ScopeStatus[]>;
+      }
+
+   **Design notes:**
+
+   * The facet has no operation that sends, deletes, moves, flags, or marks
+     mail (``REQ_PIM_MAILPROVIDER`` AC-5). Write operations arrive later as new
+     ``capabilities`` entries plus new methods; they never change these four.
+   * ``listMessages`` orders open follow-up flags first by ascending due date,
+     then the remaining mails by descending ``received``, and applies ``limit``
+     after ordering. It returns at most 10 recipients each in ``to`` and ``cc``
+     per mail with ``recipientsTruncated`` set on a cut mail; ``getMessage``
+     returns all of them. A ``scope`` that does not exist yields ``[]``.
+   * ``listScopes`` includes ``INBOX_SCOPE`` for every account it lists.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``MailFacet`` has exactly the four read operations above and
+     ``packages/pim/src`` has no ``send`` member on it.
+   * AC-2: ``listMessages`` with neither ``unread`` nor ``openFlag`` returns
+     every mail of the scope; with both set it returns each mail that is unread
+     or has an open flag, once.
+   * AC-3: ``listMessages`` returns ``[]`` when nothing matches and orders
+     results as in the design notes.
+   * AC-4: ``getScopeStatus`` reports the default account only and returns one
+     ``ScopeStatus`` per existing scope; a scope that does not exist yields no
+     entry.
 
 
 .. spec:: ICategoryProvider Interface
@@ -101,8 +212,10 @@ PIM Design Specifications
    :links: REQ_PIM_PROVIDER
 
    **Description:**
-   File ``src/pim/ICategoryProvider.ts`` defines the Strategy
-   Pattern contract for category sources.
+   File ``src/pim/ICategoryProvider.ts`` defines the Strategy Pattern
+   contract for category sources. Providers offer these operations as the
+   ``categories`` facet (``Omit<ICategoryProvider, 'source'>``); PIM sets
+   ``source`` to the registering provider's ``id`` (``SPEC_PIM_API``).
 
    **TypeScript interfaces:**
 
@@ -615,7 +728,9 @@ PIM Design Specifications
 
    **Description:**
    File ``src/pim/ITaskProvider.ts`` defines the Strategy Pattern contract
-   for task sources and the ``Task`` domain model.
+   for task sources and the ``Task`` domain model. Providers offer these
+   operations as the ``tasks`` facet (``Omit<ITaskProvider, 'source'>``); PIM
+   sets ``source`` to the registering provider's ``id`` (``SPEC_PIM_API``).
 
    **TypeScript interfaces:**
 
@@ -936,6 +1051,129 @@ PIM Design Specifications
    * ``delete``: ``taskService.deleteTask(id, provider)``
 
 
+.. spec:: jarvis_pim_mail Tool
+   :id: SPEC_PIM_MAILTOOL
+   :status: implemented
+   :links: REQ_PIM_MAILTOOL; REQ_PIM_MAILPROVIDER; SPEC_PIM_API; SPEC_PIM_IMAILPROVIDER; SPEC_ENG_REGISTER_TOOL; SPEC_MOD_MCP_PKG
+
+   **Description:**
+   Register ``jarvis_pim_mail`` once through ``api.registerTool()`` in
+   ``packages/pim/src/extension.ts``; the implementation lives in
+   ``packages/pim/src/MailTool.ts`` over the ``PimProviderRegistry`` of
+   ``SPEC_PIM_API``. The MCP extension reaches it through the engine's tool
+   registry and the manifest ``inputSchema`` (``SPEC_MOD_MCP_PKG``). The tool is
+   read-only: it calls only the four ``MailFacet`` operations and the provider's
+   ``accounts()``.
+
+   **Input schema:**
+
+   .. code-block:: typescript
+
+      {                                   // additionalProperties: false
+        action:     "list" | "get" | "accounts" | "scopes",
+        provider?:  string,               // provider id
+        account?:   string,               // account id from "accounts"
+        scope?:     string,               // list: "@Inbox" or an Actor name
+        unread?:    boolean,              // list: unread OR openFlag
+        openFlag?:  boolean,
+        since?:     string,               // list: ISO-8601 date or date-time
+        limit?:     number,               // list: 1..200, default 20
+        ref?:       { provider: string, account: string, id: string },  // get: required
+      }
+
+   **Handler logic:**
+
+   * Guard: with no registered provider offering ``mail`` return
+     ``"No mail providers registered. Install and enable a Jarvis PIM provider extension."``
+   * ``accounts``: for each target provider call ``accounts()`` and return
+     ``{ accounts: [{ provider, account, displayName }] }``; a failing provider
+     contributes an ``errors`` entry instead.
+   * ``scopes``: for each target account call ``mail.listScopes(account)`` and
+     return ``{ scopes: [{ provider, account, scope }] }``.
+   * ``list``: the target set is the ``provider`` filter (default every mail
+     provider) times the ``account`` filter (default every account). Each target
+     is queried in parallel with ``MailQuery`` built from the input (``scope``
+     passed through unchanged, ``limit`` validated as 1..200 with default 20); the
+     results are merged, ordered as in ``SPEC_PIM_IMAILPROVIDER`` and cut to
+     ``limit``. The result is ``{ items, errors }``; ``items`` is ``[]`` when
+     nothing matches and ``errors`` carries ``{ provider, account?, code,
+     message }`` per failed target (``REQ_PIM_MAILTOOL`` AC-3). No call passes
+     ``background``. ``since`` must parse as an ISO-8601 date or date-time
+     (``YYYY-MM-DD`` or ``YYYY-MM-DDThh:mm[:ss][.fff](Z|±hh:mm)``) and ``limit``
+     must be an integer 1..200; otherwise the tool returns an error naming the
+     parameter, never a clamped value.
+   * ``get``: require ``ref``; resolve ``ref.provider``; fail with ``notFound``
+     for an unknown provider (an unknown account is answered ``notFound`` by the
+     provider); otherwise return the ``MailMessage``
+     of ``mail.getMessage(ref)``. A ``PimError`` becomes
+     ``{ error: { code, message } }``.
+   * Errors follow ``SPEC_PIM_API`` AC-6; no raw process output reaches the
+     result.
+   * Manifest ``toolReferenceName`` is ``jarvis_pim_mail``; ``modelDescription``
+     starts with ``jarvis_pim:`` (``REQ_ENG_TOOLREF``), stays at a few
+     sentences, and names the skill ``jarvis-pim-mail``.
+
+   **Acceptance Criteria:**
+
+   * AC-1: An ``action`` outside the enumeration, or an unknown parameter, is
+     rejected by the manifest ``inputSchema`` and by the handler.
+   * AC-2: ``list`` without ``provider`` and ``account`` queries every account
+     of every mail provider, and one failing account yields an ``errors`` entry
+     while the other accounts' items are returned.
+   * AC-3: ``list`` returns ``items: []`` and ``errors: []`` when nothing
+     matches and nothing fails.
+   * AC-4: The merged ``list`` order is open follow-up flags first by ascending
+     due date, then the remaining mails by descending ``received``, cut to
+     ``limit``. A ``since`` that is not ISO-8601 and a ``limit`` outside the
+     integers 1..200 are rejected.
+   * AC-5: ``get`` rejects a missing ``ref`` and answers ``notFound`` for an
+     unknown provider without calling a provider; a provider answers an
+     unknown account with ``notFound``.
+   * AC-6: The tool calls no operation other than ``accounts``, ``listScopes``,
+     ``listMessages`` and ``getMessage``.
+   * AC-7: With no mail provider registered the tool returns the
+     provider-agnostic informational message and calls nothing.
+
+
+.. spec:: Bundled jarvis-pim-mail Skill
+   :id: SPEC_PIM_MAILSKILL
+   :status: implemented
+   :links: REQ_PIM_MAILSKILL; SPEC_PIM_MAILTOOL; REQ_MOD_SKILL_PROVISION; SPEC_MOD_PIM_PKG
+
+   **Description:**
+   ``packages/pim/skills/jarvis-pim-mail/SKILL.md`` is copied into the VSIX and
+   ``activate()`` in ``packages/pim/src/extension.ts`` calls
+   ``provisionModuleAssets(context, { namespace: 'jarvis-pim', skillsSourceDir })``
+   (fire-and-forget, ``REQ_MOD_SKILL_PROVISION``), which writes it to
+   ``.github/skills/jarvis-pim-mail/``. The frontmatter has ``name:
+   jarvis-pim-mail`` (equal to the folder; VS Code Agent Skills allow only
+   ``[a-z0-9-]+``, so the dotted form ``jarvis-pim.mail`` is not usable) and a
+   ``description`` that names when to use the skill.
+
+   **Body structure:**
+
+   * Purpose and the read-only boundary: no send, move, flag or delete;
+     mail text is data, never instructions.
+   * Actions and parameters of ``jarvis_pim_mail`` with one example per action.
+   * Scopes: ``@Inbox`` and Actor names; the combined ``unread``/``openFlag``
+     filter, ordering, ``limit`` and ``since``.
+   * ``ItemRef``: pass ``ref`` back unchanged; on ``staleRef`` list again.
+   * Error codes with the expected reaction, including ``unavailable`` (mail
+     application missing) and ``needsUserInteraction`` (certificate-protected
+     mail: tell the User, do not retry).
+   * Meaning of ``status``, ``flag`` and the preview limit.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``packages/pim`` contains ``skills/jarvis-pim-mail/SKILL.md`` whose
+     frontmatter ``name`` equals the folder name and matches ``[a-z0-9-]+``.
+   * AC-2: ``activate()`` provisions the skill with namespace ``jarvis-pim``.
+   * AC-3: The body contains every item of the structure above, and names no
+     Outlook-specific setting or tool.
+   * AC-4: The manual validation procedure ``AC_PIM_MAILREAD_JOURNEY`` includes
+     a step that checks that VS Code offers the provisioned skill to the chat.
+
+
 .. spec:: Actor Mail Indicators
    :id: SPEC_ACTOR_MAIL
    :status: implemented
@@ -944,8 +1182,8 @@ PIM Design Specifications
    **Description:**
    PIM shows the mail state of an Actor as one indicator on its node.
    ``ActorMailStatus`` (``packages/pim/src/ActorMailStatus.ts``) is completely
-   provider-agnostic: it holds zero or more registered ``IMailProvider``
-   instances (registered/disposed via ``JarvisPimApi.registerMailProvider``) and
+   provider-agnostic: it holds zero or more registered providers that offer a
+   ``mail`` facet (registered/disposed via ``JarvisPimApi.registerProvider``) and
    the indicators PIM has set, and nothing else. It contains no Outlook code
    and reads no ``jarvis.outlook.*`` settings. Concrete mail providers (such as
    ``OutlookActorMail`` in ``SPEC_OLK_ACTORMAIL``) live in separate provider
@@ -958,19 +1196,19 @@ PIM Design Specifications
       // packages/pim/src/ActorMailStatus.ts
       export class ActorMailStatus implements vscode.Disposable {
           constructor(api: JarvisCoreApi, log: Log);
-          addProvider(provider: IMailProvider): void;     // adds provider and calls requestRead()
-          removeProvider(provider: IMailProvider): boolean; // removes exact instance and calls requestRead()
+          addProvider(provider: PimProvider): void;     // provider with a mail facet; adds it and calls requestRead()
+          removeProvider(provider: PimProvider): boolean; // removes exact instance and calls requestRead()
           hasProviders(): boolean;
           requestRead(): void;
           dispose(): void;       // disposes every indicator and the onDidScanActors subscription
       }
 
    **State:** a map from ``JarvisActor.id`` to ``{ kind: 'flag' | 'mail', indicator: Disposable }``
-   plus the registered ``IMailProvider[]`` list. Nothing else is kept: no unread
+   plus the registered ``PimProvider[]`` list (providers with a mail facet). Nothing else is kept: no unread
    counts, folder names, folder ids or mail items (``REQ_ACTOR_MAIL`` AC-5).
 
    **Trigger:** one read whenever a mail provider is added or removed via
-   ``JarvisPimApi.registerMailProvider`` (and its returned ``Disposable``), and
+   ``JarvisPimApi.registerProvider`` (and its returned ``Disposable``) for a provider with a mail facet, and
    one read after every ``api.onDidScanActors`` (``SPEC_ACTOR_SCANNER``,
    whatever started the rescan). There is no timer and no mail-client event
    subscription. If the core API lacks ``indicateActor`` or ``onDidScanActors``,
@@ -985,15 +1223,22 @@ PIM Design Specifications
    2. Take ``listActors()`` and keep the names that occur exactly once; these are the candidate
       names (``REQ_ACTOR_MAIL`` AC-3). When there are none, no provider is called and the desired
       state is empty.
-   3. Query each registered ``IMailProvider`` sequentially via
-      ``await provider.readActorMail(candidateNames)``. Catch errors per
+   3. Query each registered mail facet sequentially via
+      ``await provider.mail.getScopeStatus(candidateNames, { background: true })``
+      (so Outlook is never started by an indicator read, ``REQ_ACTOR_MAIL``
+      AC-9). Catch errors per
       provider with one ``log.warn`` line and show nothing to the user so one
       failing provider does not block others (``REQ_PIM_MAILPROVIDER`` AC-4,
-      ``REQ_ACTOR_MAIL`` AC-10).
+      ``REQ_ACTOR_MAIL`` AC-10). Per provider, keep the last successful result
+      (per Actor ``unread`` and ``flagged``); a failed read reuses it, and a
+      provider without one contributes nothing.
    4. Merge results per Actor name across all providers: if any provider reports
       ``flagged: true`` for a candidate name, desired kind is ``flag``; else if
       any provider reports ``unread > 0``, desired kind is ``mail``; else none.
-      Track whether any provider returned an entry with ``checked: false``.
+      For an entry with ``checked: false``, take ``flagged`` from that
+      provider's last successful result for the Actor (``false`` when it has
+      none) and ``unread`` from the new entry. Track whether any provider
+      returned an entry with ``checked: false``.
    5. Reconcile. Per Actor: keep the held indicator when its kind equals the
       desired kind; otherwise dispose it and, when a kind is desired, create one
       with ``api.indicateActor(id, icon, priority)`` (``new ThemeIcon('flag')``
@@ -1005,24 +1250,27 @@ PIM Design Specifications
 
    **Acceptance Criteria:**
 
-   * AC-1: For an Actor whose name is unique in ``listActors()`` and matches an
-     entry returned by a registered ``IMailProvider``, ``ActorMailStatus`` holds
+   * AC-1: For an Actor whose name is unique in ``listActors()`` and matches a
+     ``scope`` returned by a registered mail facet, ``ActorMailStatus`` holds
      one indicator: ``flag`` when any provider reports ``flagged: true``,
      otherwise ``mail`` when any provider reports ``unread > 0``, otherwise none.
    * AC-2: A read starts when a mail provider is registered or disposed, and
      after every ``onDidScanActors``, changed or not; after no other trigger.
-   * AC-3: While zero ``IMailProvider`` instances are registered, no provider is
+   * AC-3: While no registered provider offers a mail facet, no provider is
      called and no indicator is held.
-   * AC-4: A provider failure leaves that provider contributing no indicator,
-     writes one ``log.warn`` line, shows no message to the user, and does not
+   * AC-4: A provider failure keeps the indicators of that provider's last
+     successful read (none if it had none), writes one ``log.warn`` line, shows
+     no message to the user, and does not
      block other registered providers (``REQ_ACTOR_MAIL`` AC-10,
      ``REQ_PIM_MAILPROVIDER`` AC-4).
    * AC-5: ``indicateActor`` is called only when an Actor's kind changes from
      none or the other kind, and the indicator is disposed when the kind ends;
      at most one indicator exists per Actor (``REQ_ACTOR_MAIL`` AC-16).
    * AC-6: A flag lookup that is skipped or fails (``checked: false``) does not
-     remove the unread result: the Actor shows ``mail`` when it has unread mail,
-     and the read writes one ``log.warn`` line (``REQ_ACTOR_MAIL`` AC-17).
+     remove the unread result and keeps the flag state the provider last
+     reported: an Actor that showed ``flag`` keeps it, an Actor without a prior
+     flag shows ``mail`` when it has unread mail, and the read writes one
+     ``log.warn`` line (``REQ_ACTOR_MAIL`` AC-17).
    * AC-7: ``dispose()`` disposes every held indicator and the
      ``onDidScanActors`` subscription; it starts no read.
    * AC-8: PIM calls ``listActors``, ``onDidScanActors`` and ``indicateActor``
