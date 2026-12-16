@@ -298,3 +298,12 @@ PIM User Stories
      longer available instead of changing a different mail.
    * AC-11: I find usage guidance in my workspace that tells me what I can
      change and what I cannot, before I use these capabilities.
+   * AC-12: I can go through my User's open mail topic by topic with a ready
+     way of working: related mails are combined into one topic, the counts I
+     report are exact, and for each topic my User gets a short summary, my
+     recommendation and a small set of choices to decide with one answer.
+   * AC-13: My User can keep personal rules for mail handling, such as
+     language, style and process, in a file in the workspace; I follow those
+     rules when the file exists, and a Jarvis update never overwrites that file.
+   * AC-14: When the mail capability seems missing among many available tools, I
+     look for it before I tell my User that it is not there.

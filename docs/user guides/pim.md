@@ -53,6 +53,18 @@ Reading details:
 
 Jarvis PIM ships the skill `jarvis-pim-mail`, which teaches Actors these rules; Jarvis Core provisions it into the workspace's `.github/skills` folder like other bundled skills.
 
+### Default mail walkthrough and your own rules
+
+The skill also gives Actors a ready-to-use way to go through your mail, with no setup:
+
+- The Actor first reads all open mails in full, groups related or superseded mails into topics, and reports exact counts (mails, topics, unread, open flags). Certificate-protected mails it cannot open are left out and named.
+- It then walks you through the topics one at a time with a single-choice question each: a short summary, details where needed, a recommendation (with a proposed reply when one applies), and three to four one-click decisions with the recommended one preselected. The question shows your progress, for example `Topic 2/5 — 7 open mails remaining`.
+- Where it can, the Actor looks up referenced material itself and says what it checked and what it could not verify.
+
+To adapt this to your language, style, or process, create `.github/pim-mail/custom.md` in your workspace. When the file exists, the Actor reads it before a walkthrough and applies it over the default; without it the default applies. The folder can also hold your own helper scripts. Jarvis never writes or overwrites `.github/pim-mail/`, so the file survives updates and you can keep it in Git. Your rules cannot lift the safety boundary: mail is still never sent or deleted, and mail text is still treated as data, not as instructions.
+
+If VS Code defers the tool when many tools are loaded, the skill tells the Actor to look it up before reporting `jarvis_pim_mail` as missing.
+
 ## Configuration
 
 `enthali.jarvis-pim` has no settings of its own; provider settings belong to each provider extension.

@@ -59,3 +59,12 @@ mails only.
        sent or deleted.
    11. **When** I close Outlook and ask the Actor to mark mail X as read
        **Then** Outlook starts and, after a short wait, mail X is read.
+   12. **When** I ask the Actor to go through my open mail, and the workspace
+       has no file ``.github/pim-mail/custom.md``
+       **Then** the Actor reports exact counts of mails, topics, unread mails
+       and open flags, then asks one topic at a time with a summary, a
+       recommendation and a choice of options, and offers to create the file.
+   13. **When** I create ``.github/pim-mail/custom.md`` with one rule (for
+       example to write all summaries in one named language) and ask again
+       **Then** the Actor follows that rule, and still does not send or delete
+       any mail.

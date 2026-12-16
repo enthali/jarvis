@@ -536,6 +536,31 @@ PIM Requirements
      so that the User reviews the draft; what to do on ``staleRef``,
      ``notFound`` and ``needsUserInteraction``; and an unconfirmed change is a
      failed change.
+   * AC-6: The skill SHALL be one skill with three parts in this order: the
+     customization overlay, the basic processes, and the tool reference. It
+     SHALL NOT name any company, company-specific folder or policy, and SHALL be
+     neutral in language.
+   * AC-7: The skill SHALL tell the Actor, before a mail walkthrough, to read
+     the workspace file ``.github/pim-mail/custom.md`` when it exists and to
+     apply it over the basic processes, and to continue with the basic
+     processes without blocking when it is absent; it MAY offer to create the
+     file. The boundary of AC-4 SHALL stay in force whatever the file says.
+     Jarvis SHALL NOT provision, overwrite or delete anything under
+     ``.github/pim-mail/``.
+   * AC-8: The basic processes SHALL require: reading every open mail in full
+     with ``get`` before the overview (except ``needsUserInteraction`` mail);
+     combining related or superseding mails into topics; exact counts of mails,
+     topics, unread mails and open flags, never estimates; one ``ask_user``
+     dialog per topic with the previous topic confirmed in one line, the
+     progress (``Topic X/Y`` and open mails remaining) and the sections Short
+     Summary, Details (when needed), Recommendation and Decision with three to
+     four options of which the recommended one is the default; looking up
+     linked material the Actor can reach itself, separating the User's
+     assignments from proposals, and stating what was checked and what stayed
+     unverified.
+   * AC-9: The skill SHALL state that ``jarvis_pim_mail`` may be deferred when
+     many tools are loaded, and that the Actor fetches it through tool search
+     before it reports the tool as missing.
 
 
 .. req:: Mail Write Operations
