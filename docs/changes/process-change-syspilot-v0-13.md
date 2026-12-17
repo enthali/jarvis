@@ -56,7 +56,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 | Contract release | yes | User | Explicit authorization to start artifact work; approved 2026-12-17 23:49 CET | approved |
 | Version control | yes | Project Manager | Local branch `feature/process-change-syspilot-v0-13` squash-integrated into `development` at closure and commit recorded | pending |
 | Changed process documents | yes | Admin | Included documents, rationale, applicable checks (including `src/tests/` sweep on touched process documents), and affected process-owner and described-actor consultations are linked | complete |
-| Quality review | yes | Quality | Each affected document compared with listed same-kind peers; applicable checks verified; findings resolved; current judgment `proceed` | pending |
+| Quality review | yes | Quality | Each affected document compared with listed same-kind peers; applicable checks verified; findings resolved; current judgment `proceed` | proceed |
 | User validation | yes | User | Observable outcome accepted or changes requested | pending |
 | Closure | yes | Project Manager | Closure checklist satisfied | pending |
 
@@ -97,15 +97,17 @@ Shared resources follow Jarvis Core's `jarvis-actor.resources.instructions.md` a
 
 ## Quality Review
 
-**Status:** pending<br>
-**Current judgment:** pending
+**Status:** proceed<br>
+**Current judgment:** `proceed` at `4bec47ad`. Both consultation findings (Quality card wording, redundant `### Supporting Checks`) are fixed in that commit; no finding is open. Three minor observations are recorded below for the Project Manager and need no change in this Contract.
 
 ### Applied Review Methods
 
 | Method | Affected document and kind | Selected peer set | Evidence | Findings | Limits |
 |---|---|---|---|---|---|
-| Manual same-kind comparison: overlap/duplication, contradiction, coverage, responsibility boundaries | {path; template / registry / role card} | {explicit paths of every peer read} | {reviewed commit; recorded reading and reasoning for each comparison} | {issue references or no finding} | Reviewer-enumerated peers, not script-discovered; unlisted peers unexamined; reading-based judgment may differ between readers; clean result covers listed peers only |
-| Automated supporting checks | {paths} | {not applicable: command scope} | {command, commit, exit status, result} | {failures or no finding} | {what the command establishes and its limits} |
+| Manual same-kind comparison: overlap/duplication, contradiction, coverage, responsibility boundaries | Templates: `docs/Jarvis Contracts/change.md`, `process-change.md`, `model-considerations.md` | Templates `change.md`, `process-change.md`, `model-considerations.md`, `release.md` (unchanged); registry/method `index.md`, `contract-documents.md`; upstream `profiles/tool-dev/contracts/{change,process-change}.md` at `v0.13.0` | `4bec47ad`: Goal tables, Status vocabulary, Handover-log columns, Findings table and Definitions read against each other and upstream. The `## User Validation` and `### Test Execution` headings that `scripts/check_contract_needs.py` parses are kept in `change.md`. | No finding. Observation 1: `model-considerations.md` Execution says the Contract "runs like a Process Change" but has no Quality Goal, so model refreshes lose the Quality peer review and `src/tests/` sweep that the old Process Change route gave; this follows User decision Q5 and upstream, and the User checks both Goals. Observation 2: this instance's `## Closure` text still names the "two-stage crew Retro" that the Actors index and Project Manager card replace with `syspilot.retro`. | Reviewer-enumerated peers, not script-discovered; unlisted peers unexamined; reading-based judgment may differ between readers; clean result covers listed peers only |
+| Manual same-kind comparison: role cards | `docs/Jarvis Actors/{Admin,Developer,Project Manager,Quality,Tester,index}.md` | The same six cards plus `Architect.md`, `Research.md`, `Technical Writer.md` (unchanged); upstream `profiles/tool-dev/actors/Quality.md` | `4bec47ad`: ownership of `User Validation` (Process Change: Project Manager; Change: Quality), `Decision`/`Agent files` (Admin), Retro (`syspilot.retro`) and the Diet text agree across cards, the Contract definitions and the Actors index. Held shifts (Technical Writer owns release notes, Project Manager owns Release) are stated as Option A gaps in `index.md`, `contract-documents.md` and this Contract. | No finding. Observation 3: this instance's `## User Validation` text (written under the previous template) has Quality present to the User, while the migrated Quality and Project Manager cards give that to the Project Manager for later Process Changes. This Contract follows its own text. | As above |
+| Manual same-kind comparison: instruction and shared skills | `.github/instructions/contract-handling.instructions.md`; `actor-context/jarvis/skills/syspilot.*` | Previous instruction text at `development`; upstream `profiles/tool-dev/skills/*` and `instructions/` at `v0.13.0` | Byte comparison of all ten upstream skill files against the shared folder after normalizing line endings: identical (`test_contract_stats.py` is the only local addition). Retained `Contract-Scoped Memory` section matches the `memory/contract-<kind>.md` convention. `git grep` for `.github/skills/syspilot` in the repository finds no reference outside closed Contracts. | No finding. | As above |
+| Automated supporting checks | The changed documents and the four test suites that pin their text | not applicable: command scope | `4bec47ad`, run by Quality: `python -m sphinx -b html docs docs/_build/html -W --keep-going -E` exit 0; `npx vitest run` of `docs-workflow`, `legacy-change-generator-retired`, `release-channel`, `release-notes-publication-system` 4 files, 78 passed; `python -m unittest discover -s scripts -p "test_check_contract_needs*.py"` 24 OK; `analyze_mece.py` ran from the Crew1 working directory against the shared skill path. | No finding. | The build proves link and syntax integrity and the tests prove only their pinned phrases; neither proves semantic consistency. |
 
 Enumerate peers for every affected document, explain same-kind selection, and explicitly record when none are found. Needs-based tools read specification Needs rather than Markdown peers. The semantic comparison retains all four limits stated above alongside supporting checks.
 
@@ -113,9 +115,7 @@ Enumerate peers for every affected document, explain same-kind selection, and ex
 
 Keep only current findings; resolve each through its artifact owner, and let Quality confirm the outcome. An unresolved finding keeps the judgment `blocked`.
 
-| Artifact | Current issue | Required outcome |
-|---|---|---|
-| {path} | {observable issue} | {checkable resolution} |
+None
 
 ## User Validation
 
