@@ -1,61 +1,81 @@
 # Contract Documents
 
-A Contract Document is the durable, shared state of a process with a checkable end state. Its fields define what must become true; actors decide how to produce that result. Messages draw attention to the document but do not replace it.
+A Contract is durable shared state for a goal-driven agreement. It defines
+what must become true, not how Actors work.
 
-Each process defines its canonical Contract Document template, applicability, artifact types, ownership, completion evidence, and closure conditions. A concrete process instance uses a tailored copy of that template.
+`model-considerations.md` is the compactness and tone reference. Individual
+Contract kinds reference this document in their opening line.
 
-## Process Definition
+## Definitions
 
-Every process declares:
+- **Goal:** a row in `## Goals` with
+  `Goal | Owner | Oracle | Checked by | Status`.
+- **Goal:** names the required truth or artifact; **Oracle:** the inspectable
+  condition proving it; **Owner:** the actor delivering it; **Checked by:** the
+  actor checking the Oracle.
+- **Status:** `open`; `done @ <sha>` by Owner; `checked @ <sha>` by Checked by;
+  `reopened` by Checked by or a blocked downstream Actor with a reason in
+  `## Records`; or reasoned `n/a` in the row.
+- **Records:** replace-in-place durable facts and evidence needed for Oracles.
+  Git preserves history. Only `## Handover log` is append-only.
+- **Handover log:** `Date-Time | From Actor | To Actor | Note`; the
+  handing-over actor appends one line as the last act before handing over, in
+  the same commit that changes `Current responsibility`, taking
+  `Date-Time` as `YYYY-MM-DD HH:MM` local time from the system clock. The note
+  states what the owner did and the facts that change the next owner's
+  situation; evidence stays in Records and remaining work in the open Goals.
+  The committed `Current responsibility` header remains authoritative.
+- **Administrative closure:** a terminal PM-owned `Closure` Goal may use
+  `Checked by: —` and completes with `done @ <sha>` only after all prior
+  active Goals are `checked @ <sha>`.
+- **Two-part Contract:** Part 1 defines domain terms and a Part 2 template.
+  Part 2 uses `**Definitions:**`, `**Contract owner:**`, `## Handover log`,
+  `## Intent`, `## Goals`, and `## Records`.
+- **Refresh on acknowledgement:** the receiving actor re-reads its own
+  `context.md`, any matching `memory/contract-<kind>.md`, its role card, the
+  Contract, and the named Definitions, and verifies the committed
+  `Current responsibility` before it acknowledges
+  (`.github/instructions/contract-handling.instructions.md`).
 
-- the positive condition under which the process applies;
-- the location of its canonical template and concrete instances;
-- required and tailorable artifact types;
-- one owner and explicit completion evidence for every artifact type;
-- process gates recorded alongside artifacts, each with exactly one owner who alone may set it;
-- initial responsibility and the actor responsible for closure;
-- checkable closure conditions.
+## Intent
 
-Open included artifacts determine which owner needs to act. The order in which independent artifacts are completed is not prescribed by the Contract Document.
+State the shared outcome once, immediately before `## Goals`. Intent explains
+what the actors aim to achieve together; it is neither a Goal nor evidence.
 
-## State, Not Event Log
+## Goals
 
-A Contract Document contains the currently valid state and the durable outcome. When responsibility, assumptions, blockers, or findings change, their current fields are replaced. Resolved intermediate states do not accumulate in the document; version control preserves their history for retrospective inspection.
+Every Contract has one `## Goals` table as the sole ownership statement. Only
+Owner sets `done`; only Checked by sets `checked`; Checked by or a blocked
+downstream Actor may set `reopened`. Scope widening reopens affected Goals.
+Requesting a User check presents the Contract in that step: a direct link to
+the concrete Contract or its Goal section, opening or focusing it in the User's
+editor only on User request, so asynchronous presentation neither redirects
+active User typing nor leaves a stale editor buffer open. A Contract closes
+when every non-`n/a` Goal with an assigned checker is `checked @ <sha>` and
+each administrative closure Goal (`Checked by: —`) is `done @ <sha>` with
+traceable closure evidence in Records.
 
-Evidence demonstrates the outcome through inspectable artifacts, verification results, and approvals. It does not attempt to reconstruct an actor's internal reasoning or every interaction that produced the result.
+## Records
 
-A process may declare exactly one bounded exception to this rule: a Handover log that records each responsibility transition as one append-only line. The log explains transitions; it does not replace the header. `Current responsibility` alone is authoritative, and a recipient verifies that field before acknowledging. The log accumulates no other resolved intermediate state — findings, blockers, and assumptions still follow the replace-in-place rule above.
+Records contain only current durable state: intent, blockers, findings,
+decisions, verification, and otherwise untracked Oracle evidence. Replace stale
+facts; do not duplicate workflow prose.
 
-## Ownership And Responsibility
+Quality-checked Contracts use one `### Findings & Final Approval` table with
+`Round | Severity | Goal | Owner | Finding or approval | Commit`. Severity is
+`blocker | major | minor`, or `—` for `No findings` / final approval. Quality
+stops after five unresolved review rounds and escalates to Project Manager and
+User. Release Contract product defects abort and escalate immediately.
 
-Ownership is durable authority over an artifact type and its content. Responsibility is the temporary duty to maintain the handed-off Contract Document instance. Ownership does not imply exclusive write access to the Contract Document, and responsibility does not transfer authority over another owner's content.
+## Definitions Boundary
 
-- The process owner owns the process definition and canonical template.
-- Each included artifact has exactly one owner who judges its content complete.
-- Each process gate has exactly one owner, and only that owner may set it.
-- A concrete instance states the owner of each included artifact once, in its artifact table. Section headings and process prose add no second statement of ownership, so a reader finds one owner per artifact in one place.
-- When the approved intent widens after an artifact reached a terminal status, the intent returns to `draft` until it is approved again, and each owner whose terminal artifact the wider intent may affect reassesses it: the owner reopens the artifact or records in its row why the evidence still holds.
-- The currently responsible actor keeps the document state and owned work current.
-- Before a handoff, the currently responsible actor commits the completed owned artifact and current Contract Document state as one consistent version-controlled state.
-- The actor then transfers responsibility to the owner of an included artifact that can progress from that state. The handoff replaces the Contract Document's current responsibility with the receiving actor.
-- The actor responsible for closure receives the whole-document responsibility before closing the instance.
+Multiple Goals share one responsibility, release, validation, and integration
+boundary. Operation and collaboration modes belong to the individual Contract,
+not this method. Single-run Setup Contracts stay one document. Phase 2 legacy
+Contracts may temporarily retain `Process:` until migrated.
 
-## Shared Rules Of Every Contract Kind
-
-Every Contract kind inherits these rules, including a kind added later. A Contract kind is any process or example the registry lists other than this method. Each kind's canonical template carries the rules in its own wording where they apply, and a kind whose structure differs carries a rule in the corresponding form.
-
-1. **Handover log.** The template carries an append-only table `Date | Time | From | To | Note`. The handing-over actor appends one line as the last act before handing over, in the same commit that changes `Current responsibility`, taking `Date` as `YYYY-MM-DD` and `Time` as `HH:MM` in 24-hour local time from the system clock at that moment. The note states what the owner did and the facts that change the next owner's situation; evidence stays in the owner's section and remaining work in the open rows. The handover goes to the next actor that follows from the logical flow of the Contract, and the header stays authoritative. A kind with a short fixed sequence of transitions, such as Setup, carries the table too, and each transition is an entry.
-2. **Scope change.** The template carries the scope-change rule of the previous section where the intent and the artifact rows meet.
-3. **Single ownership statement.** The template names each artifact's owner once, in its owner table, and names no artifact owner in a section heading.
-4. **Presenting the Contract for a User-owned gate.** In the step that asks the User to set a User-owned gate, the asking actor presents the concrete Contract document to the User for review within that same step, because the User reviews it before deciding. The default is opening the document in the User's editor, and an adopting project or process may specify a direct link to the concrete Contract or its gate section instead (opening or focusing the document in the User's editor only on User request, so asynchronous gate presentation neither redirects active User typing into the Contract nor leaves a stale editor buffer open across later commits).
-5. **Refresh on acknowledgement.** The receiving actor re-reads its own `context.md`, any `memory/contract-<kind>.md` matching the Contract's kind when present in its memory graph, its role card, and the Contract, then verifies the committed `Current responsibility` before it acknowledges. The shared Contract-handling instruction states this for every kind.
-
-## Tailoring
-
-A process describes each tailoring option at the field, row, or section of its canonical Contract template where the choice is made, together with the reason to record and the edit or delete instruction to follow. A concrete instance follows those local instructions and includes the artifacts needed to satisfy its process contract.
-
-Tailoring changes the document shape, not the meaning of an included artifact's completion evidence.
-
-## Contract Composition
-
-One Contract Document may carry multiple goals and observable outcomes only when they share one responsibility, release, validation, and integration boundary.
+`release.md` keeps its previous artifact-table format until its migration
+Change updates the template together with the tests that pin its text;
+until then it follows the previous method (single ownership statement,
+replace-in-place state, append-only Handover log, scope-change rule) stated
+in its own template.

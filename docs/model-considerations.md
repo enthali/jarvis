@@ -10,13 +10,14 @@ starting mapping; it is neither a proof that one model fits every task nor a
 ban on task-specific escalation.
 
 `Admin` owns this document and updates it on demand under
+[Model Considerations](Jarvis%20Contracts/model-considerations.md); a change to
+the selection rules themselves runs under
 [Process Change](Jarvis%20Contracts/process-change.md). Because `.github/agents/*`
 is git-ignored (`.gitignore`), updating the `model:` lines across `@`, `@Lab`,
-and `@CrewN` is an unversioned operational step rather than a Contract artifact:
-`Admin@` applies the matching `model:` lines only after `User Validation`
-accepts the changed mapping in `docs/model-considerations.md`, and records that
-operational update in the Contract's closure note or a follow-up `Admin@` /
-`Project Manager@` message. Editing this document or an agent file does not
+and `@CrewN` is an unversioned operational step recorded in the Contract's
+`Applied` records: `Admin@` applies the matching `model:` lines only after the
+User checks the `Decision` Goal for the changed mapping in
+`docs/model-considerations.md`. Editing this document or an agent file does not
 switch a running session's model; updated bindings take effect on the next
 session start.
 
@@ -103,7 +104,7 @@ work, so there is no separate `Release` actor row.
 | **Tester** (`@CrewN`) | `~50–53` | Reliable handoff, tool-protocol, and black-box requirement/acceptance verification discipline | `GPT-6.1 Terra` | Lowest-cost benchmarked model meeting reliable protocol and handoff adherence on Tester's `~96%`-cached profile. |
 | *Subagents (`explore` / `task`)* | `~35–40` | Fast, predictable instruction adherence on bounded 1–4 turn helper runs within default context | `Claude Haiku 5.5` | `.syspilot/stats/` does not track a separate Subagents profile; selected from benchmarked lightweight-tier capability and published Copilot Credit rates (`Claude Haiku 5.5` at `10` input / `50` output credits per 1M tokens), not a measured per-Contract profile (keep within default context to avoid long-context surcharges). |
 
-## Updating the Mapping Under Process Change
+## Updating the Mapping Under a Model Considerations Contract
 
 1. **Evaluate live rates and multi-Contract profiles on demand:** Run
    `python .github/skills/jarvis.model-costs/scripts/model_costs.py`
@@ -122,21 +123,22 @@ work, so there is no separate `Release` actor row.
    [Artificial Analysis](https://artificialanalysis.ai/leaderboards/models). If
    `state.vscdb` or cost metadata cannot be read, report what is missing and
    never substitute provider API dollar prices for Copilot Credits.
-2. **Propose and review under Process Change:** Route any change to this
-   document or the actor-model mapping through
-   [Process Change](Jarvis%20Contracts/process-change.md), recording how
-   candidate models compare against each affected role's Intelligence Range,
+2. **Propose and review under a Model Considerations Contract:** Route any
+   change to this document or the actor-model mapping through
+   [Model Considerations](Jarvis%20Contracts/model-considerations.md), recording
+   how candidate models compare against each affected role's Intelligence Range
+   (its lower bound is the role's Min Index),
    non-monetary constraints (including Quality vendor-diversity implications),
    and multi-Contract workload cost (or benchmark/rate judgment where no
-   measured profile exists, such as Subagents), followed by Quality peer review
-   and `User Validation`.
-3. **Apply unversioned `.github/agents/*.agent.md` updates after User Validation:**
-   Only after `User Validation` accepts the updated mapping in the Process
-   Change Contract, `Admin@` applies the matching `model:` lines to the
+   measured profile exists, such as Subagents), followed by the User's check of
+   the `Decision` Goal.
+3. **Apply unversioned `.github/agents/*.agent.md` updates after the User checks
+   the Decision:**
+   Only after the User checks the `Decision` Goal, `Admin@` applies the
+   matching `model:` lines to the
    git-ignored `.github/agents/*.agent.md` files across `@`, `@Lab`, and
-   `@CrewN` as an operational step (not a Contract artifact) using the
+   `@CrewN` as an operational step using the
    environment's exact Copilot model completions (see
    [Custom agent model preferences](https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference#_model-preferences)),
-   and records that update in the Contract's closure note or a follow-up
-   `Admin@` / `Project Manager@` message. Running sessions keep their existing
-   model until a new session starts.
+   and records each edit in the Contract's `Applied` records. Running sessions
+   keep their existing model until a new session starts.
