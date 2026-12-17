@@ -58,7 +58,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 | Contract release | yes | User | Explicit authorization to start artifact work; approved 2026-12-17 23:49 CET | approved |
 | Version control | yes | Project Manager | Local branch `feature/process-change-syspilot-v0-13` squash-integrated into `development` at closure and commit recorded | pending |
 | Changed process documents | yes | Admin | Included documents, rationale, applicable checks (including `src/tests/` sweep on touched process documents), and affected process-owner and described-actor consultations are linked | complete |
-| Quality review | yes | Quality | Each affected document compared with listed same-kind peers; applicable checks verified; findings resolved; current judgment `proceed` | blocked: F1 |
+| Quality review | yes | Quality | Each affected document compared with listed same-kind peers; applicable checks verified; findings resolved; current judgment `proceed` | proceed |
 | User validation | yes | User | Observable outcome accepted or changes requested | changes requested |
 | Closure | yes | Project Manager | Closure checklist satisfied | pending |
 
@@ -99,8 +99,8 @@ Shared resources follow Jarvis Core's `jarvis-actor.resources.instructions.md` a
 
 ## Quality Review
 
-**Status:** blocked<br>
-**Current judgment:** `blocked` at `bfad59df`: `proceed` was reached at `4bec47ad` and the User then requested a change (F1). The three minor observations below stay as recorded.
+**Status:** proceed<br>
+**Current judgment:** `proceed` at `970afed1`. F1 (one model-considerations document) is resolved: the guide is deleted, the Contract holds Min Index, rules, workflow and current mapping with the 2026-12-11 models unchanged, and no reference to the guide remains. Strict Sphinx build exit 0 and the four pinned suites (78 tests) pass, re-run by Quality. The three minor observations below stay as recorded; Min Index values are derived from the former bands and still await User confirmation.
 
 ### Applied Review Methods
 
@@ -117,9 +117,7 @@ Enumerate peers for every affected document, explain same-kind selection, and ex
 
 Keep only current findings; resolve each through its artifact owner, and let Quality confirm the outcome. An unresolved finding keeps the judgment `blocked`.
 
-| Artifact | Current issue | Required outcome |
-|---|---|---|
-| F1: docs/model-considerations.md, docs/Jarvis Contracts/model-considerations.md | The User wants one place for model information: the Contract kind is not adopted as upstream defines it, and the separate guide stays. The Contract now carries Jarvis-only Execution, Resources and Integration rows, derives Min Index from the guide's Intelligence Range and points to the guide for rules and the current mapping, so the information is split across two documents. | Simplest: adopt upstream model-considerations.md as the single document (Min Index table, Cost and Recommendation rules, Decision and Applied records in the instance) and delete docs/model-considerations.md; put what must survive of the guide (current mapping, selection rules) into the Contract's Definitions. Then update every reference (index.rst, Admin.md, index.md, process-change.md, contract-documents.md, contract-handling.instructions.md, jarvis.model-costs skill, .syspilot/project.toml), run the strict build and the pinned suites, and record it. Admin states where the current mapping lives and how the Contract runs in a crew without the Jarvis-only rows, or drops those rows. |
+None
 
 ## User Validation
 
