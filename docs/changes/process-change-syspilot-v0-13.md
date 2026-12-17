@@ -1,10 +1,10 @@
 # Process Change Contract: syspilot-v0-13
 
-**Status:** proposed<br>
+**Status:** active<br>
 **Process owner:** Admin<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** Admin<br>
 **Assigned crew:** Crew1<br>
-**Current blocker:** User approval of Contract release gate<br>
+**Current blocker:** none<br>
 **Created:** 2026-12-17<br>
 **Operation Mode:** **autonomous** — every actor decides on its own; when genuinely unsure, it asks the user directly and pauses only its own step until answered (User-owned gates remain User-owned).
 
@@ -16,6 +16,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 
 | Date | Time | From | To | Note |
 |--|--|--|--|--|
+| 2026-12-17 | 23:49 | Project Manager | Admin | User approved Contract release (autonomous mode) at 23:49 CET; handing off to `Admin@Crew1`. Note: after K117 closes, `Project Manager:syspilot` requested concrete cases (1:1 vs. preserved tailoring, missing baseline/license/archive checks) for Syspilot `v0.14.0`'s Update Contract. |
 
 ## Intent And Outcome
 
@@ -51,7 +52,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 | Artifact or gate | Included | Owner | Completion evidence | Status |
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, scope, and observable outcome approved | approved |
-| Contract release | yes | User | Explicit authorization to start artifact work | pending |
+| Contract release | yes | User | Explicit authorization to start artifact work; approved 2026-12-17 23:49 CET | approved |
 | Version control | yes | Project Manager | Local branch `feature/process-change-syspilot-v0-13` squash-integrated into `development` at closure and commit recorded | pending |
 | Changed process documents | yes | Admin | Included documents, rationale, applicable checks (including `src/tests/` sweep on touched process documents), and affected process-owner and described-actor consultations are linked | pending |
 | Quality review | yes | Quality | Each affected document compared with listed same-kind peers; applicable checks verified; findings resolved; current judgment `proceed` | pending |
