@@ -267,9 +267,9 @@ describe('REQ_OLK_ENABLE / REQ_OLK_CATENABLE / REQ_OLK_TASKENABLE: live registra
         expect(registerProvider).toHaveBeenCalledTimes(3);
         const [provider] = [...active];
         expect(provider.id).toBe('outlook');
-        expect(provider.displayName).toBe('Jarvis PIM - Outlook COM');
+        expect(provider.displayName).toBe('Jarvis PIM Outlook COM');
         expect(provider.capabilities.mail).toEqual([
-            'list', 'get', 'scopes', 'scopeStatus', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal',
+            'list', 'get', 'scopes', 'scopeStatus', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal', 'saveAttachment',
         ]);
         set('outlook.enabled', false);
         expect(facets()).toEqual([]);
@@ -296,7 +296,7 @@ describe('SPEC_MOD_PIM_PKG / SPEC_MOD_PIM_OLK_PKG: extension boundary', () => {
     it('Outlook COM depends on PIM and registers only under the provider settings', () => {
         const manifest = JSON.parse(read('packages/pim-outlook-com/package.json'));
         expect(manifest.extensionDependencies).toEqual(['enthali.jarvis-pim']);
-        expect(manifest.displayName).toBe('Jarvis PIM - Outlook COM');
+        expect(manifest.displayName).toBe('Jarvis PIM Outlook COM');
         expect(manifest.contributes.views).toBeUndefined();
         expect(manifest.contributes.commands).toBeUndefined();
         const source = read('packages/pim-outlook-com/src/extension.ts');

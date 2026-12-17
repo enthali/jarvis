@@ -8,7 +8,7 @@ import { OutlookMailFacet, PROVIDER_ID } from './OutlookMailFacet';
 import { OutlookTaskProvider } from './OutlookTaskProvider';
 import type { Log } from './ComRunner';
 
-export const DISPLAY_NAME = 'Jarvis PIM - Outlook COM';
+export const DISPLAY_NAME = 'Jarvis PIM Outlook COM';
 
 export interface EnabledFacets { mail: boolean; tasks: boolean; categories: boolean }
 
@@ -24,6 +24,7 @@ export function createOutlookProvider(enabled: EnabledFacets, log: Log): PimProv
         ...(enabled.mail ? { mail: [
             'list', 'get', 'scopes', 'scopeStatus',
             'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal',
+            'saveAttachment',
         ] as const } : {}),
         ...(enabled.tasks ? { tasks: ['read', 'create', 'update', 'delete'] as const } : {}),
         ...(enabled.categories ? { categories: ['read', 'set', 'delete', 'rename'] as const } : {}),
@@ -45,6 +46,7 @@ export function createOutlookProvider(enabled: EnabledFacets, log: Log): PimProv
                 ensureScope: (scope, params, options) => mailFacet.ensureScope(scope, params, options),
                 createReplyDraft: (ref, params, options) => mailFacet.createReplyDraft(ref, params, options),
                 reveal: (ref, options) => mailFacet.reveal(ref, options),
+                saveAttachment: (ref, params, options) => mailFacet.saveAttachment(ref, params, options),
             },
         } : {}),
         ...(enabled.tasks ? { tasks: new OutlookTaskProvider(log as never) } : {}),

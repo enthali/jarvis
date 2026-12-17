@@ -2,7 +2,7 @@
   "name": "jarvis-pim",
   "displayName": "Jarvis PIM",
   "description": "EXPERIMENTAL — Jarvis PIM provides provider-agnostic category, task, read-only mail and Actor mail integration. Email triage is not part of a Jarvis PIM release; it remains in an externally maintained skill.",
-  "version": "0.43.0",
+  "version": "0.44.0",
   "publisher": "enthali",
   "repository": {
     "type": "git",
@@ -247,7 +247,7 @@
       {
         "name": "jarvis_pim_mail",
         "displayName": "Mail",
-        "modelDescription": "jarvis_pim: Read and handle mail: list, get, accounts, scopes, setRead, setFlag, assignScope, ensureScope, createReplyDraft (a draft only), reveal. Never sends or deletes mail; the User sends replies. Read the skill jarvis-pim-mail before first use. Without a mail provider, returns an informational message.",
+        "modelDescription": "jarvis_pim: Read and handle mail: list, get, accounts, scopes, setRead, setFlag, assignScope, ensureScope, createReplyDraft (a draft only), reveal, saveAttachment (saves one attachment to a file; get lists them). Never sends or deletes mail; the User sends replies. Read the skill jarvis-pim-mail before first use. Without a mail provider, returns an informational message.",
         "canBeReferencedInPrompt": true,
         "toolReferenceName": "jarvis_pim_mail",
         "icon": "$(mail)",
@@ -266,7 +266,8 @@
                 "assignScope",
                 "ensureScope",
                 "createReplyDraft",
-                "reveal"
+                "reveal",
+                "saveAttachment"
               ],
               "description": "The action to perform"
             },
@@ -303,7 +304,7 @@
             },
             "ref": {
               "type": "object",
-              "description": "get and every write action except ensureScope (required): the ref of a mail, passed back unchanged; after assignScope and createReplyDraft use the returned ref",
+              "description": "get and every write action except ensureScope (required): the ref of a mail, passed back unchanged; after assignScope and createReplyDraft use the returned ref; saveAttachment: the ref of the mail that carries the attachment",
               "properties": {
                 "provider": { "type": "string" },
                 "account": { "type": "string" },
@@ -342,6 +343,14 @@
             "replyAll": {
               "type": "boolean",
               "description": "createReplyDraft (optional): reply to all recipients"
+            },
+            "attachmentId": {
+              "type": "string",
+              "description": "saveAttachment (required): the id of a non-inline attachment from get"
+            },
+            "directory": {
+              "type": "string",
+              "description": "saveAttachment (optional): absolute folder inside a workspace folder or the temp directory; omitted: a new temp folder"
             }
           },
           "required": [

@@ -211,10 +211,10 @@ describe('REQ_PIM_MAILTOOL AC-14 / REQ_PIM_MAILWRITE: no send and no delete anyw
 
     it('offers exactly the ten actions and no parameter that could send, delete or address a mail', () => {
         expect(manifest.inputSchema.properties.action.enum).toEqual(
-            ['list', 'get', 'accounts', 'scopes', ...WRITES]);
+            ['list', 'get', 'accounts', 'scopes', ...WRITES, 'saveAttachment']);
         expect(manifest.inputSchema.additionalProperties).toBe(false);
         const names = Object.keys(manifest.inputSchema.properties).join(' ').toLowerCase();
-        expect(names).not.toMatch(/send|delete|remove|recipient|\bto\b|\bcc\b|subject|attach|forward|draftid/);
+        expect(names).not.toMatch(/send|delete|remove|recipient|\bto\b|\bcc\b|subject|attach\b|forward|draftid/);
         expect(manifest.inputSchema.properties.body).toMatchObject({ minLength: 1, maxLength: 20000 });
         expect(manifest.inputSchema.properties.limit).toMatchObject({ minimum: 1, maximum: 200 });
     });

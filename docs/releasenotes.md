@@ -1,5 +1,23 @@
 # Release Notes
 
+## v0.44.0 (Pre-Release) - Guided Mail Skill and Mail Attachments
+
+*2026-12-17*
+
+### Changes
+
+- **Consistent Outlook name:** The classic Outlook extension now appears as `Jarvis PIM Outlook COM` everywhere.
+- **A mail skill that guides your actors:** Actors work through your mail topic by topic with a sensible default walkthrough, and you can add your own rules in a workspace file that survives updates.
+- **Attachments within reach:** Actors can see which attachments a message carries and save them to disk, with safety checks on size, location, and file type.
+
+### Limits
+
+- Mail access is Windows-only and needs classic Outlook with the `Jarvis PIM Outlook COM` extension installed.
+- Attachments can be listed and saved only; actors never modify or open them. Search, conversation threads, forwarding, and bulk operations are not available yet.
+- This is a pre-release: please report anything unexpected with real mailboxes, where wider validation happens.
+
+---
+
 ## v0.43.0 (Pre-Release) - Actors Read and Draft Mail, Faster Message Flow, and Chat Session Reset
 
 *2026-12-16*

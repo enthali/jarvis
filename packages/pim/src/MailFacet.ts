@@ -36,9 +36,30 @@ export interface MailSummary {
     status: 'ok' | 'needsUserInteraction';
 }
 
+/** Largest attachment saveAttachment accepts (USER REVIEW REQUIRED, SPEC_PIM_MAILATTACHMENT). */
+export const ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;
+
+/** Extensions that run code when opened; never saved (USER REVIEW REQUIRED, SPEC_PIM_MAILATTACHMENT). */
+export const RUN_CODE_EXTENSIONS: readonly string[] = [
+    '.exe', '.com', '.scr', '.bat', '.cmd', '.ps1', '.psm1', '.vbs', '.vbe', '.js', '.jse', '.wsf', '.wsh',
+    '.msi', '.msp', '.lnk', '.jar', '.hta', '.cpl', '.reg', '.dll', '.pif',
+];
+
+export interface MailAttachment {
+    id: string;           // provider-defined, valid for the mail it came from
+    fileName: string;
+    size: number;         // bytes
+    contentType?: string;
+    isInline: boolean;    // signature or embedded picture
+}
+
 export interface MailMessage extends MailSummary {
     body: string;         // full plain text
+    attachments: MailAttachment[];  // [] when none; list results do not carry it
 }
+
+export interface SaveAttachmentParams { attachmentId: string; directory: string; maxBytes: number }
+export interface SavedAttachment { path: string; fileName: string; size: number; contentType?: string }
 
 export interface MailScopeInfo {
     account: string;
@@ -79,4 +100,5 @@ export interface MailFacet {
     ensureScope?(scope: string, params?: EnsureScopeParams, options?: CallOptions): Promise<EnsureScopeResult>;
     createReplyDraft?(ref: ItemRef, params: ReplyDraftParams, options?: CallOptions): Promise<MailSummary>;
     reveal?(ref: ItemRef, options?: CallOptions): Promise<void>;
+    saveAttachment?(ref: ItemRef, params: SaveAttachmentParams, options?: CallOptions): Promise<SavedAttachment>;
 }

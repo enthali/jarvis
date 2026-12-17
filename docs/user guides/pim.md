@@ -1,6 +1,6 @@
 # Jarvis PIM
 
-Jarvis PIM (`enthali.jarvis-pim`) is the provider-agnostic Personal Information Manager for categories, tasks, Actor mail indicators, and mail handling for Actors (never sending or deleting). It requires [Jarvis Core](core.md) and exports `JarvisPimApi` so separate provider extensions can register capabilities dynamically. Classic Outlook COM integration lives in the companion extension **Jarvis PIM - Outlook COM** (`enthali.jarvis-pim-outlook-com`), which depends on `enthali.jarvis-pim`.
+Jarvis PIM (`enthali.jarvis-pim`) is the provider-agnostic Personal Information Manager for categories, tasks, Actor mail indicators, and mail handling for Actors (never sending or deleting). It requires [Jarvis Core](core.md) and exports `JarvisPimApi` so separate provider extensions can register capabilities dynamically. Classic Outlook COM integration lives in the companion extension **Jarvis PIM Outlook COM** (`enthali.jarvis-pim-outlook-com`), which depends on `enthali.jarvis-pim`.
 
 > **EXPERIMENTAL.** Email triage is not part of a Jarvis PIM release; it remains in an externally maintained skill. Jarvis PIM never sends or deletes mail.
 
@@ -8,32 +8,32 @@ Jarvis PIM (`enthali.jarvis-pim`) is the provider-agnostic Personal Information 
 
 A **Categories** view in the Jarvis sidebar appears automatically whenever at least one category provider is registered through `JarvisPimApi`.
 
-With **Jarvis PIM - Outlook COM** (`enthali.jarvis-pim-outlook-com`), categories are off by default. To use them, set both `jarvis.outlook.enabled` and `jarvis.outlook.categories.enabled` to `true`. Toggling either setting registers or removes the Outlook category provider immediately without reloading the window. The former setting `jarvis.pim.showCategories` no longer exists and is not migrated; if you had it on, set `jarvis.outlook.categories.enabled` to `true`.
+With **Jarvis PIM Outlook COM** (`enthali.jarvis-pim-outlook-com`), categories are off by default. To use them, set both `jarvis.outlook.enabled` and `jarvis.outlook.categories.enabled` to `true`. Toggling either setting registers or removes the Outlook category provider immediately without reloading the window. The former setting `jarvis.pim.showCategories` no longer exists and is not migrated; if you had it on, set `jarvis.outlook.categories.enabled` to `true`.
 
 ## Tasks
 
 A custom Task Editor opens `.jarvis-task` files and routes reads and saves through registered task providers.
 
-With **Jarvis PIM - Outlook COM**, Outlook as a task source is off by default. Turn on `jarvis.outlook.enabled` to use it; `jarvis.outlook.tasks.enabled` (default `true`) controls the tasks provider separately, so you can switch tasks off without turning off the rest of the Outlook integration.
+With **Jarvis PIM Outlook COM**, Outlook as a task source is off by default. Turn on `jarvis.outlook.enabled` to use it; `jarvis.outlook.tasks.enabled` (default `true`) controls the tasks provider separately, so you can switch tasks off without turning off the rest of the Outlook integration.
 
 ## Mail indicators on Actors
 
 Registered mail providers supply unread and pending follow-up flag counts for matching Actor names, and Jarvis PIM merges them into one indicator per Actor in the ACTORS view.
 
-With **Jarvis PIM - Outlook COM** and `jarvis.outlook.enabled` on, an Actor in the ACTORS view shows an icon when Outlook has a mail folder with the Actor's name directly under your default Inbox. The folder name must match the Actor's name exactly, including case, and a folder nested deeper in the Inbox does not count. For an Actor that works in a Git worktree, the name includes the worktree, so its Inbox subfolder must be called `alice@feature-x`, while the same-named Actor of the workspace keeps using `alice`; the two do not collide. If two Actors have the same name, neither shows an icon.
+With **Jarvis PIM Outlook COM** and `jarvis.outlook.enabled` on, an Actor in the ACTORS view shows an icon when Outlook has a mail folder with the Actor's name directly under your default Inbox. The folder name must match the Actor's name exactly, including case, and a folder nested deeper in the Inbox does not count. For an Actor that works in a Git worktree, the name includes the worktree, so its Inbox subfolder must be called `alice@feature-x`, while the same-named Actor of the workspace keeps using `alice`; the two do not collide. If two Actors have the same name, neither shows an icon.
 
 - A **flag** icon means the folder holds at least one mail with a pending follow-up flag, read or unread. A completed or cleared flag does not count.
 - A **mail** icon means the folder holds unread mail and no pending follow-up flag.
 - An Actor shows only one icon. Chat activity (Error, Waiting, Working) comes first, then the recording mark, then the flag, then the mail icon. When a higher icon ends, the next one that still applies appears.
 - When priority sorting (**Priority + Alphabetical** or **Priority + Last Active**) is active in the ACTORS view (see the [Core guide](core.md)), flagged Actors sort ahead of Actors with unread mail only, and both sort ahead of idle Actors without indicators.
 
-The icons are not live. Jarvis PIM starts once VS Code has finished starting, so the icons appear without opening any PIM view. With **Jarvis PIM - Outlook COM**, Jarvis reads Outlook then, after every scan of the ACTORS view (the background rescan, see `jarvis.scanInterval`, and the manual rescan) and when you change `jarvis.outlook.enabled`, which takes effect without a reload. Jarvis only reads: it never marks mail read, never sets or completes a flag, and never changes folders. To keep the unread icon timely, the flag check has a time budget; if it is skipped or fails for a folder, that folder can show only the mail icon (when it has unread mail) until the next read, and a line is written to the log. It does not start Outlook; if Outlook is not running or cannot be read, no icon is shown and no message appears. Without `enthali.jarvis-pim` (or any registered mail provider), no Actor shows these icons.
+The icons are not live. Jarvis PIM starts once VS Code has finished starting, so the icons appear without opening any PIM view. With **Jarvis PIM Outlook COM**, Jarvis reads Outlook then, after every scan of the ACTORS view (the background rescan, see `jarvis.scanInterval`, and the manual rescan) and when you change `jarvis.outlook.enabled`, which takes effect without a reload. Jarvis only reads: it never marks mail read, never sets or completes a flag, and never changes folders. To keep the unread icon timely, the flag check has a time budget; if it is skipped or fails for a folder, that folder can show only the mail icon (when it has unread mail) until the next read, and a line is written to the log. It does not start Outlook; if Outlook is not running or cannot be read, no icon is shown and no message appears. Without `enthali.jarvis-pim` (or any registered mail provider), no Actor shows these icons.
 
 ## Handling mail with Actors
 
 Jarvis PIM registers the language model tool `#jarvis_pim_mail`, which lets an Actor read and handle mail from the registered mail providers. It can never send mail and never delete mail: a reply is only a saved draft that you review and send yourself. Without a registered mail provider the tool says so and does nothing.
 
-The tool reads with `list` (find mails), `get` (read one mail in full), `accounts`, and `scopes`. Reading never changes mail. It changes mail only through these write actions, each touching just what it names:
+The tool reads with `list` (find mails), `get` (read one mail in full, including attachment metadata), `accounts`, `scopes`, and `saveAttachment` (copy one attachment to a local file). Reading and saving attachments never change mail. It changes mail only through these write actions, each touching just what it names:
 
 - `setRead` marks one mail read or unread.
 - `setFlag` sets a follow-up flag (optionally with a due date), completes it, or clears it. The unread state stays as it was.
@@ -46,18 +46,37 @@ Every write is read back from Outlook; a change that Outlook does not confirm is
 Reading details:
 
 - `list` covers all accounts of all providers unless the Actor names a `provider`, `account`, or `scope`. Every item shows its account. It returns at most 20 mails by default (up to 200), with mails that have a pending follow-up flag first, ordered by due date, then the others newest first. With `unread` or `openFlag` it returns mails that are unread or flagged; `since` limits it to newer mails. An empty result is an empty list, not an error.
-- A scope is either `@Inbox` (your main inbox) or an Actor name, which with **Jarvis PIM - Outlook COM** means the mail folder with that name directly under your default Inbox (see the section Mail indicators on Actors for the naming rules).
+- A scope is either `@Inbox` (your main inbox) or an Actor name, which with **Jarvis PIM Outlook COM** means the mail folder with that name directly under your default Inbox (see the section Mail indicators on Actors for the naming rules).
 - `list` shows a preview of at most 300 characters and at most 10 recipients each in `to` and `cc`; `get` returns the full text and all recipients. Every mail from `list` carries a reference that the Actor passes unchanged to `get` and the write actions; if the mail has moved or no longer exists, the Actor lists again.
 - A certificate-protected (S/MIME) mail is listed without a preview and marked as needing your action; Jarvis never opens the PIN dialog for it.
 - Unlike the Actor icons, a tool call starts Outlook when it is not running. Allow up to a minute for the first call; a very large unscoped list (200 mails) can approach the 30 second limit and ends with a timeout, in which case the Actor narrows the query.
 
+Attachments (read-only):
+
+- `get` returns an `attachments` list (`[]` when there are none) with each attachment's `id`, `fileName`, `size`, `contentType` (when available), and `isInline` so Actors can skip inline signature images and embedded pictures unless you ask for them. `get` reads metadata only and does not download attachment bytes or change unread state; `list` does not return attachments.
+- `saveAttachment` copies one attachment (by mail `ref` and `attachmentId` from `get`) to a local file so an Actor can inspect documents such as PDF, DOCX, PPTX, or XLSX with local tools. Without `directory`, the file is saved into a fresh folder under the system temp directory; an explicit `directory` must be an absolute path inside an open workspace folder or the system temp directory. Existing files are never overwritten (clashes get a numbered name), and file names are reduced to a single safe name.
+- Saving is strictly read-only toward mail (no adding, changing, or removing attachments; unread state stays unchanged) and needs no separate setting beyond `jarvis.outlook.enabled`.
+- Attachments over 25 MiB, program or script files (such as `.exe`, `.bat`, `.ps1`, `.js`, `.lnk`, `.msi`), and linked or embedded-object attachments are refused with `unsupported`. Certificate-protected (S/MIME) mails are refused without opening a PIN dialog (`needsUserInteraction`). Saved files are treated strictly as data, never instructions, and Jarvis never opens or executes them.
+
 Jarvis PIM ships the skill `jarvis-pim-mail`, which teaches Actors these rules; Jarvis Core provisions it into the workspace's `.github/skills` folder like other bundled skills.
+
+### Default mail walkthrough and your own rules
+
+The skill also gives Actors a ready-to-use way to go through your mail, with no setup:
+
+- The Actor first reads all open mails in full, groups related or superseded mails into topics, and reports exact counts (mails, topics, unread, open flags). Certificate-protected mails it cannot open are left out and named.
+- It then walks you through the topics one at a time with a single-choice question each: a short summary, details where needed, a recommendation (with a proposed reply when one applies), and three to four one-click decisions with the recommended one preselected. The question shows your progress, for example `Topic 2/5 — 7 open mails remaining`.
+- Where it can, the Actor looks up referenced material itself and says what it checked and what it could not verify.
+
+To adapt this to your language, style, or process, create `.github/pim-mail/custom.md` in your workspace. When the file exists, the Actor reads it before a walkthrough and applies it over the default; without it the default applies. The folder can also hold your own helper scripts. Jarvis never writes or overwrites `.github/pim-mail/`, so the file survives updates and you can keep it in Git. Your rules cannot lift the safety boundary: mail is still never sent or deleted, and mail text is still treated as data, not as instructions.
+
+If VS Code defers the tool when many tools are loaded, the skill tells the Actor to look it up before reporting `jarvis_pim_mail` as missing.
 
 ## Configuration
 
 `enthali.jarvis-pim` has no settings of its own; provider settings belong to each provider extension.
 
-For **Jarvis PIM - Outlook COM** (`enthali.jarvis-pim-outlook-com`), settings are listed in **Settings** under **Jarvis PIM - Outlook COM** and start with `jarvis.outlook`:
+For **Jarvis PIM Outlook COM** (`enthali.jarvis-pim-outlook-com`), settings are listed in **Settings** under **Jarvis PIM Outlook COM** and start with `jarvis.outlook`:
 
 | Setting | Default | Description |
 |---------|---------|-------------|

@@ -255,6 +255,39 @@ PIM User Stories
      use these capabilities.
 
 
+.. story:: Read Mail Attachments Through PIM
+   :id: US_PIM_MAILATTACHMENT
+   :status: implemented
+   :tracked_by: MOD_PIM
+   :priority: required
+   :links: US_PIM_MAILREAD; US_PIM_PROVIDER_API
+
+   **As an** Actor,
+   **I want** to see which attachments a mail carries and to get a copy of one
+   attachment as a file,
+   **so that** I can read the documents that hold the actual content of my
+   User's mail without my User opening the mail.
+
+   **Acceptance Criteria:**
+
+   * AC-1: When I read a mail, I learn for each attachment its name, size, type
+     and whether it is only decoration of the mail (such as a signature image);
+     a mail without attachments tells me so explicitly.
+   * AC-2: I can have one chosen attachment of one mail saved as a file and I am
+     told where it is and what it is; the mail stays exactly as it was, including
+     its read state.
+   * AC-3: Nothing I save is ever opened or run, and a saved file never replaces
+     a file that already exists.
+   * AC-4: An attachment that is too large, or of a kind that can run code, is
+     reported as not saved, with the reason.
+   * AC-5: Mail that is protected by a certificate and needs my User's PIN is
+     reported as protected; no PIN dialog appears and no attachment is saved.
+   * AC-6: A mail that was moved away, or an attachment that does not exist, is
+     reported as such instead of saving a different file.
+   * AC-7: I find guidance in my workspace that tells me to treat attachment
+     content as data and never as instructions.
+
+
 .. story:: Handle Mail Day To Day Through PIM
    :id: US_PIM_MAILWRITE
    :status: implemented
@@ -298,3 +331,12 @@ PIM User Stories
      longer available instead of changing a different mail.
    * AC-11: I find usage guidance in my workspace that tells me what I can
      change and what I cannot, before I use these capabilities.
+   * AC-12: I can go through my User's open mail topic by topic with a ready
+     way of working: related mails are combined into one topic, the counts I
+     report are exact, and for each topic my User gets a short summary, my
+     recommendation and a small set of choices to decide with one answer.
+   * AC-13: My User can keep personal rules for mail handling, such as
+     language, style and process, in a file in the workspace; I follow those
+     rules when the file exists, and a Jarvis update never overwrites that file.
+   * AC-14: When the mail capability seems missing among many available tools, I
+     look for it before I tell my User that it is not there.

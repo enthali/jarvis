@@ -16,7 +16,8 @@ Provider extensions register capabilities through `JarvisPimApi`.
 - **Categories** view — appears when at least one category provider is registered
 - **Task Editor** — custom editor for `.jarvis-task` files
 - **Mail indicators on Actors** — registered mail providers supply unread and flag state for matching Actor names; PIM merges providers into one indicator per Actor.
-- **Mail tool** — `#jarvis_pim_mail` lists and reads mail (`list`, `get`, `accounts`, `scopes`) and handles it (`setRead`, `setFlag`, `ensureScope`, `assignScope`, `createReplyDraft`, `reveal`) across all registered mail providers; it never sends and never deletes mail, and a reply is only a draft for you to review. A tool call starts Outlook when needed; the indicator polling does not. See the [Jarvis PIM guide](https://github.com/enthali/Jarvis/blob/main/docs/user%20guides/pim.md).
+- **Mail tool** — `#jarvis_pim_mail` lists and reads mail (`list`, `get` with attachment metadata and `isInline`, `accounts`, `scopes`), saves attachments read-only (`saveAttachment` into a temp or workspace folder, never overwriting, capped at 25 MiB, refusing program/script files and S/MIME, never opening or executing saved files), and handles mail (`setRead`, `setFlag`, `ensureScope`, `assignScope`, `createReplyDraft`, `reveal`) across all registered mail providers; it never sends and never deletes mail, and a reply is only a draft for you to review. A tool call starts Outlook when needed; the indicator polling does not. See the [Jarvis PIM guide](https://github.com/enthali/Jarvis/blob/main/docs/user%20guides/pim.md).
+- **Mail walkthrough** — the bundled `jarvis-pim-mail` skill walks you through open mail topic by topic with a recommendation and one-click decisions. Put your own rules in `.github/pim-mail/custom.md` in your workspace; Jarvis never overwrites it, so it survives updates.
 
 ## Configuration
 

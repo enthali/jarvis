@@ -10,6 +10,7 @@ export type { Category, Task, TaskPriority, TaskStatus };
 export type {
     MailFacet, MailQuery, MailAddress, MailSummary, MailMessage, MailScopeInfo, ScopeStatus,
     MailFlagChange, EnsureScopeParams, EnsureScopeResult, ReplyDraftParams,
+    MailAttachment, SaveAttachmentParams, SavedAttachment,
 } from './MailFacet';
 
 export type PimErrorCode =
@@ -37,7 +38,7 @@ export type TaskFacet = Omit<ITaskProvider, 'source'>;
 export interface ProviderCapabilities {
     readonly mail?: ReadonlyArray<
         'list' | 'get' | 'scopes' | 'scopeStatus' |
-        'setRead' | 'setFlag' | 'assignScope' | 'ensureScope' | 'createReplyDraft' | 'reveal'>;
+        'setRead' | 'setFlag' | 'assignScope' | 'ensureScope' | 'createReplyDraft' | 'reveal' | 'saveAttachment'>;
     readonly tasks?: ReadonlyArray<'read' | 'create' | 'update' | 'delete'>;
     readonly categories?: ReadonlyArray<'read' | 'set' | 'delete' | 'rename'>;
 }

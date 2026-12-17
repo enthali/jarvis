@@ -122,12 +122,12 @@ Outlook Design Specifications
 
    **Description:**
    ``packages/pim-outlook-com/package.json`` declares two configuration groups
-   under its ``"Jarvis PIM - Outlook COM"`` extension entry in order:
+   under its ``"Jarvis PIM Outlook COM"`` extension entry in order:
    ``"Connection"`` (``jarvis.outlook.enabled``) and ``"Features"``
    (``jarvis.outlook.categories.enabled``, ``jarvis.outlook.tasks.enabled``).
    ``packages/pim-outlook-com/src/extension.ts`` dynamically registers and
    disposes one Outlook COM provider (``id: 'outlook'``, display name
-   ``Jarvis PIM - Outlook COM``) through ``JarvisPimApi`` (v2) on activation and
+   ``Jarvis PIM Outlook COM``) through ``JarvisPimApi`` (v2) on activation and
    on every ``jarvis.outlook`` configuration change; the facets it offers
    follow the settings.
 
@@ -414,7 +414,7 @@ Outlook Design Specifications
 .. spec:: Outlook Mail Read Facet (COM Bridge)
    :id: SPEC_OLK_MAILREAD
    :status: implemented
-   :links: REQ_OLK_MAILREAD; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_API; SPEC_OLK_ACTORMAIL; SPEC_OLK_SETTINGS; SPEC_OLK_MAILWRITE
+   :links: SPEC_OLK_MAILATTACHMENT; REQ_OLK_MAILREAD; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_API; SPEC_OLK_ACTORMAIL; SPEC_OLK_SETTINGS; SPEC_OLK_MAILWRITE
 
    **Description:**
    File ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` implements
@@ -477,7 +477,8 @@ Outlook Design Specifications
      yields ``status: 'needsUserInteraction'`` with an empty preview in lists
      and ``PimError('needsUserInteraction')`` in ``getMessage``.
    * ``getMessage`` records ``UnRead`` before opening the item and writes it back
-     when it changed; no other property is written.
+     when it changed; no other property is written. It also returns
+     ``attachments`` from the ``Attachments`` collection (``SPEC_OLK_MAILATTACHMENT``).
    * The sender SMTP address comes from ``Sender.GetExchangeUser().PrimarySmtpAddress``
      for Exchange senders and from ``SenderEmailAddress`` otherwise; recipients
      likewise through ``Recipients``. Timestamps use ``ToString('o')`` of the local time.
@@ -584,3 +585,71 @@ Outlook Design Specifications
    * AC-7: No input value, including the reply text, appears in the script text.
    * AC-8: On a non-Windows platform, and with ``background: true`` and no
      running Outlook, every write operation rejects with ``unavailable``.
+
+
+.. spec:: Outlook Mail Attachments (COM Bridge)
+   :id: SPEC_OLK_MAILATTACHMENT
+   :status: implemented
+   :links: REQ_OLK_MAILATTACHMENT; REQ_PIM_MAILATTACHMENT; SPEC_PIM_MAILATTACHMENT; SPEC_OLK_MAILREAD; SPEC_OLK_MAILWRITE; SPEC_PIM_API
+
+   **Description:**
+   ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` returns attachment
+   metadata from ``getMessage`` and implements ``saveAttachment`` of
+   ``SPEC_PIM_MAILATTACHMENT``; ``saveAttachment`` is listed in
+   ``capabilities.mail`` of provider ``outlook``. Execution, timeouts (60 000 ms
+   for ``saveAttachment``), Outlook attach and start, item references, the
+   S/MIME pre-check and error mapping are those of ``SPEC_OLK_MAILREAD``.
+
+   **Metadata (``getMessage``):** for each ``item.Attachments`` entry ``i``
+   (1-based): ``id`` is ``i`` as a string; ``fileName`` is ``FileName`` (else
+   ``DisplayName``); ``size`` is ``Size``; ``contentType`` is
+   ``PR_ATTACH_MIME_TAG`` (``http://schemas.microsoft.com/mapi/proptag/0x370E001F``)
+   when present, else derived from the extension, else omitted; ``isInline`` is
+   ``true`` when ``PR_ATTACHMENT_HIDDEN`` (``0x7FFE000B``) is ``true`` or
+   ``PR_ATTACH_CONTENT_ID`` (``0x3712001F``) is not empty. Only property reads
+   through ``PropertyAccessor`` are made; no attachment is saved, opened or
+   displayed. The Developer verifies the ``isInline`` rule on live mails with a
+   signature image, an embedded picture and a plain file, and records deviations
+   in the Contract.
+
+   **``saveAttachment`` sequence:**
+
+   1. Resolve the item and check ``MessageClass`` as in ``SPEC_OLK_MAILWRITE``;
+      ``IPM.Note.SMIME*`` rejects with ``needsUserInteraction`` before opening.
+   2. Open a fresh item, record ``UnRead``, find ``Attachments.Item(id)``; an id
+      that is not an integer in range rejects with ``notFound``.
+   3. Refuse before saving: ``Type`` ``olByReference`` (4) or ``olOLE`` (6) with
+      ``unsupported``; ``Size`` above ``maxBytes`` or an extension of the run-code
+      set with ``unsupported``.
+   4. Reduce the name and pick the free path as in ``SPEC_PIM_MAILATTACHMENT``
+      (an embedded mail item (``olEmbeddeditem`` 5) gets the extension ``.msg``);
+      call ``Attachment.SaveAsFile(path)``; check that the file exists and take
+      its size.
+   5. Close the item discarding changes, restore ``UnRead`` when it changed, and
+      return ``{ path, fileName, size, contentType }``.
+
+   The target ``directory``, ``attachmentId`` and ``maxBytes`` travel in
+   ``env.JARVIS_PIM_INPUT``. Diagnostics log operation, outcome and elapsed time
+   at Debug level, never subjects, attachment names or paths.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``getMessage`` of a mail with a signature image and a PDF returns two
+     attachments, the image with ``isInline: true`` and the PDF with
+     ``isInline: false``, and a mail without attachments returns ``[]``; no
+     attachment is saved or opened and ``UnRead`` is unchanged.
+   * AC-2: ``saveAttachment`` writes one file in ``directory`` whose size equals
+     the reported ``size``; the mail's ``UnRead``, flag and folder are unchanged.
+   * AC-3: An id outside the collection rejects with ``notFound``; a moved mail
+     with ``staleRef``; an S/MIME mail with ``needsUserInteraction`` without
+     opening the item.
+   * AC-4: A reference or OLE attachment, an attachment above ``maxBytes`` and
+     an extension of the run-code set reject with ``unsupported`` and leave no
+     file.
+   * AC-5: A second save of the same attachment into the same directory yields
+     ``name (2).ext`` and leaves the first file intact.
+   * AC-6: No input value appears in the script text; the script contains no
+     ``Display``, ``Open``, ``Send``, ``Delete`` or ``Start-Process`` call on an
+     attachment.
+   * AC-7: On a non-Windows platform, and with ``background: true`` and no running
+     Outlook, ``saveAttachment`` rejects with ``unavailable``.
