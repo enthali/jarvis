@@ -2,7 +2,7 @@
 
 **Status:** active<br>
 **Process owner:** Admin<br>
-**Current responsibility:** Admin<br>
+**Current responsibility:** Quality<br>
 **Assigned crew:** Crew1<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-17<br>
@@ -17,6 +17,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 | Date | Time | From | To | Note |
 |--|--|--|--|--|
 | 2026-12-17 | 23:49 | Project Manager | Admin | User approved Contract release (autonomous mode) at 23:49 CET; handing off to `Admin@Crew1`. Note: after K117 closes, `Project Manager:syspilot` requested concrete cases (1:1 vs. preserved tailoring, missing baseline/license/archive checks) for Syspilot `v0.14.0`'s Update Contract. |
+| 2026-12-18 | 00:01 | Admin | Quality | Changed process documents complete: process documents, shared `syspilot.*` skills (actor-context `2833cde`, `7cf1bae`) and consultations recorded (all consultees answered, findings dispositioned in the table notes). `release.md` and release ownership shifts unchanged per Option A (known gaps recorded). Strict Sphinx, 4 matching Vitest suites (78 tests) and contract-needs script tests pass. |
 
 ## Intent And Outcome
 
@@ -54,7 +55,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 | Intent and outcome | yes | Project Manager | Goal, scope, and observable outcome approved | approved |
 | Contract release | yes | User | Explicit authorization to start artifact work; approved 2026-12-17 23:49 CET | approved |
 | Version control | yes | Project Manager | Local branch `feature/process-change-syspilot-v0-13` squash-integrated into `development` at closure and commit recorded | pending |
-| Changed process documents | yes | Admin | Included documents, rationale, applicable checks (including `src/tests/` sweep on touched process documents), and affected process-owner and described-actor consultations are linked | pending |
+| Changed process documents | yes | Admin | Included documents, rationale, applicable checks (including `src/tests/` sweep on touched process documents), and affected process-owner and described-actor consultations are linked | complete |
 | Quality review | yes | Quality | Each affected document compared with listed same-kind peers; applicable checks verified; findings resolved; current judgment `proceed` | pending |
 | User validation | yes | User | Observable outcome accepted or changes requested | pending |
 | Closure | yes | Project Manager | Closure checklist satisfied | pending |
@@ -77,11 +78,22 @@ Shared resources follow Jarvis Core's `jarvis-actor.resources.instructions.md` a
 
 ## Changed Process Documents
 
-**Status:** pending
+**Status:** complete
+
+**Known gaps (Option A, until the `release.md` migration Change with K116):** `release.md` keeps its previous artifact-table format and its phrase "two-stage crew Retro" (the Actors index and PM card say one-round `syspilot.retro`); `.syspilot/project.toml` lists `release` in `installed_contracts` with `baseline_status = "verified"` although `release.md` is not yet goal-oriented and the Release ownership shifts (release notes with Technical Writer, Release process with Project Manager) are not adopted. Consultation findings: Admin@ items 1–2 recorded here; item 3 fixed (`jarvis.model-costs` description now names the Model Considerations Contract). Developer@ finding on the role-card Domain wording ("Implementation, unit testing") is declined: upstream `v0.13.0` keeps that Domain, and the Responsibilities text carries the change; recorded as feedback for Syspilot. Project Manager@ findings: duplicate phrase in the PM card fixed; `model-considerations.md` Status values (`proposed | active | review | closed`) match upstream verbatim and stay; bytecode accidentally committed to `actor-context` removed (`7cf1bae`). Tester@: no findings. Quality@ findings fixed: "builds nothing" replaced by "produces no artifact" in the Quality card; redundant `### Supporting Checks` removed from the Process Change template (checks live in the `Check / evidence` column).
 
 | Document | Change and rationale | Consultations | Check and evidence |
 |---|---|---|---|
-| {path} | {what changed and why} | {affected process owner; described actor for a role card; their responses and disposition} | {applicable build/link/schema/`src/tests/` assertion check command and result, or review evidence} |
+| `.syspilot/project.toml`, `.syspilot/LICENSE` | **1:1** v0.13.0 schema (tag `v0.13.0`, commit `28fe097`, `tool-dev`, `baseline_status = verified`) and upstream MIT text. Jarvis values only for `project_name`, branches. Old pin `c254ed3` was an untagged commit between v0.12.0 and v0.13.0. | PM@, Admin@ | `tomllib` load; `git check-ignore` exit 1 (not ignored); root `LICENSE` untouched. |
+| `docs/Jarvis Contracts/contract-documents.md` | **1:1** upstream method (Goal statuses, replace-in-place Records, append-only Handover log). **Tailored:** local-clock `Date-Time` column, refresh-on-ACK, User-check presentation by link, note that `release.md` keeps its previous format. | PM@, Admin@ | Strict Sphinx build exit 0. |
+| `docs/Jarvis Contracts/change.md` | Replaced by two-part Change (Definitions + Template). **1:1:** Goals table, Findings table, Verification Diet. **Tailored:** crew topology, Resource Mutex, ontology binding table, baseline-failure rule, infrastructure confirmation, Fast/Re-Integration, statistics, clean-tree + detach, Retro; clean-tree VSIX check moved to Tester's Acceptance Testing Goal; **K116 shim** keeps `### Test Execution` and `## User Validation` (parsed by `scripts/check_contract_needs.py`); `Related GitHub Issue(s)` header. | PM@, Admin@, Developer, Tester, Quality | Template parsed with `check_contract_needs.parse_user_validation` / `parse_test_execution`; `scripts/test_check_contract_needs*.py` 24 tests OK. |
+| `docs/Jarvis Contracts/process-change.md` | Two-part form; Definitions keep applicability (incl. shared skills path), crew execution, consultation, `src/tests/` sweep with escalation to mixed Change, manual same-kind review with four limits and `git grep` inventory. Process Change `User Validation` Goal moves to Project Manager (Q1). | PM@, Admin@ | Strict Sphinx build exit 0. |
+| `docs/Jarvis Contracts/model-considerations.md` (new), `docs/model-considerations.md` | New Contract kind (Q5): Decision and Agent files Goals owned by Admin, User-checked. Min Index = lower bound of each role's Intelligence Range in the guide (derived, no second table; open for User confirmation). Guide's update workflow now runs under it. | PM@, Admin@ | Strict Sphinx build exit 0; no anchors referenced the old heading. |
+| `docs/Jarvis Contracts/index.md` | Registry lists five processes, routing and toctree incl. Model Considerations. | PM@ | Strict Sphinx build exit 0. |
+| `docs/Jarvis Contracts/release.md` | **Unchanged (Option A, approved by PM):** three suites pin its text verbatim (`docs-workflow`, `release-channel`, `release-notes-publication-system`). Migration, those tests, and release ownership shifts follow in a Change bundled with K116. | PM@ | Vitest of the four matching suites: 4 files, 78 tests passed. |
+| `docs/Jarvis Actors/{Admin,Developer,Project Manager,Quality,Tester,index}.md` | **1:1:** Developer and Tester Diet text, Quality reviews recorded results first. **Tailored/kept:** Admin root vs. crew scope and `src/tests/` sweep, PM crew mutex/closure/back-merge, Quality baseline rule and release `Public content approval`. PM owns Process Change `User Validation`; Admin owns `Decision`/`Agent files`; Retro is one-round `syspilot.retro`. **Held (Option A):** Technical Writer owning `docs/releasenotes.md`, PM owning the Release process. Architect, Research, Technical Writer cards unchanged. | Admin@, PM@, Developer, Tester, Quality (described actors) | Strict Sphinx build exit 0; no test references `docs/Jarvis Actors`. |
+| `.github/instructions/contract-handling.instructions.md` | **1:1:** Goal states, Definitions re-read on ACK. **Kept:** Contract-Scoped Memory (Q4), plus `model-considerations` kind. | PM@, Admin@ | Filename unchanged (`.gitignore` exception). |
+| `.github/skills/syspilot.*` → `actor-context/jarvis/skills/` (commit `2833cde`) | **1:1** upstream v0.13.0 skills plus new `syspilot.retro` (only the Jarvis-authored `test_contract_stats.py` was added; 3 tests OK against upstream `contract_stats.py`). Old repo copies removed; no tracked file references the old path. Actors add their own `## Actor-Skills` entries. | PM@, Admin@ | Smoke runs of `get_need_links.py`, `analyze_mece.py`, `analyze_trace.py` from Crew1 exit 0; `contract_stats.py --help` OK. |
 
 ## Quality Review
 

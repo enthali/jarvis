@@ -43,8 +43,9 @@ integration, and closure. It governs process-document-only changes in Jarvis.
   a recorded reading another reader may weigh differently; a clean result
   covers listed peers only. Build, link, schema, and process-assertion checks
   (`python -m sphinx -b html docs docs/_build/html -W --keep-going -E`,
-  `git check-ignore`, the sweep above) support the review and are recorded
-  separately. A mechanical headings-and-fields inventory comes from
+  `git check-ignore`, the sweep above) support the review; Admin records them
+  in the `Check / evidence` column of `### Changed Process Documents`, and
+  Quality re-runs one only when the record cannot support its judgment. A mechanical headings-and-fields inventory comes from
   `git grep -n -E '^#{1,3} |^\*\*|^\|' -- '{peer-path-1}' '{peer-path-2}'`;
   record paths, command, result, and limits.
 - **Integration target:** `development` by squash from
@@ -108,11 +109,6 @@ integration, and closure. It governs process-document-only changes in Jarvis.
 
 | Affected document / kind | Same-kind peer set | Evidence | Finding | Limits |
 |---|---|---|---|---|
-
-### Supporting Checks
-
-| Scope | Command / result |
-|---|---|
 
 ### Findings & Final Approval
 
