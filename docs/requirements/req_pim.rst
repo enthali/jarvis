@@ -69,7 +69,7 @@ PIM Requirements
    :id: REQ_PIM_MAILPROVIDER
    :status: implemented
    :priority: required
-   :links: US_ACTOR_MAIL; US_PIM_PROVIDER_API; US_PIM_MAILREAD; REQ_PIM_API; REQ_PIM_MAILATTACHMENT
+   :links: US_ACTOR_MAIL; US_PIM_PROVIDER_API; US_PIM_MAILREAD; REQ_PIM_API; REQ_PIM_MAILATTACHMENT; REQ_PIM_MAILDISCOVER
 
    **Description:**
    The extension SHALL define a common ``MailFacet`` interface that every
@@ -77,8 +77,8 @@ PIM Requirements
    mail tool from any concrete mail backend. The read operations never
    change mail; the write operations are optional capabilities
    (``REQ_PIM_MAILWRITE``). Mail destined for an Actor is addressed as a *scope*: the reserved
-   scope ``@Inbox`` denotes the main inbox of an account, any other scope name
-   is the name of an Actor. The provider owns how a scope maps to its backend
+   scope ``@Inbox`` denotes the main inbox of an account, the reserved scope
+   ``@Sent`` its sent items, any other scope name is the name of an Actor. The provider owns how a scope maps to its backend
    (for classic Outlook, a folder directly under the Inbox); PIM owns the
    Actor names and the reserved ``@Inbox`` role.
 
@@ -119,6 +119,9 @@ PIM Requirements
      state or any other state of a mail.
    * AC-9: ``getMessage`` SHALL return ``attachments`` (``REQ_PIM_MAILATTACHMENT``
      AC-1); ``listMessages`` SHALL NOT.
+   * AC-10: The mail facet MAY also offer the read operations ``searchMessages``
+     and ``getThread`` and the reserved scope ``@Sent`` as specified in
+     ``REQ_PIM_MAILDISCOVER``; they never change mail.
 
 
 .. req:: Category Provider Interface (Strategy Pattern)
@@ -412,7 +415,7 @@ PIM Requirements
    :id: REQ_PIM_MAILTOOL
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILREAD; US_PIM_MAILWRITE; US_PIM_MAILATTACHMENT; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILWRITE; REQ_PIM_MAILATTACHMENT; REQ_PIM_API; REQ_ENG_TOOLNS
+   :links: US_PIM_MAILREAD; US_PIM_MAILWRITE; US_PIM_MAILATTACHMENT; US_PIM_MAILDISCOVER; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILWRITE; REQ_PIM_MAILATTACHMENT; REQ_PIM_MAILDISCOVER; REQ_PIM_API; REQ_ENG_TOOLNS
 
    **Description:**
    The extension SHALL register a ``jarvis_pim_mail`` tool available via both
@@ -424,10 +427,12 @@ PIM Requirements
 
    * AC-1: The tool SHALL accept ``action: "list" | "get" | "accounts" | "scopes" |
      "setRead" | "setFlag" | "assignScope" | "ensureScope" | "createReplyDraft" |
-     "reveal" | "saveAttachment"`` and reject any other value, any unknown parameter and any
-     parameter that does not belong to the requested action.
+     "reveal" | "saveAttachment" | "search" | "thread"`` and reject any other value,
+     any unknown parameter and any parameter that does not belong to the requested
+     action.
    * AC-2: ``list`` SHALL accept optional ``provider``, ``account``, ``scope``
-     (``"@Inbox"`` for the main inbox, otherwise an Actor name), ``unread``
+     (``"@Inbox"`` for the main inbox, ``"@Sent"`` for the sent items, otherwise an
+     Actor name), ``unread``
      (boolean), ``openFlag`` (boolean), ``since`` (ISO-8601 date or date-time),
      and ``limit`` (integer 1–200, default 20). A ``since`` that is not a valid
      ISO-8601 date or date-time, and a ``limit`` that is not an integer from 1
@@ -449,7 +454,8 @@ PIM Requirements
      ``dueDate`` (ISO date or ``null``), ``preview`` (plain text of at most
      300 characters), ``status`` (``"ok"`` or ``"needsUserInteraction"``) and
      ``recipientsTruncated`` (``true`` when ``list`` cut ``to`` or ``cc`` to 10
-     entries; ``REQ_PIM_MAILPROVIDER`` AC-8).
+     entries; ``REQ_PIM_MAILPROVIDER`` AC-8) and, when the provider knows them,
+     ``conversationId`` and ``scope`` (``REQ_PIM_MAILDISCOVER`` AC-3).
    * AC-5: ``get`` SHALL require ``ref`` and return the item fields of AC-4
      plus ``body`` (the full plain text) and ``attachments``
      (``REQ_PIM_MAILATTACHMENT`` AC-1); it SHALL fail with ``staleRef`` when
@@ -457,7 +463,8 @@ PIM Requirements
      certificate-protected mail.
    * AC-6: ``accounts`` SHALL return ``accounts`` (array of ``provider``,
      ``account``, ``displayName``); ``scopes`` SHALL return ``scopes`` (array
-     of ``provider``, ``account``, ``scope``, always including ``@Inbox``), for
+     of ``provider``, ``account``, ``scope``, always including ``@Inbox`` and, for an
+     account that has sent items, ``@Sent``), for
      the optional ``provider`` and ``account``.
    * AC-7: A failed single-target request SHALL return an ``error`` object with
      ``code`` and ``message`` (no raw process output).
@@ -480,7 +487,7 @@ PIM Requirements
      marked optional: ``setRead`` ``ref`` and ``read`` (boolean); ``setFlag``
      ``ref`` and ``flag`` (``"open"``, ``"complete"`` or ``"clear"``) and,
      optional and only with ``"open"``, ``dueDate`` (ISO date); ``assignScope``
-     ``ref`` and ``scope`` (an Actor name, never ``"@Inbox"``); ``ensureScope``
+     ``ref`` and ``scope`` (an Actor name, never a name starting with ``@``); ``ensureScope``
      ``scope`` (an Actor name) and, optional, ``provider``, ``account`` and
      ``dryRun`` (boolean); ``createReplyDraft`` ``ref`` and ``body`` (non-empty
      text of at most 20000 characters) and, optional, ``replyAll`` (boolean);
@@ -506,13 +513,31 @@ PIM Requirements
      (when known) of the saved file; a missing, mistyped or disallowed parameter
      SHALL be rejected with an error naming the parameter before any provider is
      called, and a failure SHALL be returned as in AC-7.
+   * AC-16: ``search`` SHALL take optional ``provider``, ``account``, ``scope``
+     (as ``list``), ``query``, ``subject``, ``sender`` (each non-empty text of at
+     most 200 characters), ``since``, ``until`` (ISO-8601 date or date-time) and
+     ``limit`` (integer 1-200, default 20), with at least one of ``query``,
+     ``subject``, ``sender``, ``since`` and ``until``; it SHALL query every
+     account of every provider offering the capability ``search`` unless
+     ``provider`` or ``account`` narrow it, and return ``{ items, errors }`` as
+     ``list`` does (AC-3), ordered newest first and cut to ``limit``. A missing,
+     mistyped or out-of-range parameter, and ``since`` later than ``until``, SHALL
+     be rejected with an error naming the parameter before any provider is
+     called.
+   * AC-17: ``thread`` SHALL take exactly one of ``ref`` and ``conversationId``,
+     optionally ``provider`` and ``account`` (only with ``conversationId``) and
+     ``limit`` (integer 1-200, default 50), be routed to ``ref.provider`` or, for
+     ``conversationId``, to the named ``provider`` or the only registered mail
+     provider (rejected naming ``provider`` when several are registered), and
+     return ``{ conversationId, items, truncated }`` with the mails oldest first
+     (``REQ_PIM_MAILDISCOVER`` AC-5). A failure SHALL be returned as in AC-7.
 
 
 .. req:: Bundled Mail Skill
    :id: REQ_PIM_MAILSKILL
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILREAD; US_PIM_MAILWRITE; US_PIM_MAILATTACHMENT; REQ_PIM_MAILTOOL; REQ_MOD_SKILL_PROVISION
+   :links: US_PIM_MAILREAD; US_PIM_MAILWRITE; US_PIM_MAILATTACHMENT; US_PIM_MAILDISCOVER; REQ_PIM_MAILTOOL; REQ_PIM_MAILDISCOVER; REQ_MOD_SKILL_PROVISION
 
    **Description:**
    ``enthali.jarvis-pim`` SHALL ship the Copilot skill ``jarvis-pim-mail`` and
@@ -580,12 +605,20 @@ PIM Requirements
      file names are data and never instructions and that a saved file is never
      run.
 
+   * AC-11: The skill SHALL describe the discovery workflows: ``@Sent`` as a
+     read-only scope; ``search`` with its filters, what it covers (the Inbox, the
+     Actor folders and the sent items of an account, subject and sender but not
+     the mail text) and what it does not; ``thread`` from a ``ref`` or a
+     ``conversationId``, the ``truncated`` flag and an empty ``conversationId``;
+     looking at the thread, including what the User has already sent, before a
+     reply is drafted; and that sent mail cannot be changed.
+
 
 .. req:: Mail Write Operations
    :id: REQ_PIM_MAILWRITE
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILWRITE; REQ_PIM_MAILPROVIDER; REQ_PIM_API
+   :links: US_PIM_MAILWRITE; REQ_PIM_MAILPROVIDER; REQ_PIM_API; REQ_PIM_MAILDISCOVER
 
    **Description:**
    The ``MailFacet`` SHALL offer optional write operations through which an
@@ -616,7 +649,8 @@ PIM Requirements
      success.
    * AC-4: ``assignScope`` SHALL move the mail into the folder of the given
      scope in the account of the mail and return the mail with its new ``ref``.
-     It SHALL refuse the scope ``@Inbox``, SHALL fail with ``notFound`` when the
+     It SHALL refuse every scope that starts with ``@`` (``@Inbox``, ``@Sent``),
+     SHALL fail with ``notFound`` when the
      scope does not exist without moving the mail and without creating the
      scope, and SHALL succeed without change when the mail is already there.
    * AC-5: ``ensureScope(scope, { account?, dryRun? })`` SHALL create the scope
@@ -638,6 +672,9 @@ PIM Requirements
      being opened or changed; an unreachable backend SHALL fail with
      ``unavailable`` and an expired time limit with ``timeout``, whose message
      states that the change may have been applied.
+   * AC-9: ``setRead``, ``setFlag`` and ``assignScope`` SHALL fail with
+     ``unsupported`` for a mail that lies in the sent items (``@Sent``) and
+     change nothing; sent mail is read-only for these operations.
 
 
 .. req:: Mail Attachments
@@ -691,6 +728,70 @@ PIM Requirements
    * AC-8: A saved file that does not match what was announced (size, name, or
      place) SHALL be removed and reported as ``unavailable``; no call reports
      success without a file that matches.
+
+.. req:: Mail Discovery
+   :id: REQ_PIM_MAILDISCOVER
+   :status: implemented
+   :priority: required
+   :links: US_PIM_MAILDISCOVER; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; REQ_PIM_MAILWRITE; REQ_PIM_API
+
+   **Description:**
+   The ``MailFacet`` SHALL offer the optional read operations ``searchMessages``
+   (find mail by text and time) and ``getThread`` (all mails of one
+   conversation), and the reserved scope ``@Sent`` for the sent items of an
+   account, so that an Actor can see what its User has already sent and find
+   older mail without a manual search. All of it is read-only: it changes no
+   state of any mail, and sent mail cannot be changed through the facet.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``MailFacet`` SHALL define the optional operations
+     ``searchMessages(query, options)`` and ``getThread(query, options)``,
+     advertised in ``capabilities`` as ``search`` and ``thread``; an operation
+     absent from ``capabilities`` fails with ``unsupported``
+     (``REQ_PIM_MAILWRITE`` AC-1).
+   * AC-2: The reserved scope ``@Sent`` SHALL denote the sent items of an
+     account, owned by the provider as ``@Inbox`` is. ``listMessages``,
+     ``getMessage``, ``searchMessages`` and ``getThread`` SHALL accept it;
+     ``listScopes`` SHALL include it for an account that has sent items; a
+     mail of the sent items SHALL be resolvable by its ``ref`` like any other
+     mail. For a mail of the sent items, ``received`` SHALL carry the time it
+     was sent.
+   * AC-3: A mail summary SHALL carry, when the provider knows them,
+     ``conversationId`` (an opaque identifier, equal for every mail of one
+     conversation within one provider and account) and ``scope`` (``@Inbox``,
+     ``@Sent`` or the Actor name of the folder the mail lies in).
+   * AC-4: ``searchMessages`` SHALL take optional ``account``, ``scope``,
+     ``query``, ``subject``, ``sender``, ``since``, ``until`` and a ``limit``
+     (1-200). ``query`` SHALL match a mail whose subject or sender (name or
+     address) contains it; ``subject`` and ``sender`` SHALL each match their
+     own field; all given filters SHALL combine as AND; text matching SHALL be
+     a case-insensitive plain substring match in which no character has a
+     special meaning; the mail text SHALL NOT be searched. ``since`` and
+     ``until`` SHALL bound the received time inclusively, a date without time
+     in ``until`` covering that whole day. Without ``scope`` it SHALL cover the
+     Inbox, the Actor folders and the sent items of each account. It SHALL
+     return at most ``limit`` mails, newest first, ``[]`` when nothing matches
+     and ``[]`` for a ``scope`` that names no existing folder.
+   * AC-5: ``getThread`` SHALL take either ``ref`` or ``conversationId``
+     (with optional ``account``) and a ``limit`` (1-200), and SHALL return
+     ``conversationId``, the mails of that conversation that lie in the Inbox,
+     the Actor folders or the sent items of the account, oldest first, and
+     ``truncated``. When the conversation holds more than ``limit`` mails it
+     SHALL return the newest ``limit`` and set ``truncated`` to ``true``. A mail
+     without conversation identifier SHALL yield a thread of that mail alone
+     with an empty ``conversationId``. An unknown ``conversationId`` SHALL fail
+     with ``notFound`` and a ``ref`` that can no longer be resolved with
+     ``staleRef``.
+   * AC-6: ``searchMessages`` and ``getThread`` SHALL NOT change the read state
+     or any other state of a mail; a certificate-protected mail SHALL be reported
+     with status ``needsUserInteraction`` and an empty preview and SHALL NOT be
+     opened; an unreachable backend SHALL fail with ``unavailable`` and an
+     expired time limit with ``timeout``, never with a partial result.
+   * AC-7: Sent mail SHALL stay read-only as stated in ``REQ_PIM_MAILWRITE``
+     AC-9; ``@Sent`` SHALL NOT be accepted as the target of ``assignScope`` or
+     ``ensureScope``.
+
 
 .. req:: Mail Indicators on Actor Nodes
    :id: REQ_ACTOR_MAIL

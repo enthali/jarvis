@@ -269,7 +269,7 @@ describe('REQ_OLK_ENABLE / REQ_OLK_CATENABLE / REQ_OLK_TASKENABLE: live registra
         expect(provider.id).toBe('outlook');
         expect(provider.displayName).toBe('Jarvis PIM Outlook COM');
         expect(provider.capabilities.mail).toEqual([
-            'list', 'get', 'scopes', 'scopeStatus', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal', 'saveAttachment',
+            'list', 'get', 'scopes', 'scopeStatus', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal', 'saveAttachment', 'search', 'thread',
         ]);
         set('outlook.enabled', false);
         expect(facets()).toEqual([]);

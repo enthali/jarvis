@@ -68,6 +68,8 @@ export function guardProvider(provider: PimProvider, log?: ProviderLog): PimProv
         createReplyDraft: gate(provider, 'mail', 'createReplyDraft', log, (r, p, o) => implemented(provider, mail.createReplyDraft?.bind(mail))(r, p, o)),
         reveal: gate(provider, 'mail', 'reveal', log, (r, o) => implemented(provider, mail.reveal?.bind(mail))(r, o)),
         saveAttachment: gate(provider, 'mail', 'saveAttachment', log, (r, p, o) => implemented(provider, mail.saveAttachment?.bind(mail))(r, p, o)),
+                searchMessages: gate(provider, 'mail', 'search', log, (q, o) => implemented(provider, mail.searchMessages?.bind(mail))(q, o)),
+                getThread: gate(provider, 'mail', 'thread', log, (q, o) => implemented(provider, mail.getThread?.bind(mail))(q, o)),
     };
     const guardedTasks: TaskFacet | undefined = tasks && {
         getTasks: gate(provider, 'tasks', 'read', log, () => tasks.getTasks()),

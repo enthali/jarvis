@@ -99,6 +99,57 @@ Outlook Requirements
    * AC-6: The provider SHALL NOT call any method that opens, runs or displays an
      attachment.
 
+.. req:: Outlook COM Mail Discovery
+   :id: REQ_OLK_MAILDISCOVER
+   :status: implemented
+   :priority: required
+   :links: US_PIM_MAILDISCOVER; REQ_PIM_MAILDISCOVER; REQ_OLK_MAILREAD; REQ_OLK_MAILWRITE; REQ_OLK_ENABLE
+
+   **Description:**
+   The ``mail`` facet of the Outlook COM provider SHALL implement
+   ``REQ_PIM_MAILDISCOVER`` against classic Outlook through the same COM
+   automation as ``REQ_OLK_MAILREAD``. The capabilities ``search`` and ``thread``
+   and the scope ``@Sent`` are offered together with the facet whenever
+   ``jarvis.outlook.enabled`` is ``true``; there is no separate switch.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The scope ``@Sent`` SHALL map to the default Sent Items folder of the
+     account, located through the default folder constant and never through a
+     localized name; an account without one SHALL not list ``@Sent`` and SHALL
+     yield no mail for it. The mail folders of an account that ``search`` and
+     ``thread`` cover (the scope set) SHALL be its default Inbox, the direct
+     child folders of that Inbox and that Sent Items folder.
+   * AC-2: ``received`` of a mail in the Sent Items folder SHALL be its sent
+     time and every other mail keep its received time; sorting and the time
+     filters ``since`` and ``until`` SHALL use the same time.
+   * AC-3: ``conversationId`` SHALL be the conversation identifier of the mail
+     as Outlook holds it and SHALL be omitted when it is empty; ``scope`` SHALL
+     be derived from the folder of the mail: ``@Inbox``, ``@Sent`` or the name
+     of the direct child folder.
+   * AC-4: ``search`` SHALL restrict and sort each folder of the scope set in
+     Outlook and stop early once ``limit`` matching mails are collected, SHALL
+     exclude items outside the ``IPM.Note`` message-class family, and SHALL treat
+     every text value as plain text: quote characters and wildcard characters in
+     it SHALL match only themselves. It SHALL read the mail text only for the
+     ``preview`` of returned mails.
+   * AC-5: ``thread`` SHALL read the conversation of the mail with Outlook's
+     conversation support, SHALL keep only mails lying in the scope set, SHALL
+     report a mail of a conversation without Outlook conversation support as a
+     thread of that mail alone, and SHALL NOT open a certificate-protected mail
+     (message class ``IPM.Note.SMIME``): the mail is listed with status
+     ``needsUserInteraction`` and a ``ref`` given as input is answered with
+     ``needsUserInteraction``.
+   * AC-6: Neither operation SHALL change the unread state or any other state of a
+     mail, folder or store, and SHALL contain no call that sends, moves, deletes
+     or displays a mail.
+   * AC-7: Every input value SHALL reach the PowerShell script as data in an
+     environment variable and SHALL NOT be concatenated into the script text
+     (``REQ_OLK_MAILREAD`` AC-10); one process per call with a time limit of 60
+     seconds, on a non-Windows platform every call SHALL fail with
+     ``unavailable``, and with ``background: true`` and no running Outlook with
+     ``unavailable``.
+
 .. req:: Outlook Task Provider (COM Bridge)
    :id: REQ_OLK_TASKPROVIDER
    :status: implemented
@@ -196,7 +247,7 @@ Outlook Requirements
    :id: REQ_OLK_MAILREAD
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILREAD; REQ_OLK_MAILATTACHMENT; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; REQ_OLK_ENABLE; REQ_OLK_WORKER
+   :links: US_PIM_MAILREAD; REQ_OLK_MAILATTACHMENT; REQ_OLK_MAILDISCOVER; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; REQ_OLK_ENABLE; REQ_OLK_WORKER
 
    **Description:**
    The Outlook COM provider SHALL offer a ``mail`` facet that serves
@@ -216,8 +267,9 @@ Outlook Requirements
      folder constant, never through a localized name.
    * AC-3: The durable key of a mail SHALL be its ``PR_INTERNET_MESSAGE_ID``;
      a mail without one SHALL be identified by its ``EntryID`` together with
-     its ``StoreID``. Resolving a Message-ID SHALL search only the Inbox and
-     its direct child folders of the account of the ``ItemRef``; a mail that
+     its ``StoreID``. Resolving a Message-ID SHALL search only the Inbox, its
+     direct child folders and the sent items folder of the account of the
+     ``ItemRef``; a mail that
      is not found there, or whose ``EntryID`` no longer resolves, SHALL fail
      with ``staleRef``.
    * AC-4: A call without ``background: true`` SHALL start Outlook when it is
@@ -346,7 +398,8 @@ Outlook Requirements
      ``open``, ``complete`` and ``none`` (``REQ_OLK_MAILREAD`` AC-7).
    * AC-5: ``assignScope`` SHALL move the mail into the direct child folder of
      the default Inbox of the account of the mail whose name equals the scope,
-     SHALL never create that folder and SHALL refuse ``@Inbox``. Because a move
+     SHALL never create that folder and SHALL refuse ``@Inbox`` and ``@Sent``.
+     Because a move
      changes the ``EntryID`` of the mail, the returned ``ref`` SHALL be taken
      from the moved mail (its Message-ID where present, else its new
      ``EntryID``). A "message has been changed" conflict SHALL be retried up to
@@ -368,3 +421,6 @@ Outlook Requirements
      ``REQ_OLK_WORKER`` with the time limits of ``REQ_OLK_MAILREAD`` AC-11.
    * AC-10: A write operation SHALL change nothing but the named property of
      the one mail, the named folder or the one draft it creates.
+   * AC-11: ``setRead``, ``setFlag`` and ``assignScope`` SHALL fail with
+     ``unsupported`` for a mail that lies in the default Sent Items folder of
+     its account, before anything is changed (``REQ_PIM_MAILWRITE`` AC-9).

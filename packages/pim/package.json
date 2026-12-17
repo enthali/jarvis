@@ -247,7 +247,7 @@
       {
         "name": "jarvis_pim_mail",
         "displayName": "Mail",
-        "modelDescription": "jarvis_pim: Read and handle mail: list, get, accounts, scopes, setRead, setFlag, assignScope, ensureScope, createReplyDraft (a draft only), reveal, saveAttachment (saves one attachment to a file; get lists them). Never sends or deletes mail; the User sends replies. Read the skill jarvis-pim-mail before first use. Without a mail provider, returns an informational message.",
+        "modelDescription": "jarvis_pim: Read and handle mail: list, get, accounts, scopes, search (subject/sender, incl. sent mail), thread (a conversation incl. sent replies), setRead, setFlag, assignScope, ensureScope, createReplyDraft (draft only), reveal, saveAttachment. Never sends or deletes mail. Read the skill jarvis-pim-mail first. Without a mail provider, returns an informational message.",
         "canBeReferencedInPrompt": true,
         "toolReferenceName": "jarvis_pim_mail",
         "icon": "$(mail)",
@@ -267,7 +267,9 @@
                 "ensureScope",
                 "createReplyDraft",
                 "reveal",
-                "saveAttachment"
+                "saveAttachment",
+                "search",
+                "thread"
               ],
               "description": "The action to perform"
             },
@@ -281,7 +283,7 @@
             },
             "scope": {
               "type": "string",
-              "description": "list: \"@Inbox\" for the main inbox, otherwise an Actor name (omit for the whole account); assignScope, ensureScope (required): an Actor name, never @Inbox"
+              "description": "list, search: \"@Inbox\" for the main inbox, \"@Sent\" for the sent items (read-only), otherwise an Actor name (list omitted: Inbox and Actor folders; search omitted: also the sent items); assignScope, ensureScope (required): an Actor name, never a name starting with @"
             },
             "unread": {
               "type": "boolean",
@@ -293,18 +295,44 @@
             },
             "since": {
               "type": "string",
-              "description": "list: only mails received at or after this ISO-8601 date or date-time"
+              "description": "list, search: only mails received at or after this ISO-8601 date or date-time"
+            },
+            "until": {
+              "type": "string",
+              "description": "search: only mails received at or before this ISO-8601 date or date-time; a date without time covers the whole day; not before since"
+            },
+            "query": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "search: subject or sender (name or address) contains this plain text"
+            },
+            "subject": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "search: subject contains this plain text"
+            },
+            "sender": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "search: sender name or address contains this plain text"
+            },
+            "conversationId": {
+              "type": "string",
+              "description": "thread: the conversationId of a mail summary, instead of ref; with provider (optional when only one mail provider is registered; account optional)"
             },
             "limit": {
               "type": "integer",
               "minimum": 1,
               "maximum": 200,
               "default": 20,
-              "description": "list: maximum number of mails (1-200, default 20)"
+              "description": "list, search: maximum number of mails (1-200, default 20); thread: the newest mails of the conversation (1-200, default 50)"
             },
             "ref": {
               "type": "object",
-              "description": "get and every write action except ensureScope (required): the ref of a mail, passed back unchanged; after assignScope and createReplyDraft use the returned ref; saveAttachment: the ref of the mail that carries the attachment",
+              "description": "get, thread and every write action except ensureScope (required; thread: or conversationId): the ref of a mail, passed back unchanged; after assignScope and createReplyDraft use the returned ref; saveAttachment: the ref of the mail that carries the attachment",
               "properties": {
                 "provider": { "type": "string" },
                 "account": { "type": "string" },

@@ -43,13 +43,15 @@ PIM Design Specifications
       export type {
           MailFacet, MailQuery, MailAddress, MailSummary, MailMessage, MailScopeInfo, ScopeStatus,
           MailFlagChange, EnsureScopeParams, EnsureScopeResult, ReplyDraftParams,
+          MailSearchQuery, ThreadQuery, MailThread,
       } from './MailFacet';
 
       export interface ProviderCapabilities {
           readonly mail?: ReadonlyArray<
               'list' | 'get' | 'scopes' | 'scopeStatus' |
               'setRead' | 'setFlag' | 'assignScope' | 'ensureScope' | 'createReplyDraft' | 'reveal' |
-              'saveAttachment'>;
+              'saveAttachment' |
+              'search' | 'thread'>;
           readonly tasks?: ReadonlyArray<'read' | 'create' | 'update' | 'delete'>;
           readonly categories?: ReadonlyArray<'read' | 'set' | 'delete' | 'rename'>;
       }
@@ -124,15 +126,16 @@ PIM Design Specifications
 .. spec:: MailFacet Interface + Mail Model
    :id: SPEC_PIM_IMAILPROVIDER
    :status: implemented
-   :links: REQ_PIM_MAILPROVIDER; SPEC_PIM_API; SPEC_PIM_MAILWRITE; SPEC_PIM_MAILATTACHMENT
+   :links: REQ_PIM_MAILPROVIDER; SPEC_PIM_API; SPEC_PIM_MAILWRITE; SPEC_PIM_MAILATTACHMENT; SPEC_PIM_MAILDISCOVER
 
    **Description:**
    File ``packages/pim/src/MailFacet.ts`` defines the mail facet that
    a provider offers through ``PimProvider.mail``: four read operations and the
    optional write operations of ``SPEC_PIM_MAILWRITE``. ``@Inbox`` (exported as
-   ``INBOX_SCOPE``) is the reserved scope of the main inbox; every other scope
-   is an Actor name. PIM owns ``INBOX_SCOPE`` and the Actor names; the provider
-   owns the mapping of a scope to its backend.
+   ``INBOX_SCOPE``) and ``@Sent`` (``SENT_SCOPE``) are the reserved scopes of the
+   main inbox and of the sent items; every other scope is an Actor name. PIM
+   owns both constants and the Actor names; the provider owns the mapping of a
+   scope to its backend.
 
    **TypeScript interfaces:**
 
@@ -141,12 +144,13 @@ PIM Design Specifications
       import type { CallOptions, ItemRef } from './api';
 
       export const INBOX_SCOPE = '@Inbox';
+      export const SENT_SCOPE = '@Sent';    // sent items of an account, read-only (SPEC_PIM_MAILDISCOVER)
 
       export interface MailAddress { name: string; address: string }  // address '' when unresolved
 
       export interface MailQuery {
           account?: string;     // omitted: every account of the provider
-          scope?: string;       // INBOX_SCOPE or an Actor name; omitted: the whole account
+          scope?: string;       // INBOX_SCOPE, SENT_SCOPE or an Actor name; omitted: Inbox and Actor folders
           unread?: boolean;     // unread and openFlag combine as OR; neither set: every mail
           openFlag?: boolean;
           since?: string;       // ISO-8601; only mails received at or after it
@@ -160,12 +164,14 @@ PIM Design Specifications
           from: MailAddress;
           to: MailAddress[];
           cc: MailAddress[];
-          received: string;     // ISO-8601 with offset
+          received: string;     // ISO-8601 with offset; for a mail in SENT_SCOPE the time it was sent
           unread: boolean;
           flag: 'none' | 'open' | 'complete';
           dueDate: string | null;  // ISO date
           preview: string;      // plain text, at most 300 characters
           status: 'ok' | 'needsUserInteraction';
+          conversationId?: string;  // opaque, equal within one conversation; omitted when unknown
+          scope?: string;           // INBOX_SCOPE, SENT_SCOPE or the Actor name of the folder of the mail
       }
 
       export interface MailAttachment {
@@ -205,6 +211,9 @@ PIM Design Specifications
           reveal?(ref: ItemRef, options?: CallOptions): Promise<void>;
           // optional, changes no mail (SPEC_PIM_MAILATTACHMENT)
           saveAttachment?(ref: ItemRef, params: SaveAttachmentParams, options?: CallOptions): Promise<SavedAttachment>;
+          // optional, read-only (SPEC_PIM_MAILDISCOVER)
+          searchMessages?(query: MailSearchQuery, options?: CallOptions): Promise<MailSummary[]>;
+          getThread?(query: ThreadQuery, options?: CallOptions): Promise<MailThread>;
       }
 
    **Design notes:**
@@ -218,13 +227,14 @@ PIM Design Specifications
      after ordering. It returns at most 10 recipients each in ``to`` and ``cc``
      per mail with ``recipientsTruncated`` set on a cut mail; ``getMessage``
      returns all of them. A ``scope`` that does not exist yields ``[]``.
-   * ``listScopes`` includes ``INBOX_SCOPE`` for every account it lists.
+   * ``listScopes`` includes ``INBOX_SCOPE`` for every account it lists and
+     ``SENT_SCOPE`` for an account that has sent items.
 
    **Acceptance Criteria:**
 
    * AC-1: ``MailFacet`` has the four read operations as required members, the
-     six write operations of ``SPEC_PIM_MAILWRITE`` and ``saveAttachment`` as
-     optional members;
+     six write operations of ``SPEC_PIM_MAILWRITE``, ``saveAttachment``,
+     ``searchMessages`` and ``getThread`` as optional members;
      ``packages/pim/src`` has no ``send`` and no ``delete`` member on it.
    * AC-2: ``listMessages`` with neither ``unread`` nor ``openFlag`` returns
      every mail of the scope; with both set it returns each mail that is unread
@@ -274,10 +284,13 @@ PIM Design Specifications
      keeps the unread state; ``setRead`` keeps the flag.
    * ``assignScope(ref, scope)``: moves the mail into the folder of ``scope`` in
      the account of ``ref`` and returns the moved mail with its new ``ref`` (an
-     old ``ref`` may become stale). ``@Inbox`` is refused with
-     ``PimError('unsupported')``; a scope that does not exist fails with
+     old ``ref`` may become stale). A scope starting with ``@`` (``@Inbox``,
+     ``@Sent``) is refused with ``PimError('unsupported')``; a scope that does not exist fails with
      ``notFound`` and the mail stays where it is; a mail already in that folder
      is returned unchanged.
+   * ``setRead``, ``setFlag`` and ``assignScope`` reject a mail of the sent items
+     (``@Sent``) with ``PimError('unsupported')`` before changing anything; the
+     provider decides this from the folder of the mail.
    * ``ensureScope(scope, params)``: idempotent creation of the scope. ``@Inbox``,
      an empty name, a name starting with ``@`` and a name with ``/`` or ``\``
      are refused with ``PimError('unsupported')``. ``dryRun`` reports
@@ -302,11 +315,114 @@ PIM Design Specifications
    * AC-2: A provider whose ``capabilities.mail`` lacks ``assignScope`` answers
      ``assignScope`` with ``unsupported`` without being called, while its read
      operations keep working.
-   * AC-3: ``assignScope`` to ``@Inbox`` is refused, to a missing scope fails
+   * AC-3: ``assignScope`` to ``@Inbox`` or ``@Sent`` is refused, to a missing scope fails
      with ``notFound`` and does not create the scope.
    * AC-4: ``ensureScope`` with ``dryRun`` creates nothing and reports the same
      ``exists`` as a real call.
    * AC-5: No member of ``MailFacet`` and no capability sends or deletes mail.
+   * AC-6: ``setRead``, ``setFlag`` and ``assignScope`` on a mail of the sent items
+     fail with ``unsupported`` and leave the mail unchanged.
+
+
+.. spec:: Mail Discovery (Search, Thread, Sent Items)
+   :id: SPEC_PIM_MAILDISCOVER
+   :status: implemented
+   :links: REQ_PIM_MAILDISCOVER; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_MAILWRITE; SPEC_PIM_API; SPEC_PIM_MAILTOOL
+
+   **Description:**
+   ``packages/pim/src/MailFacet.ts`` defines ``SENT_SCOPE`` and the types below;
+   ``packages/pim/src/MailTool.ts`` validates the parameters, routes the calls
+   and merges the results of several targets (``SPEC_PIM_MAILTOOL``).
+   ``JarvisPimApi`` stays at ``version: 2``: the change only adds capabilities
+   (``search``, ``thread``), optional summary fields and a reserved scope.
+
+   **TypeScript interfaces:**
+
+   .. code-block:: typescript
+
+      export const SENT_SCOPE = '@Sent';
+
+      export interface MailSearchQuery {
+          account?: string;     // omitted: every account of the provider
+          scope?: string;       // INBOX_SCOPE, SENT_SCOPE or an Actor name; omitted: Inbox, Actor folders and sent items
+          query?: string;       // subject or sender (name or address) contains it
+          subject?: string;     // subject contains it
+          sender?: string;      // sender name or address contains it
+          since?: string;       // ISO-8601; received at or after it
+          until?: string;       // ISO-8601; received at or before it; a date without time covers the whole day
+          limit: number;        // already bounded by the caller to 1..200
+      }
+
+      export interface ThreadQuery {
+          ref?: ItemRef;              // exactly one of ref and conversationId
+          conversationId?: string;
+          account?: string;           // with conversationId; omitted: the default account
+          limit: number;              // already bounded by the caller to 1..200
+      }
+
+      export interface MailThread {
+          conversationId: string;     // '' when the mail has none
+          items: MailSummary[];       // oldest first by received
+          truncated: boolean;         // the conversation held more than limit mails
+      }
+
+   **Design notes:**
+
+   * Text matching: ``query``, ``subject`` and ``sender`` are case-insensitive
+     plain substrings; the provider owns how a backend gets there, but no
+     character of the input has a special meaning (no wildcard, no operator, no
+     quoting syntax). Given filters combine as AND; ``query`` is the OR of the
+     subject and the sender. Each text is at most 200 characters. The mail text
+     is not searched.
+   * The tool rejects a search with none of ``query``, ``subject``, ``sender``,
+     ``since`` and ``until`` and a ``since`` later than ``until``, naming the
+     parameter, so a search is never an unbounded list.
+   * Result order is newest first by ``received`` (for sent mail the sent time),
+     ``limit`` is applied after ordering; unscoped covers, per account, the
+     Inbox, the direct Actor folders and the sent items. A ``scope`` without
+     folder yields ``[]``.
+   * ``getThread`` takes ``ref`` or ``conversationId``. A ``conversationId`` is
+     opaque and never parsed outside the issuing provider; it is valid for the
+     provider and account that issued it. The mails are those of the
+     conversation held in the Inbox, the Actor folders and the sent items of the
+     account, ordered oldest first; above ``limit`` the newest ``limit`` are
+     returned and ``truncated`` is ``true``. A mail without conversation
+     identifier gives a thread of that mail alone with ``conversationId: ''``.
+     Bodies are not returned; the Actor reads one mail in full with ``get``.
+   * Read-only: neither operation changes a mail; a certificate-protected mail is
+     listed with ``status: 'needsUserInteraction'`` and not opened. Sent mail
+     stays read-only for ``setRead``, ``setFlag`` and ``assignScope``
+     (``SPEC_PIM_MAILWRITE``).
+   * Errors are ``PimError`` as in ``SPEC_PIM_API``; a timeout rejects, it never
+     returns a partial result.
+
+   **Residuals (USER REVIEW REQUIRED):** search does not look into the mail text
+   (that needs the mail system's full-text index and is slow without it) and does
+   not cover folders deeper than the direct Actor folders, archives or other
+   stores; both can be widened later without changing the interface.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``MailFacet`` has ``searchMessages`` and ``getThread`` as optional
+     members with the capabilities ``search`` and ``thread``; a provider without
+     them answers ``unsupported`` without being called.
+   * AC-2: ``searchMessages`` returns at most ``limit`` mails, newest first,
+     ``[]`` when nothing matches, and a text with ``%``, ``_``, ``*``, ``[`` or a
+     quote character matches only mails that contain exactly that text.
+   * AC-3: ``searchMessages`` with several filters returns only mails that meet
+     all of them; ``query`` matches subject or sender; ``until`` with a date
+     covers that whole day.
+   * AC-4: ``getThread`` for a conversation of six mails with ``limit`` 4 returns
+     the newest four, oldest first, with ``truncated: true``; with ``limit`` 6 or
+     more ``truncated`` is ``false``.
+   * AC-5: ``getThread`` of a mail without conversation identifier returns that
+     mail alone with ``conversationId: ''``; an unknown ``conversationId`` fails
+     with ``notFound``.
+   * AC-6: Neither operation changes any mail; a certificate-protected mail
+     appears with ``needsUserInteraction`` and is not opened.
+   * AC-7: ``SENT_SCOPE`` is accepted by ``listMessages``, ``getMessage``,
+     ``searchMessages`` and ``getThread`` and is included by ``listScopes`` for an
+     account with sent items.
 
 
 .. spec:: Mail Attachments
@@ -1240,7 +1356,7 @@ PIM Design Specifications
 .. spec:: jarvis_pim_mail Tool
    :id: SPEC_PIM_MAILTOOL
    :status: implemented
-   :links: REQ_PIM_MAILTOOL; REQ_PIM_MAILPROVIDER; SPEC_PIM_API; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_MAILWRITE; SPEC_PIM_MAILATTACHMENT; SPEC_ENG_REGISTER_TOOL; SPEC_MOD_MCP_PKG
+   :links: REQ_PIM_MAILTOOL; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILDISCOVER; SPEC_PIM_API; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_MAILWRITE; SPEC_PIM_MAILATTACHMENT; SPEC_PIM_MAILDISCOVER; SPEC_ENG_REGISTER_TOOL; SPEC_MOD_MCP_PKG
 
    **Description:**
    Register ``jarvis_pim_mail`` once through ``api.registerTool()`` in
@@ -1249,8 +1365,9 @@ PIM Design Specifications
    ``SPEC_PIM_API``. The MCP extension reaches it through the engine's tool
    registry and the manifest ``inputSchema`` (``SPEC_MOD_MCP_PKG``). The tool
    calls the four read operations, the six write operations of ``MailFacet``
-   (``SPEC_PIM_MAILWRITE``), ``saveAttachment`` (``SPEC_PIM_MAILATTACHMENT``) and
-   the provider's ``accounts()``; it has no action
+   (``SPEC_PIM_MAILWRITE``), ``saveAttachment`` (``SPEC_PIM_MAILATTACHMENT``), ``searchMessages`` and
+   ``getThread`` (``SPEC_PIM_MAILDISCOVER``) and the provider's ``accounts()``;
+   it has no action
    that sends or deletes mail.
 
    **Input schema:**
@@ -1260,14 +1377,14 @@ PIM Design Specifications
       {                                   // additionalProperties: false
         action:     "list" | "get" | "accounts" | "scopes" |
                     "setRead" | "setFlag" | "assignScope" | "ensureScope" | "createReplyDraft" | "reveal" |
-                    "saveAttachment",
+                    "saveAttachment" | "search" | "thread",
         provider?:  string,               // provider id
         account?:   string,               // account id from "accounts"
-        scope?:     string,               // list: "@Inbox" or an Actor name; assignScope, ensureScope: an Actor name
+        scope?:     string,               // list, search: "@Inbox", "@Sent" or an Actor name; assignScope, ensureScope: an Actor name
         unread?:    boolean,              // list: unread OR openFlag
         openFlag?:  boolean,
-        since?:     string,               // list: ISO-8601 date or date-time
-        limit?:     number,               // list: 1..200, default 20
+        since?:     string,               // list, search: ISO-8601 date or date-time
+        limit?:     number,               // list, search: 1..200, default 20; thread: 1..200, default 50
         ref?:       { provider: string, account: string, id: string },  // get and every write action but ensureScope: required
         read?:      boolean,              // setRead: required
         flag?:      "open" | "complete" | "clear",   // setFlag: required
@@ -1277,10 +1394,19 @@ PIM Design Specifications
         replyAll?:  boolean,              // createReplyDraft
         attachmentId?: string,            // saveAttachment: required, an id from the "attachments" of get
         directory?: string,               // saveAttachment: absolute, inside a workspace folder or the temp folder
+        query?:     string,               // search: subject or sender contains it; 1..200 characters
+        subject?:   string,               // search: 1..200 characters
+        sender?:    string,               // search: 1..200 characters
+        until?:     string,               // search: ISO-8601 date or date-time, not before since
+        conversationId?: string,          // thread: with ref exactly one; from the "conversationId" of an item
       }
 
    Each action accepts only its own parameters: ``list`` ``provider``,
    ``account``, ``scope``, ``unread``, ``openFlag``, ``since``, ``limit``;
+   ``search`` ``provider``, ``account``, ``scope``, ``query``, ``subject``,
+   ``sender``, ``since``, ``until``, ``limit``; ``thread`` ``ref`` or
+   ``conversationId`` (exactly one), ``provider`` and ``account`` (only with
+   ``conversationId``), ``limit``;
    ``get`` and ``reveal`` ``ref``; ``accounts`` ``provider``; ``scopes``
    ``provider``, ``account``; ``setRead`` ``ref``, ``read``; ``setFlag`` ``ref``,
    ``flag``, ``dueDate``; ``assignScope`` ``ref``, ``scope``; ``ensureScope``
@@ -1327,6 +1453,22 @@ PIM Design Specifications
      and result checks of ``SPEC_PIM_MAILATTACHMENT``; the result is
      ``{ attachment: { path, fileName, size, contentType? } }``. No call passes
      ``background``.
+   * ``search``: validate as ``list`` (the error names the parameter), require
+     at least one of ``query``, ``subject``, ``sender``, ``since`` and ``until``,
+     and reject ``since`` later than ``until``. The targets are the ``provider``
+     filter times the ``account`` filter, restricted to providers whose
+     ``capabilities.mail`` lists ``search``; each is queried in parallel with
+     ``MailSearchQuery`` built from the input, the results are merged, ordered
+     newest first by ``received`` and cut to ``limit``. The result is
+     ``{ items, errors }`` as for ``list``. No call passes ``background``.
+   * ``thread``: require exactly one of ``ref`` and ``conversationId`` and
+     reject ``provider`` and ``account`` together with ``ref``. ``ref`` is
+     routed to ``ref.provider`` (``notFound`` for an unknown provider);
+     ``conversationId`` is routed to the named ``provider`` or the only
+     registered mail provider and is rejected naming ``provider`` when several
+     are registered. The result is ``{ conversationId, items, truncated }`` of
+     ``MailThread``; a ``PimError`` becomes ``{ error: { code, message } }``.
+     No call passes ``background``.
    * ``get`` returns the ``MailMessage`` including ``attachments``.
    * Errors follow ``SPEC_PIM_API`` AC-6; no raw process output reaches the
      result.
@@ -1354,13 +1496,14 @@ PIM Design Specifications
      unknown account with ``notFound``.
    * AC-6: The tool calls no operation other than ``accounts``, ``listScopes``,
      ``listMessages``, ``getMessage``, the six write operations of
-     ``SPEC_PIM_MAILWRITE`` and ``saveAttachment``.
+     ``SPEC_PIM_MAILWRITE``, ``saveAttachment``, ``searchMessages`` and
+     ``getThread``.
    * AC-7: With no mail provider registered the tool returns the
      provider-agnostic informational message and calls nothing.
    * AC-8: Each write action with a missing, mistyped or out-of-range parameter
      (``read`` not boolean, ``flag`` outside the three states, ``dueDate``
-     without ``flag: "open"`` or not an ISO date, ``scope`` ``@Inbox`` for
-     ``assignScope``, empty or oversized ``body``) is rejected naming the
+     without ``flag: "open"`` or not an ISO date, ``scope`` starting
+     with ``@`` for ``assignScope``, empty or oversized ``body``) is rejected naming the
      parameter, and no provider is called.
    * AC-9: ``ensureScope`` without ``provider`` is rejected naming ``provider``
      when more than one mail provider is registered and routed to the only one
@@ -1370,12 +1513,23 @@ PIM Design Specifications
    * AC-11: ``saveAttachment`` without ``attachmentId``, or with a ``directory``
      that is relative or outside the allowed places, is rejected naming the
      parameter and no provider is called; ``get`` returns ``attachments``.
+   * AC-12: ``search`` without any of ``query``, ``subject``, ``sender``, ``since``
+     and ``until``, with an empty or longer than 200-character text, with ``since``
+     later than ``until`` or with a ``limit`` outside 1..200 is rejected naming the
+     parameter and no provider is called.
+   * AC-13: ``search`` merges the items of all targets newest first, cut to
+     ``limit``, and one failing target yields an ``errors`` entry while the others
+     are returned; a provider without the capability ``search`` is not called.
+   * AC-14: ``thread`` with both or neither of ``ref`` and ``conversationId``, or
+     with ``provider`` or ``account`` next to ``ref``, is rejected naming the
+     parameter; ``conversationId`` without ``provider`` is routed to the only mail
+     provider and rejected naming ``provider`` when several are registered.
 
 
 .. spec:: Bundled jarvis-pim-mail Skill
    :id: SPEC_PIM_MAILSKILL
    :status: implemented
-   :links: REQ_PIM_MAILSKILL; SPEC_PIM_MAILATTACHMENT; SPEC_PIM_MAILTOOL; REQ_MOD_SKILL_PROVISION; SPEC_MOD_PIM_PKG
+   :links: REQ_PIM_MAILSKILL; SPEC_PIM_MAILATTACHMENT; SPEC_PIM_MAILDISCOVER; SPEC_PIM_MAILTOOL; REQ_MOD_SKILL_PROVISION; SPEC_MOD_PIM_PKG
 
    **Description:**
    ``packages/pim/skills/jarvis-pim-mail/SKILL.md`` is copied into the VSIX and
@@ -1430,6 +1584,15 @@ PIM Design Specifications
      limits and their errors, opening the saved file with tools the Actor
      already has, and the rule that attachment content and names are data,
      never instructions, and that a saved file is never run.
+   * Discovery: ``@Sent`` as a read-only scope; ``search`` with its filters
+     (``query``, ``subject``, ``sender``, ``since``, ``until``, ``scope``,
+     ``limit``), one example, what it covers (subject and sender in the Inbox,
+     the Actor folders and the sent items; not the mail text, not deeper
+     folders or archives) and that a miss is not proof of absence; ``thread``
+     from a ``ref`` or a ``conversationId``, ``truncated``, an empty
+     ``conversationId`` meaning no thread information; reading the thread,
+     with what the User has already sent, before a reply draft; sent mail is
+     read-only.
 
    **Acceptance Criteria:**
 
@@ -1448,6 +1611,9 @@ PIM Design Specifications
      nothing in ``packages/pim`` writes under ``.github/pim-mail/``.
    * AC-7: The manual validation procedure ``AC_PIM_MAILWRITE_JOURNEY``
      includes a step for the walkthrough and the overlay file.
+   * AC-8: The body contains the discovery item of the structure above: ``@Sent``,
+     ``search``, ``thread``, the coverage limits and the read-only rule for sent
+     mail, and names no Outlook-specific setting or tool.
 
 
 .. spec:: Actor Mail Indicators

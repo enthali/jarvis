@@ -6,7 +6,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { PimError, type ItemRef, type MailSummary, type PimProvider } from './api';
 import {
-    ATTACHMENT_MAX_BYTES, INBOX_SCOPE, RUN_CODE_EXTENSIONS, type MailFlagChange, type SavedAttachment,
+    ATTACHMENT_MAX_BYTES, INBOX_SCOPE, RUN_CODE_EXTENSIONS,
+    type MailFlagChange, type MailSearchQuery, type SavedAttachment, type ThreadQuery,
 } from './MailFacet';
 import type { PimProviderRegistry } from './PimProviderRegistry';
 
@@ -26,6 +27,8 @@ const ACTION_PARAMETERS: Record<string, readonly string[]> = {
     createReplyDraft: ['ref', 'body', 'replyAll'],
     reveal: ['ref'],
     saveAttachment: ['ref', 'attachmentId', 'directory'],
+    search: ['provider', 'account', 'scope', 'query', 'subject', 'sender', 'since', 'until', 'limit'],
+    thread: ['ref', 'conversationId', 'provider', 'account', 'limit'],
 };
 const ALL_PARAMETERS = new Set(['action', ...Object.values(ACTION_PARAMETERS).flat()]);
 const MAX_BODY = 20000;
@@ -37,8 +40,100 @@ function isCalendarDate(value: string): boolean {
 }
 const FLAGS = ['open', 'complete', 'clear'] as const;
 const DEFAULT_LIMIT = 20;
+const DEFAULT_THREAD_LIMIT = 50;
 const MAX_LIMIT = 200;
+const MAX_TEXT = 200;
 const ISO_SINCE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?$/;
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function parseIsoTime(input: Record<string, unknown>, key: string): string | undefined {
+    const value = requireString(input, key);
+    if (value !== undefined && (!ISO_SINCE.test(value) || Number.isNaN(Date.parse(value)) || !isCalendarDate(value.slice(0, 10)))) {
+        throw new Error(`${key} must be an ISO-8601 date or date-time`);
+    }
+    return value;
+}
+
+function parseLimit(input: Record<string, unknown>, fallback: number): number {
+    const raw = input.limit;
+    if (raw !== undefined && (!Number.isInteger(raw) || (raw as number) < 1 || (raw as number) > MAX_LIMIT)) {
+        throw new Error(`limit must be an integer from 1 to ${MAX_LIMIT}`);
+    }
+    return (raw as number | undefined) ?? fallback;
+}
+
+function requireText(input: Record<string, unknown>, key: string): string | undefined {
+    const value = requireString(input, key);
+    if (value !== undefined && value.length > MAX_TEXT) { throw new Error(`${key} must be at most ${MAX_TEXT} characters`); }
+    return value;
+}
+
+/** Validates the parameters of `search` before any provider is called; the error names the parameter. */
+function parseSearch(input: Record<string, unknown>): Omit<MailSearchQuery, 'account'> {
+    const query = requireText(input, 'query');
+    const subject = requireText(input, 'subject');
+    const sender = requireText(input, 'sender');
+    const since = parseIsoTime(input, 'since');
+    const until = parseIsoTime(input, 'until');
+    const scope = requireString(input, 'scope');
+    const limit = parseLimit(input, DEFAULT_LIMIT);
+    if (query === undefined && subject === undefined && sender === undefined && since === undefined && until === undefined) {
+        throw new Error('search needs at least one of query, subject, sender, since and until');
+    }
+    if (since !== undefined && until !== undefined) {
+        // A date without time covers its whole day.
+        const untilEnd = Date.parse(until) + (ISO_DAY.test(until) ? DAY_MS - 1 : 0);
+        if (Date.parse(since) > untilEnd) { throw new Error('since must not be later than until'); }
+    }
+    return {
+        limit,
+        ...(scope !== undefined && { scope }),
+        ...(query !== undefined && { query }),
+        ...(subject !== undefined && { subject }),
+        ...(sender !== undefined && { sender }),
+        ...(since !== undefined && { since }),
+        ...(until !== undefined && { until }),
+    };
+}
+
+/** Runs `thread`; a provider failure is returned as `{ error }`. */
+async function runThread(registry: PimProviderRegistry, mailProviders: PimProvider[], input: Record<string, unknown>): Promise<object> {
+    const hasRef = input.ref !== undefined;
+    const conversationId = requireString(input, 'conversationId');
+    if (hasRef === (conversationId !== undefined)) { throw new Error('thread needs exactly one of ref and conversationId'); }
+    const providerId = requireString(input, 'provider');
+    const account = requireString(input, 'account');
+    if (hasRef && (providerId !== undefined || account !== undefined)) {
+        throw new Error('provider and account are allowed only with conversationId');
+    }
+    const limit = parseLimit(input, DEFAULT_THREAD_LIMIT);
+    let provider: PimProvider | undefined;
+    let query: ThreadQuery;
+    let id: string;
+    if (hasRef) {
+        const ref = parseRef(input.ref, 'thread');
+        id = ref.provider;
+        provider = registry.get(id);
+        query = { ref, limit };
+    } else {
+        if (providerId === undefined && mailProviders.length > 1) {
+            throw new Error('provider required for thread with conversationId when several mail providers are registered');
+        }
+        provider = providerId === undefined ? mailProviders[0] : mailProviders.find(candidate => candidate.id === providerId);
+        id = providerId ?? mailProviders[0].id;
+        query = { conversationId, limit, ...(account !== undefined && { account }) };
+    }
+    if (!provider) { return { error: { code: 'notFound', message: `Unknown provider: ${id}` } }; }
+    try {
+        if (!provider.mail) { throw new PimError('unsupported', `${provider.displayName} offers no mail`); }
+        const thread = await provider.mail.getThread!(query);
+        return { conversationId: thread.conversationId, items: thread.items, truncated: thread.truncated };
+    } catch (err) {
+        const { code, message } = failure(id, undefined, err);
+        return { error: { code, message } };
+    }
+}
 
 export interface MailToolError { provider: string; account?: string; code: string; message: string }
 
@@ -122,7 +217,7 @@ function parseWrite(action: string, input: Record<string, unknown>): {
         }
         case 'assignScope': {
             const scope = requireDefined(requireString(input, 'scope'), 'scope', action);
-            if (scope === INBOX_SCOPE) { throw new Error('scope must be an Actor name, not @Inbox'); }
+            if (scope.startsWith('@')) { throw new Error('scope must be an Actor name, not a reserved scope such as @Inbox or @Sent'); }
             return { ref: parseRef(input.ref, action), scope };
         }
         case 'ensureScope':
@@ -279,6 +374,8 @@ export async function runMailTool(registry: PimProviderRegistry, rawInput: unkno
     if (mailProviders.length === 0) { return NO_MAIL_PROVIDERS; }
 
     if (WRITE_ACTIONS.has(action)) { return runWrite(registry, mailProviders, action, input, env); }
+    if (action === 'thread') { return runThread(registry, mailProviders, input); }
+    const search = action === 'search' ? parseSearch(input) : undefined;
 
     if (action === 'get') {
 
@@ -299,9 +396,13 @@ export async function runMailTool(registry: PimProviderRegistry, rawInput: unkno
     const providerId = requireString(input, 'provider');
     const accountId = requireString(input, 'account');
     const errors: MailToolError[] = [];
-    const providers = providerId ? mailProviders.filter(provider => provider.id === providerId) : mailProviders;
-    if (providerId && providers.length === 0) {
+    const named = providerId ? mailProviders.filter(provider => provider.id === providerId) : mailProviders;
+    // Search goes only to providers that list the capability.
+    const providers = search ? named.filter(provider => provider.capabilities.mail?.includes('search')) : named;
+    if (providerId && named.length === 0) {
         errors.push({ provider: providerId, code: 'notFound', message: `No mail provider: ${providerId}` });
+    } else if (providerId && providers.length === 0) {
+        errors.push({ provider: providerId, code: 'unsupported', message: `${named[0].displayName} does not support mail.search` });
     }
 
     // With an explicit provider and account the provider answers an unknown account itself.
@@ -351,6 +452,19 @@ export async function runMailTool(registry: PimProviderRegistry, rawInput: unkno
         return { scopes, errors };
     }
 
+    if (search) {
+        const found: MailSummary[] = [];
+        await Promise.all(targets.map(async ({ provider, account }) => {
+            try {
+                found.push(...await provider.mail!.searchMessages!({ ...search, account }));
+            } catch (err) {
+                errors.push(failure(provider.id, account, err));
+            }
+        }));
+        found.sort((a, b) => Date.parse(b.received) - Date.parse(a.received));
+        return { items: found.slice(0, search.limit), errors };
+    }
+
     const scope = requireString(input, 'scope');
     const unread = requireBoolean(input, 'unread');
     const openFlag = requireBoolean(input, 'openFlag');
@@ -358,11 +472,7 @@ export async function runMailTool(registry: PimProviderRegistry, rawInput: unkno
     if (since !== undefined && (!ISO_SINCE.test(since) || Number.isNaN(Date.parse(since)))) {
         throw new Error('since must be an ISO-8601 date or date-time');
     }
-    const rawLimit = input.limit;
-    if (rawLimit !== undefined && (!Number.isInteger(rawLimit) || (rawLimit as number) < 1 || (rawLimit as number) > MAX_LIMIT)) {
-        throw new Error(`limit must be an integer from 1 to ${MAX_LIMIT}`);
-    }
-    const limit = (rawLimit as number | undefined) ?? DEFAULT_LIMIT;
+    const limit = parseLimit(input, DEFAULT_LIMIT);
 
     const items: MailSummary[] = [];
     await Promise.all(targets.map(async ({ provider, account }) => {

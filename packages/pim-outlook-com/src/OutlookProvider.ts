@@ -26,7 +26,7 @@ export function createOutlookProvider(enabled: EnabledFacets, log: Log): PimProv
         ...(enabled.mail ? { mail: [
             'list', 'get', 'scopes', 'scopeStatus',
             'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal',
-            'saveAttachment',
+            'saveAttachment', 'search', 'thread',
         ] as const } : {}),
         ...(enabled.tasks ? { tasks: ['read', 'create', 'update', 'delete'] as const } : {}),
         ...(enabled.categories ? { categories: ['read', 'set', 'delete', 'rename'] as const } : {}),
@@ -49,6 +49,8 @@ export function createOutlookProvider(enabled: EnabledFacets, log: Log): PimProv
                 createReplyDraft: (ref, params, options) => mailFacet.createReplyDraft(ref, params, options),
                 reveal: (ref, options) => mailFacet.reveal(ref, options),
                 saveAttachment: (ref, params, options) => mailFacet.saveAttachment(ref, params, options),
+                searchMessages: (query, options) => mailFacet.searchMessages(query, options),
+                getThread: (query, options) => mailFacet.getThread(query, options),
             },
         } : {}),
         ...(enabled.tasks ? { tasks: new OutlookTaskProvider(log as never) } : {}),

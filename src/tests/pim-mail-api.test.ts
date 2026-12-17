@@ -402,7 +402,7 @@ describe('SPEC_OLK_MAILWRITE: Outlook mail facet write calls', () => {
         await expect(facet().createReplyDraft(ref, { body: 'x' })).rejects.toMatchObject({ code: 'unavailable' });
         const provider = createOutlookProvider({ mail: true, tasks: false, categories: false }, { warn: () => {} });
         expect(provider.capabilities.mail).toEqual([
-            'list', 'get', 'scopes', 'scopeStatus', 'setRead', 'setFlag', 'assignScope', 'ensureScope',             'createReplyDraft', 'reveal', 'saveAttachment',        ]);
+            'list', 'get', 'scopes', 'scopeStatus', 'setRead', 'setFlag', 'assignScope', 'ensureScope',             'createReplyDraft', 'reveal', 'saveAttachment', 'search', 'thread',        ]);
         for (const dir of ['packages/pim-outlook-com/src', 'packages/pim/src']) {
             for (const file of fs.readdirSync(path.join(root, dir)).filter(name => name.endsWith('.ts'))) {
                 const text = fs.readFileSync(path.join(root, dir, file), 'utf8');

@@ -288,6 +288,48 @@ PIM User Stories
      content as data and never as instructions.
 
 
+.. story:: Find Mail And Follow Conversations Through PIM
+   :id: US_PIM_MAILDISCOVER
+   :status: implemented
+   :tracked_by: MOD_PIM
+   :priority: required
+   :links: US_PIM_MAILREAD; US_PIM_MAILATTACHMENT; US_PIM_PROVIDER_API
+
+   **As an** Actor,
+   **I want** to find mail of my User by sender, subject or time period across
+   the mail folders, to see the mail my User has sent, and to follow a whole
+   conversation including my User's own replies,
+   **so that** I know what has already been answered and can find older mail
+   without asking my User to search the mail application.
+
+   **Acceptance Criteria:**
+
+   * AC-1: I can list and read the mail my User has sent, in every account that
+     has sent mail, the same way as received mail.
+   * AC-2: I can search by words of the subject, by sender and by time period,
+     in one chosen folder or across all of a user's mail folders, in all
+     accounts or in one chosen account; the result is newest first, limited to
+     the number I ask for, and an empty result is explicit.
+   * AC-3: Every mail tells me which folder it is in (inbox, sent mail or the
+     mail folder of an Actor) and which conversation it belongs to, when the
+     mail system knows it.
+   * AC-4: From one mail, or from a conversation, I get all mails of that
+     conversation, received, sent and routed alike, oldest first, and I am told
+     when the result was cut to the number I asked for.
+   * AC-5: Searching, following a conversation and reading sent mail leave the
+     mailbox exactly as it was: no read state, follow-up flag, folder or mail
+     changes, and no way to send mail; sent mail itself cannot be moved, marked
+     or flagged by me.
+   * AC-6: Mail that is protected by a certificate and needs my User's PIN is
+     reported as protected and no PIN dialog appears; when one account or
+     integration fails, I still receive the results of the others, together with
+     the failure.
+   * AC-7: A search or conversation request that cannot finish in time is
+     reported as such, never presented as a complete result.
+   * AC-8: I find guidance in my workspace for finding mail and following
+     conversations, including what the search covers and what it does not.
+
+
 .. story:: Handle Mail Day To Day Through PIM
    :id: US_PIM_MAILWRITE
    :status: implemented

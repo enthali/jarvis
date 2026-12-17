@@ -2,6 +2,7 @@
 
 EXPERIMENTAL — supplies classic Outlook COM category, task, and mail
 providers to Jarvis PIM: Actor mail indicators and mail handling (read,
+search subject/sender, read conversations and `@Sent` items read-only,
 save attachments read-only without executing them, flag, file, reply drafts;
 never send or delete) for the `#jarvis_pim_mail` tool.
 

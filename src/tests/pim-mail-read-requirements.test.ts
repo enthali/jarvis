@@ -229,11 +229,11 @@ describe('REQ_PIM_MAILTOOL AC-10 / REQ_PIM_API AC-1: manifest and API shape', ()
         expect(tool.modelDescription).toContain('jarvis-pim-mail');
         expect(tool.inputSchema.additionalProperties).toBe(false);
         expect(tool.inputSchema.properties.action.enum).toEqual([
-            'list', 'get', 'accounts', 'scopes', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal', 'saveAttachment',
+            'list', 'get', 'accounts', 'scopes', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal', 'saveAttachment', 'search', 'thread',
         ]);
         expect(tool.inputSchema.required).toContain('action');
         expect(Object.keys(tool.inputSchema.properties).sort()).toEqual([
-            'account', 'action', 'attachmentId', 'body', 'directory', 'dryRun', 'dueDate', 'flag', 'limit', 'openFlag', 'provider', 'read', 'ref', 'replyAll', 'scope', 'since', 'unread',
+            'account', 'action', 'attachmentId', 'body', 'conversationId', 'directory', 'dryRun', 'dueDate', 'flag', 'limit', 'openFlag', 'provider', 'query', 'read', 'ref', 'replyAll', 'scope', 'sender', 'since', 'subject', 'unread', 'until',
         ]);
         expect(tool.inputSchema.properties.limit).toMatchObject({ minimum: 1, maximum: 200 });
     });
@@ -357,7 +357,7 @@ describe('REQ_OLK_MAILREAD: process contract of the Outlook facet', () => {
         const [listCall, getCall] = ps().map(c => c[1][2]);
         expect(listCall).toContain('Summary $it $store $false');
         expect(listCall).not.toContain('Summary $it $store $true');
-        expect(listCall).toMatch(/\$items\.Sort\('\[ReceivedTime\]', \$true\)/);
+        expect(listCall).toMatch(/\$items\.Sort\('\[' \+ \$field \+ '\]', \$true\)/);
         expect(listCall).toMatch(/\$kept -ge \$limit\) \{ break \}/);
         expect(getCall).toContain('Summary $item $store $true');
     });
@@ -368,7 +368,8 @@ describe('REQ_OLK_MAILREAD: process contract of the Outlook facet', () => {
         await facet().getMessage({ provider: 'outlook', account: 'S', id: 'm:1' }).catch(() => undefined);
         const script = ps()[0][1][2];
         expect(script).not.toMatch(/Folders\s*\|\s*.*Recurse|\.Folders\.Item\([^)]*\)\.Folders/);
-        expect(script).toMatch(/Folders \$inbox \$null/);
+        expect(script).toMatch(/ScopeSet \$store/);
+        expect(script).toMatch(/function ScopeSet[^}]*Folders \(InboxOf \$store\) \$null/);
     });
 
     it('AC-6/AC-7: a protected mail lists with needsUserInteraction and no preview; get returns an empty body; a completed flag is never open', async () => {

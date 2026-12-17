@@ -411,7 +411,7 @@ Outlook Design Specifications
 .. spec:: Outlook Mail Read Facet (COM Bridge)
    :id: SPEC_OLK_MAILREAD
    :status: implemented
-   :links: SPEC_OLK_MAILATTACHMENT; REQ_OLK_MAILREAD; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_API; SPEC_OLK_ACTORMAIL; SPEC_OLK_SETTINGS; SPEC_OLK_MAILWRITE; SPEC_OLK_WORKER
+   :links: SPEC_OLK_MAILATTACHMENT; SPEC_OLK_MAILDISCOVER; REQ_OLK_MAILREAD; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_API; SPEC_OLK_ACTORMAIL; SPEC_OLK_SETTINGS; SPEC_OLK_MAILWRITE; SPEC_OLK_WORKER
 
    **Description:**
    File ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` implements
@@ -448,15 +448,17 @@ Outlook Design Specifications
      ``displayName`` the store display name. Stores without an Inbox are skipped.
    * ``@Inbox`` is ``store.GetDefaultFolder(6)``; any other scope is
      ``Inbox.Folders[name]`` (exact name, case-insensitive as Outlook matches it).
-     ``listScopes`` returns ``@Inbox`` plus every direct child folder name.
+     ``listScopes`` returns ``@Inbox``, ``@Sent`` when the store has a Sent
+     Items folder (``store.GetDefaultFolder(5)``, never a localized name;
+     ``SPEC_OLK_MAILDISCOVER``) and every direct child folder name.
 
    **Item reference:**
 
    * ``ItemRef.id`` is ``m:<Message-ID>`` when ``PR_INTERNET_MESSAGE_ID``
      (``http://schemas.microsoft.com/mapi/proptag/0x1035001F``) exists, else
      ``e:<EntryID>``; ``ItemRef.account`` carries the ``StoreID``.
-   * ``m:`` is resolved with a DASL filter on the Inbox and its direct child
-     folders of that store, single quotes doubled; ``e:`` with
+   * ``m:`` is resolved with a DASL filter on the Inbox, its direct child
+     folders and the Sent Items folder of that store, single quotes doubled; ``e:`` with
      ``GetItemFromID(EntryID, StoreID)``. A miss rejects with ``staleRef``.
 
    **Query:**
@@ -478,6 +480,8 @@ Outlook Design Specifications
    * ``getMessage`` records ``UnRead`` before opening the item and writes it back
      when it changed; no other property is written. It also returns
      ``attachments`` from the ``Attachments`` collection (``SPEC_OLK_MAILATTACHMENT``).
+   * Every summary also carries ``conversationId`` and ``scope``
+     (``SPEC_OLK_MAILDISCOVER``).
    * The sender SMTP address comes from ``Sender.GetExchangeUser().PrimarySmtpAddress``
      for Exchange senders and from ``SenderEmailAddress`` otherwise; recipients
      likewise through ``Recipients``. Timestamps use ``ToString('o')`` of the local time.
@@ -498,6 +502,118 @@ Outlook Design Specifications
      rejects with ``unavailable`` and Outlook stays closed.
    * AC-6: On a non-Windows platform every operation rejects with
      ``unavailable``.
+
+
+.. spec:: Outlook Mail Discovery (COM Bridge)
+   :id: SPEC_OLK_MAILDISCOVER
+   :status: implemented
+   :links: REQ_OLK_MAILDISCOVER; REQ_PIM_MAILDISCOVER; SPEC_PIM_MAILDISCOVER; SPEC_OLK_MAILREAD; SPEC_OLK_MAILWRITE; SPEC_PIM_API
+
+   **Description:**
+   ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` implements
+   ``searchMessages`` and ``getThread`` of ``SPEC_PIM_MAILDISCOVER``, the scope
+   ``@Sent`` and the summary fields ``conversationId`` and ``scope``, and lists
+   ``search`` and ``thread`` in ``capabilities.mail`` of provider ``outlook``.
+   Execution, Outlook attach and start, item references, the S/MIME pre-check and
+   error mapping are those of ``SPEC_OLK_MAILREAD``; the time limit is 60 000 ms
+   for ``searchMessages`` and ``getThread``.
+
+   **Scope set:** per store, the default Inbox (``GetDefaultFolder(6)``), its direct
+   child folders and the Sent Items folder (``GetDefaultFolder(5)``, when it
+   exists). A mail moves into the set only by living in one of these folders:
+   ``ItemRef`` resolution (``SPEC_OLK_MAILREAD``), ``searchMessages`` and
+   ``getThread`` use this set and no other folder. ``listMessages`` without
+   ``scope`` keeps covering the Inbox and its direct child folders only.
+
+   **Summary fields:** ``received`` is ``SentOn`` for an item of the Sent Items
+   folder and ``ReceivedTime`` otherwise; ordering and the time filters use the
+   same value. ``conversationId`` is ``ConversationID`` of the item, omitted when
+   empty. ``scope`` is ``@Inbox`` for the Inbox, ``@Sent`` for the Sent Items
+   folder and the folder name for a direct child of the Inbox.
+
+   **``searchMessages``:**
+
+   * For each folder of the target (the one folder of ``scope``, or the scope
+     set), restrict ``folder.Items`` with a DASL filter (``@SQL=``) on the message
+     class (``IPM.Note`` family), on the text filters and on the time bounds, then
+     sort by the summary time descending and stop once ``limit`` mails that pass
+     the check below are collected. Texts reach the script in
+     ``env.JARVIS_PIM_INPUT``; single quotes in a DASL literal are doubled.
+   * Text filters: ``subject`` uses ``urn:schemas:httpmail:subject``, ``sender``
+     uses ``urn:schemas:httpmail:fromname`` or ``urn:schemas:httpmail:fromemail``,
+     ``query`` is the OR of the two; given filters are joined with AND. Because
+     DASL ``LIKE`` gives ``%`` and ``_`` a meaning, every candidate is re-checked
+     in the script with a case-insensitive ordinal ``Contains`` on ``Subject``,
+     ``SenderName`` and ``SenderEmailAddress`` and dropped when it fails, so the
+     input is plain text. The mail text is read only for ``preview``.
+   * The merged result of the folders is cut to ``limit``. S/MIME mails are
+     reported as in ``SPEC_OLK_MAILREAD`` (status ``needsUserInteraction``, empty
+     preview, item not opened).
+   * Live findings: an Exchange-internal sender stores an X.500 address, so a
+     DASL filter on a full SMTP address found nothing. The provider therefore uses
+     DASL only to narrow a text without ``@``, re-checks every candidate as plain
+     text over subject, sender name, raw sender address and resolved SMTP address,
+     and applies the time bounds in the sort loop on the summary time instead of a
+     DASL date literal. Residual (coverage limit, named in the skill): a text
+     without ``@`` that occurs only in the SMTP address of such a sender is
+     narrowed away.
+
+   **``getThread``:**
+
+   1. Resolve the start item: ``ref`` as in ``SPEC_OLK_MAILREAD`` (including the
+      Sent Items folder), ``MessageClass`` checked first (``IPM.Note.SMIME*``
+      rejects with ``needsUserInteraction`` before opening); ``conversationId`` by
+      comparing ``ConversationID`` of the newest 1500 items of each folder of the
+      scope set of the account (a DASL ``Find`` on ``PR_CONVERSATION_ID`` never
+      matched on live Outlook), first hit; no hit rejects with ``notFound``, so a
+      conversation whose mails are all older than that window is not found by
+      ``conversationId`` (a ``ref`` start has no such limit).
+   2. Record ``UnRead``, call ``GetConversation()`` on the item; ``Nothing`` or an
+      empty ``ConversationID`` returns the start mail alone with
+      ``conversationId: ''``.
+   3. ``Conversation.GetTable()`` lists the mails of the conversation; keep rows
+      whose parent folder is a folder of the scope set, sort by the summary time,
+      keep the newest ``limit`` and report ``truncated`` when rows were cut.
+   4. Build the summaries as ``listMessages`` does (S/MIME mails listed without
+      being opened), order oldest first, restore ``UnRead`` of any item that was
+      opened and changed, and return ``{ conversationId, items, truncated }``.
+
+   Live Outlook confirmed that ``GetTable`` reaches the Sent Items folder; the
+   Developer records the other live findings in the Contract. The observable
+   behavior of ``SPEC_PIM_MAILDISCOVER`` stays as specified.
+
+   Diagnostics log operation, outcome, folder and item counts and elapsed time at
+   Debug level, never subjects, addresses, texts or ``conversationId`` values.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``listScopes`` of a store with a Sent Items folder includes ``@Sent``;
+     ``listMessages`` with ``scope: '@Sent'`` returns its mails with ``received``
+     equal to the sent time and ``scope: '@Sent'``; a store without one lists no
+     ``@Sent`` and returns ``[]`` for it.
+   * AC-2: `getMessage` resolves the `ref` of a sent mail. A `ref` resolves
+     by its `EntryID` in any folder of the store, as before this Change, so a
+     Drafts-folder `ref` from `createReplyDraft` still works for `reveal`;
+     the scope set limits only `searchMessages` and `getThread` discovery. A
+     `ref` that does not resolve rejects with `staleRef`.
+   * AC-3: ``searchMessages`` with ``subject`` ``a'b`` and with ``sender`` ``100%``
+     finds only mails that contain exactly that text, no input value appears in
+     the script text, and the result is newest first and at most ``limit``.
+   * AC-4: ``searchMessages`` without ``scope`` returns mails of the Inbox, of an
+     Actor folder and of the Sent Items folder; a mail of another folder is not
+     returned.
+   * AC-5: ``getThread`` of a mail with replies in the Inbox, an Actor folder and
+     the Sent Items folder returns all of them oldest first and none from other
+     folders; with ``limit`` below the count it returns the newest ones and
+     ``truncated: true``.
+   * AC-6: ``getThread`` of an S/MIME mail rejects with ``needsUserInteraction``
+     without opening it; an S/MIME member of a thread is listed with
+     ``needsUserInteraction`` and an empty preview.
+   * AC-7: After ``searchMessages`` and ``getThread`` every mail touched has its
+     ``UnRead``, flag and folder as before; the script contains no ``Send``,
+     ``Delete``, ``Move`` or ``Display`` call.
+   * AC-8: On a non-Windows platform, and with ``background: true`` and no running
+     Outlook, both operations reject with ``unavailable``.
 
 
 .. spec:: Outlook COM Persistent Worker
@@ -593,10 +709,11 @@ Outlook Design Specifications
      ``unavailable``, never hangs.
 
 
+
 .. spec:: Outlook Mail Write Operations (COM Bridge)
    :id: SPEC_OLK_MAILWRITE
    :status: implemented
-   :links: REQ_OLK_MAILWRITE; REQ_PIM_MAILWRITE; SPEC_PIM_MAILWRITE; SPEC_OLK_MAILREAD; SPEC_PIM_API
+   :links: REQ_OLK_MAILWRITE; REQ_PIM_MAILWRITE; SPEC_PIM_MAILWRITE; SPEC_OLK_MAILREAD; SPEC_OLK_MAILDISCOVER; SPEC_PIM_API
 
    **Description:**
    ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` implements the write
@@ -631,13 +748,17 @@ Outlook Design Specifications
      The Developer verifies each against live Outlook and records deviations
      in the Contract.
    * ``assignScope``: resolves the target as ``Inbox.Folders[scope]`` of the
-     store of the item (never creating it; missing: ``notFound``; ``@Inbox``:
-     ``unsupported``), calls ``Move(target)`` on the item and, because the move
+     store of the item (never creating it; missing: ``notFound``; ``@Inbox`` and
+     ``@Sent``: ``unsupported``), calls ``Move(target)`` on the item and, because the move
      changes the ``EntryID``, builds the returned ``ref`` from the moved item
      (``m:<Message-ID>`` where present, else ``e:<new EntryID>``) and reads the
      state back from it. A "message has been changed" COM error is retried up
      to three times with a pause of about 500 ms, then rejects with
      ``unavailable``. An item already in the target folder is returned as is.
+   * ``setRead``, ``setFlag`` and ``assignScope`` first compare the folder of the
+     item with the Sent Items folder of its store (by ``EntryID`` of the folder)
+     and reject a mail of the Sent Items folder with ``unsupported`` before
+     opening it for change.
    * ``ensureScope``: finds ``Inbox.Folders[scope]``; when missing and not
      ``dryRun``, ``Folders.Add(scope, olFolderInbox-type mail folder)``; the
      result reports ``exists`` (before) and ``created``. ``account`` defaults to
@@ -664,7 +785,7 @@ Outlook Design Specifications
    * AC-2: A write whose read-back differs from the request rejects with
      ``unavailable``; no write returns success without the read-back.
    * AC-3: ``assignScope`` returns a ``ref`` that resolves to the moved mail in
-     the target folder, refuses ``@Inbox``, does not create a missing folder and
+     the target folder, refuses ``@Inbox`` and ``@Sent``, does not create a missing folder and
      retries a "message has been changed" conflict at most three times.
    * AC-4: ``ensureScope`` creates a missing folder directly under the default
      Inbox once and reports ``created: true``; a second call reports
@@ -677,6 +798,9 @@ Outlook Design Specifications
    * AC-7: No input value, including the reply text, appears in the script text.
    * AC-8: On a non-Windows platform, and with ``background: true`` and no
      running Outlook, every write operation rejects with ``unavailable``.
+   * AC-9: ``setRead``, ``setFlag`` and ``assignScope`` on a mail of the Sent
+     Items folder reject with ``unsupported`` and the mail keeps ``UnRead``, flag
+     and folder.
 
 
 .. spec:: Outlook Mail Attachments (COM Bridge)
