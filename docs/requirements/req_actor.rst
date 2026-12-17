@@ -1053,3 +1053,35 @@ Actor Requirements
        ``provisionModuleAssets`` wiring and reserving the name ``skills`` in
        Actor creation and scanning (``REQ_ACTOR_CREATETOOL`` AC-5).
 
+.. req:: Actor Memory Outcome Learning And Consolidation
+   :id: REQ_ACTOR_MEMORYLEARNING
+   :status: implemented
+   :priority: optional
+   :links: US_ACTOR_MEMORYLEARNING; REQ_MOD_ACTORRULES
+
+   **Description:**
+   The bundled Core memory rule file ``jarvis-actor.memory.instructions.md``
+   SHALL carry two additional rules that steer what an Actor keeps in its
+   memory: one that keeps the decision-level insight of an outcome, and one that
+   consolidates superseded or generalized entries. The change is limited to
+   the content of that file and the checks that guard it. It adds no workflow,
+   tool, setting, command, UI or runtime behavior, and the existing rules of
+   the file stay unchanged.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``packages/core/assets/instructions/jarvis-actor.memory.instructions.md``
+     SHALL contain, as bullets after the existing eight, the outcome-learning
+     rule (identify which decision would have produced a better outcome, why,
+     and under which conditions it applies; preserve actionable insights that
+     improve future decisions, not descriptions of what went wrong) and the
+     consolidation rule (when new learning supersedes or generalizes existing
+     knowledge, consolidate the affected entries into the simplest actionable
+     guidance), worded as in ``SPEC_ACTOR_MEMORYLEARNING``.
+   * AC-2: The eight existing bullets and the ``applyTo: "**"`` frontmatter SHALL
+     remain unchanged, and ``jarvis-actor.kernel.instructions.md`` and
+     ``jarvis-actor.authoring.instructions.md`` SHALL NOT change.
+   * AC-3: The file SHALL reach workspaces and worktrees through the existing
+     ``provisionModuleAssets`` delivery and opt-out of ``REQ_MOD_ACTORRULES``
+     without change to that mechanism, and the packaged ``jarvis-core`` VSIX
+     SHALL contain the updated file.

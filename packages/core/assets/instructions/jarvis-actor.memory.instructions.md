@@ -11,3 +11,5 @@ applyTo: "**"
 - When extracting, move rather than copy; replace the parent entry with one descriptive link and verify it. Delete obsolete child files and their links.
 - Only the owning actor may modify its own directory; change nothing outside it except under a Contract or on explicit User instruction.
 - Actor-Skills: use private `skills/<name>/SKILL.md` or shared `<actors-folder>/skills/<name>/SKILL.md`, indexed under `## Actor-Skills` in `context.md` as the single source (mirroring frontmatter; duplicate names resolved by the link; observed steps only, no secrets; `.github/skills/` for workspace-wide Copilot skills).
+- Learn from outcomes: identify which decision would have produced a better outcome, why, and under which conditions it applies. Preserve actionable insights that improve future decisions, not descriptions of what went wrong.
+- When new learning supersedes or generalizes existing knowledge, consolidate the affected entries into the simplest actionable guidance.

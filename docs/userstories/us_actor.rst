@@ -502,3 +502,29 @@ Actor User Stories
      may reference documents outside the Actor's own area while an Actor
      modifies only its own area unless acting under an authorized contract or
      explicit user instruction.
+
+.. story:: Actor Memory Learns From Outcomes
+   :id: US_ACTOR_MEMORYLEARNING
+   :status: implemented
+   :tracked_by: MOD_ACTOR
+   :priority: optional
+   :links: US_ACTOR_ACTORS; US_MOD_ACTORRULES
+
+   **As a** Jarvis User,
+   **I want** my Actors to keep, from what happened in their work, the decision
+   that would have gone better and when it applies, and to fold older notes into
+   the simplest guidance when a new insight covers them,
+   **so that** each Actor's memory improves its future decisions instead of
+   growing into a log of past incidents and overlapping rules.
+
+   **Acceptance Criteria:**
+
+   * AC-1: What an Actor keeps from an outcome states which decision would have
+     produced a better result, why, and under which conditions it applies; it is
+     not a description of what went wrong.
+   * AC-2: When a new insight replaces or generalizes what an Actor already
+     knows, the Actor's memory ends with one simple, actionable statement for
+     it instead of several overlapping or outdated entries.
+   * AC-3: Every workspace running Jarvis Actors receives both behaviors with
+     the same automatic delivery and opt-out as the other Actor rules, and
+     Actors need no extra workflow or ceremony to follow them.

@@ -1855,7 +1855,8 @@ Actor Design Specifications
    Update the link, ownership/write-boundary, and Actor-Skills bullets while
    keeping the combined size of
    ``jarvis-actor.{kernel,memory,authoring}.instructions.md`` within the
-   existing ``<= 4,500``-byte cap (``SPEC_MOD_ACTORRULES`` AC-7):
+   ``<= 5,000``-byte cap (``SPEC_MOD_ACTORRULES`` AC-7, raised from 4,500 for
+   ``SPEC_ACTOR_MEMORYLEARNING``):
 
    .. code-block:: markdown
 
@@ -1912,7 +1913,7 @@ Actor Design Specifications
      ``<actors-folder>/skills/<name>/SKILL.md``, ``## Actor-Skills``,
      single-source / link-based duplicate resolution, observed-only/no-secrets,
      and ``.github/skills/``, while the combined byte length of
-     ``kernel + memory + authoring`` stays ``<= 4,500`` bytes.
+     ``kernel + memory + authoring`` stays ``<= 5,000`` bytes.
    * AC-3: ``docs/user guides/core.md`` and ``packages/core/README.md``
      consistently document both private and shared Actor-Skills, the
      single-source ``## Actor-Skills`` index, external links and write
@@ -1925,3 +1926,48 @@ Actor Design Specifications
      top-level ``skills`` directory (case-insensitive) so
      ``<actors-folder>/skills/`` is never discovered as an Actor or worktree
      group.
+
+.. spec:: Actor Memory Outcome Learning And Consolidation
+   :id: SPEC_ACTOR_MEMORYLEARNING
+   :status: implemented
+   :links: REQ_ACTOR_MEMORYLEARNING; SPEC_MOD_ACTORRULES; SPEC_ACTOR_SKILLS
+
+   **Description:**
+   Adds two bullets to the end of the bundled
+   ``packages/core/assets/instructions/jarvis-actor.memory.instructions.md``,
+   after the Actor-Skills bullet, verbatim and in this order:
+
+   .. code-block:: markdown
+
+      - Learn from outcomes: identify which decision would have produced a better outcome, why, and under which conditions it applies. Preserve actionable insights that improve future decisions, not descriptions of what went wrong.
+      - When new learning supersedes or generalizes existing knowledge, consolidate the affected entries into the simplest actionable guidance.
+
+   The two bullets add about 380 bytes. The combined size of
+   ``kernel + memory + authoring`` was 4,391 bytes against a cap of 4,500, so
+   the cap of ``SPEC_MOD_ACTORRULES`` AC-7 and the test that guards it are
+   raised to 5,000 bytes (the alternative of shortening existing rules is out of
+   scope because the eight existing rules stay unchanged). No other file,
+   ``assetProvisioning.ts``, setting, runtime code or add-on package changes;
+   delivery to workspaces and worktrees is the unchanged ``provisionModuleAssets``
+   path of ``SPEC_MOD_ACTORRULES``.
+
+   **Checks:**
+
+   * The existing memory-instruction invariant test is extended with the two
+     bullets (a distinctive phrase of each, e.g. ``Learn from outcomes`` and
+     ``supersedes or generalizes``), and its combined-size assertion is raised
+     from ``4500`` to ``5000``.
+   * A provisioning check confirms the packaged and provisioned copy carries
+     both bullets (the existing provisioning tests already compare the
+     provisioned file with the bundled asset).
+
+   **Acceptance Criteria:**
+
+   * AC-1: The bundled memory instruction file contains both bullets verbatim,
+     after the eight existing bullets, and the eight existing bullets and the
+     ``applyTo: "**"`` frontmatter are byte-identical to before.
+   * AC-2: ``kernel + memory + authoring`` is ``<= 5,000`` bytes, and
+     ``SPEC_MOD_ACTORRULES`` AC-7 and ``SPEC_ACTOR_SKILLS`` state that cap.
+   * AC-3: The kernel and authoring instruction files are unchanged, and the
+     provisioned ``.github/instructions/jarvis-actor.memory.instructions.md``
+     (workspace root and worktrees) equals the bundled file.

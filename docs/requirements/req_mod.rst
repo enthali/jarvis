@@ -454,7 +454,7 @@ Modular Delivery Requirements
      ``jarvis-actor.memory.instructions.md``, and
      ``jarvis-actor.authoring.instructions.md``) SHALL each retain their
      filename and ``applyTo: "**"`` frontmatter, stay concise and scannable
-     (combined size ~3–4 KB, well below the legacy ~9.3 KB baseline), and
+     (combined size ~3–5 KB, well below the legacy ~9.3 KB baseline), and
      preserve every behavioral invariant:
 
      * ``jarvis-actor.kernel.instructions.md``: keeps sections
@@ -497,7 +497,8 @@ Modular Delivery Requirements
        ``## Actor-Skills`` in ``context.md`` as the single source — duplicate
        names resolved by the link in ``context.md`` — observed steps only, no
        secrets, ``.github/skills/`` for workspace-wide Copilot skills;
-       ``REQ_ACTOR_SKILLS``).
+       ``REQ_ACTOR_SKILLS``), and the outcome-learning and consolidation rules
+       (``REQ_ACTOR_MEMORYLEARNING``).
      * ``jarvis-actor.authoring.instructions.md``: uses Core-generic phrasing
        (not Syspilot-specific) and covers recording settled facts (and marking
        open items with who decides), writing the reason alongside each claim

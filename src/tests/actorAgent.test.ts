@@ -306,7 +306,7 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
         const memory = fs.readFileSync(path.join(dir, 'jarvis-actor.memory.instructions.md'), 'utf8');
         const authoring = fs.readFileSync(path.join(dir, 'jarvis-actor.authoring.instructions.md'), 'utf8');
 
-        expect(Buffer.byteLength(kernel + memory + authoring)).toBeLessThanOrEqual(4500);
+        expect(Buffer.byteLength(kernel + memory + authoring)).toBeLessThanOrEqual(5000);
         for (const text of [kernel, memory, authoring]) { expect(text).toContain('applyTo: "**"'); }
 
         for (const invariant of [
@@ -328,7 +328,7 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
             'Only the owning actor', 'except under a Contract or on explicit User instruction',
             'skills/<name>/SKILL.md', '## Actor-Skills', 'mirroring frontmatter', 'observed steps only',
             '<actors-folder>/skills/<name>/SKILL.md', 'single source', 'duplicate names resolved by the link',
-            'no secrets', '`.github/skills/`',
+            'no secrets', '`.github/skills/`', 'Learn from outcomes', 'supersedes or generalizes',
         ]) {
             expect(memory, invariant).toContain(invariant);
         }
