@@ -7,11 +7,14 @@ import { PimError, type MailMessage, type MailSummary, type PimProvider } from '
 import { PimProviderRegistry } from '../../packages/pim/src/PimProviderRegistry';
 import { NO_MAIL_PROVIDERS, runMailTool } from '../../packages/pim/src/MailTool';
 import { OutlookMailFacet } from '../../packages/pim-outlook-com/src/OutlookMailFacet';
+import { WORKER_SCRIPT } from '../../packages/pim-outlook-com/src/ComRunner';
+import { runIntoLimit } from './fakeComWorker';
 
 const { execFile } = vi.hoisted(() => ({ execFile: vi.fn() }));
 vi.mock('child_process', async importOriginal => ({
     ...(await importOriginal<typeof import('child_process')>()),
     execFile,
+    spawn: (await import('./fakeComWorker')).fakeSpawn(execFile),
 }));
 
 const root = path.resolve(__dirname, '../..');
@@ -285,22 +288,21 @@ describe('REQ_OLK_MAILREAD: process contract of the Outlook facet', () => {
     const facet = () => new OutlookMailFacet({ warn: () => {} });
     const win = () => vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
 
+    function hang(tasklist: 'running' | 'stopped' | 'fails'): void {
+        execFile.mockImplementation((file: string, _a: string[], _o: unknown, cb: (...x: unknown[]) => void) => {
+            if (file !== 'tasklist') { cb(Object.assign(new Error('late'), { killed: true }), '', ''); return; }
+            if (tasklist === 'fails') { cb(new Error('no tasklist'), '', ''); return; }
+            cb(null, tasklist === 'running' ? 'OUTLOOK.EXE' : 'INFO: No tasks', '');
+        });
+    }
+
     it('AC-4/AC-11: foreground calls get 60 s when Outlook must start and 30 s when it runs; a failed tasklist selects 60 s', async () => {
         win();
-        fake('[]', false);
-        await facet().accounts();
-        expect(ps()[0][2].timeout).toBe(60_000);
-        execFile.mockReset();
-        fake('[]', true);
-        await facet().accounts();
-        expect(ps()[0][2].timeout).toBe(30_000);
-        execFile.mockReset();
-        execFile.mockImplementation((file: string, _a: string[], _o: unknown, cb: (...x: unknown[]) => void) => {
-            if (file === 'tasklist') { cb(new Error('no tasklist'), '', ''); return; }
-            cb(null, '[]', '');
-        });
-        await facet().accounts();
-        expect(ps()[0][2].timeout).toBe(60_000);
+        for (const [tasklist, limit] of [['stopped', 60_000], ['running', 30_000], ['fails', 60_000]] as const) {
+            hang(tasklist);
+            expect((await runIntoLimit(() => facet().accounts())).limit, tasklist).toBe(limit);
+            execFile.mockReset();
+        }
     });
 
     it('AC-4: background tells the script to attach only', async () => {
@@ -308,7 +310,7 @@ describe('REQ_OLK_MAILREAD: process contract of the Outlook facet', () => {
         fake('[]');
         await facet().listScopes('S1', { background: true });
         expect(JSON.parse(ps()[0][2].env.JARVIS_PIM_INPUT).background).toBe(true);
-        expect(ps()[0][1][2]).toMatch(/if \(\$background\) \{ throw 'PIM:unavailable' \}/);
+        expect(WORKER_SCRIPT).toMatch(/if \(\$background\) \{ throw 'PIM:unavailable' \}/);
     });
 
     it('AC-10: hostile Message-IDs, scopes and accounts travel as environment data only', async () => {

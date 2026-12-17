@@ -93,9 +93,9 @@ Outlook Requirements
    * AC-4: An attachment that is not a file (reference or link) SHALL fail with
      ``unsupported``; embedded mail items SHALL be saved as a mail file.
    * AC-5: Every input value, including the target path and the attachment id,
-     SHALL reach the PowerShell script as data in an environment variable and
-     SHALL NOT be concatenated into the script text; one process per call with a
-     time limit of 60 seconds.
+     SHALL reach the PowerShell script as data and SHALL NOT be concatenated
+     into the script text; the call runs through the worker of
+     ``REQ_OLK_WORKER`` with a time limit of 60 seconds.
    * AC-6: The provider SHALL NOT call any method that opens, runs or displays an
      attachment.
 
@@ -196,7 +196,7 @@ Outlook Requirements
    :id: REQ_OLK_MAILREAD
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILREAD; REQ_OLK_MAILATTACHMENT; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; REQ_OLK_ENABLE
+   :links: US_PIM_MAILREAD; REQ_OLK_MAILATTACHMENT; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; REQ_OLK_ENABLE; REQ_OLK_WORKER
 
    **Description:**
    The Outlook COM provider SHALL offer a ``mail`` facet that serves
@@ -245,15 +245,70 @@ Outlook Requirements
    * AC-9: Queries SHALL sort and stop early, and the body of a mail SHALL be
      read only by ``getMessage``.
    * AC-10: Every input value (scope names, account identifiers, Message-IDs,
-     query values) SHALL reach the PowerShell script as data in an environment
-     variable and SHALL NOT be concatenated into the script text; a Message-ID
+     query values) SHALL reach the PowerShell script as data and SHALL NOT be
+     concatenated into the script text (``REQ_OLK_WORKER`` AC-2); a Message-ID
      used in a DASL filter SHALL have its single quotes doubled.
-   * AC-11: COM calls SHALL be made via ``child_process.execFile`` executing
-     PowerShell, with one process per call; a call that exceeds its time limit
-     SHALL fail with ``timeout``, and on a non-Windows platform every call SHALL
-     fail with ``unavailable``.
+   * AC-11: COM calls SHALL be made through the persistent PowerShell worker of
+     ``REQ_OLK_WORKER``; a call that exceeds its time limit SHALL fail with
+     ``timeout``, and on a non-Windows platform every call SHALL fail with
+     ``unavailable``.
    * AC-12: ``getMessage`` SHALL return the attachment metadata of
      ``REQ_OLK_MAILATTACHMENT`` AC-1 without reading attachment content.
+
+
+.. req:: Outlook COM Persistent Worker
+   :id: REQ_OLK_WORKER
+   :status: implemented
+   :priority: required
+   :links: US_PIM_MAILREAD; REQ_OLK_MAILREAD; REQ_OLK_ENABLE; REQ_ACTOR_MAIL
+
+   **Description:**
+   The Outlook COM provider SHALL serve every ``mail`` facet call (read, write
+   and attachments, ``REQ_OLK_MAILREAD``, ``REQ_OLK_MAILWRITE``,
+   ``REQ_OLK_MAILATTACHMENT``) and the Actor mail status read
+   (``REQ_ACTOR_MAIL``) through one long-lived, restartable PowerShell worker
+   instead of one PowerShell process per call, so that repeated calls avoid the
+   start-up cost of PowerShell and of the Outlook COM session. The change is
+   internal to ``packages/pim-outlook-com``: operations, results, error codes,
+   ``JarvisPimApi`` and the tool schema stay as they are. The category and task
+   providers are not part of this requirement and keep one process per call.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The worker SHALL be started by the first mail call or Actor mail
+     status read (not at activation), SHALL serve one request at a time in
+     arrival order, and SHALL be reused by every later call.
+   * AC-2: Every input value SHALL reach the worker as data, separate from the
+     fixed script text of the operation, and SHALL NOT be concatenated into any
+     script text or command line. Requests and responses SHALL be single-line
+     JSON objects correlated by a request identifier, and the channel SHALL
+     carry nothing else; diagnostics SHALL NOT contain subjects, addresses or
+     mail text.
+   * AC-3: The worker SHALL keep its Outlook session between requests. A request
+     with ``background: true`` SHALL use a running Outlook only and fail with
+     ``unavailable`` otherwise, never starting it; any other request SHALL start
+     Outlook when it is not running. A session that Outlook closed or restarted
+     SHALL be re-established under the same rule before the request runs.
+   * AC-4: The time limits of ``REQ_OLK_MAILREAD`` AC-4 and ``SPEC_OLK_MAILREAD``
+     (30 s attach, 60 s start, 60 s background) SHALL apply from the moment a
+     request is sent to the worker; waiting behind another request SHALL NOT
+     count. A request that exceeds its limit SHALL fail with ``timeout``.
+   * AC-5: A timeout, a worker that exits, a broken channel, a response that is
+     not valid, or a COM disconnect during a request SHALL terminate the worker
+     process; the request SHALL fail with ``timeout`` or ``unavailable``,
+     requests waiting SHALL run on a freshly started worker, and a request that
+     was already sent SHALL NOT be sent again, so a write is never repeated.
+   * AC-6: The worker SHALL exit after 60 s without a request, because a held
+     COM session keeps a closed Outlook running, and SHALL be terminated when
+     the Outlook provider is disposed (``jarvis.outlook.enabled`` set to
+     ``false``, deactivation); afterwards no worker process SHALL remain and
+     requests still waiting SHALL fail with ``unavailable``.
+   * AC-7: On a non-Windows platform every call SHALL fail with ``unavailable``
+     without starting a process.
+   * AC-8: The results, the error codes, the unread state, the S/MIME
+     pre-check and every other behavior required by ``REQ_OLK_MAILREAD``,
+     ``REQ_OLK_MAILWRITE`` and ``REQ_OLK_MAILATTACHMENT`` SHALL be the same as
+     with one process per call.
 
 
 .. req:: Outlook COM Mail Write Operations
@@ -308,9 +363,8 @@ Outlook Requirements
    * AC-8: ``reveal`` SHALL open the mail or draft in an Outlook window, starting
      Outlook as in ``REQ_OLK_MAILREAD`` AC-4.
    * AC-9: Every input value, including the reply text, SHALL reach the
-     PowerShell script as data in an environment variable and SHALL NOT be
-     concatenated into the script text (``REQ_OLK_MAILREAD`` AC-10); calls are
-     made one process per call with the time limits of ``REQ_OLK_MAILREAD``
-     AC-11.
+     PowerShell script as data and SHALL NOT be concatenated into the script
+     text (``REQ_OLK_MAILREAD`` AC-10); calls are made through the worker of
+     ``REQ_OLK_WORKER`` with the time limits of ``REQ_OLK_MAILREAD`` AC-11.
    * AC-10: A write operation SHALL change nothing but the named property of
      the one mail, the named folder or the one draft it creates.

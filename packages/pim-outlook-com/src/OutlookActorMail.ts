@@ -2,7 +2,7 @@
 // Requirements: REQ_ACTOR_MAIL, REQ_OLK_ENABLE
 
 import type { CallOptions, ScopeStatus } from 'jarvis-pim';
-import { ATTACH_SNIPPET, BACKGROUND_TIMEOUT_MS, execPowershell, PimError, timeoutFor, type Log } from './ComRunner';
+import { PimError, type ComWorker, type Log } from './ComRunner';
 
 export type { Log };
 
@@ -11,14 +11,15 @@ export const FLAG_BUDGET_MS = 50_000;
 
 export interface FolderStatus { account: string; name: string; unread: number; flagged: boolean; checked: boolean }
 
-function readScript(background: boolean): string {
-    return `
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-$ErrorActionPreference = 'Stop'   # without it a failed attach exits 0 and prints []
-$background = $${background}
+/**
+ * Read the direct Inbox subfolders (SPEC_OLK_ACTORMAIL) in the persistent worker, which provides `$ol` (attach-only
+ * for background calls, never starting Outlook). Candidate names arrive as `$in.names`, never in this text
+ * (REQ_ACTOR_MAIL AC-18).
+ */
+export const READ_SCRIPT = `
+$ErrorActionPreference = 'Stop'
 $clock = [Diagnostics.Stopwatch]::StartNew()
-$wanted = @(ConvertFrom-Json $env:JARVIS_ACTOR_NAMES | ForEach-Object { $_ })
-${ATTACH_SNIPPET}
+$wanted = @($in.names)
 $inbox = $ol.Session.GetDefaultFolder(6)                                        # olFolderInbox
 $account = $inbox.StoreID
 $rows = @(foreach ($f in $inbox.Folders) {
@@ -36,14 +37,6 @@ $list = @(foreach ($r in $rows) {
 })
 ConvertTo-Json -InputObject $list -Compress
 `;
-}
-
-/**
- * Attach to a running Outlook only (never start it); read the direct Inbox subfolders (SPEC_OLK_ACTORMAIL).
- * Candidate names arrive in JARVIS_ACTOR_NAMES as data and are never part of this text (REQ_ACTOR_MAIL AC-18).
- */
-export const READ_SCRIPT = readScript(true);
-const READ_SCRIPT_START = readScript(false);
 
 /** Parses the read output; `undefined` when it is not a JSON array (SPEC_OLK_ACTORMAIL). */
 export function parseFolderMail(stdout: string): FolderStatus[] | undefined {
@@ -73,15 +66,8 @@ export function parseFolderMail(stdout: string): FolderStatus[] | undefined {
  * Stateless read of the Inbox subfolders (SPEC_OLK_ACTORMAIL). Rejects with PimError on any failure:
  * non-Windows platform, Outlook not reachable, timeout or output that is not a JSON array.
  */
-export async function getScopeStatus(scopes: string[], options: CallOptions | undefined, log: Log): Promise<ScopeStatus[]> {
-    const background = options?.background === true;
-    const timeout = background ? BACKGROUND_TIMEOUT_MS : await timeoutFor(false);
-    const stdout = await execPowershell(
-        background ? READ_SCRIPT : READ_SCRIPT_START,
-        { JARVIS_ACTOR_NAMES: JSON.stringify(scopes) },
-        timeout,
-        log,
-    );
+export async function getScopeStatus(scopes: string[], options: CallOptions | undefined, worker: ComWorker): Promise<ScopeStatus[]> {
+    const stdout = await worker.request(READ_SCRIPT, { names: scopes }, { background: options?.background === true });
     const folders = parseFolderMail(stdout);
     if (!folders) { throw new PimError('unavailable', 'output is not a JSON array'); }
     const wanted = new Set(scopes);

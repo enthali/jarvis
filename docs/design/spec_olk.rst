@@ -390,15 +390,12 @@ Outlook Design Specifications
      ``PimError('unavailable')``
      so ``ActorMailStatus`` logs one warning and contributes no indicator
      (``REQ_ACTOR_MAIL`` AC-10).
-   * Starts one PowerShell process via ``child_process.execFile('powershell',
-     ['-NoProfile', '-Command', READ_SCRIPT], { timeout: 60_000, windowsHide:
-     true, env })`` with candidate names passed as a JSON array in
-     ``env.JARVIS_ACTOR_NAMES`` (never concatenated into ``READ_SCRIPT``,
-     ``REQ_ACTOR_MAIL`` AC-18).
-   * Attaches to a running Outlook via
-     ``[Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application')``
-     and never starts Outlook when called with ``background: true``, which is
-     how ``ActorMailStatus`` calls it (``REQ_ACTOR_MAIL`` AC-9).
+   * Runs ``READ_SCRIPT`` in the persistent worker (``SPEC_OLK_WORKER``) with a
+     60 000 ms limit, candidate names passed as a JSON array in the request
+     input (never concatenated into ``READ_SCRIPT``, ``REQ_ACTOR_MAIL`` AC-18).
+   * Uses the worker's attach-only session for ``background: true`` and never
+     starts Outlook, which is how ``ActorMailStatus`` calls it
+     (``REQ_ACTOR_MAIL`` AC-9).
    * Reads direct children of the default store's Inbox
      (``GetDefaultFolder(6)``, ``Folders``) only; runs the follow-up flag lookup
      ``GetTable('[FlagStatus] >= 2')`` only for folders matching a candidate
@@ -414,31 +411,33 @@ Outlook Design Specifications
 .. spec:: Outlook Mail Read Facet (COM Bridge)
    :id: SPEC_OLK_MAILREAD
    :status: implemented
-   :links: SPEC_OLK_MAILATTACHMENT; REQ_OLK_MAILREAD; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_API; SPEC_OLK_ACTORMAIL; SPEC_OLK_SETTINGS; SPEC_OLK_MAILWRITE
+   :links: SPEC_OLK_MAILATTACHMENT; REQ_OLK_MAILREAD; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_API; SPEC_OLK_ACTORMAIL; SPEC_OLK_SETTINGS; SPEC_OLK_MAILWRITE; SPEC_OLK_WORKER
 
    **Description:**
    File ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` implements
    ``MailFacet`` (``listMessages``, ``getMessage``, ``listScopes``) and the
-   provider's ``accounts()`` using PowerShell COM automation; ``getScopeStatus``
+   provider's ``accounts()`` using PowerShell COM automation through the
+   persistent worker of ``SPEC_OLK_WORKER``; ``getScopeStatus``
    stays in ``OutlookActorMail.ts`` (``SPEC_OLK_ACTORMAIL``) and the write
    operations are specified in ``SPEC_OLK_MAILWRITE``.
 
    **Execution:**
 
-   * One ``child_process.execFile('powershell', ['-NoProfile', '-Command',
-     script], { windowsHide: true, env, timeout })`` per call; no long-lived
-     worker (deferred, K121). Inputs travel as one JSON document in
-     ``env.JARVIS_PIM_INPUT`` and are never concatenated into the script text.
+   * Every call runs one fixed operation script in the persistent worker
+     (``SPEC_OLK_WORKER``); inputs travel as one JSON document in the request
+     and are never concatenated into the script text.
    * Timeouts: 30 000 ms for a call that attaches to a running Outlook, 60 000 ms
      when the call has to start Outlook, 60 000 ms for ``background: true``
      (the background read of ``getScopeStatus`` is the slow one on a large
      mailbox; its follow-up flag lookup has a 50 000 ms budget inside it,
      ``SPEC_OLK_ACTORMAIL``). An
      expired timeout rejects with ``PimError('timeout')``.
-   * Outlook is attached with ``GetActiveObject('Outlook.Application')``; without
-     ``background: true`` and with no running Outlook, ``New-Object -ComObject
-     Outlook.Application`` starts it. With ``background: true`` and no running
-     Outlook the call rejects with ``PimError('unavailable')``.
+   * The worker's session helper attaches with
+     ``GetActiveObject('Outlook.Application')`` and keeps the object between
+     requests; without ``background: true`` and with no running Outlook,
+     ``New-Object -ComObject Outlook.Application`` starts it. With
+     ``background: true`` and no running Outlook the call rejects with
+     ``PimError('unavailable')``.
    * A COM failure maps to ``unavailable``; a missing item to ``notFound`` or
      ``staleRef``; every other error to ``unavailable`` with the message logged.
 
@@ -501,6 +500,99 @@ Outlook Design Specifications
      ``unavailable``.
 
 
+.. spec:: Outlook COM Persistent Worker
+   :id: SPEC_OLK_WORKER
+   :status: implemented
+   :links: REQ_OLK_WORKER; REQ_OLK_MAILREAD; SPEC_OLK_MAILREAD; SPEC_OLK_ACTORMAIL; SPEC_OLK_SETTINGS; SPEC_MOD_PIM_OLK_PKG
+
+   **Description:**
+   File ``packages/pim-outlook-com/src/ComRunner.ts`` provides one ``ComWorker``
+   that replaces the per-call ``execPowershell`` for ``OutlookMailFacet``,
+   ``OutlookActorMail`` and the mail write and attachment operations. The
+   provider created in ``OutlookProvider.ts`` owns the one instance and
+   disposes it with the provider. ``OutlookCategoryProvider`` and
+   ``OutlookTaskProvider`` keep their own per-call PowerShell (their scripts
+   and the ``REQ_OLK_COMBRIDGE`` / ``REQ_OLK_TASKPROVIDER`` ACs stay as they
+   are; moving them is open and not needed for the mail path).
+
+   **Process:**
+
+   * Started on the first request with ``powershell -NoProfile -NonInteractive
+     -EncodedCommand <worker script>`` (``windowsHide: true``); the worker script
+     is one fixed constant that reads stdin line by line, so the command line
+     carries no input and no operation script. Not started at activation.
+   * stdin and stdout use UTF-8, one JSON object per line. Request:
+     ``{ id, script, input, background }`` with ``id`` a number rising per
+     worker, ``script`` the fixed operation script of the extension and
+     ``input`` the data object. Response: ``{ id, ok: true, out }`` where
+     ``out`` is the string the operation script returned, or ``{ id, ok: false,
+     code }`` with ``code`` one of ``unavailable``, ``notFound``, ``staleRef``,
+     ``needsUserInteraction``, ``unsupported`` (the ``PIM:<code>`` markers of
+     the scripts; every other failure is ``unavailable`` and its first
+     message line goes to the Debug log only). The worker writes nothing else
+     to stdout; stderr is read, its first line logged at Debug level and never
+     passed on.
+   * Every request runs in its own script scope, so no variable of one request
+     reaches the next; only the Outlook session object is kept.
+
+   **Session and limits:**
+
+   * The session helper replaces ``ATTACH_SNIPPET``: it checks the kept object
+     with a cheap property read, re-attaches with ``GetActiveObject`` when the
+     check fails, and starts Outlook with ``New-Object -ComObject`` only when
+     ``background`` is not ``true``; otherwise it fails with ``PIM:unavailable``.
+   * The limit is chosen when the request is sent: ``BACKGROUND_TIMEOUT_MS`` for
+     ``background: true``, else ``ATTACH_TIMEOUT_MS`` when Outlook runs
+     (``timeoutFor``, unchanged) and ``START_TIMEOUT_MS`` when it does not; the
+     operation may raise it as today (``getScopeStatus`` budget, attachment
+     size). The timer starts at the write to stdin.
+   * Requests wait in a first-in first-out queue and exactly one is on the wire.
+
+   **Faults and lifetime:**
+
+   * One rule for every fault: timeout, process exit or ``error`` event, stdin
+     write failure, a stdout line that is not a JSON object or carries another
+     ``id``, and a COM disconnect during the request (reported by the worker as
+     ``unavailable``) all kill the process, reject the request on the wire with
+     ``PimError('timeout')`` or ``PimError('unavailable')``, and leave the queue
+     to a new process. A request that was sent is never sent again.
+   * ``IDLE_MS = 60_000``: after each response an unref'd timer is armed; when
+     it fires with an empty queue the worker exits, releasing the Outlook
+     session (a held reference keeps a closed Outlook process alive).
+   * ``dispose()`` kills the process, clears the timer and rejects every waiting
+     request with ``PimError('unavailable')``; the provider calls it when
+     ``jarvis.outlook.enabled`` becomes ``false`` and in ``deactivate()``
+     (synchronous kill, so no ``powershell.exe`` remains).
+   * On a non-Windows platform ``request`` rejects with
+     ``PimError('unavailable')`` before any spawn.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Two sequential requests start one process; a request after an idle
+     exit or a fault starts a new one.
+   * AC-2: A second request is written only after the response to the first
+     arrived, and responses are matched by ``id``.
+   * AC-3: An input value with quotes, a backslash and a line break arrives
+     unchanged in the operation, and it appears in neither the command line nor
+     the script text.
+   * AC-4: A request that exceeds its limit rejects with ``timeout`` and kills
+     the process; a request waiting behind it completes on a new process; the
+     waiting time does not count against its limit.
+   * AC-5: A process exit, a non-JSON line, a foreign ``id`` and a worker-reported
+     COM disconnect each reject the request with ``unavailable`` (``timeout`` for
+     a limit), are not resent, and the next request succeeds on a new process.
+   * AC-6: After ``IDLE_MS`` without a request the process exits; ``dispose()``
+     kills it and rejects waiting requests with ``unavailable``; neither leaves
+     a process behind.
+   * AC-7: With ``background: true`` and no running Outlook the request rejects
+     with ``unavailable`` and Outlook stays closed; on a non-Windows platform no
+     process is started.
+   * AC-8: On a live Outlook, a second ``listMessages`` in a row completes
+     faster than a call with a cold PowerShell and COM session, and a call after
+     Outlook was closed and started again succeeds or rejects with
+     ``unavailable``, never hangs.
+
+
 .. spec:: Outlook Mail Write Operations (COM Bridge)
    :id: SPEC_OLK_MAILWRITE
    :status: implemented
@@ -559,8 +651,8 @@ Outlook Design Specifications
      when not running; an ``IPM.Note.SMIME*`` item rejects with
      ``needsUserInteraction``.
    * A ``timeout`` rejects with a message that the change may have been applied.
-   * The reply ``body`` and every other input travel in ``env.JARVIS_PIM_INPUT``
-     as JSON; the body is limited to 20000 characters by the tool.
+   * The reply ``body`` and every other input travel in the request input of
+     the worker (``SPEC_OLK_WORKER``) as JSON; the body is limited to 20000 characters by the tool.
    * Provider diagnostics log operation, outcome and elapsed time at Debug
      level, never subjects, addresses or text.
 
@@ -628,8 +720,8 @@ Outlook Design Specifications
    5. Close the item discarding changes, restore ``UnRead`` when it changed, and
       return ``{ path, fileName, size, contentType }``.
 
-   The target ``directory``, ``attachmentId`` and ``maxBytes`` travel in
-   ``env.JARVIS_PIM_INPUT``. Diagnostics log operation, outcome and elapsed time
+   The target ``directory``, ``attachmentId`` and ``maxBytes`` travel in the
+   request input of the worker (``SPEC_OLK_WORKER``). Diagnostics log operation, outcome and elapsed time
    at Debug level, never subjects, attachment names or paths.
 
    **Acceptance Criteria:**

@@ -2,6 +2,8 @@ import * as vscode from 'vscode';
 import type { JarvisPimApi } from 'jarvis-pim';
 import { createOutlookProvider, DISPLAY_NAME, facetKey } from './OutlookProvider';
 
+let provider: ReturnType<typeof createOutlookProvider> | undefined;
+
 export function activate(context: vscode.ExtensionContext): void {
     const log = vscode.window.createOutputChannel(DISPLAY_NAME, { log: true });
     context.subscriptions.push(log);
@@ -14,6 +16,12 @@ export function activate(context: vscode.ExtensionContext): void {
 
     let registration: vscode.Disposable | undefined;
     let registeredKey = '';
+    const stop = (): void => {
+        registration?.dispose();
+        provider?.dispose();
+        registration = undefined;
+        provider = undefined;
+    };
     const syncProvider = (): void => {
         const config = vscode.workspace.getConfiguration('jarvis');
         const enabled = config.get<boolean>('outlook.enabled', false);
@@ -24,8 +32,11 @@ export function activate(context: vscode.ExtensionContext): void {
         };
         const key = facetKey(facets);
         if (key === registeredKey) { return; }
-        registration?.dispose();
-        registration = key ? api.registerProvider(createOutlookProvider(facets, log)) : undefined;
+        stop();
+        if (key) {
+            provider = createOutlookProvider(facets, log);
+            registration = api.registerProvider(provider);
+        }
         registeredKey = key;
     };
 
@@ -34,10 +45,10 @@ export function activate(context: vscode.ExtensionContext): void {
         vscode.workspace.onDidChangeConfiguration(event => {
             if (event.affectsConfiguration('jarvis.outlook')) { syncProvider(); }
         }),
-        new vscode.Disposable(() => registration?.dispose()),
+        new vscode.Disposable(stop),
     );
 }
 
 export function deactivate(): void {
-    // The registration is disposed from the extension context.
+    provider?.dispose();
 }

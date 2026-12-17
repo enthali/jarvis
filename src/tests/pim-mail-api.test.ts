@@ -7,11 +7,13 @@ import { PimProviderRegistry } from '../../packages/pim/src/PimProviderRegistry'
 import { NO_MAIL_PROVIDERS, runMailTool } from '../../packages/pim/src/MailTool';
 import { OutlookMailFacet } from '../../packages/pim-outlook-com/src/OutlookMailFacet';
 import { createOutlookProvider } from '../../packages/pim-outlook-com/src/OutlookProvider';
+import { runIntoLimit } from './fakeComWorker';
 
 const { execFile } = vi.hoisted(() => ({ execFile: vi.fn() }));
 vi.mock('child_process', async importOriginal => ({
     ...(await importOriginal<typeof import('child_process')>()),
     execFile,
+    spawn: (await import('./fakeComWorker')).fakeSpawn(execFile),
 }));
 
 const root = path.resolve(__dirname, '../..');
@@ -130,7 +132,6 @@ describe('SPEC_OLK_MAILREAD: Outlook mail facet process calls', () => {
         const [, args, options] = powershellCall();
         expect(args[2]).not.toContain('odd');
         expect(JSON.parse(options.env.JARVIS_PIM_INPUT)).toMatchObject({ scope: tricky, limit: 5, background: false });
-        expect(options.timeout).toBe(30_000);
         expect(args[2]).not.toMatch(/\.(Send|Delete|Move|Reply|Forward)\b/);
     });
 
@@ -140,7 +141,7 @@ describe('SPEC_OLK_MAILREAD: Outlook mail facet process calls', () => {
         answer('', { code: 1, stderr: "Exception: PIM:staleRef\nat C:\\x" });
         await expect(facet.getMessage({ provider: 'outlook', account: 's', id: 'm:1' })).rejects.toMatchObject({ code: 'staleRef' });
         answer('', { killed: true });
-        await expect(facet.accounts()).rejects.toMatchObject({ code: 'timeout' });
+        expect(await runIntoLimit(() => facet.accounts())).toMatchObject({ limit: 30_000, error: { code: 'timeout' } });
         answer('', { code: 1, stderr: 'secret detail' });
         const err = await facet.accounts().catch(e => e);
         expect(err.code).toBe('unavailable');
@@ -151,10 +152,10 @@ describe('SPEC_OLK_MAILREAD: Outlook mail facet process calls', () => {
 
     it('background calls use the 60 s budget and skip the process check', async () => {
         vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
-        answer('[]');
-        await new OutlookMailFacet({ warn: () => {} }).accounts({ background: true });
+        answer('', { killed: true });
+        const { limit } = await runIntoLimit(() => new OutlookMailFacet({ warn: () => {} }).accounts({ background: true }));
         expect(execFile.mock.calls.some(call => call[0] === 'tasklist')).toBe(false);
-        expect(powershellCall()[2].timeout).toBe(60_000);
+        expect(limit).toBe(60_000);
     });
 
     it('builds a summary with a trimmed ref, empty preview for protected mail, and orders by flag', async () => {

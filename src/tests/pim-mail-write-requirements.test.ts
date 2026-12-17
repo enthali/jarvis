@@ -8,11 +8,13 @@ import type { MailFacet } from '../../packages/pim/src/MailFacet';
 import { PimProviderRegistry } from '../../packages/pim/src/PimProviderRegistry';
 import { runMailTool } from '../../packages/pim/src/MailTool';
 import { OutlookMailFacet } from '../../packages/pim-outlook-com/src/OutlookMailFacet';
+import { runIntoLimit } from './fakeComWorker';
 
 const { execFile } = vi.hoisted(() => ({ execFile: vi.fn() }));
 vi.mock('child_process', async importOriginal => ({
     ...(await importOriginal<typeof import('child_process')>()),
     execFile,
+    spawn: (await import('./fakeComWorker')).fakeSpawn(execFile),
 }));
 
 const root = path.resolve(__dirname, '../..');
@@ -272,7 +274,8 @@ describe('REQ_OLK_MAILWRITE: Outlook facet process calls', () => {
         vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
         answer('', { killed: true });
         for (const name of WRITES) {
-            await expect(call(name), name).rejects.toMatchObject({ code: 'timeout', message: expect.stringMatching(/may have been applied/) });
+            const { error } = await runIntoLimit(() => call(name));
+            expect(error, name).toMatchObject({ code: 'timeout', message: expect.stringMatching(/may have been applied/) });
         }
     });
 

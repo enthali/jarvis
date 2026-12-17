@@ -5,7 +5,7 @@ import type {
     CallOptions, EnsureScopeParams, EnsureScopeResult, ItemRef, MailAddress, MailFlagChange, MailMessage, MailQuery,
     MailScopeInfo, MailSummary, PimAccount, ReplyDraftParams, SaveAttachmentParams, SavedAttachment, MailAttachment,
 } from 'jarvis-pim';
-import { ATTACH_SNIPPET, execPowershell, PimError, timeoutFor, type Log } from './ComRunner';
+import { ComWorker, PimError, type Log } from './ComRunner';
 
 export const INBOX_SCOPE = '@Inbox';
 export const PROVIDER_ID = 'outlook';
@@ -19,15 +19,12 @@ const RUN_CODE_EXTENSIONS = [
 ];
 
 /**
- * Shared PowerShell helpers. Every input arrives as JSON in JARVIS_PIM_INPUT; nothing is concatenated
- * into script text (SPEC_OLK_MAILREAD). The read scripts only read: the one write is restoring UnRead (see GET).
+ * Shared PowerShell helpers. The worker (SPEC_OLK_WORKER) provides the input as `$in` and the Outlook session as
+ * `$ol`; nothing is concatenated into script text (SPEC_OLK_MAILREAD). The read scripts only read: the one write
+ * is restoring UnRead (see GET).
  */
 const PRELUDE = `
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $ErrorActionPreference = 'Stop'
-$in = ConvertFrom-Json $env:JARVIS_PIM_INPUT
-$background = [bool]$in.background
-${ATTACH_SNIPPET}
 $ns = $ol.Session
 $MSGID = 'http://schemas.microsoft.com/mapi/proptag/0x1035001F'
 function Key($it) { if ($it.EntryID) { [string]$it.EntryID } else { [string]$it.Subject + "|" + (Iso $it.ReceivedTime) } }    # S/MIME items can have an empty EntryID
@@ -272,7 +269,7 @@ ConvertTo-Json -InputObject @($list) -Compress
 `;
 
 /**
- * Write scripts (SPEC_OLK_MAILWRITE). Every input arrives as JSON in JARVIS_PIM_INPUT, never in the script text.
+ * Write scripts (SPEC_OLK_MAILWRITE). Every input arrives as JSON in $in, never in the script text.
  * Each change is made on a freshly opened item, saved and closed discarding, then read back and compared.
  */
 const WRITE_HELPERS = `
@@ -532,14 +529,12 @@ function toSummary(raw: RawMail): MailSummary {
 }
 
 export class OutlookMailFacet {
-    constructor(private readonly log: Log) {}
+    constructor(private readonly log: Log, private readonly worker: ComWorker = new ComWorker(log)) {}
 
     private async run(script: string, input: object, options: CallOptions | undefined, minTimeout = 0): Promise<unknown> {
-        const background = options?.background === true;
-        const timeout = Math.max(await timeoutFor(background), minTimeout);
-        const stdout = await execPowershell(
-            script, { JARVIS_PIM_INPUT: JSON.stringify({ ...input, background }) }, timeout, this.log,
-        );
+        const stdout = await this.worker.request(script, input, {
+            background: options?.background === true, minTimeoutMs: minTimeout,
+        });
         return parse(stdout);
     }
 

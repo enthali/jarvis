@@ -10,12 +10,14 @@ import * as vscode from 'vscode';
 import { ActorScanner } from '../../packages/core/src/engine/actors/actorScanner';
 import { ActorMailStatus } from '../../packages/pim/src/ActorMailStatus';
 import { parseFolderMail, READ_SCRIPT } from '../../packages/pim-outlook-com/src/OutlookActorMail';
+import { WORKER_SCRIPT } from '../../packages/pim-outlook-com/src/ComRunner';
 import { createOutlookProvider } from '../../packages/pim-outlook-com/src/OutlookProvider';
 
 const { execFile } = vi.hoisted(() => ({ execFile: vi.fn() }));
 vi.mock('child_process', async (importOriginal) => ({
     ...(await importOriginal<typeof import('child_process')>()),
     execFile,
+    spawn: (await import('./fakeComWorker')).fakeSpawn(execFile),
 }));
 
 let restorePlatform: (() => void) | undefined;
@@ -185,7 +187,7 @@ describe('SPEC_ACTOR_MAIL: read script', () => {
         const readOnly = new Set([
             'Application', 'Diagnostics', 'ElapsedMilliseconds', 'Encoding', 'EndOfTable', 'Folders',
             'GetActiveObject', 'GetDefaultFolder', 'GetTable', 'InteropServices', 'Marshal', 'Name',
-            'Runtime', 'Session', 'Stopwatch', 'StartNew', 'StoreID', 'Text', 'UnReadItemCount', 'account', 'env', 'f', 'name', 'unread',
+            'Runtime', 'Session', 'Stopwatch', 'StartNew', 'StoreID', 'Text', 'UnReadItemCount', 'account', 'env', 'f', 'name', 'names', 'unread',
         ]);
         const members = [...code.matchAll(/\.([A-Za-z_]\w*)/g)].map(m => m[1]);
         expect(members.filter(m => !readOnly.has(m))).toEqual([]);
@@ -193,10 +195,11 @@ describe('SPEC_ACTOR_MAIL: read script', () => {
     });
 
     it('stops on an attach error before attaching (AC-5)', () => {
-        const code = codeOf(READ_SCRIPT);
-        const stop = code.indexOf("$ErrorActionPreference = 'Stop'");
+        const worker = codeOf(WORKER_SCRIPT);
+        const stop = worker.indexOf("$ErrorActionPreference = 'Stop'");
         expect(stop).toBeGreaterThan(-1);
-        expect(stop).toBeLessThan(code.indexOf('GetActiveObject'));
+        expect(stop).toBeLessThan(worker.indexOf('GetActiveObject'));
+        expect(codeOf(READ_SCRIPT)).toContain("$ErrorActionPreference = 'Stop'");
     });
 
     it('looks up flags only for candidate names, FlagStatus 2, within a budget (AC-1, AC-2, AC-9)', () => {
@@ -276,7 +279,7 @@ describe('SPEC_ACTOR_MAIL: ActorMailStatus reads', () => {
     });
 
     it.each([
-        ['non-zero exit', { error: Object.assign(new Error('Command failed'), { code: 1 }), stderr: 'boom\r\nsecond line' }, 'Outlook COM call failed (exit 1)'],
+        ['non-zero exit', { error: Object.assign(new Error('Command failed'), { code: 1 }), stderr: 'boom\r\nsecond line' }, 'Outlook is not running or not reachable'],
         ['timeout', { error: Object.assign(new Error('Command failed'), { killed: true }) }, 'timed out after 60 s'],
         ['output not a JSON array', { stdout: '{"name":"Test2","unread":1}' }, 'output is not a JSON array'],
     ])('on a failed read (%s) keeps the last indicator and logs one line (T-18)', async (_label, outcome, reason) => {
@@ -287,8 +290,11 @@ describe('SPEC_ACTOR_MAIL: ActorMailStatus reads', () => {
         await scan();
         expect(shown('id0')).toBe('mail');
 
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         mockExecFile(outcome);
         await scan();
+        await vi.advanceTimersByTimeAsync(60_000);
+        await flush();
         expect(shown('id0')).toBe('mail');
         expect(warn).toHaveBeenCalledTimes(1);
         expect(String(warn.mock.calls[0][0])).toContain(reason);

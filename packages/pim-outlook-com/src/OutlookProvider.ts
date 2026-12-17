@@ -6,7 +6,7 @@ import { OutlookCategoryProvider } from './OutlookCategoryProvider';
 import { getScopeStatus } from './OutlookActorMail';
 import { OutlookMailFacet, PROVIDER_ID } from './OutlookMailFacet';
 import { OutlookTaskProvider } from './OutlookTaskProvider';
-import type { Log } from './ComRunner';
+import { ComWorker, type Log } from './ComRunner';
 
 export const DISPLAY_NAME = 'Jarvis PIM Outlook COM';
 
@@ -18,8 +18,10 @@ export function facetKey(enabled: EnabledFacets): string {
         .filter(Boolean).join('+');
 }
 
-export function createOutlookProvider(enabled: EnabledFacets, log: Log): PimProvider {
-    const mailFacet = new OutlookMailFacet(log);
+/** The provider owns the one worker of the mail operations; `dispose()` stops it (SPEC_OLK_WORKER). */
+export function createOutlookProvider(enabled: EnabledFacets, log: Log): PimProvider & { dispose(): void } {
+    const worker = new ComWorker(log);
+    const mailFacet = new OutlookMailFacet(log, worker);
     const capabilities: ProviderCapabilities = {
         ...(enabled.mail ? { mail: [
             'list', 'get', 'scopes', 'scopeStatus',
@@ -39,7 +41,7 @@ export function createOutlookProvider(enabled: EnabledFacets, log: Log): PimProv
                 listMessages: (query, options) => mailFacet.listMessages(query, options),
                 getMessage: (ref, options) => mailFacet.getMessage(ref, options),
                 listScopes: (account, options) => mailFacet.listScopes(account, options),
-                getScopeStatus: (scopes, options) => getScopeStatus(scopes, options, log),
+                getScopeStatus: (scopes, options) => getScopeStatus(scopes, options, worker),
                 setRead: (ref, read, options) => mailFacet.setRead(ref, read, options),
                 setFlag: (ref, flag, options) => mailFacet.setFlag(ref, flag, options),
                 assignScope: (ref, scope, options) => mailFacet.assignScope(ref, scope, options),
@@ -51,5 +53,6 @@ export function createOutlookProvider(enabled: EnabledFacets, log: Log): PimProv
         } : {}),
         ...(enabled.tasks ? { tasks: new OutlookTaskProvider(log as never) } : {}),
         ...(enabled.categories ? { categories: new OutlookCategoryProvider(log as never) } : {}),
+        dispose: () => worker.dispose(),
     };
 }

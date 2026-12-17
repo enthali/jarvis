@@ -8,11 +8,13 @@ import type { MailFacet, SavedAttachment } from '../../packages/pim/src/MailFace
 import { PimProviderRegistry } from '../../packages/pim/src/PimProviderRegistry';
 import { runMailTool } from '../../packages/pim/src/MailTool';
 import { OutlookMailFacet } from '../../packages/pim-outlook-com/src/OutlookMailFacet';
+import { runIntoLimit } from './fakeComWorker';
 
 const { execFile } = vi.hoisted(() => ({ execFile: vi.fn() }));
 vi.mock('child_process', async importOriginal => ({
     ...(await importOriginal<typeof import('child_process')>()),
     execFile,
+    spawn: (await import('./fakeComWorker')).fakeSpawn(execFile),
 }));
 
 const root = path.resolve(__dirname, '../..');
@@ -160,7 +162,9 @@ describe('SPEC_OLK_MAILATTACHMENT: Outlook facet', () => {
         expect(args[2]).not.toContain('Remove-Item C:');
         expect(args[2]).not.toContain('calc');
         expect(JSON.parse(options.env.JARVIS_PIM_INPUT)).toMatchObject({ attachmentId: evil, maxBytes: 100 });
-        expect(options.timeout).toBe(60_000);
+        answer('', { killed: true });
+        const { limit } = await runIntoLimit(() => facet().saveAttachment(target, { attachmentId: '1', directory: 'C:\\w', maxBytes: 1 }));
+        expect(limit).toBe(60_000);
     });
 
     it('maps script markers and a timeout without leaking raw output', async () => {
@@ -172,7 +176,8 @@ describe('SPEC_OLK_MAILATTACHMENT: Outlook facet', () => {
             expect(err.message).not.toMatch(/private/);
         }
         answer('', { killed: true });
-        await expect(facet().saveAttachment(target, { attachmentId: '1', directory: 'C:\\w', maxBytes: 1 })).rejects.toMatchObject({ code: 'timeout' });
+        const { error } = await runIntoLimit(() => facet().saveAttachment(target, { attachmentId: '1', directory: 'C:\\w', maxBytes: 1 }));
+        expect(error.code).toBe('timeout');
     });
 
     it('fails on a foreign platform without starting a process', async () => {
