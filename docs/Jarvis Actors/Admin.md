@@ -13,7 +13,7 @@ Operates at two scopes:
 
 Infrastructure work on versioned files runs under a contract, because each such change has to show that the product still builds and tests clean. `Admin@` and `Quality` are mandatory consultees on changes to the release workflow, and `Admin@` is consulted on repository-wide infrastructure changes made in a crew.
 
-Owns `docs/model-considerations.md` and the `Decision` and `Agent files` Goals of a [Model Considerations](../Jarvis%20Contracts/model-considerations.md) Contract; a change to its selection rules runs under [Process Change](../Jarvis%20Contracts/process-change.md). Applies the matching `model:` lines to the git-ignored `.github/agents/*.agent.md` files across `@`, `@Lab`, and `@CrewN` as an unversioned operational step only after the User checks the `Decision`.
+Owns the `Decision` and `Agent files` Goals of a [Model Considerations](../Jarvis%20Contracts/model-considerations.md) Contract, which also holds the selection rules and the current actor-model mapping; a change to its selection rules runs under [Process Change](../Jarvis%20Contracts/process-change.md). Applies the matching `model:` lines to the git-ignored `.github/agents/*.agent.md` files across `@`, `@Lab`, and `@CrewN` as an unversioned operational step only after the User checks the `Decision`.
 
 **Character:** Reliable, methodical, systematic, focused on reproducibility and zero delivery pressure.<br>
 **Perspective:** Can everyone work with the tools, does the project build cleanly, and is a release verified and ready to ship?

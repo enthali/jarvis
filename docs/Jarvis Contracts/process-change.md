@@ -8,7 +8,7 @@ integration, and closure. It governs process-document-only changes in Jarvis.
 
 - **Included process documents:** Contract templates and registries in
   `docs/Jarvis Contracts/`, role cards in `docs/Jarvis Actors/`,
-  `docs/model-considerations.md`, governing instructions in
+  governing instructions in
   `.github/instructions/`, skills in `.github/skills/` and the shared
   Actor-Skills folder (`<jarvis-actors-folder>/skills/`), and the baseline
   record `.syspilot/project.toml` with `.syspilot/LICENSE`, as named in the
@@ -16,8 +16,8 @@ integration, and closure. It governs process-document-only changes in Jarvis.
   product source code, a product specification/Need, a test, a packaging/CI
   workflow, or user-facing documentation; a mixed change runs under
   [Change](change.md). The regular actor-model refresh runs under
-  [Model Considerations](model-considerations.md); a change to the selection
-  rules of `docs/model-considerations.md` runs here.
+  [Model Considerations](model-considerations.md); a change to its selection
+  rules runs here.
 - **Operation Mode:** use the Change definition; the User keeps ownership of
   start and validation checks.
 - **Execution:** Project Manager initializes the Contract in a free crew as for

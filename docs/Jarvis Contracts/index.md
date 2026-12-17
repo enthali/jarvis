@@ -2,10 +2,10 @@
 
 This registry lists every process of the Jarvis project. A Syspilot process is a checklist that enables Jarvis actors to collaboratively create verifiable artifacts with declared ownership. Actors read this registry at session start and select the single governing process whose applicability matches the work:
 
-- **Process-document-only work** — touching only `docs/Jarvis Contracts/`, `docs/Jarvis Actors/`, `docs/model-considerations.md`, `.github/instructions/`, `.github/skills/`, the shared Actor-Skills folder, or `.syspilot/project.toml` and `.syspilot/LICENSE`, with no product source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation — runs under [Process Change](process-change.md).
+- **Process-document-only work** — touching only `docs/Jarvis Contracts/`, `docs/Jarvis Actors/`, `.github/instructions/`, `.github/skills/`, the shared Actor-Skills folder, or `.syspilot/project.toml` and `.syspilot/LICENSE`, with no product source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation — runs under [Process Change](process-change.md).
 - **All other modifications to versioned files, including mixed changes** that combine process documents with product source code, product specifications/Needs, tests, packaging/CI workflows, or user-facing documentation — run under [Change](change.md).
 - **Publishing a Jarvis version** to GitHub and the VS Code Marketplace runs under [Release](release.md).
-- **Refreshing the actor-model mapping** runs under [Model Considerations](model-considerations.md).
+- **Refreshing the actor-model mapping** runs under [Model Considerations](model-considerations.md), which also holds the selection rules and the current mapping.
 
 **Core principles:**
 - Artifact ownership is process-specific. Each process declares which artifacts it produces and who owns them.

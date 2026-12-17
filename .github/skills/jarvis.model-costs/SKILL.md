@@ -5,7 +5,7 @@ description: >
   reads live Copilot credit rates read-only from VS Code's state.vscdb, and
   outputs per-role model cost comparisons (including relative cost multipliers
   such as Neon vs. Sonnet). USE FOR: evaluating or updating actor model
-  assignments in docs/model-considerations.md under a Model Considerations Contract.
+  assignments under the Model Considerations Contract (docs/Jarvis Contracts/model-considerations.md).
 ---
 
 # Jarvis Model Cost Evaluation
