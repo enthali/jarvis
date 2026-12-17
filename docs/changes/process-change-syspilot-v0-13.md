@@ -2,7 +2,7 @@
 
 **Status:** active<br>
 **Process owner:** Admin<br>
-**Current responsibility:** Quality<br>
+**Current responsibility:** Admin<br>
 **Assigned crew:** Crew1<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-17<br>
@@ -18,6 +18,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 |--|--|--|--|--|
 | 2026-12-17 | 23:49 | Project Manager | Admin | User approved Contract release (autonomous mode) at 23:49 CET; handing off to `Admin@Crew1`. Note: after K117 closes, `Project Manager:syspilot` requested concrete cases (1:1 vs. preserved tailoring, missing baseline/license/archive checks) for Syspilot `v0.14.0`'s Update Contract. |
 | 2026-12-18 | 00:01 | Admin | Quality | Changed process documents complete: process documents, shared `syspilot.*` skills (actor-context `2833cde`, `7cf1bae`) and consultations recorded (all consultees answered, findings dispositioned in the table notes). `release.md` and release ownership shifts unchanged per Option A (known gaps recorded). Strict Sphinx, 4 matching Vitest suites (78 tests) and contract-needs script tests pass. |
+| 2026-12-18 | 00:12 | Quality | Admin | Judgment proceed at 4bec47ad, then the User requested changes: remove the guide and keep one Model Considerations Contract (F1 in Open Findings). Other Goals unchanged. |
 
 ## Intent And Outcome
 
@@ -56,8 +57,8 @@ The handing-over actor appends one line as the last act before handing over, in 
 | Contract release | yes | User | Explicit authorization to start artifact work; approved 2026-12-17 23:49 CET | approved |
 | Version control | yes | Project Manager | Local branch `feature/process-change-syspilot-v0-13` squash-integrated into `development` at closure and commit recorded | pending |
 | Changed process documents | yes | Admin | Included documents, rationale, applicable checks (including `src/tests/` sweep on touched process documents), and affected process-owner and described-actor consultations are linked | complete |
-| Quality review | yes | Quality | Each affected document compared with listed same-kind peers; applicable checks verified; findings resolved; current judgment `proceed` | proceed |
-| User validation | yes | User | Observable outcome accepted or changes requested | pending |
+| Quality review | yes | Quality | Each affected document compared with listed same-kind peers; applicable checks verified; findings resolved; current judgment `proceed` | blocked: F1 |
+| User validation | yes | User | Observable outcome accepted or changes requested | changes requested |
 | Closure | yes | Project Manager | Closure checklist satisfied | pending |
 
 ## Resources
@@ -97,8 +98,8 @@ Shared resources follow Jarvis Core's `jarvis-actor.resources.instructions.md` a
 
 ## Quality Review
 
-**Status:** proceed<br>
-**Current judgment:** `proceed` at `4bec47ad`. Both consultation findings (Quality card wording, redundant `### Supporting Checks`) are fixed in that commit; no finding is open. Three minor observations are recorded below for the Project Manager and need no change in this Contract.
+**Status:** blocked<br>
+**Current judgment:** `blocked` at `bfad59df`: `proceed` was reached at `4bec47ad` and the User then requested a change (F1). The three minor observations below stay as recorded.
 
 ### Applied Review Methods
 
@@ -115,7 +116,9 @@ Enumerate peers for every affected document, explain same-kind selection, and ex
 
 Keep only current findings; resolve each through its artifact owner, and let Quality confirm the outcome. An unresolved finding keeps the judgment `blocked`.
 
-None
+| Artifact | Current issue | Required outcome |
+|---|---|---|
+| F1: docs/model-considerations.md, docs/Jarvis Contracts/model-considerations.md | The User wants one place for model information: the Contract kind is not adopted as upstream defines it, and the separate guide stays. The Contract now carries Jarvis-only Execution, Resources and Integration rows, derives Min Index from the guide's Intelligence Range and points to the guide for rules and the current mapping, so the information is split across two documents. | Simplest: adopt upstream model-considerations.md as the single document (Min Index table, Cost and Recommendation rules, Decision and Applied records in the instance) and delete docs/model-considerations.md; put what must survive of the guide (current mapping, selection rules) into the Contract's Definitions. Then update every reference (index.rst, Admin.md, index.md, process-change.md, contract-documents.md, contract-handling.instructions.md, jarvis.model-costs skill, .syspilot/project.toml), run the strict build and the pinned suites, and record it. Admin states where the current mapping lives and how the Contract runs in a crew without the Jarvis-only rows, or drops those rows. |
 
 ## User Validation
 
@@ -126,7 +129,7 @@ After Quality's `proceed` (`Open Findings` is `None`), `Quality@Crew1` presents 
 
 Set this artifact to `not applicable` only when the User explicitly delegates validation of the finished outcome and that delegation is recorded in its artifact row. Operation mode does not delegate validation. In unattended mode, keep it `pending` until the User returns; Current responsibility stays with the User from Quality's handoff until the decision is recorded.
 
-**Decision and evidence:** pending
+**Decision and evidence:** changes requested by the User on 2026-12-18 (chat): the guide `docs/model-considerations.md` is to be removed and only the Model Considerations Contract is to apply, so the information sits in one place. Routed to Admin as F1.
 
 ## Closure
 
