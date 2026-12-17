@@ -1,6 +1,6 @@
 # Change Contract: outlook-com-persistent-worker
 
-**Status:** active<br>
+**Status:** closed<br>
 **Process owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
 **Assigned crew:** Crew1<br>
@@ -71,15 +71,15 @@ Replace per-call PowerShell process spawning in `packages/pim-outlook-com` (`Com
 |---|---|---|---|---|
 | Intent and outcome | yes | Project Manager | Goal, value, scope, and observable outcome are explicit and approved | approved |
 | Contract release | yes | User | User authorization to start the change; approved 2026-12-17 11:42 CET | approved |
-| Version control | yes | Project Manager | Local branch `feature/outlook-com-persistent-worker`; squash-integrated into `development` at closure; the branch is retained | active |
+| Version control | yes | Project Manager | Local branch `feature/outlook-com-persistent-worker`; squash-integrated into `development` at `27182e54`; the branch is retained | merged 27182e54 |
 | Product specification | yes | Architect | Changed specification artifacts are linked and checked | complete |
 | Infrastructure impact | yes | Admin | Affected infrastructure artifacts are updated, or none is affected; workflow, CI and packaging impacts are confirmed against the infrastructure, not inferred from a Needs-only impact query | complete |
 | Documentation impact | yes | Technical Writer | Affected user-facing documents are updated | not applicable: no user-facing document describes the process model |
 | Implementation and unit verification | yes | Developer | Changed code and passing unit tests are recorded | complete: code 08e91515 (ComWorker in ComRunner.ts, facet/scope status/provider share one worker, disposed on deactivate); full suite 1646 passed, lint 0 warnings; live probe on hw-outlook-com: unicode input round-trips, repeat accounts call 102 ms to 15 ms, error codes map, worker usable after a failed script (AC-8 close/reopen left to Tester) |
 | Test design | yes | Tester | Requirement-level tests and validation procedures trace to the changed specification | done: tests and live runs in Test Design; findings 1 and 2 fixed (51923c63), kill case re-run live: list re-attaches in 3.3 s, background after kill rejects unavailable |
-| Quality review and test execution | yes | Quality | Current judgment is `proceed` and `Open Findings` is `None` | pending |
-| User validation | yes | User | Observable outcome is accepted or changes are requested | pending |
-| Closure | yes | Project Manager | Final outcome and integration state are recorded | pending |
+| Quality review and test execution | yes | Quality | Current judgment is `proceed` and `Open Findings` is `None` | proceed |
+| User validation | yes | User | Observable outcome is accepted or changes are requested | accepted |
+| Closure | yes | Project Manager | Final outcome, integration commit `27182e54`, and contract statistics (`.syspilot/stats/outlook-com-persistent-worker-stat.md`) are recorded | closed |
 
 ## Resources
 
@@ -235,7 +235,7 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 ## Closure
 
-**Status:** pending | closed
+**Status:** closed
 
 `Project Manager@` inspects live resource state (deferring in portfolio state if `development` is already held by `Project Manager@` for another Contract's Re-Integration delta-check), acquires `development` once free for `outlook-com-persistent-worker`, and integrates `feature/outlook-com-persistent-worker`:
 - **Fast Path:** When `development` has not moved since the branch base (or has no overlapping changes), squash-merge `feature/outlook-com-persistent-worker` into `development`.
@@ -243,14 +243,14 @@ Set this artifact to `not applicable` only when the User explicitly delegates va
 
 After integration, `Project Manager@` runs `syspilot.contract-statistics`, completes the Closure checklist, sets the header Status `closed` and commits that closure on `development` while still holding `development`. Only after the closure commit exists does `Project Manager@` verify `git -C Crew1 status --short` is empty and `git -C Crew1 checkout --detach development` succeeds (keeping `Crew1` held and escalating if either check fails) before releasing `development` and `Crew1`, so another Contract never touches `development` or `Crew1` before closure is committed and the crew worktree is clean. When more than one crew is active, `Project Manager@` then triggers the two-stage crew Retro for participating roles (update own `context.md`, read same-role peer `context.md`, discuss/escalate contradictions; durable role rules are promoted later via `Admin@` under [Process Change](process-change.md)).
 
-- [ ] Every included artifact or gate has terminal status and completion evidence.
-- [ ] Intent and outcome are `approved`.
-- [ ] Quality has recorded `proceed`.
-- [ ] Open Findings contains `None`.
-- [ ] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
-- [ ] The feature branch is squash-integrated into `development`.
-- [ ] Current blocker is `none`.
-- [ ] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
-- [ ] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
+- [x] Every included artifact or gate has terminal status and completion evidence.
+- [x] Intent and outcome are `approved`.
+- [x] Quality has recorded `proceed`.
+- [x] Open Findings contains `None`.
+- [x] User validation is `accepted`, or its explicit User delegation is recorded in the artifact row.
+- [x] The feature branch is squash-integrated into `development`.
+- [x] Current blocker is `none`.
+- [x] The Project Manager ran the `syspilot.contract-statistics` skill after validation and the record exists in `.syspilot/stats/`.
+- [x] Header Status is `closed`, committed on `development`, and `Crew1` is verified clean (`git status --short` empty) and detached onto `development` before `development` and `Crew1` are released.
 
-**Final outcome:** {accepted result and integration commit}
+**Final outcome:** Quality `proceed` at `30703cd6`, User accepted the outcome (2026-12-17); squash-integrated into `development` at `27182e54` (feature branch `feature/outlook-com-persistent-worker` retained); contract statistics recorded at `.syspilot/stats/outlook-com-persistent-worker-stat.md`.
