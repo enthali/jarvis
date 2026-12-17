@@ -472,7 +472,7 @@ Engine Design Specifications
 
    The entry shape is that of the former ``jarvis_listActors`` tool, plus
    ``address`` and ``worktree``; the tool of
-   the same name in ``SPEC_COM_TOOLS`` returns only name and summary. Because
+   the same name in ``SPEC_COM_TOOLS`` returns name and summary by default. Because
    ``ActorEntry.name`` is the canonical name (``name@worktree`` for worktree
    Actors, bare ``name`` for root Actors), ``JarvisActor.name`` is unique across
    locations for every addressable Actor, so add-ons that match by ``name`` tell

@@ -313,11 +313,26 @@ confirm** are assumptions that no run has checked yet.
      cross-workspace ``sender:workspace`` values unchanged), so a reply with
      ``jarvis_sendMessage`` reaches the true sender (``REQ_ACTOR_ADDRESS`` AC-6,
      AC-7, AC-10).
-   * ``jarvis_listActors`` with optional ``workspace`` (string). When
+   * ``jarvis_listActors`` with optional ``workspace`` (string) and optional
+     ``includeYaml`` (boolean). When
      ``workspace`` is omitted, it returns the local workspace's Actors
      (``{ actors }``, each ``name`` in ``relativeAddress`` form) and, when other
      registered workspaces exist, a ``workspaces`` array
-     (``{ name, id, online }``). When ``workspace`` is given, it resolves that
+     (``{ name, id, online }``). With ``includeYaml: true`` each entry of
+     ``actors`` also has ``yaml``, the unparsed text of the file ``ActorEntry.id``
+     (``actor.yaml``) read from disk at the time of the call, not from the scan
+     cache, so comments and every extra property are kept; when that read fails
+     the entry has ``yamlError`` (a short reason without the file path) instead
+     of ``yaml`` and the other entries are unaffected. With ``includeYaml``
+     omitted or ``false`` the entries have only ``name`` and ``summary``. The
+     value must be a boolean (any other value, ``null`` included, fails with
+     ``isError: true`` naming ``includeYaml``), and ``includeYaml: true`` together
+     with ``workspace`` fails with ``isError: true`` stating that the content of
+     ``actor.yaml`` is available for the local workspace only; both checks run
+     with the unexpected-key check, before any scan or file read. The
+     description of the tool says that ``includeYaml`` returns the full
+     ``actor.yaml`` of each local Actor and should be used only when more than
+     name and summary is needed. When ``workspace`` is given, it resolves that
      workspace via ``SPEC_MSG_WSREGISTRY``, performs a read-only scan of its
      ``actorsFolder``, and returns ``{ workspace, online, actors }`` with each
      Actor's ``name`` formatted as ``<canonical>:<workspaceToken>`` so it can be
@@ -332,7 +347,7 @@ confirm** are assumptions that no run has checked yet.
    ``additionalProperties: false`` in its ``inputSchema``, and its handler
    rejects any own enumerable key outside its declared properties
    (``jarvis_receiveMessage``: none; ``jarvis_sendMessage``: ``session``,
-   ``text``; ``jarvis_listActors``: ``workspace``;
+   ``text``; ``jarvis_listActors``: ``workspace``, ``includeYaml``;
    ``jarvis_createActorSession``: ``actor``) before performing any side effect
    (``popMessage``, ``appendMessage``, ``archiveMessage``, ``ensureChat``,
    ``scanActors``, or ``changed``). The error returns ``isError: true``, names
@@ -423,8 +438,8 @@ confirm** are assumptions that no run has checked yet.
      ``additionalProperties: false``, and every handler rejects any own
      enumerable key outside its declared properties (``jarvis_receiveMessage``:
      none; ``jarvis_sendMessage``: ``session``, ``text``;
-     ``jarvis_listActors``: ``workspace``; ``jarvis_createActorSession``:
-     ``actor``) with ``isError: true`` naming the unexpected key(s) and allowed
+     ``jarvis_listActors``: ``workspace``, ``includeYaml``;
+     ``jarvis_createActorSession``: ``actor``) with ``isError: true`` naming the unexpected key(s) and allowed
      parameter(s) (or ``{}`` for ``jarvis_receiveMessage``), before performing
      any inbox read/write, archive write, or chat creation.
    * AC-10: Calling ``jarvis_receiveMessage`` with any argument leaves all
@@ -434,6 +449,19 @@ confirm** are assumptions that no run has checked yet.
      (``sender``, ``senderSession``, ``from``) or other unexpected keys fails
      with ``isError: true`` without queuing any message (``US_COM_SENDER``
      AC-1).
+   * AC-11: ``jarvis_listActors`` with ``includeYaml: true`` returns for every
+     local Actor ``name``, ``summary`` and ``yaml`` equal to the current text of
+     its ``actor.yaml`` (a change made after the last scan is visible); with
+     ``includeYaml`` omitted or ``false`` the result is byte-identical to the
+     result without the parameter, ``workspaces`` included.
+   * AC-12: An Actor whose ``actor.yaml`` cannot be read at the call gets
+     ``yamlError`` and no ``yaml``, every other entry keeps its ``yaml``, and the
+     call is not an error.
+   * AC-13: ``includeYaml`` of any non-boolean value, and ``includeYaml: true``
+     with ``workspace``, each return ``isError: true`` naming ``includeYaml``
+     without a workspace scan or file read; ``workspace`` alone, or with
+     ``includeYaml: false``, returns ``{ workspace, online, actors }`` with
+     name and summary only.
 
 .. spec:: Inbox and Direct Batch Delivery
    :id: SPEC_COM_INBOX

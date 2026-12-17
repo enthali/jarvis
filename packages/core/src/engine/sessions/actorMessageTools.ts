@@ -6,6 +6,7 @@
 // inbox of a call are the Actor of the calling chat, taken from the session title and working folder that the
 // client read from the session state; no tool takes either from its input. Addresses are those of SPEC_ACTOR_ADDRESS.
 
+import * as fs from 'fs';
 import type { AhpToolSpec, ToolCallContext, ToolResult } from '../ahp';
 import { ambiguousActorMessage, parseCrossWorkspaceAddress, type ActorEntry, type ActorScanner } from '../actors/actorScanner';
 import { getValidDestinations } from './sessionLookup';
@@ -331,16 +332,22 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
         {
             name: TOOL_FIND,
             title: 'Find Actors',
-            description: 'jarvis_core: Returns the Actors of this workspace with name and short description. The name is the address to pass as session. With workspace, returns the Actors of that other workspace instead.',
+            description: 'jarvis_core: Returns the Actors of this workspace with name and short description. The name is the address to pass as session. With workspace, returns the Actors of that other workspace instead. includeYaml returns the full actor.yaml of each local Actor; use it only when more than name and summary is needed.',
             inputSchema: {
                 type: 'object',
                 additionalProperties: false,
-                properties: { workspace: { type: 'string', description: 'Optional name or id of another workspace, as listed in the workspaces of a call without it.' } },
+                properties: {
+                    workspace: { type: 'string', description: 'Optional name or id of another workspace, as listed in the workspaces of a call without it.' },
+                    includeYaml: { type: 'boolean', description: 'Optional. true adds the full actor.yaml text of each Actor of this workspace (not combinable with workspace).' },
+                },
             },
             handler: async (ctx, input) => {
-                const unexpected = rejectUnexpectedArguments(TOOL_FIND, input, ['workspace']);
+                const unexpected = rejectUnexpectedArguments(TOOL_FIND, input, ['workspace', 'includeYaml']);
                 if (unexpected) { return unexpected; }
+                const includeYaml = input.includeYaml;
+                if (includeYaml !== undefined && typeof includeYaml !== 'boolean') { return fail('includeYaml must be a boolean (true or false).'); }
                 const workspace = textInput(input, 'workspace');
+                if (workspace && includeYaml === true) { return fail('includeYaml is available for the local workspace only: the content of actor.yaml is not returned for another workspace.'); }
                 if (workspace) {
                     if (!deps.workspaces) { return fail('Other workspaces are not available here.'); }
                     const target = findWorkspace(workspace);
@@ -353,9 +360,15 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
                 }
                 const caller = callerActor(ctx);
                 const from = isResult(caller) ? undefined : caller.worktree;
-                const actors = addressable()
-                    .map(([address, actor]) => ({ name: deps.scanner.relativeAddress(address, from), summary: actor.summary }))
-                    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+                const entries = await Promise.all(addressable().map(async ([address, actor]) => {
+                    const entry: { name: string; summary: string | undefined; yaml?: string; yamlError?: string } = { name: deps.scanner.relativeAddress(address, from), summary: actor.summary };
+                    if (includeYaml === true) {
+                        try { entry.yaml = await fs.promises.readFile(actor.id, 'utf8'); }
+                        catch (error) { entry.yamlError = `actor.yaml could not be read (${(error as NodeJS.ErrnoException).code ?? 'read error'})`; }
+                    }
+                    return entry;
+                }));
+                const actors = entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
                 const selfId = deps.workspaces?.self()?.id;
                 const others = (deps.workspaces?.list() ?? []).filter(e => e.id !== selfId)
                     .map(e => ({ name: e.name, id: e.id, online: isOnline(e) }));

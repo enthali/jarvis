@@ -81,6 +81,11 @@ Actor Communication User Stories
    * AC-2: Each Actor obtained is named in a way that the asking Actor can use
      to address it, also when several worktrees have an Actor of the same name
      or when inspecting another known workspace on the same machine.
+   * AC-3: An Actor can ask, in addition, for the complete definition of every
+     Actor in its own workspace, as it is at the time of asking. Without that
+     request it receives only the name and the short description, and the
+     Actors of another known workspace are never described in more than name
+     and short description.
 
 
 .. story:: Messages Cannot Pose as the User

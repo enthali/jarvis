@@ -1,5 +1,8 @@
 // REQ_COM_CAPABILITY AC-2/AC-3/AC-5, US_COM_SENDER, US_COM_FIND (SPEC_COM_TOOLS), REQ_COM_NOTIFY (SPEC_COM_INBOX)
 import { describe, it, expect } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import {
     createActorMessageTools, TOOL_CREATE_SESSION, TOOL_FIND, TOOL_RECEIVE, TOOL_SEND,
     type ActorMessageToolDeps,
@@ -59,7 +62,7 @@ describe('SPEC_COM_TOOLS: the four tools', () => {
         const props = (n: string) => Object.keys((tools.find(t => t.name === n)!.inputSchema as { properties: object }).properties);
         expect(props(TOOL_SEND)).toEqual(['session', 'text']);
         expect(props(TOOL_RECEIVE)).toEqual([]);
-        expect(props(TOOL_FIND)).toEqual(['workspace']);
+        expect(props(TOOL_FIND)).toEqual(['workspace', 'includeYaml']);
         expect(props(TOOL_CREATE_SESSION)).toEqual(['actor']);
         for (const tool of tools) {
             expect((tool.inputSchema as { additionalProperties?: boolean }).additionalProperties).toBe(false);
@@ -246,6 +249,41 @@ describe('jarvis_listActors and jarvis_createActorSession', () => {
     it('lists the Actors with name and summary', async () => {
         const r = await toolOf(harness(['A', 'B']), TOOL_FIND).handler(ctx('Anything'), {});
         expect(JSON.parse(r.text)).toEqual({ actors: [{ name: 'A', summary: 'A summary' }, { name: 'B', summary: 'B summary' }] });
+    });
+
+    it('includeYaml adds the current actor.yaml text, yamlError for an unreadable file, and false changes nothing (SPEC_COM_TOOLS AC-11, AC-12)', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'list-yaml-'));
+        try {
+            const h = harness(['A', 'B']);
+            const entries = (h.deps.scanner as unknown as { _actors: { id: string }[] })._actors;
+            entries[0].id = path.join(dir, 'a.yaml');
+            entries[1].id = path.join(dir, 'missing', 'actor.yaml');
+            fs.writeFileSync(entries[0].id, '# note\nsummary: A\nextra: 1\n');
+            const call = async (input: object) => JSON.parse((await toolOf(h, TOOL_FIND).handler(ctx('Anything'), input)).text);
+
+            const withYaml = await call({ includeYaml: true });
+            expect(withYaml.actors[0]).toEqual({ name: 'A', summary: 'A summary', yaml: '# note\nsummary: A\nextra: 1\n' });
+            expect(withYaml.actors[1].yaml).toBeUndefined();
+            expect(withYaml.actors[1].yamlError).toMatch(/could not be read/);
+            expect(withYaml.actors[1].yamlError).not.toContain(dir);
+            expect(await call({ includeYaml: false })).toEqual(await call({}));
+        } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    });
+
+    it('rejects a non-boolean includeYaml and includeYaml with workspace before any scan (SPEC_COM_TOOLS AC-13)', async () => {
+        const h = harness(['A']);
+        let scans = 0;
+        h.deps.workspaces = {
+            self: () => undefined, list: () => [], resolve: () => ({ status: 'unknown', known: [] }),
+            scanActors: async () => { scans++; return h.deps.scanner; },
+            appendMessage: () => undefined, archiveMessage: () => undefined, messagesLogging: () => false,
+        };
+        for (const input of [{ includeYaml: 'true' }, { includeYaml: null }, { includeYaml: true, workspace: 'other' }]) {
+            const r = await toolOf(h, TOOL_FIND).handler(ctx('Anything'), input);
+            expect(r.isError).toBe(true);
+            expect(r.text).toContain('includeYaml');
+        }
+        expect(scans).toBe(0);
     });
 
     it('finds or creates the chat of a known Actor and returns its session address', async () => {

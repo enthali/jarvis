@@ -147,6 +147,19 @@ Actor Communication Requirements
      message, or creating a chat). The error SHALL name the unexpected key(s)
      and the accepted parameter(s) (or ``{}`` for receiving, which takes no
      arguments).
+   * AC-12: ``jarvis_listActors`` SHALL accept an optional boolean
+     ``includeYaml``. When it is omitted or ``false`` the result SHALL be exactly
+     the result without the parameter. When it is ``true`` and no ``workspace``
+     is given, each Actor entry of the local workspace SHALL carry, besides
+     ``name`` and ``summary``, the complete content of its ``actor.yaml`` as read
+     at the time of the call; an ``actor.yaml`` that cannot be read SHALL give
+     that entry an error note instead of the content and SHALL NOT fail the
+     listing (``US_COM_FIND`` AC-3).
+   * AC-13: ``jarvis_listActors`` SHALL reject a value of ``includeYaml`` that is
+     not a boolean, and SHALL reject ``includeYaml: true`` together with
+     ``workspace``, each with an error naming the parameter and before reading
+     any workspace or file; a call with ``workspace`` and without ``includeYaml``
+     (or with ``false``) SHALL return name and summary only, as before.
 
 .. req:: Direct Batch Message Delivery
    :id: REQ_COM_NOTIFY
