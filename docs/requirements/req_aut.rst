@@ -5,7 +5,8 @@ Automation Requirements
    :id: REQ_AUT_JOBCONFIG
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEAT; REQ_COM_AUTOMATIONS; REQ_CFG_HEARTBEATINTERVAL
+   :implements: US_AUT_HEARTBEAT
+   :links: REQ_COM_AUTOMATIONS; REQ_CFG_HEARTBEATINTERVAL
 
    **Description:**
    Heartbeats SHALL be stored exclusively in the Agent Host automations catalog
@@ -37,7 +38,8 @@ Automation Requirements
    :id: REQ_AUT_SCHEDULER
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEAT; REQ_COM_AUTOMATIONS; REQ_CFG_HEARTBEATINTERVAL
+   :implements: US_AUT_HEARTBEAT
+   :links: REQ_COM_AUTOMATIONS; REQ_CFG_HEARTBEATINTERVAL
 
    **Description:**
    Because the Agent Host requires a ``oneTime`` trigger when targeting an
@@ -80,7 +82,8 @@ Automation Requirements
    :id: REQ_AUT_JOBEXEC
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEAT; REQ_COM_AUTOMATIONS
+   :implements: US_AUT_HEARTBEAT
+   :links: REQ_COM_AUTOMATIONS
 
    **Description:**
    Legacy local execution of ``python``, ``powershell``, ``command``,
@@ -97,7 +100,8 @@ Automation Requirements
    :id: REQ_AUT_MANUALRUN
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEAT; REQ_AUT_RUNJOB
+   :implements: US_AUT_HEARTBEAT
+   :links: REQ_AUT_RUNJOB
 
    **Description:**
    Legacy ``"manual"`` schedule mode is retired. On-demand execution of any
@@ -113,7 +117,8 @@ Automation Requirements
    :id: REQ_AUT_STATUSBAR
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEAT; REQ_COM_AUTOMATIONS
+   :implements: US_AUT_HEARTBEAT
+   :links: REQ_COM_AUTOMATIONS
 
    **Description:**
    A VS Code status bar item SHALL display the soonest active Heartbeat from
@@ -132,7 +137,8 @@ Automation Requirements
    :id: REQ_AUT_OUTPUT
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEAT; REQ_COM_AUTOMATIONS
+   :implements: US_AUT_HEARTBEAT
+   :links: REQ_COM_AUTOMATIONS
 
    **Description:**
    Heartbeat scheduling, re-arm, and error messages SHALL be written to the
@@ -149,7 +155,8 @@ Automation Requirements
    :id: REQ_AUT_HEARTBEATVIEW
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEAT; US_AUT_HEARTBEATTREE; REQ_COM_AUTOMATIONS; REQ_EXP_TREEVIEW
+   :implements: US_AUT_HEARTBEAT; US_AUT_HEARTBEATTREE
+   :links: REQ_COM_AUTOMATIONS; REQ_EXP_TREEVIEW
 
    **Description:**
    A top-level ``jarvisHeartbeat`` ("Heartbeat") sidebar view SHALL display all
@@ -177,7 +184,8 @@ Automation Requirements
    :id: REQ_AUT_RUNJOB
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEAT; REQ_COM_AUTOMATIONS
+   :implements: US_AUT_HEARTBEAT
+   :links: REQ_COM_AUTOMATIONS
 
    **Description:**
    The user SHALL be able to trigger an immediate one-shot run of any active or
@@ -201,7 +209,8 @@ Automation Requirements
    :id: REQ_AUT_JOBREG
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEAT; REQ_COM_AUTOMATIONS; REQ_ENG_TOOLREGISTRY
+   :implements: US_AUT_HEARTBEAT
+   :links: REQ_COM_AUTOMATIONS; REQ_ENG_TOOLREGISTRY
 
    **Description:**
    Agents and MCP clients SHALL register and remove Actor Heartbeats through
@@ -235,7 +244,8 @@ Automation Requirements
    :id: REQ_AUT_PAUSE
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEAT; REQ_COM_AUTOMATIONS; REQ_AUT_HEARTBEATVIEW
+   :implements: US_AUT_HEARTBEAT
+   :links: REQ_COM_AUTOMATIONS; REQ_AUT_HEARTBEATVIEW
 
    **Description:**
    Users SHALL be able to pause and resume any Heartbeat in place via
@@ -261,7 +271,8 @@ Automation Requirements
    :id: REQ_AUT_LISTJOBS_TOOL
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEAT; REQ_COM_AUTOMATIONS; REQ_ENG_TOOLREGISTRY
+   :implements: US_AUT_HEARTBEAT
+   :links: REQ_COM_AUTOMATIONS; REQ_ENG_TOOLREGISTRY
 
    **Description:**
    ``jarvis_listJobs`` SHALL return all Heartbeats from
@@ -282,7 +293,8 @@ Automation Requirements
    :id: REQ_AUT_HEARTBEAT_LOAD_VALIDATION
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEAT_VALIDATION; REQ_AUT_JOBREG
+   :implements: US_AUT_HEARTBEAT_VALIDATION
+   :links: REQ_AUT_JOBREG
 
    **Description:**
    Legacy YAML load-time queue-step validation is retired with
@@ -299,7 +311,8 @@ Automation Requirements
    :id: REQ_AUT_HEARTBEAT_INVALID_STEP_BEHAVIOR
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEAT_VALIDATION; REQ_AUT_JOBEXEC
+   :implements: US_AUT_HEARTBEAT_VALIDATION
+   :links: REQ_AUT_JOBEXEC
 
    **Description:**
    Retired with legacy ``queue`` steps in ``heartbeat.ts``.
@@ -313,7 +326,8 @@ Automation Requirements
    :id: REQ_AUT_REGISTERJOB_VALIDATION
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEAT_VALIDATION; REQ_AUT_JOBREG
+   :implements: US_AUT_HEARTBEAT_VALIDATION
+   :links: REQ_AUT_JOBREG
 
    **Description:**
    ``jarvis_registerJob`` SHALL validate the target Actor address using the
@@ -329,7 +343,8 @@ Automation Requirements
    :id: REQ_AUT_HEARTBEAT_VALIDATION_NOREGRESSION
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEAT_VALIDATION; REQ_AUT_JOBEXEC
+   :implements: US_AUT_HEARTBEAT_VALIDATION
+   :links: REQ_AUT_JOBEXEC
 
    **Description:**
    Retired with legacy ``queue`` steps in ``heartbeat.ts``.
@@ -344,7 +359,8 @@ Automation Requirements
    :id: REQ_AUT_HEARTBEAT_RESOLVER_REUSE
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEAT_VALIDATION; REQ_AUT_REGISTERJOB_VALIDATION
+   :implements: US_AUT_HEARTBEAT_VALIDATION
+   :links: REQ_AUT_REGISTERJOB_VALIDATION
 
    **Description:**
    Heartbeat target resolution SHALL reuse the shared Actor address resolver
@@ -359,7 +375,8 @@ Automation Requirements
    :id: REQ_AUT_STEP_OUTPUT_VARS
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEAT; REQ_AUT_JOBEXEC
+   :implements: US_AUT_HEARTBEAT
+   :links: REQ_AUT_JOBEXEC
 
    **Description:**
    Retired with legacy multi-step script execution in ``heartbeat.ts``.
@@ -373,7 +390,8 @@ Automation Requirements
    :id: REQ_AUT_AGENTMODEL
    :status: implemented
    :priority: optional
-   :links: US_AUT_AGENTMODEL; REQ_AUT_JOBEXEC
+   :implements: US_AUT_AGENTMODEL
+   :links: REQ_AUT_JOBEXEC
 
    **Description:**
    Retired with legacy ``agent`` steps in ``heartbeat.ts``; AHP Heartbeats run
@@ -388,7 +406,8 @@ Automation Requirements
    :id: REQ_AUT_LISTMODELS
    :status: implemented
    :priority: optional
-   :links: US_AUT_AGENTMODEL; REQ_AUT_AGENTMODEL
+   :implements: US_AUT_AGENTMODEL
+   :links: REQ_AUT_AGENTMODEL
 
    **Description:**
    The extension SHALL let the user and Actors look up the available language

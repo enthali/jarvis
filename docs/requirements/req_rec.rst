@@ -5,7 +5,7 @@ Recording Requirements
    :id: REQ_REC_ENABLE
    :status: implemented
    :priority: mandatory
-   :links: US_REC_ENABLE
+   :implements: US_REC_ENABLE
 
    **Description:**
    The extension SHALL provide a ``jarvis.recording.enabled`` setting in a dedicated
@@ -27,7 +27,8 @@ Recording Requirements
    :id: REQ_REC_BUTTON
    :status: implemented
    :priority: mandatory
-   :links: US_REC_CAPTURE; US_REC_ENABLE; REQ_REC_LIVEVIEW; REQ_COM_STATE; REQ_ENG_ACTORINDICATOR; REQ_ENG_ACTORMARK
+   :implements: US_REC_CAPTURE; US_REC_ENABLE
+   :links: REQ_REC_LIVEVIEW; REQ_COM_STATE; REQ_ENG_ACTORINDICATOR; REQ_ENG_ACTORMARK
 
    **Description:**
    The extension SHALL let the user start a recording for an Actor from the
@@ -72,7 +73,8 @@ Recording Requirements
    :id: REQ_REC_STATUSBAR
    :status: approved
    :priority: mandatory
-   :links: US_REC_CAPTURE; US_REC_DISPATCH; REQ_REC_LIVEVIEW; REQ_REC_DISPATCH
+   :implements: US_REC_CAPTURE; US_REC_DISPATCH
+   :links: REQ_REC_LIVEVIEW; REQ_REC_DISPATCH
 
    **Description:**
    The extension SHALL show a StatusBar item while a recording is running,
@@ -102,7 +104,8 @@ Recording Requirements
    :id: REQ_REC_DISPATCH
    :status: implemented
    :priority: mandatory
-   :links: US_REC_DISPATCH; REQ_REC_TRANSCRIPTFILE; REQ_MSG_QUEUE
+   :implements: US_REC_DISPATCH
+   :links: REQ_REC_TRANSCRIPTFILE; REQ_MSG_QUEUE
 
    **Description:**
    When the transcript of a recording is complete, the extension SHALL notify the
@@ -158,7 +161,8 @@ Recording Requirements
    :id: REQ_REC_TRANSCRIPTFILE
    :status: implemented
    :priority: mandatory
-   :links: US_REC_TRANSCRIPT; REQ_REC_SPEECH
+   :implements: US_REC_TRANSCRIPT
+   :links: REQ_REC_SPEECH
 
    **Description:**
    Each recording SHALL write its transcript to a plain-text file in the target
@@ -185,7 +189,7 @@ Recording Requirements
    :id: REQ_REC_SPEECH
    :status: approved
    :priority: mandatory
-   :links: US_REC_TRANSCRIPT
+   :implements: US_REC_TRANSCRIPT
 
    **Description:**
    While a recording runs, the extension SHALL recognise the speech of the meeting on
@@ -224,7 +228,8 @@ Recording Requirements
    :id: REQ_REC_FAILURE
    :status: approved
    :priority: mandatory
-   :links: US_REC_TRANSCRIPT; REQ_REC_LIVEVIEW; REQ_REC_DISPATCH
+   :implements: US_REC_TRANSCRIPT
+   :links: REQ_REC_LIVEVIEW; REQ_REC_DISPATCH
 
    **Description:**
    The extension SHALL tell the user immediately when speech recognition, audio capture or
@@ -252,7 +257,8 @@ Recording Requirements
    :id: REQ_REC_LIVEVIEW
    :status: approved
    :priority: mandatory
-   :links: US_REC_LIVEVIEW; US_REC_CAPTURE; REQ_MSG_EDITORPLACEMENT; REQ_REC_TRANSCRIPTFILE; REQ_REC_DISPATCH
+   :implements: US_REC_LIVEVIEW; US_REC_CAPTURE
+   :links: REQ_MSG_EDITORPLACEMENT; REQ_REC_TRANSCRIPTFILE; REQ_REC_DISPATCH
 
    **Description:**
    While a recording runs, the extension SHALL show the live transcript in a view that

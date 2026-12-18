@@ -10,7 +10,8 @@ Actor Design Specifications
 .. spec:: Actor Scanner
    :id: SPEC_ACTOR_SCANNER
    :status: implemented
-   :links: REQ_ACTOR_SCHEMA; REQ_ACTOR_ACTIVATION; REQ_ACTOR_TREE; REQ_ACTOR_WORKTREE; REQ_ACTOR_ADDRESS; SPEC_ACTOR_WORKTREE; SPEC_ACTOR_ADDRESS; REQ_EXP_REACTIVECACHE; REQ_CFG_SCANINTERVAL; SPEC_CFG_PATHRESOLVER; SPEC_AUT_HEARTBEAT_RESOLVER_REUSE; SPEC_AUT_JOBREG; SPEC_ENG_ACTORINDICATOR
+   :details: REQ_ACTOR_SCHEMA; REQ_ACTOR_ACTIVATION; REQ_ACTOR_TREE; REQ_ACTOR_WORKTREE; REQ_ACTOR_ADDRESS; REQ_EXP_REACTIVECACHE; REQ_CFG_SCANINTERVAL
+   :links: SPEC_ACTOR_WORKTREE; SPEC_ACTOR_ADDRESS; SPEC_CFG_PATHRESOLVER; SPEC_AUT_HEARTBEAT_RESOLVER_REUSE; SPEC_AUT_JOBREG; SPEC_ENG_ACTORINDICATOR
 
    **Description:**
    ``ActorScanner`` (``engine/actors/actorScanner.ts``) is the single source
@@ -221,7 +222,7 @@ Actor Design Specifications
 .. spec:: Actor Schema
    :id: SPEC_ACTOR_SCHEMA
    :status: implemented
-   :links: REQ_ACTOR_SCHEMA
+   :details: REQ_ACTOR_SCHEMA
 
    **Description:**
    ``schemas/actor.schema.json`` (JSON Schema draft-07) describes
@@ -263,7 +264,8 @@ Actor Design Specifications
 .. spec:: ACTORS Tree Provider
    :id: SPEC_ACTOR_TREE
    :status: implemented
-   :links: REQ_ACTOR_TREE; REQ_ACTOR_WORKTREE; REQ_EXP_TREEVIEW; SPEC_ACTOR_SCANNER; SPEC_ACTOR_FILES; SPEC_COM_STATE; SPEC_COM_OPEN; SPEC_ENG_ACTORMARK; SPEC_ENG_ACTORINDICATOR
+   :details: REQ_ACTOR_TREE; REQ_ACTOR_WORKTREE; REQ_EXP_TREEVIEW
+   :links: SPEC_ACTOR_SCANNER; SPEC_ACTOR_FILES; SPEC_COM_STATE; SPEC_COM_OPEN; SPEC_ENG_ACTORMARK; SPEC_ENG_ACTORINDICATOR
 
    **Description:**
    ``ActorTreeProvider`` (``engine/actors/actorTreeProvider.ts``) is the
@@ -449,7 +451,8 @@ Actor Design Specifications
 .. spec:: Actor File Children
    :id: SPEC_ACTOR_FILES
    :status: implemented
-   :links: REQ_ACTOR_FILES_TREE; SPEC_ACTOR_TREE; SPEC_ACTOR_AGENT_DISCOVERY; SPEC_MSG_EDITORPLACEMENT
+   :details: REQ_ACTOR_FILES_TREE
+   :links: SPEC_ACTOR_TREE; SPEC_ACTOR_AGENT_DISCOVERY; SPEC_MSG_EDITORPLACEMENT
 
    **Description:**
    An Actor node expands into an "Agent" category (conditional), a
@@ -592,7 +595,8 @@ Actor Design Specifications
 .. spec:: Actor Recent Files Tree
    :id: SPEC_ACTOR_RECENTFILES
    :status: implemented
-   :links: REQ_ACTOR_RECENTFILES; SPEC_ACTOR_TREE; SPEC_ACTOR_FILES; SPEC_COM_CLIENTMODULE; SPEC_ACTOR_CONTEXTMENU
+   :details: REQ_ACTOR_RECENTFILES
+   :links: SPEC_ACTOR_TREE; SPEC_ACTOR_FILES; SPEC_COM_CLIENTMODULE; SPEC_ACTOR_CONTEXTMENU
 
    **Description:**
    Appends recent-file nodes directly beneath an expanded Actor node (after
@@ -803,7 +807,8 @@ Actor Design Specifications
 .. spec:: Actor Automations Node
    :id: SPEC_ACTOR_AUTOMATIONS
    :status: implemented
-   :links: REQ_ACTOR_AUTOMATIONS; SPEC_ACTOR_TREE; SPEC_COM_AUTOMATIONS
+   :details: REQ_ACTOR_AUTOMATIONS
+   :links: SPEC_ACTOR_TREE; SPEC_COM_AUTOMATIONS
 
    **Description:**
    ``ActorTreeProvider`` (``packages/core/src/engine/actors/actorTreeProvider.ts``)
@@ -885,7 +890,8 @@ Actor Design Specifications
 .. spec:: Actor Context Menus
    :id: SPEC_ACTOR_CONTEXTMENU
    :status: implemented
-   :links: REQ_ACTOR_CONTEXTACTIONS; REQ_ACTOR_FILES_TREE; REQ_ACTOR_RECENTFILES; SPEC_ACTOR_SESSIONRESET; SPEC_ACTOR_TREE; SPEC_ACTOR_FILES; SPEC_ACTOR_RECENTFILES; SPEC_COM_OPEN
+   :details: REQ_ACTOR_CONTEXTACTIONS; REQ_ACTOR_FILES_TREE; REQ_ACTOR_RECENTFILES
+   :links: SPEC_ACTOR_SESSIONRESET; SPEC_ACTOR_TREE; SPEC_ACTOR_FILES; SPEC_ACTOR_RECENTFILES; SPEC_COM_OPEN
 
    **Description:**
    Right-click menus on Actor nodes, Context file children, and Recent Files
@@ -956,7 +962,8 @@ Actor Design Specifications
 .. spec:: Reset an Actor's Chat
    :id: SPEC_ACTOR_SESSIONRESET
    :status: implemented
-   :links: REQ_ACTOR_SESSIONRESET; SPEC_ACTOR_CONTEXTMENU; SPEC_ACTOR_TREE; SPEC_COM_BINDING; SPEC_COM_OPEN; SPEC_COM_STATE; SPEC_COM_CLIENTMODULE
+   :details: REQ_ACTOR_SESSIONRESET
+   :links: SPEC_ACTOR_CONTEXTMENU; SPEC_ACTOR_TREE; SPEC_COM_BINDING; SPEC_COM_OPEN; SPEC_COM_STATE; SPEC_COM_CLIENTMODULE
 
    **Description:**
    The command ``jarvis.resetActorSession`` is registered in ``extension.ts``
@@ -1025,7 +1032,8 @@ Actor Design Specifications
 .. spec:: Actor Creation
    :id: SPEC_ACTOR_CREATE
    :status: implemented
-   :links: REQ_ACTOR_CREATE; REQ_ACTOR_CREATETOOL; REQ_ACTOR_WORKTREECREATE; REQ_ACTOR_SCHEMA; SPEC_ACTOR_SCANNER; SPEC_ACTOR_WHOAMI; SPEC_COM_OPEN; SPEC_AUT_LISTMODELS
+   :details: REQ_ACTOR_CREATE; REQ_ACTOR_CREATETOOL; REQ_ACTOR_WORKTREECREATE; REQ_ACTOR_SCHEMA
+   :links: SPEC_ACTOR_SCANNER; SPEC_ACTOR_WHOAMI; SPEC_COM_OPEN; SPEC_AUT_LISTMODELS
 
    **Description:**
    ``engine/actors/actorCreation.ts`` owns everything that touches the file
@@ -1164,7 +1172,8 @@ Actor Design Specifications
 .. spec:: jarvis_createActor Tool
    :id: SPEC_ACTOR_CREATETOOL
    :status: implemented
-   :links: REQ_ACTOR_CREATETOOL; REQ_ACTOR_WORKTREECREATE; SPEC_ACTOR_WORKTREE; SPEC_ACTOR_CREATE; SPEC_ACTOR_WHOAMI; SPEC_COM_OPEN; SPEC_ENG_REGISTER_TOOL; SPEC_MSG_QUEUESTORE; REQ_ENG_TOOLREF; SPEC_AUT_LISTMODELS
+   :details: REQ_ACTOR_CREATETOOL; REQ_ACTOR_WORKTREECREATE; REQ_ENG_TOOLREF
+   :links: SPEC_ACTOR_WORKTREE; SPEC_ACTOR_CREATE; SPEC_ACTOR_WHOAMI; SPEC_COM_OPEN; SPEC_ENG_REGISTER_TOOL; SPEC_MSG_QUEUESTORE; SPEC_AUT_LISTMODELS
 
    **Description:**
    ``jarvis_createActor`` is registered with ``engine.registerTool()``
@@ -1283,7 +1292,8 @@ Actor Design Specifications
 .. spec:: Actor Identity via Own Agent
    :id: SPEC_ACTOR_WHOAMI
    :status: implemented
-   :links: REQ_ACTOR_WHOAMI; REQ_ACTOR_WORKTREE; REQ_ACTOR_BINDING; SPEC_ACTOR_WORKTREE; SPEC_ACTOR_AGENT_DISCOVERY; SPEC_ACTOR_SCANNER; SPEC_ACTOR_CREATE
+   :details: REQ_ACTOR_WHOAMI; REQ_ACTOR_WORKTREE; REQ_ACTOR_BINDING
+   :links: SPEC_ACTOR_WORKTREE; SPEC_ACTOR_AGENT_DISCOVERY; SPEC_ACTOR_SCANNER; SPEC_ACTOR_CREATE
 
    **Description:**
    ``engine/actors/actorAgent.ts`` owns the Actor's agent file. Its one
@@ -1490,7 +1500,8 @@ Actor Design Specifications
 .. spec:: Agent Discovery
    :id: SPEC_ACTOR_AGENT_DISCOVERY
    :status: implemented
-   :links: REQ_ACTOR_AGENT_DISCOVERY; REQ_ACTOR_WORKTREE; REQ_ACTOR_FILES_TREE; SPEC_ACTOR_WHOAMI
+   :details: REQ_ACTOR_AGENT_DISCOVERY; REQ_ACTOR_WORKTREE; REQ_ACTOR_FILES_TREE
+   :links: SPEC_ACTOR_WHOAMI
 
    **Description:**
    ``engine/sessions/agentDiscovery.ts`` finds the agents of the workspace, or
@@ -1532,7 +1543,8 @@ Actor Design Specifications
 .. spec:: Actor Worktrees
    :id: SPEC_ACTOR_WORKTREE
    :status: implemented
-   :links: REQ_ACTOR_WORKTREE; REQ_ACTOR_WORKTREECREATE; SPEC_ACTOR_SCANNER; SPEC_ACTOR_CREATE
+   :details: REQ_ACTOR_WORKTREE; REQ_ACTOR_WORKTREECREATE
+   :links: SPEC_ACTOR_SCANNER; SPEC_ACTOR_CREATE
 
    **Description:**
    ``engine/actors/actorWorktree.ts`` holds everything that knows where a
@@ -1601,7 +1613,8 @@ Actor Design Specifications
 .. spec:: Actor Addresses
    :id: SPEC_ACTOR_ADDRESS
    :status: implemented
-   :links: REQ_ACTOR_ADDRESS; REQ_ACTOR_WORKTREE; REQ_MSG_WSREGISTRY; SPEC_ACTOR_SCANNER; SPEC_ACTOR_WORKTREE; SPEC_MSG_WSREGISTRY
+   :details: REQ_ACTOR_ADDRESS; REQ_ACTOR_WORKTREE; REQ_MSG_WSREGISTRY
+   :links: SPEC_ACTOR_SCANNER; SPEC_ACTOR_WORKTREE; SPEC_MSG_WSREGISTRY
 
    **Description:**
    ``ActorScanner`` (``engine/actors/actorScanner.ts``) owns the address of
@@ -1695,7 +1708,8 @@ Actor Design Specifications
 .. spec:: Actor Session Initialization Prompt
    :id: SPEC_ACTOR_INITPROMPT
    :status: approved
-   :links: REQ_ACTOR_INITPROMPT; SPEC_ACTOR_WHOAMI
+   :details: REQ_ACTOR_INITPROMPT
+   :links: SPEC_ACTOR_WHOAMI
 
    **Description:**
    The start-up instruction is composed in one place: ``startupTextFor`` in
@@ -1754,7 +1768,8 @@ Actor Design Specifications
 .. spec:: Actor-Skills Convention (Shared and Private)
    :id: SPEC_ACTOR_SKILLS
    :status: implemented
-   :links: REQ_ACTOR_SKILLS; SPEC_MOD_ACTORRULES
+   :details: REQ_ACTOR_SKILLS
+   :links: SPEC_MOD_ACTORRULES
 
    **Description:**
    Defines the two-level Actor-Skills layout (shared and private), the
@@ -1930,7 +1945,8 @@ Actor Design Specifications
 .. spec:: Actor Memory Outcome Learning And Consolidation
    :id: SPEC_ACTOR_MEMORYLEARNING
    :status: implemented
-   :links: REQ_ACTOR_MEMORYLEARNING; SPEC_MOD_ACTORRULES; SPEC_ACTOR_SKILLS
+   :details: REQ_ACTOR_MEMORYLEARNING
+   :links: SPEC_MOD_ACTORRULES; SPEC_ACTOR_SKILLS
 
    **Description:**
    Adds two bullets to the end of the bundled

@@ -13,7 +13,7 @@ Actor Requirements
    :id: REQ_ACTOR_SCHEMA
    :status: implemented
    :priority: mandatory
-   :links: US_ACTOR_ACTORS
+   :implements: US_ACTOR_ACTORS
 
    **Description:**
    An Actor SHALL be identified on disk by an ``actor.yaml`` file inside a
@@ -73,7 +73,8 @@ Actor Requirements
   :id: REQ_ACTOR_ACTIVATION
   :status: approved
   :priority: mandatory
-  :links: US_ACTOR_ACTORS; REQ_ACTOR_SCHEMA; REQ_AUT_HEARTBEAT_RESOLVER_REUSE; REQ_MSG_REMINDERS_DELIVER; REQ_MSG_QUEUE; REQ_MSG_AUTODELIVER_CONFIG
+  :implements: US_ACTOR_ACTORS
+  :links: REQ_ACTOR_SCHEMA; REQ_AUT_HEARTBEAT_RESOLVER_REUSE; REQ_MSG_REMINDERS_DELIVER; REQ_MSG_QUEUE; REQ_MSG_AUTODELIVER_CONFIG
 
   **Description:**
   An Actor SHALL be a valid destination for messages from heartbeat jobs
@@ -104,7 +105,8 @@ Actor Requirements
    :id: REQ_ACTOR_BINDING
    :status: approved
    :priority: mandatory
-   :links: US_ACTOR_ACTORS; REQ_ACTOR_SCHEMA; REQ_ACTOR_WHOAMI
+   :implements: US_ACTOR_ACTORS
+   :links: REQ_ACTOR_SCHEMA; REQ_ACTOR_WHOAMI
 
    **Description:**
    An Actor's identity and memory SHALL remain independent of the lifetime
@@ -127,7 +129,8 @@ Actor Requirements
    :id: REQ_ACTOR_TREE
    :status: implemented
    :priority: mandatory
-   :links: US_ACTOR_TREE; US_EXP_SIDEBAR; REQ_ACTOR_SCHEMA; REQ_EXP_REACTIVECACHE; REQ_CFG_SCANINTERVAL; REQ_CFG_FOLDERPATHS
+   :implements: US_ACTOR_TREE; US_EXP_SIDEBAR
+   :links: REQ_ACTOR_SCHEMA; REQ_EXP_REACTIVECACHE; REQ_CFG_SCANINTERVAL; REQ_CFG_FOLDERPATHS
 
    **Description:**
    A TreeView SHALL display the Actors found in direct child folders of
@@ -209,7 +212,8 @@ Actor Requirements
    :id: REQ_ACTOR_CREATE
    :status: implemented
    :priority: mandatory
-   :links: US_ACTOR_CREATE; REQ_ACTOR_SCHEMA; REQ_ACTOR_TREE; REQ_ACTOR_CREATETOOL; REQ_ACTOR_WHOAMI; REQ_COM_OPEN; REQ_AUT_LISTMODELS
+   :implements: US_ACTOR_CREATE
+   :links: REQ_ACTOR_SCHEMA; REQ_ACTOR_TREE; REQ_ACTOR_CREATETOOL; REQ_ACTOR_WHOAMI; REQ_COM_OPEN; REQ_AUT_LISTMODELS
 
    **Description:**
    A ``+`` (``$(add)``) icon in the ACTORS view title bar SHALL create a new
@@ -273,7 +277,8 @@ Actor Requirements
    :id: REQ_ACTOR_WHOAMI
    :status: implemented
    :priority: required
-   :links: US_ACTOR_WHOAMI; REQ_ACTOR_SCHEMA; REQ_ACTOR_AGENT_DISCOVERY
+   :implements: US_ACTOR_WHOAMI
+   :links: REQ_ACTOR_SCHEMA; REQ_ACTOR_AGENT_DISCOVERY
 
    **Description:**
    Every Actor SHALL have exactly one chat agent of its own, identified by
@@ -361,7 +366,8 @@ Actor Requirements
    :id: REQ_ACTOR_CREATETOOL
    :status: implemented
    :priority: required
-   :links: US_ACTOR_CREATETOOL; REQ_ACTOR_SCHEMA; REQ_ACTOR_WHOAMI; REQ_COM_OPEN; REQ_ACTOR_TREE; REQ_AUT_LISTMODELS
+   :implements: US_ACTOR_CREATETOOL
+   :links: REQ_ACTOR_SCHEMA; REQ_ACTOR_WHOAMI; REQ_COM_OPEN; REQ_ACTOR_TREE; REQ_AUT_LISTMODELS
 
    **Description:**
    A Language Model and MCP tool ``jarvis_createActor`` SHALL create an
@@ -439,7 +445,7 @@ Actor Requirements
    :id: REQ_ACTOR_AGENT_DISCOVERY
    :status: implemented
    :priority: required
-   :links: US_ACTOR_ACTORS; US_ACTOR_FILES_TREE
+   :implements: US_ACTOR_ACTORS; US_ACTOR_FILES_TREE
 
    **Description:**
    The agents of a working folder SHALL be determined at runtime by scanning
@@ -472,7 +478,8 @@ Actor Requirements
    :id: REQ_ACTOR_INITPROMPT
    :status: approved
    :priority: required
-   :links: US_ACTOR_ACTORS; US_COM_NAME; REQ_ACTOR_AGENT_DISCOVERY; REQ_ACTOR_WHOAMI
+   :implements: US_ACTOR_ACTORS; US_COM_NAME
+   :links: REQ_ACTOR_AGENT_DISCOVERY; REQ_ACTOR_WHOAMI
 
    **Description:**
    Every new chat created for an Actor SHALL receive an
@@ -513,7 +520,8 @@ Actor Requirements
    :id: REQ_ACTOR_WORKTREE
    :status: implemented
    :priority: required
-   :links: US_ACTOR_WORKTREES; REQ_ACTOR_SCHEMA; REQ_ACTOR_TREE
+   :implements: US_ACTOR_WORKTREES
+   :links: REQ_ACTOR_SCHEMA; REQ_ACTOR_TREE
 
    **Description:**
    An Actor SHALL be able to belong to one worktree of the Git repository of the
@@ -574,7 +582,8 @@ Actor Requirements
    :id: REQ_ACTOR_WORKTREECREATE
    :status: implemented
    :priority: required
-   :links: US_ACTOR_WORKTREES; US_ACTOR_CREATETOOL; REQ_ACTOR_WORKTREE; REQ_ACTOR_CREATETOOL
+   :implements: US_ACTOR_WORKTREES; US_ACTOR_CREATETOOL
+   :links: REQ_ACTOR_WORKTREE; REQ_ACTOR_CREATETOOL
 
    **Description:**
    The tool ``jarvis_createActor`` SHALL create an Actor in a worktree of the
@@ -632,7 +641,8 @@ Actor Requirements
    :id: REQ_ACTOR_ADDRESS
    :status: implemented
    :priority: mandatory
-   :links: US_ACTOR_WORKTREES; US_COM_SEND; US_COM_SENDER; US_COM_FIND; REQ_ACTOR_WORKTREE; REQ_ACTOR_SCHEMA; REQ_MSG_WSREGISTRY
+   :implements: US_ACTOR_WORKTREES; US_COM_SEND; US_COM_SENDER; US_COM_FIND
+   :links: REQ_ACTOR_WORKTREE; REQ_ACTOR_SCHEMA; REQ_MSG_WSREGISTRY
 
    **Description:**
    Every Actor SHALL have one address that tells the root Actors and the Actors
@@ -710,7 +720,8 @@ Actor Requirements
    :id: REQ_ACTOR_CONTEXTACTIONS
    :status: approved
    :priority: optional
-   :links: US_ACTOR_CONTEXTACTIONS; REQ_ACTOR_TREE; REQ_COM_OPEN
+   :implements: US_ACTOR_CONTEXTACTIONS
+   :links: REQ_ACTOR_TREE; REQ_COM_OPEN
 
    **Description:**
    Right-clicking an Actor node (``contextValue`` ``jarvisActor``) SHALL show
@@ -732,7 +743,8 @@ Actor Requirements
    :id: REQ_ACTOR_SESSIONRESET
    :status: implemented
    :priority: optional
-   :links: US_ACTOR_SESSIONRESET; REQ_ACTOR_CONTEXTACTIONS; REQ_ACTOR_BINDING; REQ_COM_OPEN; REQ_COM_CHATNAME
+   :implements: US_ACTOR_SESSIONRESET
+   :links: REQ_ACTOR_CONTEXTACTIONS; REQ_ACTOR_BINDING; REQ_COM_OPEN; REQ_COM_CHATNAME
 
    **Description:**
    Right-clicking an Actor node (``contextValue`` ``jarvisActor``) SHALL offer
@@ -772,7 +784,8 @@ Actor Requirements
    :id: REQ_ACTOR_FILES_TREE
    :status: implemented
    :priority: mandatory
-   :links: US_ACTOR_FILES_TREE; REQ_ACTOR_TREE; REQ_ACTOR_AGENT_DISCOVERY; REQ_ACTOR_WHOAMI; REQ_MSG_EDITORPLACEMENT
+   :implements: US_ACTOR_FILES_TREE
+   :links: REQ_ACTOR_TREE; REQ_ACTOR_AGENT_DISCOVERY; REQ_ACTOR_WHOAMI; REQ_MSG_EDITORPLACEMENT
 
    **Description:**
    Actor nodes SHALL be expandable into an "Agent" category (conditional),
@@ -831,7 +844,8 @@ Actor Requirements
    :id: REQ_ACTOR_RECENTFILES
    :status: implemented
    :priority: optional
-   :links: US_ACTOR_RECENTFILES; REQ_ACTOR_TREE; REQ_ACTOR_FILES_TREE; REQ_COM_CLIENT; REQ_CFG_GROUPS
+   :implements: US_ACTOR_RECENTFILES
+   :links: REQ_ACTOR_TREE; REQ_ACTOR_FILES_TREE; REQ_COM_CLIENT; REQ_CFG_GROUPS
 
    **Description:**
    Expanding an Actor node in the ACTORS tree SHALL lazily read the Actor's
@@ -917,7 +931,8 @@ Actor Requirements
    :id: REQ_ACTOR_AUTOMATIONS
    :status: implemented
    :priority: optional
-   :links: US_MSG_REMINDERS; US_AUT_HEARTBEAT; REQ_ACTOR_TREE; REQ_ACTOR_FILES_TREE; REQ_COM_AUTOMATIONS
+   :implements: US_MSG_REMINDERS; US_AUT_HEARTBEAT
+   :links: REQ_ACTOR_TREE; REQ_ACTOR_FILES_TREE; REQ_COM_AUTOMATIONS
 
    **Description:**
    Each Actor node in the ACTORS tree SHALL show that Actor's Reminders and
@@ -957,7 +972,8 @@ Actor Requirements
    :id: REQ_ACTOR_SKILLS
    :status: implemented
    :priority: optional
-   :links: US_ACTOR_SKILLS; REQ_MOD_ACTORRULES
+   :implements: US_ACTOR_SKILLS
+   :links: REQ_MOD_ACTORRULES
 
    **Description:**
    Jarvis SHALL define a two-level Actor-Skills layout compatible with standard
@@ -1057,7 +1073,8 @@ Actor Requirements
    :id: REQ_ACTOR_MEMORYLEARNING
    :status: implemented
    :priority: optional
-   :links: US_ACTOR_MEMORYLEARNING; REQ_MOD_ACTORRULES
+   :implements: US_ACTOR_MEMORYLEARNING
+   :links: REQ_MOD_ACTORRULES
 
    **Description:**
    The bundled Core memory rule file ``jarvis-actor.memory.instructions.md``

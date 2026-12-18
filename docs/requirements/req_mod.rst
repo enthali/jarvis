@@ -5,7 +5,7 @@ Modular Delivery Requirements
    :id: REQ_MOD_CORE
    :status: implemented
    :priority: required
-   :links: US_MOD_INSTALL
+   :implements: US_MOD_INSTALL
 
    **Description:**
    The core extension (id ``enthali.jarvis-core``) SHALL be installable and fully
@@ -31,7 +31,8 @@ Modular Delivery Requirements
    :id: REQ_MOD_ADDONS
    :status: implemented
    :priority: required
-   :links: US_MOD_INSTALL; SPEC_MOD_ADDON_ONBOARDING
+   :implements: US_MOD_INSTALL
+   :links: SPEC_MOD_ADDON_ONBOARDING
 
    **Description:**
    PIM, the recorder, MCP, the message-flow diagram, and kanban SHALL each
@@ -76,7 +77,7 @@ Modular Delivery Requirements
    :id: REQ_MOD_ZEROTRACE
    :status: approved
    :priority: required
-   :links: US_MOD_INSTALL
+   :implements: US_MOD_INSTALL
 
    **Description:**
    When an add-on is not installed, none of its surface SHALL be present
@@ -107,7 +108,7 @@ Modular Delivery Requirements
    :id: REQ_MOD_NOMIGRATION
    :status: approved
    :priority: required
-   :links: US_MOD_INSTALL
+   :implements: US_MOD_INSTALL
 
    **Description:**
    Existing users SHALL keep their data, messages, and settings across the
@@ -131,7 +132,7 @@ Modular Delivery Requirements
    :id: REQ_MOD_SKILL_PROVISION
    :status: implemented
    :priority: required
-   :links: US_MOD_SKILL_PROVISION; US_MOD_INSTALL
+   :implements: US_MOD_SKILL_PROVISION; US_MOD_INSTALL
 
    **Description:**
    ``packages/core`` SHALL export a ``provisionModuleAssets(ctx, config)`` function
@@ -179,7 +180,7 @@ Modular Delivery Requirements
    :id: REQ_MOD_SKILL_ORPHAN
    :status: implemented
    :priority: required
-   :links: US_MOD_SKILL_PROVISION
+   :implements: US_MOD_SKILL_PROVISION
 
    **Description:**
    Each invocation of ``provisionModuleAssets()`` SHALL remove files and folders
@@ -219,7 +220,7 @@ Modular Delivery Requirements
    :id: REQ_MOD_SKILL_OPTOUT
    :status: implemented
    :priority: required
-   :links: US_MOD_SKILL_PROVISION
+   :implements: US_MOD_SKILL_PROVISION
 
    **Description:**
    Each module decides whether to expose a dedicated namespace-level
@@ -365,7 +366,8 @@ Modular Delivery Requirements
    :id: REQ_MOD_ACTORRULES
    :status: implemented
    :priority: required
-   :links: US_MOD_ACTORRULES; REQ_MOD_SKILL_PROVISION; REQ_MOD_SKILL_OPTOUT; REQ_MOD_CORE
+   :implements: US_MOD_ACTORRULES
+   :links: REQ_MOD_SKILL_PROVISION; REQ_MOD_SKILL_OPTOUT; REQ_MOD_CORE
 
    **Description:**
    ``packages/core`` SHALL bundle the four actor behavioural rule files and the
@@ -514,7 +516,8 @@ Modular Delivery Requirements
    :id: REQ_MOD_ACTORRULES_MIGRATE
    :status: approved
    :priority: required
-   :links: US_MOD_ACTORRULES; REQ_MOD_SKILL_ORPHAN
+   :implements: US_MOD_ACTORRULES
+   :links: REQ_MOD_SKILL_ORPHAN
 
    **Description:**
    The three rule files already exist in developer workspaces under their
@@ -552,7 +555,8 @@ Modular Delivery Requirements
   :id: REQ_MOD_READINESS
   :status: implemented
   :priority: required
-  :links: US_MOD_READINESS; US_REL_MARKETPLACE; REQ_REL_MKTPUBLISH
+  :implements: US_MOD_READINESS; US_REL_MARKETPLACE
+  :links: REQ_REL_MKTPUBLISH
 
    **Description:**
    Jarvis SHALL accurately disclose the maturity and capability boundaries of

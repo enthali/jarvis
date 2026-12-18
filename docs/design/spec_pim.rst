@@ -4,7 +4,8 @@ PIM Design Specifications
 .. spec:: JarvisPimApi Contract
    :id: SPEC_PIM_API
    :status: implemented
-   :links: REQ_PIM_API; SPEC_MOD_PIM_PKG
+   :details: REQ_PIM_API
+   :links: SPEC_MOD_PIM_PKG
 
    **Description:**
    File ``packages/pim/src/api.ts`` defines the versioned, capability-based
@@ -126,7 +127,8 @@ PIM Design Specifications
 .. spec:: MailFacet Interface + Mail Model
    :id: SPEC_PIM_IMAILPROVIDER
    :status: implemented
-   :links: REQ_PIM_MAILPROVIDER; SPEC_PIM_API; SPEC_PIM_MAILWRITE; SPEC_PIM_MAILATTACHMENT; SPEC_PIM_MAILDISCOVER
+   :details: REQ_PIM_MAILPROVIDER
+   :links: SPEC_PIM_API; SPEC_PIM_MAILWRITE; SPEC_PIM_MAILATTACHMENT; SPEC_PIM_MAILDISCOVER
 
    **Description:**
    File ``packages/pim/src/MailFacet.ts`` defines the mail facet that
@@ -249,7 +251,8 @@ PIM Design Specifications
 .. spec:: MailFacet Write Operations
    :id: SPEC_PIM_MAILWRITE
    :status: implemented
-   :links: REQ_PIM_MAILWRITE; SPEC_PIM_API; SPEC_PIM_IMAILPROVIDER
+   :details: REQ_PIM_MAILWRITE
+   :links: SPEC_PIM_API; SPEC_PIM_IMAILPROVIDER
 
    **Description:**
    File ``packages/pim/src/MailFacet.ts`` also defines the types of the optional
@@ -327,7 +330,8 @@ PIM Design Specifications
 .. spec:: Mail Discovery (Search, Thread, Sent Items)
    :id: SPEC_PIM_MAILDISCOVER
    :status: implemented
-   :links: REQ_PIM_MAILDISCOVER; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_MAILWRITE; SPEC_PIM_API; SPEC_PIM_MAILTOOL
+   :details: REQ_PIM_MAILDISCOVER
+   :links: SPEC_PIM_IMAILPROVIDER; SPEC_PIM_MAILWRITE; SPEC_PIM_API; SPEC_PIM_MAILTOOL
 
    **Description:**
    ``packages/pim/src/MailFacet.ts`` defines ``SENT_SCOPE`` and the types below;
@@ -428,7 +432,8 @@ PIM Design Specifications
 .. spec:: Mail Attachments
    :id: SPEC_PIM_MAILATTACHMENT
    :status: implemented
-   :links: REQ_PIM_MAILATTACHMENT; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_MAILWRITE; SPEC_PIM_API; SPEC_PIM_MAILTOOL
+   :details: REQ_PIM_MAILATTACHMENT
+   :links: SPEC_PIM_IMAILPROVIDER; SPEC_PIM_MAILWRITE; SPEC_PIM_API; SPEC_PIM_MAILTOOL
 
    **Description:**
    ``packages/pim/src/MailFacet.ts`` defines ``MailAttachment`` (in
@@ -511,7 +516,7 @@ PIM Design Specifications
 .. spec:: ICategoryProvider Interface
    :id: SPEC_PIM_IFACE
    :status: implemented
-   :links: REQ_PIM_PROVIDER
+   :details: REQ_PIM_PROVIDER
 
    **Description:**
    File ``src/pim/ICategoryProvider.ts`` defines the Strategy Pattern
@@ -554,7 +559,7 @@ PIM Design Specifications
 .. spec:: DomainCache<T> Implementation
    :id: SPEC_PIM_CACHE
    :status: implemented
-   :links: REQ_PIM_CACHE
+   :details: REQ_PIM_CACHE
 
    **Description:**
    File ``src/pim/DomainCache.ts`` implements a generic in-memory
@@ -599,7 +604,8 @@ PIM Design Specifications
 .. spec:: CategoryService Orchestrator
    :id: SPEC_PIM_SERVICE
    :status: implemented
-   :links: REQ_PIM_SERVICE; SPEC_PIM_IFACE; SPEC_PIM_CACHE
+   :details: REQ_PIM_SERVICE
+   :links: SPEC_PIM_IFACE; SPEC_PIM_CACHE
 
    **Description:**
    File ``src/pim/CategoryService.ts`` manages providers and cache.
@@ -779,7 +785,8 @@ PIM Design Specifications
 .. spec:: jarvis_pim_category Tool
    :id: SPEC_PIM_CATTOOL
    :status: implemented
-   :links: REQ_PIM_CATTOOL; SPEC_PIM_SERVICE; SPEC_ENG_REGISTER_TOOL; SPEC_MOD_MCP_PKG; REQ_ENG_TOOLREF
+   :details: REQ_PIM_CATTOOL; REQ_ENG_TOOLREF
+   :links: SPEC_PIM_SERVICE; SPEC_ENG_REGISTER_TOOL; SPEC_MOD_MCP_PKG
 
    **Description:**
    Register ``jarvis_pim_category`` once through ``api.registerTool()`` in
@@ -884,7 +891,8 @@ PIM Design Specifications
 .. spec:: CategoryTreeProvider
    :id: SPEC_PIM_CATVIEW
    :status: implemented
-   :links: REQ_PIM_CATVIEW; SPEC_PIM_SERVICE; SPEC_OLK_CATENABLE
+   :details: REQ_PIM_CATVIEW
+   :links: SPEC_PIM_SERVICE; SPEC_OLK_CATENABLE
 
    **Description:**
    File ``src/pim/CategoryTreeProvider.ts`` implements
@@ -1026,7 +1034,7 @@ PIM Design Specifications
 .. spec:: ITaskProvider Interface + Task Model
    :id: SPEC_PIM_ITASKPROVIDER
    :status: implemented
-   :links: REQ_PIM_TASKPROVIDER
+   :details: REQ_PIM_TASKPROVIDER
 
    **Description:**
    File ``src/pim/ITaskProvider.ts`` defines the Strategy Pattern contract
@@ -1082,7 +1090,8 @@ PIM Design Specifications
 .. spec:: TaskService Orchestrator
    :id: SPEC_PIM_TASKSERVICE
    :status: implemented
-   :links: REQ_PIM_TASKSERVICE; SPEC_PIM_ITASKPROVIDER; SPEC_PIM_CACHE
+   :details: REQ_PIM_TASKSERVICE
+   :links: SPEC_PIM_ITASKPROVIDER; SPEC_PIM_CACHE
 
    **Description:**
    File ``src/pim/TaskService.ts`` manages providers and a
@@ -1232,7 +1241,8 @@ PIM Design Specifications
 .. spec:: TaskEditorProvider (Custom Editor)
    :id: SPEC_PIM_TASKEDITOR
    :status: implemented
-   :links: REQ_PIM_TASKEDITOR; SPEC_PIM_TASKSERVICE; SPEC_PIM_IFACE
+   :details: REQ_PIM_TASKEDITOR
+   :links: SPEC_PIM_TASKSERVICE; SPEC_PIM_IFACE
 
    **Description:**
    File ``src/pim/TaskEditorProvider.ts`` implements a VS Code
@@ -1307,7 +1317,8 @@ PIM Design Specifications
 .. spec:: jarvis_pim_task Tool
    :id: SPEC_PIM_TASKTOOL
    :status: implemented
-   :links: REQ_PIM_TASKTOOL; SPEC_PIM_TASKSERVICE; SPEC_ENG_REGISTER_TOOL; SPEC_MOD_MCP_PKG
+   :details: REQ_PIM_TASKTOOL
+   :links: SPEC_PIM_TASKSERVICE; SPEC_ENG_REGISTER_TOOL; SPEC_MOD_MCP_PKG
 
    **Description:**
    Register ``jarvis_pim_task`` once through ``api.registerTool()`` in
@@ -1356,7 +1367,8 @@ PIM Design Specifications
 .. spec:: jarvis_pim_mail Tool
    :id: SPEC_PIM_MAILTOOL
    :status: implemented
-   :links: REQ_PIM_MAILTOOL; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILDISCOVER; SPEC_PIM_API; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_MAILWRITE; SPEC_PIM_MAILATTACHMENT; SPEC_PIM_MAILDISCOVER; SPEC_ENG_REGISTER_TOOL; SPEC_MOD_MCP_PKG
+   :details: REQ_PIM_MAILTOOL; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILDISCOVER
+   :links: SPEC_PIM_API; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_MAILWRITE; SPEC_PIM_MAILATTACHMENT; SPEC_PIM_MAILDISCOVER; SPEC_ENG_REGISTER_TOOL; SPEC_MOD_MCP_PKG
 
    **Description:**
    Register ``jarvis_pim_mail`` once through ``api.registerTool()`` in
@@ -1529,7 +1541,8 @@ PIM Design Specifications
 .. spec:: Bundled jarvis-pim-mail Skill
    :id: SPEC_PIM_MAILSKILL
    :status: implemented
-   :links: REQ_PIM_MAILSKILL; SPEC_PIM_MAILATTACHMENT; SPEC_PIM_MAILDISCOVER; SPEC_PIM_MAILTOOL; REQ_MOD_SKILL_PROVISION; SPEC_MOD_PIM_PKG
+   :details: REQ_PIM_MAILSKILL; REQ_MOD_SKILL_PROVISION
+   :links: SPEC_PIM_MAILATTACHMENT; SPEC_PIM_MAILDISCOVER; SPEC_PIM_MAILTOOL; SPEC_MOD_PIM_PKG
 
    **Description:**
    ``packages/pim/skills/jarvis-pim-mail/SKILL.md`` is copied into the VSIX and
@@ -1619,7 +1632,8 @@ PIM Design Specifications
 .. spec:: Actor Mail Indicators
    :id: SPEC_ACTOR_MAIL
    :status: implemented
-   :links: REQ_ACTOR_MAIL; REQ_PIM_MAILPROVIDER; REQ_ENG_ACTORINDICATOR; SPEC_ENG_ACTORINDICATOR; SPEC_ENG_ACTORLIST; SPEC_ACTOR_SCANNER; SPEC_ACTOR_TREE; SPEC_PIM_API; SPEC_PIM_IMAILPROVIDER; SPEC_MOD_PIM_PKG
+   :details: REQ_ACTOR_MAIL; REQ_PIM_MAILPROVIDER; REQ_ENG_ACTORINDICATOR
+   :links: SPEC_ENG_ACTORINDICATOR; SPEC_ENG_ACTORLIST; SPEC_ACTOR_SCANNER; SPEC_ACTOR_TREE; SPEC_PIM_API; SPEC_PIM_IMAILPROVIDER; SPEC_MOD_PIM_PKG
 
    **Description:**
    PIM shows the mail state of an Actor as one indicator on its node.

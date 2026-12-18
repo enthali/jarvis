@@ -5,7 +5,8 @@ Message Flow Visualization Requirements
    :id: REQ_FLOW_PACKAGE
    :status: implemented
    :priority: optional
-   :links: US_FLOW_CHORDVIEW; US_FLOW_LOGVIEWER; REQ_MOD_ADDONS; REQ_ENG_WORKTREEROOT
+   :implements: US_FLOW_CHORDVIEW; US_FLOW_LOGVIEWER
+   :links: REQ_MOD_ADDONS; REQ_ENG_WORKTREEROOT
 
    **Description:**
    The message-flow diagram SHALL be delivered as a separate, optionally
@@ -45,7 +46,8 @@ Message Flow Visualization Requirements
    :id: REQ_FLOW_DATASOURCE
    :status: implemented
    :priority: optional
-   :links: US_FLOW_CHORDVIEW; REQ_MSG_LOGSETTING; REQ_MSG_AUDITLOG; REQ_CFG_FIXEDPATHS; REQ_ENG_WORKTREEROOT
+   :implements: US_FLOW_CHORDVIEW
+   :links: REQ_MSG_LOGSETTING; REQ_MSG_AUDITLOG; REQ_CFG_FIXEDPATHS; REQ_ENG_WORKTREEROOT
 
    **Description:**
    The diagram SHALL source its data from the message archive directory
@@ -104,7 +106,8 @@ Message Flow Visualization Requirements
    :id: REQ_FLOW_CHORDVIEW
    :status: implemented
    :priority: optional
-   :links: US_FLOW_CHORDVIEW; REQ_FLOW_DATASOURCE
+   :implements: US_FLOW_CHORDVIEW
+   :links: REQ_FLOW_DATASOURCE
 
    **Description:**
    The extension SHALL render the aggregated node/edge data (``REQ_FLOW_DATASOURCE``
@@ -152,7 +155,8 @@ Message Flow Visualization Requirements
    :id: REQ_FLOW_TIMELENS
    :status: implemented
    :priority: medium
-   :links: US_FLOW_CHORDVIEW; REQ_FLOW_CHORDVIEW; REQ_FLOW_DATASOURCE
+   :implements: US_FLOW_CHORDVIEW
+   :links: REQ_FLOW_CHORDVIEW; REQ_FLOW_DATASOURCE
 
    **Description:**
    The extension SHALL provide a two-handle range control ("lens") that lets
@@ -214,7 +218,8 @@ Message Flow Visualization Requirements
    :id: REQ_FLOW_LOADMORE
    :status: implemented
    :priority: medium
-   :links: US_FLOW_CHORDVIEW; REQ_FLOW_DATASOURCE; REQ_FLOW_TIMELENS
+   :implements: US_FLOW_CHORDVIEW
+   :links: REQ_FLOW_DATASOURCE; REQ_FLOW_TIMELENS
 
    **Description:**
    The extension SHALL provide an in-diagram control that lets the user
@@ -245,7 +250,8 @@ Message Flow Visualization Requirements
    :id: REQ_FLOW_WEBVIEWPANEL
    :status: implemented
    :priority: optional
-   :links: US_FLOW_CHORDVIEW; REQ_FLOW_CHORDVIEW; REQ_MSG_EDITORPLACEMENT; REQ_EXP_TREEVIEW; REQ_ENG_WORKTREEROOT
+   :implements: US_FLOW_CHORDVIEW
+   :links: REQ_FLOW_CHORDVIEW; REQ_MSG_EDITORPLACEMENT; REQ_EXP_TREEVIEW; REQ_ENG_WORKTREEROOT
 
    **Description:**
    The diagram SHALL open as a VS Code Webview Panel presented as an editor
@@ -315,7 +321,8 @@ Message Flow Visualization Requirements
    :id: REQ_FLOW_ACTORCLICK
    :status: implemented
    :priority: optional
-   :links: US_FLOW_CHORDVIEW; REQ_FLOW_WEBVIEWPANEL; REQ_COM_OPEN
+   :implements: US_FLOW_CHORDVIEW
+   :links: REQ_FLOW_WEBVIEWPANEL; REQ_COM_OPEN
 
    **Description:**
    Clicking an actor/session node in the rendered diagram SHALL show that
@@ -342,7 +349,8 @@ Message Flow Visualization Requirements
    :id: REQ_FLOW_LOGVIEWER
    :status: implemented
    :priority: optional
-   :links: US_FLOW_LOGVIEWER; REQ_FLOW_PACKAGE; REQ_FLOW_DATASOURCE; REQ_MSG_AUDITLOG; REQ_MSG_EDITORPLACEMENT; REQ_ENG_WORKTREEROOT
+   :implements: US_FLOW_LOGVIEWER
+   :links: REQ_FLOW_PACKAGE; REQ_FLOW_DATASOURCE; REQ_MSG_AUDITLOG; REQ_MSG_EDITORPLACEMENT; REQ_ENG_WORKTREEROOT
 
    **Description:**
    A command ``jarvis.openMessageLog`` SHALL create (or reveal, if already
@@ -443,7 +451,8 @@ Message Flow Visualization Requirements
    :id: REQ_FLOW_REQUEUE
    :status: implemented
    :priority: optional
-   :links: US_FLOW_LOGVIEWER; REQ_FLOW_LOGVIEWER; REQ_MSG_QUEUE; REQ_MSG_AUDITLOG; REQ_ENG_WORKTREEROOT
+   :implements: US_FLOW_LOGVIEWER
+   :links: REQ_FLOW_LOGVIEWER; REQ_MSG_QUEUE; REQ_MSG_AUDITLOG; REQ_ENG_WORKTREEROOT
 
    **Description:**
    A "Requeue" button on each local log-viewer entry (entries addressed to a

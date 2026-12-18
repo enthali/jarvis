@@ -4,7 +4,7 @@ Message Queue Design Specifications
 .. spec:: Message Queue File Store
    :id: SPEC_MSG_QUEUESTORE
    :status: implemented
-   :links: REQ_MSG_QUEUE; REQ_ACTOR_ADDRESS; REQ_CFG_FIXEDPATHS; REQ_CFG_MSGDIR; REQ_MSG_MIGRATION
+   :details: REQ_MSG_QUEUE; REQ_ACTOR_ADDRESS; REQ_CFG_FIXEDPATHS; REQ_CFG_MSGDIR; REQ_MSG_MIGRATION
 
    **Description:**
    Module ``packages/core/src/engine/sessions/messageQueue.ts`` provides
@@ -142,7 +142,8 @@ Message Queue Design Specifications
 .. spec:: Message Tree Data Provider
    :id: SPEC_MSG_TREEPROVIDER
    :status: implemented
-   :links: REQ_MSG_EXPLORER; REQ_MSG_DELETE; REQ_EXP_TREEVIEW; SPEC_MSG_QUEUESTORE; SPEC_MSG_AUTODELIVER_TREE; SPEC_MSG_EDITORPLACEMENT
+   :details: REQ_MSG_EXPLORER; REQ_MSG_DELETE; REQ_EXP_TREEVIEW
+   :links: SPEC_MSG_QUEUESTORE; SPEC_MSG_AUTODELIVER_TREE; SPEC_MSG_EDITORPLACEMENT
 
    **Description:**
    Class ``MessageTreeProvider`` in
@@ -300,7 +301,8 @@ Message Queue Design Specifications
 .. spec:: MCP Server Module
    :id: SPEC_MSG_MCPSERVER
    :status: implemented
-   :links: REQ_MSG_MCPSERVER; SPEC_MOD_MCP_PKG; SPEC_ENG_TOOLREGISTRY
+   :details: REQ_MSG_MCPSERVER
+   :links: SPEC_MOD_MCP_PKG; SPEC_ENG_TOOLREGISTRY
 
    **Description:**
    The module ``packages/mcp/src/mcpServer.ts`` is the MCP transport. It serves
@@ -357,7 +359,8 @@ Message Queue Design Specifications
 .. spec:: Auto-Delivery Config Store
    :id: SPEC_MSG_AUTODELIVER_STORE
    :status: implemented
-   :links: REQ_MSG_AUTODELIVER_CONFIG; SPEC_MSG_QUEUESTORE; REQ_CFG_PATHSINGLESOURCE
+   :details: REQ_MSG_AUTODELIVER_CONFIG; REQ_CFG_PATHSINGLESOURCE
+   :links: SPEC_MSG_QUEUESTORE
 
    **Description:**
    Helper functions in ``packages/core/src/engine/sessions/messageQueue.ts``
@@ -405,7 +408,8 @@ Message Queue Design Specifications
 .. spec:: Notified Flag on QueuedMessage
    :id: SPEC_MSG_AUTODELIVER_TAG
    :status: implemented
-   :links: REQ_MSG_AUTODELIVER_TAG; SPEC_MSG_QUEUESTORE; SPEC_COM_INBOX
+   :details: REQ_MSG_AUTODELIVER_TAG
+   :links: SPEC_MSG_QUEUESTORE; SPEC_COM_INBOX
 
    **Description:**
    ``QueuedMessage`` in ``packages/core/src/engine/sessions/messageQueue.ts``
@@ -427,7 +431,8 @@ Message Queue Design Specifications
 .. spec:: Auto-Delivery Message Tree Provider
    :id: SPEC_MSG_AUTODELIVER_TREE
    :status: implemented
-   :links: REQ_MSG_AUTODELIVER_TREE; REQ_MSG_AUTODELIVER_CMDS; SPEC_MSG_TREEPROVIDER; SPEC_MSG_AUTODELIVER_STORE
+   :details: REQ_MSG_AUTODELIVER_TREE; REQ_MSG_AUTODELIVER_CMDS
+   :links: SPEC_MSG_TREEPROVIDER; SPEC_MSG_AUTODELIVER_STORE
 
    **Description:**
    ``MessageTreeProvider`` in ``packages/core/src/apps/session/messageTreeProvider.ts``
@@ -512,7 +517,8 @@ Message Queue Design Specifications
 .. spec:: Pause / Resume Auto-Delivery Commands
    :id: SPEC_MSG_AUTODELIVER_CMDS
    :status: implemented
-   :links: REQ_MSG_AUTODELIVER_CMDS; SPEC_MSG_AUTODELIVER_STORE; SPEC_MSG_AUTODELIVER_TREE
+   :details: REQ_MSG_AUTODELIVER_CMDS
+   :links: SPEC_MSG_AUTODELIVER_STORE; SPEC_MSG_AUTODELIVER_TREE
 
    **Description:**
    Register ``jarvis.pauseDelivery`` and ``jarvis.resumeDelivery`` in
@@ -567,7 +573,7 @@ Message Queue Design Specifications
 .. spec:: Message Logging Setting Configuration
    :id: SPEC_MSG_LOGSETTING
    :status: implemented
-   :links: REQ_MSG_LOGSETTING
+   :details: REQ_MSG_LOGSETTING
 
    **Description:**
    ``jarvis.messages.logging`` in the ``Messages`` configuration group of
@@ -607,7 +613,8 @@ Message Queue Design Specifications
 .. spec:: Message Audit Log Implementation
    :id: SPEC_MSG_AUDITLOG
    :status: implemented
-   :links: REQ_MSG_AUDITLOG; REQ_MSG_LOGSETTING; SPEC_MSG_QUEUESTORE; SPEC_MSG_LOGSETTING; SPEC_COM_TOOLS; REQ_CFG_PATHSINGLESOURCE
+   :details: REQ_MSG_AUDITLOG; REQ_MSG_LOGSETTING; REQ_CFG_PATHSINGLESOURCE
+   :links: SPEC_MSG_QUEUESTORE; SPEC_MSG_LOGSETTING; SPEC_COM_TOOLS
 
    **Description:**
    When ``jarvis.messages.logging`` is ``true`` (default), ``popMessage``
@@ -762,7 +769,8 @@ Message Queue Design Specifications
 .. spec:: Scan-Time Legacy Message Store Migration
    :id: SPEC_MSG_MIGRATION
    :status: implemented
-   :links: REQ_MSG_MIGRATION; SPEC_MSG_QUEUESTORE; SPEC_MSG_AUDITLOG; SPEC_CFG_PATHRESOLVER
+   :details: REQ_MSG_MIGRATION
+   :links: SPEC_MSG_QUEUESTORE; SPEC_MSG_AUDITLOG; SPEC_CFG_PATHRESOLVER
 
    **Description:**
    ``migrateLegacyMessageStore(messagesDir: string, jarvisDir?: string): void``
@@ -813,7 +821,8 @@ Message Queue Design Specifications
 .. spec:: Local Workspace Registry
    :id: SPEC_MSG_WSREGISTRY
    :status: implemented
-   :links: REQ_MSG_WSREGISTRY; REQ_ACTOR_ADDRESS; SPEC_ACTOR_ADDRESS; SPEC_COM_TOOLS
+   :details: REQ_MSG_WSREGISTRY; REQ_ACTOR_ADDRESS
+   :links: SPEC_ACTOR_ADDRESS; SPEC_COM_TOOLS
 
    **Description:**
    Module ``packages/core/src/engine/core/workspaceRegistry.ts`` manages the
@@ -869,7 +878,8 @@ Message Queue Design Specifications
 .. spec:: Editor-Group Placement Helper
    :id: SPEC_MSG_EDITORPLACEMENT
    :status: implemented
-   :links: REQ_MSG_EDITORPLACEMENT; SPEC_MSG_TREEPROVIDER
+   :details: REQ_MSG_EDITORPLACEMENT
+   :links: SPEC_MSG_TREEPROVIDER
 
    **Description:**
    A set of helper functions in ``extension.ts`` computing the three
@@ -1030,7 +1040,8 @@ Message Queue Design Specifications
 .. spec:: Reminder Store Module (Retired — AHP Automations)
    :id: SPEC_MSG_REMINDERSTORE
    :status: implemented
-   :links: REQ_MSG_REMINDERS_PERSIST; SPEC_COM_AUTOMATIONS
+   :details: REQ_MSG_REMINDERS_PERSIST
+   :links: SPEC_COM_AUTOMATIONS
 
    **Description:**
    The legacy file-backed ``packages/core/src/apps/session/reminders.ts`` store
@@ -1049,7 +1060,8 @@ Message Queue Design Specifications
 .. spec:: Reminder Delivery via AHP Automations
   :id: SPEC_MSG_REMINDERSLOOP
   :status: implemented
-  :links: REQ_MSG_REMINDERS_DELIVER; SPEC_COM_AUTOMATIONS
+  :details: REQ_MSG_REMINDERS_DELIVER
+  :links: SPEC_COM_AUTOMATIONS
 
   **Description:**
   ``packages/core/src/apps/session/reminderDelivery.ts`` and the reminder branch
@@ -1068,7 +1080,8 @@ Message Queue Design Specifications
 .. spec:: Reminder LM and MCP Tools Registration
    :id: SPEC_MSG_REMINDERSTOOLS
    :status: implemented
-   :links: REQ_MSG_REMINDERS_TOOLS; SPEC_COM_AUTOMATIONS; SPEC_ENG_REGISTER_TOOL; SPEC_MOD_MCP_PKG; REQ_ENG_TOOLREF
+   :details: REQ_MSG_REMINDERS_TOOLS; REQ_ENG_TOOLREF
+   :links: SPEC_COM_AUTOMATIONS; SPEC_ENG_REGISTER_TOOL; SPEC_MOD_MCP_PKG
 
    **Description:**
    ``jarvis_setReminder``, ``jarvis_listReminders``, and
@@ -1096,7 +1109,8 @@ Message Queue Design Specifications
 .. spec:: Reminders Tree View
    :id: SPEC_MSG_REMINDERSVIEW
    :status: implemented
-   :links: REQ_MSG_REMINDERS_VIEW; SPEC_COM_AUTOMATIONS; REQ_MSG_REMINDERS_PERSIST
+   :details: REQ_MSG_REMINDERS_VIEW; REQ_MSG_REMINDERS_PERSIST
+   :links: SPEC_COM_AUTOMATIONS
 
    **Description:**
    ``RemindersTreeProvider`` in

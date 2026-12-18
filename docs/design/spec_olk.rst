@@ -4,7 +4,8 @@ Outlook Design Specifications
 .. spec:: OutlookCategoryProvider (COM Bridge)
    :id: SPEC_OLK_COMBRIDGE
    :status: implemented
-   :links: REQ_OLK_COMBRIDGE; SPEC_PIM_IFACE
+   :details: REQ_OLK_COMBRIDGE
+   :links: SPEC_PIM_IFACE
 
    **Description:**
    File ``packages/pim-outlook-com/src/OutlookCategoryProvider.ts`` implements
@@ -118,7 +119,8 @@ Outlook Design Specifications
 .. spec:: Outlook Settings and Dynamic Provider Registration
    :id: SPEC_OLK_SETTINGS
    :status: implemented
-   :links: REQ_OLK_ENABLE; REQ_CFG_GROUPS; SPEC_PIM_API; SPEC_MOD_PIM_OLK_PKG; SPEC_ACTOR_MAIL
+   :details: REQ_OLK_ENABLE; REQ_CFG_GROUPS
+   :links: SPEC_PIM_API; SPEC_MOD_PIM_OLK_PKG; SPEC_ACTOR_MAIL
 
    **Description:**
    ``packages/pim-outlook-com/package.json`` declares two configuration groups
@@ -221,7 +223,8 @@ Outlook Design Specifications
 .. spec:: OutlookTaskProvider (COM Bridge)
    :id: SPEC_OLK_TASKPROVIDER
    :status: implemented
-   :links: REQ_OLK_TASKPROVIDER; SPEC_PIM_ITASKPROVIDER; SPEC_OLK_COMBRIDGE
+   :details: REQ_OLK_TASKPROVIDER
+   :links: SPEC_PIM_ITASKPROVIDER; SPEC_OLK_COMBRIDGE
 
    **Description:**
    File ``packages/pim-outlook-com/src/OutlookTaskProvider.ts`` implements
@@ -324,7 +327,8 @@ Outlook Design Specifications
 .. spec:: Tasks Sub-Toggle Setting
    :id: SPEC_OLK_TASKENABLE
    :status: implemented
-   :links: REQ_OLK_TASKENABLE; SPEC_OLK_SETTINGS; SPEC_PIM_API
+   :details: REQ_OLK_TASKENABLE
+   :links: SPEC_OLK_SETTINGS; SPEC_PIM_API
 
    **Description:**
    ``jarvis.outlook.tasks.enabled`` (boolean, default ``true``) lives in the
@@ -342,7 +346,8 @@ Outlook Design Specifications
 .. spec:: Categories Sub-Toggle Setting
    :id: SPEC_OLK_CATENABLE
    :status: implemented
-   :links: REQ_OLK_CATENABLE; REQ_PIM_CATVIEW; SPEC_OLK_SETTINGS; SPEC_OLK_TASKENABLE; SPEC_PIM_API
+   :details: REQ_OLK_CATENABLE; REQ_PIM_CATVIEW
+   :links: SPEC_OLK_SETTINGS; SPEC_OLK_TASKENABLE; SPEC_PIM_API
 
    **Description:**
    ``jarvis.outlook.categories.enabled`` (boolean, default ``false``) lives in
@@ -375,7 +380,8 @@ Outlook Design Specifications
 .. spec:: OutlookActorMail Provider (COM Bridge)
    :id: SPEC_OLK_ACTORMAIL
    :status: implemented
-   :links: REQ_ACTOR_MAIL; REQ_PIM_MAILPROVIDER; SPEC_PIM_IMAILPROVIDER; SPEC_ACTOR_MAIL; SPEC_OLK_SETTINGS; SPEC_MOD_PIM_OLK_PKG; SPEC_OLK_MAILREAD
+   :details: REQ_ACTOR_MAIL; REQ_PIM_MAILPROVIDER
+   :links: SPEC_PIM_IMAILPROVIDER; SPEC_ACTOR_MAIL; SPEC_OLK_SETTINGS; SPEC_MOD_PIM_OLK_PKG; SPEC_OLK_MAILREAD
 
    **Description:**
    File ``packages/pim-outlook-com/src/OutlookActorMail.ts`` implements
@@ -411,7 +417,8 @@ Outlook Design Specifications
 .. spec:: Outlook Mail Read Facet (COM Bridge)
    :id: SPEC_OLK_MAILREAD
    :status: implemented
-   :links: SPEC_OLK_MAILATTACHMENT; SPEC_OLK_MAILDISCOVER; REQ_OLK_MAILREAD; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_API; SPEC_OLK_ACTORMAIL; SPEC_OLK_SETTINGS; SPEC_OLK_MAILWRITE; SPEC_OLK_WORKER
+   :details: REQ_OLK_MAILREAD; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL
+   :links: SPEC_OLK_MAILATTACHMENT; SPEC_OLK_MAILDISCOVER; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_API; SPEC_OLK_ACTORMAIL; SPEC_OLK_SETTINGS; SPEC_OLK_MAILWRITE; SPEC_OLK_WORKER
 
    **Description:**
    File ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` implements
@@ -507,7 +514,8 @@ Outlook Design Specifications
 .. spec:: Outlook Mail Discovery (COM Bridge)
    :id: SPEC_OLK_MAILDISCOVER
    :status: implemented
-   :links: REQ_OLK_MAILDISCOVER; REQ_PIM_MAILDISCOVER; SPEC_PIM_MAILDISCOVER; SPEC_OLK_MAILREAD; SPEC_OLK_MAILWRITE; SPEC_PIM_API
+   :details: REQ_OLK_MAILDISCOVER; REQ_PIM_MAILDISCOVER
+   :links: SPEC_PIM_MAILDISCOVER; SPEC_OLK_MAILREAD; SPEC_OLK_MAILWRITE; SPEC_PIM_API
 
    **Description:**
    ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` implements
@@ -619,7 +627,8 @@ Outlook Design Specifications
 .. spec:: Outlook COM Persistent Worker
    :id: SPEC_OLK_WORKER
    :status: implemented
-   :links: REQ_OLK_WORKER; REQ_OLK_MAILREAD; SPEC_OLK_MAILREAD; SPEC_OLK_ACTORMAIL; SPEC_OLK_SETTINGS; SPEC_MOD_PIM_OLK_PKG
+   :details: REQ_OLK_WORKER; REQ_OLK_MAILREAD
+   :links: SPEC_OLK_MAILREAD; SPEC_OLK_ACTORMAIL; SPEC_OLK_SETTINGS; SPEC_MOD_PIM_OLK_PKG
 
    **Description:**
    File ``packages/pim-outlook-com/src/ComRunner.ts`` provides one ``ComWorker``
@@ -713,7 +722,8 @@ Outlook Design Specifications
 .. spec:: Outlook Mail Write Operations (COM Bridge)
    :id: SPEC_OLK_MAILWRITE
    :status: implemented
-   :links: REQ_OLK_MAILWRITE; REQ_PIM_MAILWRITE; SPEC_PIM_MAILWRITE; SPEC_OLK_MAILREAD; SPEC_OLK_MAILDISCOVER; SPEC_PIM_API
+   :details: REQ_OLK_MAILWRITE; REQ_PIM_MAILWRITE
+   :links: SPEC_PIM_MAILWRITE; SPEC_OLK_MAILREAD; SPEC_OLK_MAILDISCOVER; SPEC_PIM_API
 
    **Description:**
    ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` implements the write
@@ -806,7 +816,8 @@ Outlook Design Specifications
 .. spec:: Outlook Mail Attachments (COM Bridge)
    :id: SPEC_OLK_MAILATTACHMENT
    :status: implemented
-   :links: REQ_OLK_MAILATTACHMENT; REQ_PIM_MAILATTACHMENT; SPEC_PIM_MAILATTACHMENT; SPEC_OLK_MAILREAD; SPEC_OLK_MAILWRITE; SPEC_PIM_API
+   :details: REQ_OLK_MAILATTACHMENT; REQ_PIM_MAILATTACHMENT
+   :links: SPEC_PIM_MAILATTACHMENT; SPEC_OLK_MAILREAD; SPEC_OLK_MAILWRITE; SPEC_PIM_API
 
    **Description:**
    ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` returns attachment

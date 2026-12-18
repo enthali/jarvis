@@ -5,7 +5,7 @@ Actor Communication Requirements
    :id: REQ_COM_CLIENT
    :status: approved
    :priority: mandatory
-   :links: US_COM_SEND; US_COM_NAME
+   :implements: US_COM_SEND; US_COM_NAME
    :rationale: Derived from the architecture (the client is embedded in each window); it has no user story of its own.
 
    **Description:**
@@ -29,7 +29,8 @@ Actor Communication Requirements
    :id: REQ_COM_AGENTHOST
    :status: verified
    :priority: required
-   :links: US_COM_SEND; REQ_COM_CLIENT; REQ_COM_LOG
+   :implements: US_COM_SEND
+   :links: REQ_COM_CLIENT; REQ_COM_LOG
    :rationale: First step of the AHP change. The recorded information is needed to specify creating chats, injecting messages and the later steps; the step has no user-visible behaviour of its own.
 
    **Description:**
@@ -60,7 +61,8 @@ Actor Communication Requirements
    :id: REQ_COM_LOG
    :status: approved
    :priority: required
-   :links: US_DEV_LOGGING; REQ_COM_CLIENT
+   :implements: US_DEV_LOGGING
+   :links: REQ_COM_CLIENT
 
    **Description:**
    The Jarvis AHP Client SHALL log its life cycle and its contact with the Agent
@@ -79,7 +81,7 @@ Actor Communication Requirements
    :id: REQ_COM_CAPABILITY
    :status: implemented
    :priority: mandatory
-   :links: US_COM_SEND; US_COM_SENDER; US_COM_FIND; US_COM_AUTHORITY
+   :implements: US_COM_SEND; US_COM_SENDER; US_COM_FIND; US_COM_AUTHORITY
 
    **Description:**
    Every Actor chat SHALL be able to send messages, receive its waiting messages
@@ -165,7 +167,8 @@ Actor Communication Requirements
    :id: REQ_COM_NOTIFY
    :status: approved
    :priority: required
-   :links: US_COM_DELIVERY; US_COM_AUTHORITY; REQ_COM_CAPABILITY
+   :implements: US_COM_DELIVERY; US_COM_AUTHORITY
+   :links: REQ_COM_CAPABILITY
 
    **Description:**
    When one or more messages are stored for an Actor whose automatic delivery is
@@ -241,7 +244,8 @@ Actor Communication Requirements
    :id: REQ_COM_INJECT
    :status: approved
    :priority: mandatory
-   :links: US_COM_AUTHORITY; US_COM_NAME; REQ_COM_NOTIFY
+   :implements: US_COM_AUTHORITY; US_COM_NAME
+   :links: REQ_COM_NOTIFY
 
    **Description:**
    Text that Jarvis writes into an Actor chat in the voice of the User SHALL be
@@ -265,7 +269,8 @@ Actor Communication Requirements
    :id: REQ_COM_RECORD
    :status: approved
    :priority: optional
-   :links: US_COM_HISTORY; US_COM_SEND; REQ_COM_CAPABILITY
+   :implements: US_COM_HISTORY; US_COM_SEND
+   :links: REQ_COM_CAPABILITY
 
    **Description:**
    Every message between Actors passes through Jarvis, so that Jarvis SHALL be
@@ -286,7 +291,8 @@ Actor Communication Requirements
    :id: REQ_COM_CHATNAME
    :status: implemented
    :priority: required
-   :links: US_COM_NAME; REQ_COM_INJECT
+   :implements: US_COM_NAME
+   :links: REQ_COM_INJECT
 
    **Description:**
    The chat of an Actor SHALL carry the canonical name of the Actor (the bare
@@ -326,7 +332,8 @@ Actor Communication Requirements
    :id: REQ_COM_STATE
    :status: implemented
    :priority: optional
-   :links: US_ACTOR_ACTIVITY; REQ_COM_CLIENT; REQ_COM_CHATNAME
+   :implements: US_ACTOR_ACTIVITY
+   :links: REQ_COM_CLIENT; REQ_COM_CHATNAME
 
    **Description:**
    The Jarvis AHP Client SHALL take the state of each Actor chat directly from
@@ -370,7 +377,8 @@ Actor Communication Requirements
    :id: REQ_COM_OPEN
    :status: implemented
    :priority: required
-   :links: US_COM_NAME; US_ACTOR_TREE; REQ_COM_CHATNAME; REQ_COM_NOTIFY; REQ_ACTOR_CREATE; REQ_FLOW_ACTORCLICK
+   :implements: US_COM_NAME; US_ACTOR_TREE
+   :links: REQ_COM_CHATNAME; REQ_COM_NOTIFY; REQ_ACTOR_CREATE; REQ_FLOW_ACTORCLICK
 
    **Description:**
    Clicking an Actor in the ACTORS tree, or choosing Open on it, SHALL show the
@@ -405,7 +413,8 @@ Actor Communication Requirements
    :id: REQ_COM_AUTOMATIONS
    :status: implemented
    :priority: optional
-   :links: US_MSG_REMINDERS; US_AUT_HEARTBEAT; REQ_COM_CLIENT; REQ_COM_AGENTHOST
+   :implements: US_MSG_REMINDERS; US_AUT_HEARTBEAT
+   :links: REQ_COM_CLIENT; REQ_COM_AGENTHOST
 
    **Description:**
    The Jarvis AHP Client SHALL provide one shared adapter for the Agent Host

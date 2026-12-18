@@ -4,7 +4,7 @@ Release Design Specifications
 .. spec:: Version in package.json
    :id: SPEC_REL_SEMVER
    :status: implemented
-   :links: REQ_REL_SEMVER
+   :details: REQ_REL_SEMVER
 
    **Description:**
    ``package.json`` is the single source of truth for the Jarvis version number.
@@ -15,7 +15,7 @@ Release Design Specifications
 .. spec:: Extension Packaging Setup
    :id: SPEC_REL_VSCEPKG
    :status: implemented
-   :links: REQ_REL_VSCEPKG
+   :details: REQ_REL_VSCEPKG
 
    **Description:**
 
@@ -106,7 +106,7 @@ Release Design Specifications
 .. spec:: Docs GitHub Actions Workflow
    :id: SPEC_REL_DOCSWORKFLOW
    :status: implemented
-   :links: REQ_REL_DOCSWORKFLOW; REQ_REL_SPHINXCOMPAT
+   :details: REQ_REL_DOCSWORKFLOW; REQ_REL_SPHINXCOMPAT
 
    **Description:**
    ``.github/workflows/docs.yml`` has two jobs, ``build`` and ``deploy``:
@@ -186,7 +186,8 @@ Release Design Specifications
 .. spec:: Release GitHub Actions Workflow
    :id: SPEC_REL_RELEASEACTION
    :status: implemented
-   :links: REQ_REL_RELEASEACTION; REQ_REL_CHANNEL; SPEC_REL_MKTPUBLISH; SPEC_REL_CHANNEL
+   :details: REQ_REL_RELEASEACTION; REQ_REL_CHANNEL
+   :links: SPEC_REL_MKTPUBLISH; SPEC_REL_CHANNEL
 
    **Description:**
    ``.github/workflows/release.yml`` publishes only the committed, User-approved
@@ -279,7 +280,7 @@ Release Design Specifications
 .. spec:: Branch Naming in copilot-instructions
    :id: SPEC_REL_BRANCHNAMING
    :status: implemented
-   :links: REQ_REL_BRANCHNAMING
+   :details: REQ_REL_BRANCHNAMING
 
    **Description:**
    Add a `## Git Workflow` section to `.github/copilot-instructions.md` that documents
@@ -290,7 +291,7 @@ Release Design Specifications
 .. spec:: Release Agent Merge Policy Documentation
    :id: SPEC_REL_AGENTPOLICY
    :status: implemented
-   :links: REQ_REL_AGENTPOLICY
+   :details: REQ_REL_AGENTPOLICY
 
    **Description:**
    The Release Agent SHALL contain:
@@ -303,7 +304,7 @@ Release Design Specifications
 .. spec:: Marketplace Metadata in package.json
    :id: SPEC_REL_MKTMETA
    :status: implemented
-   :links: REQ_REL_MKTMETA
+   :details: REQ_REL_MKTMETA
 
    **Description:**
    ``packages/core/package.json`` SHALL include the following marketplace fields:
@@ -344,7 +345,7 @@ Release Design Specifications
 .. spec:: CI Marketplace Publish Step
    :id: SPEC_REL_MKTPUBLISH
    :status: implemented
-   :links: REQ_REL_MKTPUBLISH
+   :details: REQ_REL_MKTPUBLISH
 
    **Description:**
    ``.github/workflows/release.yml`` runs on every ``v*`` tag. After the GitHub
@@ -419,7 +420,7 @@ Release Design Specifications
 .. spec:: Release Channels in release.yml
    :id: SPEC_REL_CHANNEL
    :status: implemented
-   :links: REQ_REL_CHANNEL
+   :details: REQ_REL_CHANNEL
 
    **Description:**
    ``release.yml`` derives the channel from ``github.ref_name`` once, as a job
@@ -507,7 +508,7 @@ Release Design Specifications
 .. spec:: No-Push Constraint in Release Agent
    :id: SPEC_REL_BRANCHRETENTION
    :status: implemented
-   :links: REQ_REL_BRANCHRETENTION
+   :details: REQ_REL_BRANCHRETENTION
 
    **Description:**
    The Release Agent `Constraints` block SHALL include the instruction:
@@ -520,7 +521,7 @@ Release Design Specifications
 .. spec:: No Direct Commits Policy in copilot-instructions
    :id: SPEC_REL_NOHOTFIX
    :status: implemented
-   :links: REQ_REL_NOHOTFIX
+   :details: REQ_REL_NOHOTFIX
 
    **Description:**
    The `## Git Workflow` section in `.github/copilot-instructions.md` SHALL explicitly
@@ -531,7 +532,7 @@ Release Design Specifications
 .. spec:: Sphinx Configuration Migration to needs_fields + requirements.txt
    :id: SPEC_REL_SPHINXCOMPAT
    :status: implemented
-   :links: REQ_REL_SPHINXCOMPAT
+   :details: REQ_REL_SPHINXCOMPAT
 
    **Description:**
    Three changes to fix CI docs deploy and synchronise local/CI environments:
@@ -553,7 +554,8 @@ Release Design Specifications
 .. spec:: GitHub API Fetch and Version Compare
    :id: SPEC_REL_UPDATECHECK
    :status: implemented
-   :links: REQ_REL_UPDATECHECK; SPEC_DEV_LOGCHANNEL
+   :details: REQ_REL_UPDATECHECK
+   :links: SPEC_DEV_LOGCHANNEL
 
    **Description:**
    Create a new module ``src/updateCheck.ts`` with the core update-check logic.
@@ -616,7 +618,7 @@ Release Design Specifications
 .. spec:: Update Notification UX
    :id: SPEC_REL_UPDATENOTIFY
    :status: implemented
-   :links: REQ_REL_UPDATENOTIFY; REQ_REL_UPDATEINSTALL
+   :details: REQ_REL_UPDATENOTIFY; REQ_REL_UPDATEINSTALL
 
    **Description:**
    Show an information notification with two action buttons when an update is available.
@@ -692,7 +694,8 @@ Release Design Specifications
 .. spec:: Command Registration and Activation Hook
    :id: SPEC_REL_UPDATECOMMAND
    :status: implemented
-   :links: REQ_REL_UPDATECOMMAND; SPEC_DEV_LOGCHANNEL
+   :details: REQ_REL_UPDATECOMMAND
+   :links: SPEC_DEV_LOGCHANNEL
 
    **Description:**
    Register the manual command and wire the automatic check into the activation flow.
@@ -731,7 +734,8 @@ Release Design Specifications
 .. spec:: Release Notes on Update
    :id: SPEC_REL_RELEASENOTES
    :status: implemented
-   :links: REQ_REL_NOTESTARGET; REQ_REL_NOTESMARKER; REQ_REL_NOTESONCE; REQ_REL_NOTESCOMMAND; REQ_REL_NOTESSETTING; REQ_CFG_FIXEDPATHS; REQ_CFG_PATHSINGLESOURCE; REQ_CFG_IGNOREPATTERNS; SPEC_CFG_PATHRESOLVER; SPEC_DEV_LOGCHANNEL
+   :details: REQ_REL_NOTESTARGET; REQ_REL_NOTESMARKER; REQ_REL_NOTESONCE; REQ_REL_NOTESCOMMAND; REQ_REL_NOTESSETTING; REQ_CFG_FIXEDPATHS; REQ_CFG_PATHSINGLESOURCE; REQ_CFG_IGNOREPATTERNS
+   :links: SPEC_CFG_PATHRESOLVER; SPEC_DEV_LOGCHANNEL
 
    **Description:**
    New module ``packages/core/src/engine/core/releaseNotes.ts`` shows the GitHub
@@ -1074,7 +1078,7 @@ Release Design Specifications
 .. spec:: Extension Package Contract
    :id: SPEC_REL_PKGCONTRACT
    :status: implemented
-   :links: REQ_REL_PKGCONTRACT
+   :details: REQ_REL_PKGCONTRACT
 
    **Description:**
    Every publishable Jarvis extension (core and all add-ons) SHALL conform to a
@@ -1148,7 +1152,7 @@ Release Design Specifications
 .. spec:: Icon Generation and Alignment
    :id: SPEC_REL_ICONALIGN
    :status: implemented
-   :links: REQ_REL_ICONALIGN; REQ_REL_PKGCONTRACT
+   :details: REQ_REL_ICONALIGN; REQ_REL_PKGCONTRACT
 
    **Description:**
    All Jarvis icons are derived from a single monochromatic SVG source file.
@@ -1200,7 +1204,7 @@ Release Design Specifications
 .. spec:: Contract Needs Check Script
    :id: SPEC_REL_NEEDSCHECK
    :status: implemented
-   :links: REQ_REL_NEEDSCHECK
+   :details: REQ_REL_NEEDSCHECK
 
    **Description:**
    A Python script ``scripts/check_contract_needs.py`` implements the check. It builds the

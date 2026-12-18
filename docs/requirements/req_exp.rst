@@ -5,7 +5,7 @@ Explorer Requirements
    :id: REQ_EXP_ACTIVITYBAR
    :status: implemented
    :priority: mandatory
-   :links: US_EXP_SIDEBAR
+   :implements: US_EXP_SIDEBAR
 
    **Description:**
    The extension SHALL register a view container in the VS Code Activity Bar
@@ -21,7 +21,8 @@ Explorer Requirements
    :id: REQ_EXP_TREEVIEW
    :status: implemented
    :priority: mandatory
-   :links: US_EXP_SIDEBAR; US_MSG_TREE; US_AUT_HEARTBEATTREE; REQ_ACTOR_TREE; REQ_CFG_TOGGLES
+   :implements: US_EXP_SIDEBAR; US_MSG_TREE; US_AUT_HEARTBEATTREE
+   :links: REQ_ACTOR_TREE; REQ_CFG_TOGGLES
 
    **Description:**
    The extension SHALL provide tree views inside the Jarvis sidebar: the
@@ -57,7 +58,8 @@ Explorer Requirements
    :id: REQ_EXP_REACTIVECACHE
    :status: implemented
    :priority: mandatory
-   :links: US_EXP_SIDEBAR; REQ_CFG_SCANINTERVAL; REQ_ACTOR_MAIL
+   :implements: US_EXP_SIDEBAR
+   :links: REQ_CFG_SCANINTERVAL; REQ_ACTOR_MAIL
 
    **Description:**
    A background scanner SHALL maintain an in-memory cache and update the tree view
@@ -86,7 +88,8 @@ Explorer Requirements
    :id: REQ_EXP_HEARTBEAT_OPENFILE
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEATTREE; REQ_COM_AUTOMATIONS
+   :implements: US_AUT_HEARTBEATTREE
+   :links: REQ_COM_AUTOMATIONS
 
    **Description:**
    Clicking a Heartbeat node in the Heartbeat sidebar view (or under an Actor's
@@ -105,7 +108,8 @@ Explorer Requirements
    :id: REQ_EXP_MESSAGE_OPENFILE
    :status: implemented
    :priority: optional
-   :links: US_MSG_TREE; REQ_CFG_FIXEDPATHS
+   :implements: US_MSG_TREE
+   :links: REQ_CFG_FIXEDPATHS
 
    **Description:**
    Clicking a Message leaf node in the Messages tree view SHALL open that
@@ -129,7 +133,8 @@ Explorer Requirements
    :id: REQ_EXP_REMINDER_OPENFILE
    :status: implemented
    :priority: optional
-   :links: US_MSG_REMINDERS; REQ_COM_AUTOMATIONS
+   :implements: US_MSG_REMINDERS
+   :links: REQ_COM_AUTOMATIONS
 
    **Description:**
    Clicking a reminder node in the "Reminders" sidebar view (or under an

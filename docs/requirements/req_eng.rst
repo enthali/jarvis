@@ -5,7 +5,7 @@ Engine Requirements
    :id: REQ_ENG_CONTRACT
    :status: approved
    :priority: required
-   :links: US_MOD_INSTALL
+   :implements: US_MOD_INSTALL
 
    **Description:**
    The core SHALL expose a versioned ``JarvisCoreApi`` from its ``activate()``
@@ -30,7 +30,7 @@ Engine Requirements
    :id: REQ_ENG_TOOLNS
    :status: implemented
    :priority: required
-   :links: US_MOD_INSTALL
+   :implements: US_MOD_INSTALL
 
    **Description:**
    Tools registered through ``registerTool`` SHALL follow the naming convention
@@ -54,7 +54,8 @@ Engine Requirements
    :id: REQ_ENG_TOOLREF
    :status: approved
    :priority: required
-   :links: US_MOD_TOOLREF; REQ_ENG_TOOLNS
+   :implements: US_MOD_TOOLREF
+   :links: REQ_ENG_TOOLNS
 
    **Description:**
    Every entry of ``contributes.languageModelTools`` in a Jarvis package SHALL
@@ -92,7 +93,7 @@ Engine Requirements
    :id: REQ_ENG_TOOLREGISTRY
    :status: approved
    :priority: required
-   :links: US_MOD_INSTALL
+   :implements: US_MOD_INSTALL
 
    **Description:**
    The core SHALL expose a read-only surface on ``JarvisCoreApi`` that allows a
@@ -115,7 +116,8 @@ Engine Requirements
    :id: REQ_ENG_ACTORLIST
    :status: implemented
    :priority: required
-   :links: US_COM_FIND; REQ_ACTOR_SCHEMA; REQ_ACTOR_MAIL
+   :implements: US_COM_FIND
+   :links: REQ_ACTOR_SCHEMA; REQ_ACTOR_MAIL
 
    **Description:**
    The core SHALL expose a read-only ``JarvisCoreApi.listActors()`` method so
@@ -156,7 +158,8 @@ Engine Requirements
    :id: REQ_ENG_ACTORMARK
    :status: implemented
    :priority: required
-   :links: US_REC_CAPTURE; REQ_ACTOR_TREE; REQ_COM_STATE; REQ_ENG_ACTORINDICATOR; REQ_ENG_CONTRACT
+   :implements: US_REC_CAPTURE
+   :links: REQ_ACTOR_TREE; REQ_COM_STATE; REQ_ENG_ACTORINDICATOR; REQ_ENG_CONTRACT
 
    **Description:**
    The core SHALL expose a method on ``JarvisCoreApi`` with which an add-on marks one
@@ -191,7 +194,8 @@ Engine Requirements
    :id: REQ_ENG_ACTORINDICATOR
    :status: implemented
    :priority: required
-   :links: US_ACTOR_MAIL; REQ_ACTOR_TREE; REQ_COM_STATE; REQ_ENG_ACTORMARK; REQ_ENG_ACTORLIST; REQ_ENG_CONTRACT; REQ_ACTOR_MAIL
+   :implements: US_ACTOR_MAIL
+   :links: REQ_ACTOR_TREE; REQ_COM_STATE; REQ_ENG_ACTORMARK; REQ_ENG_ACTORLIST; REQ_ENG_CONTRACT; REQ_ACTOR_MAIL
 
    **Description:**
    The core SHALL expose a method on ``JarvisCoreApi`` with which an add-on shows a status
@@ -227,7 +231,8 @@ Engine Requirements
    :id: REQ_ENG_WORKTREEROOT
    :status: implemented
    :priority: required
-   :links: US_FLOW_CHORDVIEW; US_FLOW_LOGVIEWER; REQ_ENG_CONTRACT
+   :implements: US_FLOW_CHORDVIEW; US_FLOW_LOGVIEWER
+   :links: REQ_ENG_CONTRACT
 
    **Description:**
    When VS Code (including the Agents Window) opens a linked Git worktree folder

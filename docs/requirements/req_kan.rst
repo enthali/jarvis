@@ -5,7 +5,7 @@ Kanban Requirements
    :id: REQ_KAN_SCHEMA
    :status: implemented
    :priority: required
-   :links: US_KAN_BOARD
+   :implements: US_KAN_BOARD
 
    **Description:**
    The kanban board SHALL be defined by a YAML file conforming to a published
@@ -57,7 +57,7 @@ Kanban Requirements
    :id: REQ_KAN_RENDERER
    :status: implemented
    :priority: required
-   :links: US_KAN_BOARD
+   :implements: US_KAN_BOARD
 
    **Description:**
    The extension SHALL render a kanban board as a read-only webview panel,
@@ -92,7 +92,8 @@ Kanban Requirements
    :id: REQ_KAN_DISCOVER
    :status: implemented
    :priority: required
-   :links: US_KAN_DISCOVER; REQ_ENG_ACTORLIST
+   :implements: US_KAN_DISCOVER
+   :links: REQ_ENG_ACTORLIST
 
    **Description:**
    Kanban boards SHALL be discovered by convention: a board file in an Actor's
@@ -115,7 +116,7 @@ Kanban Requirements
    :id: REQ_KAN_UX
    :status: implemented
    :priority: required
-   :links: US_KAN_DISCOVER; US_KAN_BOARD
+   :implements: US_KAN_DISCOVER; US_KAN_BOARD
 
    **Description:**
    The extension SHALL provide two entry points for opening a kanban board:
@@ -139,7 +140,8 @@ Kanban Requirements
    :id: REQ_KAN_CREATE
    :status: implemented
    :priority: required
-   :links: US_KAN_TOOLS; REQ_ACTOR_WHOAMI
+   :implements: US_KAN_TOOLS
+   :links: REQ_ACTOR_WHOAMI
 
    **Description:**
    An LM+MCP tool ``jarvis_createKanbanBoard`` SHALL create a new kanban
@@ -172,7 +174,8 @@ Kanban Requirements
    :id: REQ_KAN_VERIFY
    :status: implemented
    :priority: required
-   :links: US_KAN_TOOLS; REQ_KAN_SCHEMA; REQ_ACTOR_WHOAMI
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_SCHEMA; REQ_ACTOR_WHOAMI
 
    **Description:**
    An LM+MCP tool ``jarvis_verifyKanbanSchema`` SHALL read a board YAML file,
@@ -200,7 +203,8 @@ Kanban Requirements
    :id: REQ_KAN_OPEN
    :status: implemented
    :priority: required
-   :links: US_KAN_TOOLS; REQ_KAN_RENDERER; REQ_ACTOR_WHOAMI
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_RENDERER; REQ_ACTOR_WHOAMI
 
    **Description:**
    An LM+MCP tool ``jarvis_openKanbanBoard`` SHALL open a kanban board in
@@ -222,7 +226,7 @@ Kanban Requirements
    :id: REQ_KAN_MODULE
    :status: implemented
    :priority: required
-   :links: US_KAN_BOARD; US_KAN_TOOLS
+   :implements: US_KAN_BOARD; US_KAN_TOOLS
 
    **Description:**
    The kanban module SHALL be a standalone package (``packages/kanban/``)
@@ -259,7 +263,8 @@ Kanban Requirements
    :id: REQ_KAN_UPDATE
    :status: implemented
    :priority: required
-   :links: US_KAN_TOOLS; REQ_KAN_SCHEMA; REQ_ACTOR_WHOAMI
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_SCHEMA; REQ_ACTOR_WHOAMI
 
    **Description:**
    An LM+MCP tool ``jarvis_updateKanbanItem`` SHALL update a single item on
@@ -311,7 +316,7 @@ Kanban Requirements
    :id: REQ_KAN_FILEOPEN
    :status: implemented
    :priority: required
-   :links: US_KAN_DISCOVER; US_KAN_BOARD
+   :implements: US_KAN_DISCOVER; US_KAN_BOARD
 
    **Description:**
    Clicking a kanban YAML file in the Files tree (or any file explorer) SHALL
@@ -334,7 +339,8 @@ Kanban Requirements
    :id: REQ_KAN_REFRESH
    :status: implemented
    :priority: required
-   :links: US_KAN_BOARD; REQ_KAN_FILEOPEN; REQ_KAN_RENDERER
+   :implements: US_KAN_BOARD
+   :links: REQ_KAN_FILEOPEN; REQ_KAN_RENDERER
 
    **Description:**
    The kanban custom editor (``REQ_KAN_FILEOPEN``) SHALL offer a Refresh action
@@ -365,7 +371,8 @@ Kanban Requirements
    :id: REQ_KAN_LANES
    :status: implemented
    :priority: required
-   :links: US_KAN_LANES; REQ_KAN_RENDERER
+   :implements: US_KAN_LANES
+   :links: REQ_KAN_RENDERER
 
    **Description:**
    The board renderer SHALL offer a selector that groups the cards into
@@ -422,7 +429,8 @@ Kanban Requirements
    :id: REQ_KAN_TEXTFIELD
    :status: approved
    :priority: required
-   :links: US_KAN_TEXTFIELD; REQ_KAN_SCHEMA
+   :implements: US_KAN_TEXTFIELD
+   :links: REQ_KAN_SCHEMA
 
    **Description:**
    A board SHALL be able to declare a field of type ``text`` in ``fields[]``,
@@ -452,7 +460,8 @@ Kanban Requirements
    :id: REQ_KAN_WRITEVALID
    :status: approved
    :priority: required
-   :links: US_KAN_TOOLS; REQ_KAN_SCHEMA; REQ_KAN_VERIFY
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_SCHEMA; REQ_KAN_VERIFY
 
    **Description:**
    Every tool that writes item values to a board SHALL apply the same value
@@ -506,7 +515,8 @@ Kanban Requirements
    :id: REQ_KAN_ADD
    :status: approved
    :priority: required
-   :links: US_KAN_TOOLS; REQ_KAN_SCHEMA; REQ_KAN_WRITEVALID; REQ_ACTOR_WHOAMI
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_SCHEMA; REQ_KAN_WRITEVALID; REQ_ACTOR_WHOAMI
 
    **Description:**
    An LM+MCP tool ``jarvis_addKanbanItem`` SHALL append a new item to a kanban
@@ -543,7 +553,8 @@ Kanban Requirements
    :id: REQ_KAN_DELETE
    :status: implemented
    :priority: required
-   :links: US_KAN_TOOLS; REQ_KAN_SCHEMA; REQ_ACTOR_WHOAMI
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_SCHEMA; REQ_ACTOR_WHOAMI
 
    **Description:**
    An LM+MCP tool ``jarvis_deleteKanbanItem`` SHALL remove a single item from a
@@ -570,7 +581,8 @@ Kanban Requirements
    :id: REQ_KAN_LIST
    :status: implemented
    :priority: required
-   :links: US_KAN_QUERY; REQ_ACTOR_WHOAMI
+   :implements: US_KAN_QUERY
+   :links: REQ_ACTOR_WHOAMI
 
    **Description:**
    An LM+MCP tool ``jarvis_listKanbanItems`` SHALL return a filtered, compact
@@ -643,7 +655,8 @@ Kanban Requirements
    :id: REQ_KAN_FILTERVALUES
    :status: implemented
    :priority: required
-   :links: US_KAN_QUERY; REQ_ACTOR_WHOAMI
+   :implements: US_KAN_QUERY
+   :links: REQ_ACTOR_WHOAMI
 
    **Description:**
    An LM+MCP tool ``jarvis_listKanbanFilterValues`` SHALL return the values a
@@ -692,7 +705,8 @@ Kanban Requirements
    :id: REQ_KAN_FIELDS
    :status: implemented
    :priority: required
-   :links: US_KAN_TOOLS; REQ_KAN_SCHEMA; REQ_KAN_TEXTFIELD; REQ_ACTOR_WHOAMI
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_SCHEMA; REQ_KAN_TEXTFIELD; REQ_ACTOR_WHOAMI
 
    **Description:**
    An LM+MCP tool ``jarvis_updateKanbanFields`` SHALL evolve a board's field
@@ -738,7 +752,8 @@ Kanban Requirements
    :id: REQ_KAN_SKILLCONTENT
    :status: implemented
    :priority: required
-   :links: US_KAN_SKILL; REQ_KAN_SCHEMA; REQ_MOD_SKILL_PROVISION
+   :implements: US_KAN_SKILL
+   :links: REQ_KAN_SCHEMA; REQ_MOD_SKILL_PROVISION
 
    **Description:**
    The skill asset ``packages/kanban/assets/skills/jarvis-kanban.board/SKILL.md``
@@ -804,7 +819,8 @@ Kanban Requirements
    :id: REQ_KAN_INSTRUCTIONS
    :status: approved
    :priority: required
-   :links: US_KAN_SKILL; REQ_KAN_SCHEMA
+   :implements: US_KAN_SKILL
+   :links: REQ_KAN_SCHEMA
 
    **Description:**
    The instructions asset
@@ -836,7 +852,8 @@ Kanban Requirements
    :id: REQ_KAN_ATOMICWRITE
    :status: implemented
    :priority: required
-   :links: US_KAN_TOOLS; REQ_KAN_CREATE; REQ_KAN_UPDATE; REQ_KAN_ADD; REQ_KAN_DELETE; REQ_KAN_FIELDS
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_CREATE; REQ_KAN_UPDATE; REQ_KAN_ADD; REQ_KAN_DELETE; REQ_KAN_FIELDS
 
    **Description:**
    Every Kanban board write path SHALL prevent lost updates under concurrent

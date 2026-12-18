@@ -5,7 +5,7 @@ Release Requirements
    :id: REQ_REL_SEMVER
    :status: implemented
    :priority: mandatory
-   :links: US_REL_VERSION
+   :implements: US_REL_VERSION
 
    **Description:**
    The Jarvis extension SHALL use Semantic Versioning (MAJOR.MINOR.PATCH).
@@ -21,7 +21,7 @@ Release Requirements
    :id: REQ_REL_DOCSWORKFLOW
    :status: implemented
    :priority: mandatory
-   :links: US_REL_DOCS
+   :implements: US_REL_DOCS
 
    **Description:**
    A GitHub Actions workflow SHALL build the Sphinx documentation and deploy it
@@ -57,7 +57,8 @@ Release Requirements
    :id: REQ_REL_RELEASEACTION
    :status: implemented
    :priority: mandatory
-   :links: US_REL_RELEASE; REQ_REL_PKGCONTRACT; REQ_REL_CHANNEL; REQ_REL_MKTPUBLISH
+   :implements: US_REL_RELEASE
+   :links: REQ_REL_PKGCONTRACT; REQ_REL_CHANNEL; REQ_REL_MKTPUBLISH
 
    **Description:**
    A GitHub Actions workflow SHALL trigger on ``push: tags: v*``, build the
@@ -95,7 +96,8 @@ Release Requirements
    :id: REQ_REL_VSCEPKG
    :status: implemented
    :priority: mandatory
-   :links: US_REL_RELEASE; REQ_REL_PKGCONTRACT
+   :implements: US_REL_RELEASE
+   :links: REQ_REL_PKGCONTRACT
 
    **Description:**
    Each code extension package SHALL be bundled with esbuild and packaged as a
@@ -121,7 +123,7 @@ Release Requirements
    :id: REQ_REL_BRANCHNAMING
    :status: implemented
    :priority: mandatory
-   :links: US_REL_GITWORKFLOW
+   :implements: US_REL_GITWORKFLOW
 
    **Description:**
    All feature branches SHALL follow the naming convention `feature/<change-name>`
@@ -137,7 +139,7 @@ Release Requirements
    :id: REQ_REL_AGENTPOLICY
    :status: implemented
    :priority: mandatory
-   :links: US_REL_GITWORKFLOW
+   :implements: US_REL_GITWORKFLOW
 
    **Description:**
    The Release Agent SHALL document and enforce the squash merge strategy so that
@@ -153,7 +155,7 @@ Release Requirements
    :id: REQ_REL_BRANCHRETENTION
    :status: implemented
    :priority: mandatory
-   :links: US_REL_GITWORKFLOW
+   :implements: US_REL_GITWORKFLOW
 
    **Description:**
    Feature branches SHALL be kept locally after merging to `main` but SHALL
@@ -169,7 +171,7 @@ Release Requirements
    :id: REQ_REL_NOHOTFIX
    :status: implemented
    :priority: mandatory
-   :links: US_REL_GITWORKFLOW
+   :implements: US_REL_GITWORKFLOW
 
    **Description:**
    All changes including hotfixes SHALL go through the syspilot Change process.
@@ -185,7 +187,7 @@ Release Requirements
    :id: REQ_REL_SPHINXCOMPAT
    :status: implemented
    :priority: mandatory
-   :links: US_REL_DOCS
+   :implements: US_REL_DOCS
 
    **Description:**
    The Sphinx docs build configuration SHALL use only non-deprecated sphinx-needs API and
@@ -207,7 +209,7 @@ Release Requirements
    :id: REQ_REL_UPDATECHECK
    :status: implemented
    :priority: mandatory
-   :links: US_REL_SELFUPDATE
+   :implements: US_REL_SELFUPDATE
 
    **Description:**
    The extension SHALL query the GitHub Releases API for the latest release of
@@ -229,7 +231,7 @@ Release Requirements
    :id: REQ_REL_UPDATENOTIFY
    :status: implemented
    :priority: mandatory
-   :links: US_REL_SELFUPDATE
+   :implements: US_REL_SELFUPDATE
 
    **Description:**
    When a newer release is detected, the extension SHALL display an information
@@ -250,7 +252,8 @@ Release Requirements
   :id: REQ_REL_UPDATEINSTALL
   :status: implemented
   :priority: mandatory
-  :links: US_REL_SELFUPDATE; REQ_MOD_READINESS
+  :implements: US_REL_SELFUPDATE
+  :links: REQ_MOD_READINESS
 
    **Description:**
    The "Download & Install" action SHALL identify which ``enthali.jarvis*``
@@ -291,7 +294,7 @@ Release Requirements
    :id: REQ_REL_UPDATECOMMAND
    :status: implemented
    :priority: mandatory
-   :links: US_REL_SELFUPDATE
+   :implements: US_REL_SELFUPDATE
 
    **Description:**
    A command ``Jarvis: Check for Updates`` SHALL trigger the same update-check
@@ -311,7 +314,7 @@ Release Requirements
    :id: REQ_REL_NOTESTARGET
    :status: implemented
    :priority: required
-   :links: US_REL_WHATSNEW
+   :implements: US_REL_WHATSNEW
 
    **Description:**
    Both the automatic trigger (``REQ_REL_NOTESONCE``) and the manual command
@@ -405,7 +408,8 @@ Release Requirements
    :id: REQ_REL_NOTESMARKER
    :status: implemented
    :priority: required
-   :links: US_REL_WHATSNEW; REQ_REL_NOTESONCE; REQ_CFG_FIXEDPATHS; REQ_CFG_IGNOREPATTERNS
+   :implements: US_REL_WHATSNEW
+   :links: REQ_REL_NOTESONCE; REQ_CFG_FIXEDPATHS; REQ_CFG_IGNOREPATTERNS
 
    **Description:**
    A marker records the version for which release notes have already been
@@ -465,7 +469,8 @@ Release Requirements
    :id: REQ_REL_NOTESONCE
    :status: implemented
    :priority: required
-   :links: US_REL_WHATSNEW; REQ_REL_NOTESMARKER; REQ_REL_NOTESTARGET; REQ_REL_NOTESSETTING
+   :implements: US_REL_WHATSNEW
+   :links: REQ_REL_NOTESMARKER; REQ_REL_NOTESTARGET; REQ_REL_NOTESSETTING
 
    **Description:**
    On activation, Jarvis compares the installed version against the marker and
@@ -517,7 +522,8 @@ Release Requirements
    :id: REQ_REL_NOTESCOMMAND
    :status: implemented
    :priority: required
-   :links: US_REL_WHATSNEW; REQ_REL_NOTESTARGET
+   :implements: US_REL_WHATSNEW
+   :links: REQ_REL_NOTESTARGET
 
    **Description:**
    A Command Palette command opens the installed version's release notes on
@@ -542,7 +548,8 @@ Release Requirements
    :id: REQ_REL_NOTESSETTING
    :status: implemented
    :priority: required
-   :links: US_REL_WHATSNEW; REQ_REL_NOTESONCE
+   :implements: US_REL_WHATSNEW
+   :links: REQ_REL_NOTESONCE
 
    **Description:**
    A setting governs whether the release notes open by themselves.
@@ -576,7 +583,7 @@ Release Requirements
    :id: REQ_REL_MKTMETA
    :status: implemented
    :priority: mandatory
-   :links: US_REL_MARKETPLACE
+   :implements: US_REL_MARKETPLACE
 
    **Description:**
    The ``packages/core/package.json`` SHALL include all fields required for a
@@ -596,7 +603,8 @@ Release Requirements
    :id: REQ_REL_MKTPUBLISH
    :status: implemented
    :priority: mandatory
-   :links: US_REL_MARKETPLACE; REQ_REL_PKGCONTRACT
+   :implements: US_REL_MARKETPLACE
+   :links: REQ_REL_PKGCONTRACT
 
    **Description:**
    The GitHub Actions release workflow SHALL publish the packaged ``.vsix`` of
@@ -629,7 +637,8 @@ Release Requirements
    :id: REQ_REL_CHANNEL
    :status: implemented
    :priority: required
-   :links: US_REL_PRERELEASE; US_REL_PRERELEASEOPTIN; REQ_REL_RELEASEACTION; REQ_REL_MKTPUBLISH
+   :implements: US_REL_PRERELEASE; US_REL_PRERELEASEOPTIN
+   :links: REQ_REL_RELEASEACTION; REQ_REL_MKTPUBLISH
 
    **Description:**
    Every version SHALL be shipped on exactly one of two channels, **release** or
@@ -682,7 +691,7 @@ Release Requirements
    :id: REQ_REL_PKGCONTRACT
    :status: implemented
    :priority: mandatory
-   :links: US_REL_PKGCONTRACT
+   :implements: US_REL_PKGCONTRACT
 
    **Description:**
    Every publishable Jarvis extension package (core and all add-ons) SHALL follow a
@@ -720,7 +729,7 @@ Release Requirements
    :id: REQ_REL_ICONALIGN
    :status: implemented
    :priority: mandatory
-   :links: US_REL_PKGCONTRACT
+   :implements: US_REL_PKGCONTRACT
 
    **Description:**
    All Jarvis extension icons SHALL be derived from a single source SVG so that the
@@ -743,7 +752,7 @@ Release Requirements
    :id: REQ_REL_NEEDSCHECK
    :status: implemented
    :priority: mandatory
-   :links: US_REL_GITWORKFLOW
+   :implements: US_REL_GITWORKFLOW
 
    **Description:**
    A check SHALL compare the Needs a feature branch changed with the branch's Change

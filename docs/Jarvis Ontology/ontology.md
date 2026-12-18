@@ -19,7 +19,8 @@ The graph is a tree of membership with a chain of specification below it:
 root  ROOT_JARVIS
  └─ mod    (ten modules, each tracked_by the root)
      └─ story   (each tracked_by exactly one module)
-         ├─ req   implements story     ──  spec  (links to req)
+         ├─ req   implements story     ──  spec  (details req)
+         │                             ──  doc   (includes req)
          ├─ ac    validates story
          └─ story relates_to story      (dependency across modules)
 ```
@@ -34,8 +35,8 @@ break. If most stories relate to most others, the tree no longer locates
 anything.
 
 The module tree only chooses where an analysis starts. The links from story to
-requirement to design spec cross module boundaries and stay authoritative for
-the actual impact.
+requirement to design spec and to user documentation cross module boundaries and
+stay authoritative for the actual impact.
 
 ## Need Types
 
@@ -45,9 +46,10 @@ the actual impact.
 | `mod` | `MOD_` | Which capability? | One capability of the product. Each is tracked by the Root. Its text states what belongs inside it. |
 | `story` | `US_` | Why? | The user need a requirement serves. |
 | `req` | `REQ_` | What? | An observable obligation of the product. |
-| `spec` | `SPEC_` | How? | The technical approach that realizes a requirement. |
+| `spec` | `SPEC_` | How? | The technical approach that realizes a requirement. Upstream Syspilot calls this type `design` (`DES_`); Jarvis keeps `spec` and `SPEC_`. |
 | `ac` | `AC_` | Did we build the right thing? | One acceptance criterion: something a user can observe and judge by hand, in Given/When/Then form, linked to the story it validates. |
-| `impl`, `test` | `IMPL_`, `TEST_` | | Existing types, unchanged by this Contract. |
+| `doc` | `DOC_` | Where is it explained? | One user-facing documentation surface, such as a user guide. The Need stays in the graph while `realized_by` names the document, which carries no Needs markup. |
+| `impl`, `test` | `IMPL_`, `TEST_` | | Declared types without instances. Code and tests are traced through the Contract's Verification records, not through Needs; there is no `vc` type. |
 
 An `ac` holds only what a person must judge: the observable outcome of a user
 journey. Corner cases, boundary values, error paths and anything a program can
@@ -69,8 +71,15 @@ directions.
 | `tracked_by` | `story` | `mod` | `tracks` | The story declares its module. Exactly one. |
 | `relates_to` | `story` | `story` | `is related from` | The dependent story names a story it functionally depends on. |
 | `validates` | `ac` | `story` | `is validated by` | The criterion shows that the story's intent is satisfied. |
-| `links` | `story`, `req`, `spec` | same chain | `links_back` | The existing untyped chain: req to story, spec to req. Unchanged by this Contract. |
+| `implements` | `req` | `story` | `is implemented by` | The requirement realizes the story's reason. |
+| `details` | `spec` | `req` | `is detailed by` | The design specification elaborates how the requirement is realized. |
+| `includes` | `doc` | `req` | `included_in` | The surface explains the requirement in user-oriented form. The incoming side shows which documents to review when the requirement changes. |
+| `links` | `story`, `req`, `spec` | any Need | `links_back` | An untyped cross-reference, such as a requirement that depends on another requirement. It carries no obligation and no endpoint rule. |
 
+`implements` and `details` hold every story or requirement a Need realizes or
+elaborates; a requirement or specification may name several. A reference between
+two requirements, between two specifications, or from a specification to a story
+stays in `links`.
 ## Required Links
 
 The strict documentation build fails when any of these is violated:
@@ -80,6 +89,10 @@ The strict documentation build fails when any of these is violated:
 | `mod` | One `tracked_by` to a `root`. |
 | `story` | One `tracked_by` to a `mod`. |
 | `ac` | At least one `validates`, and every target is a `story`. |
+| `story` | At least one incoming `implements` from a `req`. |
+| `req` | At least one `implements`, and every target is a `story`. |
+| `spec` | At least one `details`, and every target is a `req`. |
+| `doc` | At least one `includes`, and every target is a `req`. |
 | `relates_to` | Leaves a `story` and reaches a `story`. |
 
 The ontology file combines two mechanisms: `[needs.warnings]` filters detect a
@@ -89,7 +102,8 @@ offending Need and the rule key or schema ID. The checks establish minimum link
 presence and permitted endpoint types, not whether the relationship is
 semantically right; review still checks that.
 
-A story is not required to have an `ac`. Which stories need manual validation is
+A story is not required to have an `ac`, and a `req` or `spec` is not required to
+have a verifying Need: tests are not Needs in Jarvis. Which stories need manual validation is
 decided by the Contract that changes them.
 
 ## Options
@@ -98,6 +112,7 @@ decided by the Contract that changes them.
 |---|---|
 | `priority` | The relative importance of the Need. |
 | `rationale` | The reason behind the Need. |
+| `realized_by` | A plain path to the file that is the realization, such as the user guide a `doc` Need stands for. It is a path, not a link to another Need. |
 | `acceptance_criteria` | Existing free-text field; not used by `ac` Needs. |
 
 ## Statuses

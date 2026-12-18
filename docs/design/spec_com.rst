@@ -12,7 +12,8 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Jarvis AHP Client Module
    :id: SPEC_COM_CLIENTMODULE
    :status: implemented
-   :links: SPEC_ACTOR_SESSIONRESET; REQ_COM_CLIENT; SPEC_COM_AHPDISCOVERY; SPEC_COM_LOGGING
+   :details: REQ_COM_CLIENT
+   :links: SPEC_ACTOR_SESSIONRESET; SPEC_COM_AHPDISCOVERY; SPEC_COM_LOGGING
 
    **Description:**
    The Jarvis AHP Client is a module in ``packages/core/src/engine/ahp/``. It
@@ -78,7 +79,8 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Agent Host Discovery and Recording
    :id: SPEC_COM_AHPDISCOVERY
    :status: verified
-   :links: REQ_COM_AGENTHOST; SPEC_COM_CLIENTMODULE
+   :details: REQ_COM_AGENTHOST
+   :links: SPEC_COM_CLIENTMODULE
 
    **Description:**
    How the client finds the Agent Host and what it records in the first step.
@@ -173,7 +175,8 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Jarvis AHP Client Logging
    :id: SPEC_COM_LOGGING
    :status: approved
-   :links: REQ_COM_LOG; SPEC_COM_CLIENTMODULE
+   :details: REQ_COM_LOG
+   :links: SPEC_COM_CLIENTMODULE
 
    **Description:**
    The module writes every entry through the ``log`` function it receives
@@ -191,7 +194,8 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Message Tools of the Jarvis AHP Client
    :id: SPEC_COM_TOOLS
    :status: implemented
-   :links: REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_WSREGISTRY; US_COM_SENDER; US_COM_FIND; US_COM_SEND; SPEC_COM_CLIENTMODULE; SPEC_COM_INBOX; SPEC_COM_BINDING; SPEC_ACTOR_ADDRESS; SPEC_MSG_WSREGISTRY; SPEC_MSG_AUDITLOG
+   :details: REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_WSREGISTRY
+   :links: US_COM_SENDER; US_COM_FIND; US_COM_SEND; SPEC_COM_CLIENTMODULE; SPEC_COM_INBOX; SPEC_COM_BINDING; SPEC_ACTOR_ADDRESS; SPEC_MSG_WSREGISTRY; SPEC_MSG_AUDITLOG
 
    **Description:**
    The client publishes four tools to the sessions of the Actors of its
@@ -466,7 +470,8 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Inbox and Direct Batch Delivery
    :id: SPEC_COM_INBOX
    :status: approved
-   :links: REQ_COM_NOTIFY; REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_QUEUE; SPEC_ACTOR_ADDRESS; US_COM_DELIVERY; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE; SPEC_MSG_QUEUESTORE
+   :details: REQ_COM_NOTIFY; REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_QUEUE
+   :links: SPEC_ACTOR_ADDRESS; US_COM_DELIVERY; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE; SPEC_MSG_QUEUESTORE
 
    **Description:**
    The inbox is the directory ``<workspace>/.jarvis/messages/inbox/`` holding
@@ -594,7 +599,8 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Writing Into an Actor Chat
    :id: SPEC_COM_INJECT
    :status: implemented
-   :links: REQ_COM_INJECT; REQ_COM_NOTIFY; REQ_COM_CHATNAME; SPEC_COM_CLIENTMODULE
+   :details: REQ_COM_INJECT; REQ_COM_NOTIFY; REQ_COM_CHATNAME
+   :links: SPEC_COM_CLIENTMODULE
 
    **Description:**
    One private function of the client, ``queue()``, writes text into a chat in
@@ -840,7 +846,8 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Actor Session Binding
    :id: SPEC_COM_BINDING
    :status: implemented
-   :links: REQ_ACTOR_SESSIONRESET; REQ_COM_CHATNAME; REQ_ACTOR_WORKTREE; US_COM_NAME; US_COM_SENDER; SPEC_ACTOR_ADDRESS; SPEC_ACTOR_WORKTREE; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE
+   :details: REQ_ACTOR_SESSIONRESET; REQ_COM_CHATNAME; REQ_ACTOR_WORKTREE
+   :links: US_COM_NAME; US_COM_SENDER; SPEC_ACTOR_ADDRESS; SPEC_ACTOR_WORKTREE; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE
 
    **Description:**
    How the client knows which session is the chat of which Actor.
@@ -969,7 +976,8 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Opening an Actor Chat
    :id: SPEC_COM_OPEN
    :status: implemented
-   :links: REQ_COM_OPEN; REQ_ACTOR_ADDRESS; SPEC_COM_BINDING; SPEC_COM_CLIENTMODULE
+   :details: REQ_COM_OPEN; REQ_ACTOR_ADDRESS
+   :links: SPEC_COM_BINDING; SPEC_COM_CLIENTMODULE
 
    **Description:**
    The commands ``jarvis.openActorSession`` (click and Open on an Actor node) and
@@ -1012,7 +1020,8 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Actor State in the Tree
    :id: SPEC_COM_STATE
    :status: implemented
-   :links: SPEC_ACTOR_SESSIONRESET; REQ_COM_STATE; REQ_ACTOR_WORKTREE; SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING
+   :details: REQ_COM_STATE; REQ_ACTOR_WORKTREE
+   :links: SPEC_ACTOR_SESSIONRESET; SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING
 
    **Description:**
    How the client turns the status of the sessions into the state of the Actors
@@ -1060,7 +1069,8 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Shared AHP Automations Adapter
    :id: SPEC_COM_AUTOMATIONS
    :status: implemented
-   :links: REQ_COM_AUTOMATIONS; SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING
+   :details: REQ_COM_AUTOMATIONS
+   :links: SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING
 
    **Description:**
    ``packages/core/src/engine/ahp/automations.ts`` (zero ``vscode`` imports,

@@ -4,7 +4,8 @@ Engine Design Specifications
 .. spec:: JarvisCoreApi Contract & Types
    :id: SPEC_ENG_API
    :status: implemented
-   :links: REQ_ENG_CONTRACT; REQ_ENG_ACTORLIST; REQ_ACTOR_ADDRESS; REQ_ENG_ACTORMARK; REQ_ENG_ACTORINDICATOR; SPEC_ENG_ACTORINDICATOR; REQ_MOD_SKILL_PROVISION; REQ_ACTOR_SCHEMA; REQ_ENG_WORKTREEROOT
+   :details: REQ_ENG_CONTRACT; REQ_ENG_ACTORLIST; REQ_ACTOR_ADDRESS; REQ_ENG_ACTORMARK; REQ_ENG_ACTORINDICATOR; REQ_MOD_SKILL_PROVISION; REQ_ACTOR_SCHEMA; REQ_ENG_WORKTREEROOT
+   :links: SPEC_ENG_ACTORINDICATOR
 
    **Description:**
    The core extension exposes a versioned ``JarvisCoreApi`` as the return value
@@ -273,7 +274,7 @@ Engine Design Specifications
 .. spec:: registerTool Validation
    :id: SPEC_ENG_REGISTER_TOOL
    :status: approved
-   :links: REQ_ENG_CONTRACT; REQ_ENG_TOOLNS
+   :details: REQ_ENG_CONTRACT; REQ_ENG_TOOLNS
 
    **Description:**
    ``registerTool(name, description, handler)`` injects a language-model/MCP tool
@@ -298,7 +299,8 @@ Engine Design Specifications
 .. spec:: Language Model Tool Manifest Namespace
    :id: SPEC_ENG_TOOLREF
    :status: approved
-   :links: REQ_ENG_TOOLREF; SPEC_ENG_REGISTER_TOOL
+   :details: REQ_ENG_TOOLREF
+   :links: SPEC_ENG_REGISTER_TOOL
 
    **Description:**
    ``toolReferenceName`` and ``modelDescription`` belong to the manifest entry
@@ -370,7 +372,7 @@ Engine Design Specifications
 .. spec:: Tool Registry Exposure Surface
    :id: SPEC_ENG_TOOLREGISTRY
    :status: approved
-   :links: REQ_ENG_TOOLREGISTRY
+   :details: REQ_ENG_TOOLREGISTRY
 
    **Description:**
    The engine exposes a read-only enumeration and invocation surface over the
@@ -453,7 +455,8 @@ Engine Design Specifications
 .. spec:: Platform Actor List API
    :id: SPEC_ENG_ACTORLIST
    :status: implemented
-   :links: REQ_ENG_ACTORLIST; SPEC_ACTOR_SCANNER; SPEC_ACTOR_ADDRESS; SPEC_ENG_ACTORINDICATOR
+   :details: REQ_ENG_ACTORLIST
+   :links: SPEC_ACTOR_SCANNER; SPEC_ACTOR_ADDRESS; SPEC_ENG_ACTORINDICATOR
 
    **Description:**
    ``JarvisCoreApi.listActors()`` publishes the Actor scanner's cache as
@@ -509,7 +512,8 @@ Engine Design Specifications
 .. spec:: Actor Node Mark API
    :id: SPEC_ENG_ACTORMARK
    :status: implemented
-   :links: REQ_ENG_ACTORMARK; SPEC_ACTOR_TREE; SPEC_COM_STATE; SPEC_ENG_ACTORINDICATOR
+   :details: REQ_ENG_ACTORMARK
+   :links: SPEC_ACTOR_TREE; SPEC_COM_STATE; SPEC_ENG_ACTORINDICATOR
 
    **Description:**
    ``JarvisCoreApi.markActor(actorId, icon, priority?)`` lets an add-on show an icon on one
@@ -563,7 +567,8 @@ Engine Design Specifications
 .. spec:: Actor Node Indicator API
    :id: SPEC_ENG_ACTORINDICATOR
    :status: implemented
-   :links: REQ_ENG_ACTORINDICATOR; REQ_ENG_ACTORLIST; SPEC_ACTOR_TREE; SPEC_ACTOR_SCANNER; SPEC_ENG_ACTORMARK; SPEC_COM_STATE
+   :details: REQ_ENG_ACTORINDICATOR; REQ_ENG_ACTORLIST
+   :links: SPEC_ACTOR_TREE; SPEC_ACTOR_SCANNER; SPEC_ENG_ACTORMARK; SPEC_COM_STATE
 
    **Description:**
    ``JarvisCoreApi.indicateActor(actorId, icon, priority?)`` lets an add-on show a status icon on one Actor
@@ -615,7 +620,8 @@ Engine Design Specifications
 .. spec:: Heartbeat Job Registration API Surface (Retired — Legacy Shim)
    :id: SPEC_ENG_HEARTBEAT_JOBAPI
    :status: implemented
-   :links: REQ_AUT_JOBREG; REQ_MOD_ADDONS; SPEC_AUT_JOBREG; SPEC_AUT_HEARTBEAT_COMMAND_SOFTSKIP
+   :details: REQ_AUT_JOBREG; REQ_MOD_ADDONS
+   :links: SPEC_AUT_JOBREG; SPEC_AUT_HEARTBEAT_COMMAND_SOFTSKIP
 
    **Description:**
    The legacy YAML-backed ``HeartbeatScheduler`` in ``heartbeat.ts`` is retired

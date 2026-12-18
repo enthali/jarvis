@@ -5,7 +5,8 @@ Message Queue Requirements
    :id: REQ_MSG_QUEUE
    :status: implemented
    :priority: optional
-   :links: US_COM_SEND; REQ_AUT_JOBEXEC; REQ_CFG_FIXEDPATHS; REQ_CFG_MSGDIR
+   :implements: US_COM_SEND
+   :links: REQ_AUT_JOBEXEC; REQ_CFG_FIXEDPATHS; REQ_CFG_MSGDIR
 
    **Description:**
    The extension SHALL maintain a lock-free file-per-message store under
@@ -49,7 +50,8 @@ Message Queue Requirements
    :id: REQ_MSG_EXPLORER
    :status: implemented
    :priority: optional
-   :links: US_COM_SEND; REQ_EXP_TREEVIEW; REQ_MSG_EDITORPLACEMENT
+   :implements: US_COM_SEND
+   :links: REQ_EXP_TREEVIEW; REQ_MSG_EDITORPLACEMENT
 
    **Description:**
    The Messages tree view SHALL display root-level destination nodes with their
@@ -104,7 +106,8 @@ Message Queue Requirements
    :id: REQ_MSG_DELETE
    :status: implemented
    :priority: optional
-   :links: US_COM_SEND; REQ_MSG_QUEUE
+   :implements: US_COM_SEND
+   :links: REQ_MSG_QUEUE
 
    **Description:**
    The extension SHALL allow the user to delete a single queued message from the
@@ -122,7 +125,7 @@ Message Queue Requirements
    :id: REQ_MSG_MCPSERVER
    :status: implemented
    :priority: mandatory
-   :links: US_MSG_MCPSERVER
+   :implements: US_MSG_MCPSERVER
 
    **Description:**
    The extension SHALL embed an MCP (Model Context Protocol) server that exposes
@@ -159,7 +162,8 @@ Message Queue Requirements
   :id: REQ_MSG_AUTODELIVER_CONFIG
   :status: implemented
   :priority: optional
-  :links: US_COM_DELIVERY; REQ_MSG_QUEUE; REQ_CFG_FIXEDPATHS
+  :implements: US_COM_DELIVERY
+  :links: REQ_MSG_QUEUE; REQ_CFG_FIXEDPATHS
 
    **Description:**
    Auto-delivery SHALL be **opt-out** by default: the discovered Actor list is
@@ -202,7 +206,8 @@ Message Queue Requirements
    :id: REQ_MSG_AUTODELIVER_TAG
    :status: implemented
    :priority: optional
-   :links: US_COM_DELIVERY; REQ_MSG_QUEUE
+   :implements: US_COM_DELIVERY
+   :links: REQ_MSG_QUEUE
 
    **Description:**
    The ``QueuedMessage`` data type SHALL support an optional ``notified`` boolean
@@ -228,7 +233,8 @@ Message Queue Requirements
    :id: REQ_MSG_AUTODELIVER_TREE
    :status: implemented
    :priority: optional
-   :links: US_COM_DELIVERY; REQ_MSG_AUTODELIVER_CONFIG; REQ_MSG_EXPLORER
+   :implements: US_COM_DELIVERY
+   :links: REQ_MSG_AUTODELIVER_CONFIG; REQ_MSG_EXPLORER
 
    **Description:**
    The Messages tree view SHALL display visible destinations directly at root
@@ -263,7 +269,8 @@ Message Queue Requirements
    :id: REQ_MSG_AUTODELIVER_CMDS
    :status: implemented
    :priority: optional
-   :links: US_COM_DELIVERY; REQ_MSG_AUTODELIVER_CONFIG; REQ_MSG_AUTODELIVER_TREE
+   :implements: US_COM_DELIVERY
+   :links: REQ_MSG_AUTODELIVER_CONFIG; REQ_MSG_AUTODELIVER_TREE
 
    **Description:**
    The extension SHALL provide inline and context-menu toggle commands on
@@ -291,7 +298,8 @@ Message Queue Requirements
    :id: REQ_MSG_LOGSETTING
    :status: implemented
    :priority: optional
-   :links: US_MSG_LOGGING; REQ_CFG_GROUPS
+   :implements: US_MSG_LOGGING
+   :links: REQ_CFG_GROUPS
 
    **Description:**
    The extension SHALL provide a boolean configuration setting to enable or
@@ -342,7 +350,8 @@ Message Queue Requirements
    :id: REQ_MSG_AUDITLOG
    :status: implemented
    :priority: optional
-   :links: US_MSG_LOGGING; REQ_MSG_QUEUE; REQ_MSG_LOGSETTING; REQ_ACTOR_ADDRESS; REQ_MSG_WSREGISTRY
+   :implements: US_MSG_LOGGING
+   :links: REQ_MSG_QUEUE; REQ_MSG_LOGSETTING; REQ_ACTOR_ADDRESS; REQ_MSG_WSREGISTRY
 
    **Description:**
    The extension SHALL maintain a persistent archive directory holding one JSON
@@ -409,7 +418,8 @@ Message Queue Requirements
    :id: REQ_MSG_MIGRATION
    :status: implemented
    :priority: required
-   :links: US_COM_SEND; REQ_MSG_QUEUE; REQ_MSG_AUDITLOG; REQ_CFG_STATEMIGRATION
+   :implements: US_COM_SEND
+   :links: REQ_MSG_QUEUE; REQ_MSG_AUDITLOG; REQ_CFG_STATEMIGRATION
 
    **Description:**
    One migration function invoked during the message store scan SHALL migrate
@@ -440,7 +450,8 @@ Message Queue Requirements
    :id: REQ_MSG_WSREGISTRY
    :status: implemented
    :priority: required
-   :links: US_COM_SEND; US_COM_SENDER; US_COM_FIND; REQ_ACTOR_ADDRESS; REQ_MSG_QUEUE
+   :implements: US_COM_SEND; US_COM_SENDER; US_COM_FIND
+   :links: REQ_ACTOR_ADDRESS; REQ_MSG_QUEUE
 
    **Description:**
    Each active Jarvis root workspace SHALL register itself in a per-user local
@@ -477,7 +488,8 @@ Message Queue Requirements
    :id: REQ_MSG_EDITORPLACEMENT
    :status: implemented
    :priority: mandatory
-   :links: US_MSG_EDITORPLACEMENT; US_COM_NAME; REQ_FLOW_WEBVIEWPANEL
+   :implements: US_MSG_EDITORPLACEMENT; US_COM_NAME
+   :links: REQ_FLOW_WEBVIEWPANEL
 
    **Description:**
    The extension SHALL place chat and Actor-file editor tabs into one of
@@ -606,7 +618,8 @@ Message Queue Requirements
    :id: REQ_MSG_REMINDERS_PERSIST
    :status: implemented
    :priority: optional
-   :links: US_MSG_REMINDERS; REQ_COM_AUTOMATIONS
+   :implements: US_MSG_REMINDERS
+   :links: REQ_COM_AUTOMATIONS
 
    **Description:**
    Pending reminders SHALL be persisted and owned exclusively by the Agent Host
@@ -638,7 +651,8 @@ Message Queue Requirements
   :id: REQ_MSG_REMINDERS_DELIVER
   :status: implemented
   :priority: optional
-  :links: US_MSG_REMINDERS; REQ_MSG_REMINDERS_PERSIST; REQ_COM_AUTOMATIONS
+  :implements: US_MSG_REMINDERS
+  :links: REQ_MSG_REMINDERS_PERSIST; REQ_COM_AUTOMATIONS
 
   **Description:**
   Reminder timing and delivery SHALL be executed by the Agent Host directly
@@ -666,7 +680,8 @@ Message Queue Requirements
    :id: REQ_MSG_REMINDERS_TOOLS
    :status: implemented
    :priority: optional
-   :links: US_MSG_REMINDERS; REQ_MSG_REMINDERS_PERSIST; REQ_COM_AUTOMATIONS; REQ_ENG_TOOLREGISTRY
+   :implements: US_MSG_REMINDERS
+   :links: REQ_MSG_REMINDERS_PERSIST; REQ_COM_AUTOMATIONS; REQ_ENG_TOOLREGISTRY
 
    **Description:**
    The extension SHALL register three Language Model Tools for managing
@@ -703,7 +718,8 @@ Message Queue Requirements
    :id: REQ_MSG_REMINDERS_VIEW
    :status: implemented
    :priority: optional
-   :links: US_MSG_REMINDERS; REQ_MSG_REMINDERS_PERSIST; REQ_COM_AUTOMATIONS; REQ_EXP_TREEVIEW
+   :implements: US_MSG_REMINDERS
+   :links: REQ_MSG_REMINDERS_PERSIST; REQ_COM_AUTOMATIONS; REQ_EXP_TREEVIEW
 
    **Description:**
    A dedicated "Reminders" sidebar view in the Jarvis Activity Bar container

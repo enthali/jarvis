@@ -5,7 +5,8 @@ Outlook Requirements
    :id: REQ_OLK_COMBRIDGE
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_CATEGORIES; REQ_PIM_PROVIDER
+   :implements: US_PIM_CATEGORIES
+   :links: REQ_PIM_PROVIDER
 
    **Description:**
    The extension SHALL provide an ``OutlookCategoryProvider`` that reads and
@@ -37,7 +38,8 @@ Outlook Requirements
    :id: REQ_OLK_ENABLE
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_CATEGORIES; US_PIM_TASKS; US_PIM_PROVIDER_API; REQ_PIM_API; REQ_CFG_GROUPS; REQ_ACTOR_MAIL
+   :implements: US_PIM_CATEGORIES; US_PIM_TASKS; US_PIM_PROVIDER_API
+   :links: REQ_PIM_API; REQ_CFG_GROUPS; REQ_ACTOR_MAIL
 
    **Description:**
    The ``enthali.jarvis-pim-outlook-com`` extension SHALL provide a boolean
@@ -67,7 +69,8 @@ Outlook Requirements
    :id: REQ_OLK_MAILATTACHMENT
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILATTACHMENT; REQ_PIM_MAILATTACHMENT; REQ_OLK_MAILREAD; REQ_OLK_ENABLE
+   :implements: US_PIM_MAILATTACHMENT
+   :links: REQ_PIM_MAILATTACHMENT; REQ_OLK_MAILREAD; REQ_OLK_ENABLE
 
    **Description:**
    The ``mail`` facet of the Outlook COM provider SHALL implement
@@ -103,7 +106,8 @@ Outlook Requirements
    :id: REQ_OLK_MAILDISCOVER
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILDISCOVER; REQ_PIM_MAILDISCOVER; REQ_OLK_MAILREAD; REQ_OLK_MAILWRITE; REQ_OLK_ENABLE
+   :implements: US_PIM_MAILDISCOVER
+   :links: REQ_PIM_MAILDISCOVER; REQ_OLK_MAILREAD; REQ_OLK_MAILWRITE; REQ_OLK_ENABLE
 
    **Description:**
    The ``mail`` facet of the Outlook COM provider SHALL implement
@@ -154,7 +158,8 @@ Outlook Requirements
    :id: REQ_OLK_TASKPROVIDER
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_TASKS; REQ_PIM_TASKPROVIDER
+   :implements: US_PIM_TASKS
+   :links: REQ_PIM_TASKPROVIDER
 
    **Description:**
    The extension SHALL provide an ``OutlookTaskProvider`` that reads and writes
@@ -187,7 +192,8 @@ Outlook Requirements
    :id: REQ_OLK_TASKENABLE
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_TASKS; US_PIM_PROVIDER_API; REQ_PIM_API; REQ_OLK_ENABLE; REQ_CFG_GROUPS
+   :implements: US_PIM_TASKS; US_PIM_PROVIDER_API
+   :links: REQ_PIM_API; REQ_OLK_ENABLE; REQ_CFG_GROUPS
 
    **Description:**
    The ``enthali.jarvis-pim-outlook-com`` extension SHALL provide a boolean
@@ -214,7 +220,8 @@ Outlook Requirements
    :id: REQ_OLK_CATENABLE
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_CATVIEW; US_PIM_PROVIDER_API; REQ_PIM_API; REQ_OLK_ENABLE; REQ_CFG_GROUPS
+   :implements: US_PIM_CATVIEW; US_PIM_PROVIDER_API
+   :links: REQ_PIM_API; REQ_OLK_ENABLE; REQ_CFG_GROUPS
 
    **Description:**
    The ``enthali.jarvis-pim-outlook-com`` extension SHALL provide a boolean
@@ -247,7 +254,8 @@ Outlook Requirements
    :id: REQ_OLK_MAILREAD
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILREAD; REQ_OLK_MAILATTACHMENT; REQ_OLK_MAILDISCOVER; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; REQ_OLK_ENABLE; REQ_OLK_WORKER
+   :implements: US_PIM_MAILREAD
+   :links: REQ_OLK_MAILATTACHMENT; REQ_OLK_MAILDISCOVER; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; REQ_OLK_ENABLE; REQ_OLK_WORKER
 
    **Description:**
    The Outlook COM provider SHALL offer a ``mail`` facet that serves
@@ -312,7 +320,8 @@ Outlook Requirements
    :id: REQ_OLK_WORKER
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILREAD; REQ_OLK_MAILREAD; REQ_OLK_ENABLE; REQ_ACTOR_MAIL
+   :implements: US_PIM_MAILREAD
+   :links: REQ_OLK_MAILREAD; REQ_OLK_ENABLE; REQ_ACTOR_MAIL
 
    **Description:**
    The Outlook COM provider SHALL serve every ``mail`` facet call (read, write
@@ -367,7 +376,8 @@ Outlook Requirements
    :id: REQ_OLK_MAILWRITE
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILWRITE; REQ_PIM_MAILWRITE; REQ_PIM_MAILTOOL; REQ_OLK_MAILREAD; REQ_OLK_ENABLE
+   :implements: US_PIM_MAILWRITE
+   :links: REQ_PIM_MAILWRITE; REQ_PIM_MAILTOOL; REQ_OLK_MAILREAD; REQ_OLK_ENABLE
 
    **Description:**
    The ``mail`` facet of the Outlook COM provider SHALL implement the write

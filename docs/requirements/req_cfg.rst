@@ -5,7 +5,7 @@ Configuration Requirements
    :id: REQ_CFG_FOLDERPATHS
    :status: approved
    :priority: mandatory
-   :links: US_ACTOR_TREE; US_ACTOR_ACTORS
+   :implements: US_ACTOR_TREE; US_ACTOR_ACTORS
 
    **Description:**
    The extension SHALL provide a VS Code setting for the folder that contains
@@ -23,7 +23,8 @@ Configuration Requirements
    :id: REQ_CFG_SCANINTERVAL
    :status: approved
    :priority: mandatory
-   :links: US_ACTOR_TREE; REQ_EXP_REACTIVECACHE; REQ_AUT_JOBREG
+   :implements: US_ACTOR_TREE
+   :links: REQ_EXP_REACTIVECACHE; REQ_AUT_JOBREG
 
    **Description:**
    The extension SHALL provide a VS Code setting to control the background scanner
@@ -49,7 +50,8 @@ Configuration Requirements
    :id: REQ_CFG_HEARTBEATINTERVAL
    :status: implemented
    :priority: optional
-   :links: US_CFG_HEARTBEAT; REQ_AUT_SCHEDULER
+   :implements: US_CFG_HEARTBEAT
+   :links: REQ_AUT_SCHEDULER
 
    **Description:**
    The extension SHALL provide ``jarvis.heartbeatInterval`` as the default
@@ -68,7 +70,7 @@ Configuration Requirements
    :id: REQ_CFG_UPDATECHECK
    :status: implemented
    :priority: optional
-   :links: US_REL_SELFUPDATE
+   :implements: US_REL_SELFUPDATE
 
    **Description:**
    The extension SHALL provide a boolean setting to enable or disable the automatic
@@ -86,7 +88,8 @@ Configuration Requirements
    :id: REQ_CFG_MCPPORT
    :status: approved
    :priority: mandatory
-   :links: US_MSG_MCPSERVER; REQ_MSG_MCPSERVER
+   :implements: US_MSG_MCPSERVER
+   :links: REQ_MSG_MCPSERVER
 
    **Description:**
    The extension SHALL provide VS Code settings for the MCP server port and
@@ -107,7 +110,7 @@ Configuration Requirements
    :id: REQ_CFG_TOGGLES
    :status: implemented
    :priority: required
-   :links: US_CFG_FEATURETOGGLES
+   :implements: US_CFG_FEATURETOGGLES
 
    **Description:**
    Each Jarvis feature SHALL have a single boolean setting
@@ -150,7 +153,7 @@ Configuration Requirements
    :id: REQ_CFG_FIXEDPATHS
    :status: implemented
    :priority: required
-   :links: US_CFG_FIXEDPATHS
+   :implements: US_CFG_FIXEDPATHS
 
    **Description:**
    All Jarvis runtime files SHALL be stored at fixed paths under
@@ -190,7 +193,7 @@ Configuration Requirements
    :id: REQ_CFG_GROUPS
    :status: implemented
    :priority: required
-   :links: US_CFG_GROUPS
+   :implements: US_CFG_GROUPS
 
    **Description:**
    The core ``contributes.configuration`` array in ``packages/core/package.json``
@@ -231,7 +234,7 @@ Configuration Requirements
    :id: REQ_CFG_MCPDEFAULTOFF
    :status: approved
    :priority: required
-   :links: US_CFG_FEATURETOGGLES
+   :implements: US_CFG_FEATURETOGGLES
 
    **Description:**
    The MCP server feature SHALL default to disabled. The legacy setting key
@@ -258,7 +261,7 @@ Configuration Requirements
    :id: REQ_CFG_RENAMES
    :status: implemented
    :priority: required
-   :links: US_CFG_GROUPS
+   :implements: US_CFG_GROUPS
 
    **Description:**
    The following settings SHALL be renamed to use the
@@ -295,7 +298,8 @@ Configuration Requirements
   :id: REQ_CFG_FILEPREFIX
   :status: approved
   :priority: required
-  :links: US_CFG_WORKSPACEFILES; REQ_MOD_READINESS
+  :implements: US_CFG_WORKSPACEFILES
+  :links: REQ_MOD_READINESS
 
    **Description:**
    Every file Jarvis generates into a workspace directory that Jarvis does not
@@ -346,7 +350,8 @@ Configuration Requirements
    :id: REQ_CFG_HOOKCLEANUP
    :status: implemented
    :priority: required
-   :links: US_CFG_WORKSPACEFILES; REQ_CFG_FILEPREFIX
+   :implements: US_CFG_WORKSPACEFILES
+   :links: REQ_CFG_FILEPREFIX
 
    **Description:**
    Earlier Jarvis versions generated hook files into ``.github/hooks/`` of the
@@ -378,7 +383,8 @@ Configuration Requirements
    :id: REQ_CFG_MSGDIR
    :status: implemented
    :priority: required
-   :links: US_CFG_RUNTIMELAYOUT; REQ_CFG_FIXEDPATHS
+   :implements: US_CFG_RUNTIMELAYOUT
+   :links: REQ_CFG_FIXEDPATHS
 
    **Description:**
    The runtime files that hold message state SHALL live together in
@@ -433,7 +439,8 @@ Configuration Requirements
    :id: REQ_CFG_PATHSINGLESOURCE
    :status: implemented
    :priority: required
-   :links: US_CFG_FIXEDPATHS; REQ_CFG_FIXEDPATHS
+   :implements: US_CFG_FIXEDPATHS
+   :links: REQ_CFG_FIXEDPATHS
 
    **Description:**
    Every runtime file path SHALL be obtained from the central path resolver.
@@ -482,7 +489,8 @@ Configuration Requirements
    :id: REQ_CFG_STATEMIGRATION
    :status: implemented
    :priority: required
-   :links: US_CFG_RUNTIMELAYOUT; US_CFG_WORKSPACEFILES; REQ_CFG_MSGDIR
+   :implements: US_CFG_RUNTIMELAYOUT; US_CFG_WORKSPACEFILES
+   :links: REQ_CFG_MSGDIR
 
    **Description:**
    When Jarvis relocates a runtime file that holds pending user data, no data
@@ -540,7 +548,8 @@ Configuration Requirements
    :id: REQ_CFG_IGNOREPATTERNS
    :status: implemented
    :priority: required
-   :links: US_CFG_AUTOGITIGNORE; REQ_CFG_FIXEDPATHS; REQ_CFG_FILEPREFIX; REQ_CFG_PATHSINGLESOURCE
+   :implements: US_CFG_AUTOGITIGNORE
+   :links: REQ_CFG_FIXEDPATHS; REQ_CFG_FILEPREFIX; REQ_CFG_PATHSINGLESOURCE
 
    **Description:**
    This requirement governs *what* Jarvis writes into the maintained region of
@@ -599,7 +608,8 @@ Configuration Requirements
    :id: REQ_CFG_IGNOREBLOCK
    :status: implemented
    :priority: required
-   :links: US_CFG_AUTOGITIGNORE; REQ_CFG_IGNOREPATTERNS
+   :implements: US_CFG_AUTOGITIGNORE
+   :links: REQ_CFG_IGNOREPATTERNS
 
    **Description:**
    Jarvis SHALL maintain its ignore entries inside a delimited region of the
@@ -657,7 +667,8 @@ Configuration Requirements
    :id: REQ_CFG_IGNOREAUTOMANAGE
    :status: implemented
    :priority: required
-   :links: US_CFG_AUTOGITIGNORE; REQ_CFG_IGNOREBLOCK
+   :implements: US_CFG_AUTOGITIGNORE
+   :links: REQ_CFG_IGNOREBLOCK
 
    **Description:**
    Jarvis SHALL provide a ``jarvis.gitignore.autoManage`` setting (boolean,

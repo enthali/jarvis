@@ -73,7 +73,7 @@ describe('retired Needs leave no link behind', () => {
         const olk = [...spec('req_olk.rst').matchAll(/^\.\. req::.*\n\s+:id:\s*(REQ_OLK_\S+)\n([\s\S]*?)(?=^\.\. )/gm)];
         expect(olk.length).toBeGreaterThan(0);
         for (const m of olk) {
-            const links = /^\s+:links:\s*(.+)$/m.exec(m[2])?.[1] ?? '';
+            const links = [...m[2].matchAll(/^\s+:(?:links|implements):\s*(.+)$/gm)].map(x => x[1]).join(';');
             const viaStory = /\bUS_PIM_/.test(links);
             const viaReq = /\bREQ_OLK_/.test(links);
             expect(viaStory || viaReq, m[1]).toBe(true);

@@ -5,7 +5,7 @@ PIM Requirements
    :id: REQ_PIM_API
    :status: implemented
    :priority: required
-   :links: US_PIM_PROVIDER_API; US_MOD_INSTALL
+   :implements: US_PIM_PROVIDER_API; US_MOD_INSTALL
 
    **Description:**
    ``enthali.jarvis-pim`` SHALL expose a versioned, capability-based
@@ -69,7 +69,8 @@ PIM Requirements
    :id: REQ_PIM_MAILPROVIDER
    :status: implemented
    :priority: required
-   :links: US_ACTOR_MAIL; US_PIM_PROVIDER_API; US_PIM_MAILREAD; REQ_PIM_API; REQ_PIM_MAILATTACHMENT; REQ_PIM_MAILDISCOVER
+   :implements: US_ACTOR_MAIL; US_PIM_PROVIDER_API; US_PIM_MAILREAD
+   :links: REQ_PIM_API; REQ_PIM_MAILATTACHMENT; REQ_PIM_MAILDISCOVER
 
    **Description:**
    The extension SHALL define a common ``MailFacet`` interface that every
@@ -128,7 +129,7 @@ PIM Requirements
    :id: REQ_PIM_PROVIDER
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_CATEGORIES
+   :implements: US_PIM_CATEGORIES
 
    **Description:**
    The extension SHALL define a common category facet whose operations all
@@ -164,7 +165,8 @@ PIM Requirements
    :id: REQ_PIM_CACHE
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_CATEGORIES; REQ_AUT_SCHEDULER
+   :implements: US_PIM_CATEGORIES
+   :links: REQ_AUT_SCHEDULER
 
    **Description:**
    The extension SHALL provide a generic ``DomainCache<T>`` mechanism for
@@ -187,7 +189,8 @@ PIM Requirements
    :id: REQ_PIM_SERVICE
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_CATEGORIES; REQ_PIM_PROVIDER; REQ_PIM_CACHE
+   :implements: US_PIM_CATEGORIES
+   :links: REQ_PIM_PROVIDER; REQ_PIM_CACHE
 
    **Description:**
    The extension SHALL provide a ``CategoryService`` that manages an array of
@@ -217,7 +220,8 @@ PIM Requirements
    :id: REQ_PIM_CATTOOL
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_CATTOOL; REQ_PIM_SERVICE; REQ_MSG_MCPSERVER
+   :implements: US_PIM_CATTOOL
+   :links: REQ_PIM_SERVICE; REQ_MSG_MCPSERVER
 
    **Description:**
    The extension SHALL register a ``jarvis_category`` tool available via
@@ -250,7 +254,8 @@ PIM Requirements
    :id: REQ_PIM_CATVIEW
    :status: implemented
    :priority: optional
-   :links: US_PIM_CATVIEW; REQ_PIM_SERVICE; REQ_PIM_API; REQ_EXP_TREEVIEW
+   :implements: US_PIM_CATVIEW
+   :links: REQ_PIM_SERVICE; REQ_PIM_API; REQ_EXP_TREEVIEW
 
    **Description:**
    The extension SHALL provide a "Categories" tree view in the Jarvis sidebar
@@ -285,7 +290,7 @@ PIM Requirements
    :id: REQ_PIM_TASKPROVIDER
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_TASKS
+   :implements: US_PIM_TASKS
 
    **Description:**
    The extension SHALL define a common task facet whose operations all task
@@ -320,7 +325,8 @@ PIM Requirements
    :id: REQ_PIM_TASKSERVICE
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_TASKS; REQ_PIM_TASKPROVIDER; REQ_PIM_CACHE
+   :implements: US_PIM_TASKS
+   :links: REQ_PIM_TASKPROVIDER; REQ_PIM_CACHE
 
    **Description:**
    The extension SHALL provide a ``TaskService`` that manages an array of task
@@ -352,7 +358,8 @@ PIM Requirements
    :id: REQ_PIM_TASKEDITOR
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_TASKS; REQ_PIM_TASKSERVICE
+   :implements: US_PIM_TASKS
+   :links: REQ_PIM_TASKSERVICE
 
    **Description:**
    The extension SHALL provide a ``TaskEditorProvider`` that opens a Custom
@@ -381,7 +388,8 @@ PIM Requirements
    :id: REQ_PIM_TASKTOOL
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_TASKS; REQ_PIM_TASKSERVICE; REQ_MSG_MCPSERVER
+   :implements: US_PIM_TASKS
+   :links: REQ_PIM_TASKSERVICE; REQ_MSG_MCPSERVER
 
    **Description:**
    The extension SHALL register a ``jarvis_task`` tool available via both
@@ -415,7 +423,8 @@ PIM Requirements
    :id: REQ_PIM_MAILTOOL
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILREAD; US_PIM_MAILWRITE; US_PIM_MAILATTACHMENT; US_PIM_MAILDISCOVER; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILWRITE; REQ_PIM_MAILATTACHMENT; REQ_PIM_MAILDISCOVER; REQ_PIM_API; REQ_ENG_TOOLNS
+   :implements: US_PIM_MAILREAD; US_PIM_MAILWRITE; US_PIM_MAILATTACHMENT; US_PIM_MAILDISCOVER
+   :links: REQ_PIM_MAILPROVIDER; REQ_PIM_MAILWRITE; REQ_PIM_MAILATTACHMENT; REQ_PIM_MAILDISCOVER; REQ_PIM_API; REQ_ENG_TOOLNS
 
    **Description:**
    The extension SHALL register a ``jarvis_pim_mail`` tool available via both
@@ -537,7 +546,8 @@ PIM Requirements
    :id: REQ_PIM_MAILSKILL
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILREAD; US_PIM_MAILWRITE; US_PIM_MAILATTACHMENT; US_PIM_MAILDISCOVER; REQ_PIM_MAILTOOL; REQ_PIM_MAILDISCOVER; REQ_MOD_SKILL_PROVISION
+   :implements: US_PIM_MAILREAD; US_PIM_MAILWRITE; US_PIM_MAILATTACHMENT; US_PIM_MAILDISCOVER
+   :links: REQ_PIM_MAILTOOL; REQ_PIM_MAILDISCOVER; REQ_MOD_SKILL_PROVISION
 
    **Description:**
    ``enthali.jarvis-pim`` SHALL ship the Copilot skill ``jarvis-pim-mail`` and
@@ -618,7 +628,8 @@ PIM Requirements
    :id: REQ_PIM_MAILWRITE
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILWRITE; REQ_PIM_MAILPROVIDER; REQ_PIM_API; REQ_PIM_MAILDISCOVER
+   :implements: US_PIM_MAILWRITE
+   :links: REQ_PIM_MAILPROVIDER; REQ_PIM_API; REQ_PIM_MAILDISCOVER
 
    **Description:**
    The ``MailFacet`` SHALL offer optional write operations through which an
@@ -681,7 +692,8 @@ PIM Requirements
    :id: REQ_PIM_MAILATTACHMENT
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILATTACHMENT; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; REQ_PIM_API
+   :implements: US_PIM_MAILATTACHMENT
+   :links: REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; REQ_PIM_API
 
    **Description:**
    The ``MailFacet`` SHALL report the attachments of a mail in ``getMessage`` and
@@ -733,7 +745,8 @@ PIM Requirements
    :id: REQ_PIM_MAILDISCOVER
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILDISCOVER; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; REQ_PIM_MAILWRITE; REQ_PIM_API
+   :implements: US_PIM_MAILDISCOVER
+   :links: REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; REQ_PIM_MAILWRITE; REQ_PIM_API
 
    **Description:**
    The ``MailFacet`` SHALL offer the optional read operations ``searchMessages``
@@ -797,7 +810,8 @@ PIM Requirements
    :id: REQ_ACTOR_MAIL
    :status: implemented
    :priority: optional
-   :links: US_ACTOR_MAIL; REQ_PIM_API; REQ_PIM_MAILPROVIDER; REQ_ACTOR_TREE; REQ_COM_STATE; REQ_ENG_ACTORMARK; REQ_ENG_ACTORINDICATOR; REQ_ENG_ACTORLIST; REQ_CFG_SCANINTERVAL; REQ_EXP_REACTIVECACHE
+   :implements: US_ACTOR_MAIL
+   :links: REQ_PIM_API; REQ_PIM_MAILPROVIDER; REQ_ACTOR_TREE; REQ_COM_STATE; REQ_ENG_ACTORMARK; REQ_ENG_ACTORINDICATOR; REQ_ENG_ACTORLIST; REQ_CFG_SCANINTERVAL; REQ_EXP_REACTIVECACHE
 
    **Description:**
    While at least one registered provider offers a ``mail`` facet via ``JarvisPimApi``

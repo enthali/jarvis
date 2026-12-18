@@ -4,7 +4,7 @@ Kanban Design Specifications
 .. spec:: Kanban Board YAML Schema
    :id: SPEC_KAN_SCHEMA
    :status: implemented
-   :links: REQ_KAN_SCHEMA; REQ_KAN_TEXTFIELD
+   :details: REQ_KAN_SCHEMA; REQ_KAN_TEXTFIELD
 
    **Description:**
    JSON Schema ``schemas/kanban.schema.json`` defining the structure of a
@@ -195,7 +195,8 @@ Kanban Design Specifications
 .. spec:: Kanban Board Renderer
    :id: SPEC_KAN_RENDERER
    :status: implemented
-   :links: REQ_KAN_RENDERER; REQ_KAN_TEXTFIELD; SPEC_KAN_SCHEMA
+   :details: REQ_KAN_RENDERER; REQ_KAN_TEXTFIELD
+   :links: SPEC_KAN_SCHEMA
 
    **Description:**
    A VS Code Webview Panel that renders a kanban board from a parsed YAML
@@ -272,7 +273,8 @@ Kanban Design Specifications
 .. spec:: Convention-Based Board Discovery
    :id: SPEC_KAN_DISCOVER
    :status: implemented
-   :links: REQ_KAN_DISCOVER; REQ_KAN_UX; SPEC_ENG_ACTORLIST
+   :details: REQ_KAN_DISCOVER; REQ_KAN_UX
+   :links: SPEC_ENG_ACTORLIST
 
    **Description:**
    Board discovery scans the folders of all Actors for ``kanban.yaml`` and
@@ -311,7 +313,8 @@ Kanban Design Specifications
 .. spec:: Kanban Board UX Entry Points
    :id: SPEC_KAN_UX
    :status: implemented
-   :links: REQ_KAN_UX; SPEC_KAN_DISCOVER; SPEC_KAN_RENDERER
+   :details: REQ_KAN_UX
+   :links: SPEC_KAN_DISCOVER; SPEC_KAN_RENDERER
 
    **Description:**
    Boards are opened from the Actor's "Files" category (``SPEC_KAN_FILEOPEN``)
@@ -366,7 +369,8 @@ Kanban Design Specifications
 .. spec:: jarvis_createKanbanBoard Tool
    :id: SPEC_KAN_CREATE
    :status: implemented
-   :links: REQ_KAN_CREATE; SPEC_ACTOR_WHOAMI; SPEC_KAN_SCHEMA; SPEC_ENG_ACTORLIST; SPEC_ACTOR_SCANNER; REQ_ENG_TOOLREF
+   :details: REQ_KAN_CREATE; REQ_ENG_TOOLREF
+   :links: SPEC_ACTOR_WHOAMI; SPEC_KAN_SCHEMA; SPEC_ENG_ACTORLIST; SPEC_ACTOR_SCANNER
 
    **Description:**
    Register ``jarvis_createKanbanBoard`` via ``api.registerTool()`` in the
@@ -446,7 +450,8 @@ Kanban Design Specifications
 .. spec:: jarvis_verifyKanbanSchema Tool
    :id: SPEC_KAN_VERIFY
    :status: implemented
-   :links: REQ_KAN_VERIFY; REQ_KAN_TEXTFIELD; SPEC_ACTOR_WHOAMI; SPEC_KAN_SCHEMA; REQ_ENG_TOOLREF
+   :details: REQ_KAN_VERIFY; REQ_KAN_TEXTFIELD; REQ_ENG_TOOLREF
+   :links: SPEC_ACTOR_WHOAMI; SPEC_KAN_SCHEMA
 
    **Description:**
    Register ``jarvis_verifyKanbanSchema`` via ``api.registerTool()`` in the
@@ -516,7 +521,8 @@ Kanban Design Specifications
 .. spec:: jarvis_openKanbanBoard Tool
    :id: SPEC_KAN_OPEN
    :status: implemented
-   :links: REQ_KAN_OPEN; SPEC_ACTOR_WHOAMI; SPEC_KAN_RENDERER; REQ_ENG_TOOLREF
+   :details: REQ_KAN_OPEN; REQ_ENG_TOOLREF
+   :links: SPEC_ACTOR_WHOAMI; SPEC_KAN_RENDERER
 
    **Description:**
    Register ``jarvis_openKanbanBoard`` via ``api.registerTool()`` in the
@@ -551,7 +557,8 @@ Kanban Design Specifications
 .. spec:: jarvis_updateKanbanItem Tool
    :id: SPEC_KAN_UPDATE
    :status: implemented
-   :links: REQ_KAN_UPDATE; REQ_KAN_WRITEVALID; SPEC_KAN_WRITEVALID; SPEC_ACTOR_WHOAMI; SPEC_KAN_SCHEMA; REQ_ENG_TOOLREF
+   :details: REQ_KAN_UPDATE; REQ_KAN_WRITEVALID; REQ_ENG_TOOLREF
+   :links: SPEC_KAN_WRITEVALID; SPEC_ACTOR_WHOAMI; SPEC_KAN_SCHEMA
 
    **Description:**
    Register ``jarvis_updateKanbanItem`` via ``api.registerTool()`` in the
@@ -720,7 +727,8 @@ Kanban Design Specifications
 .. spec:: Kanban File Open via Custom Editor
    :id: SPEC_KAN_FILEOPEN
    :status: implemented
-   :links: REQ_KAN_FILEOPEN; SPEC_KAN_RENDERER; SPEC_KAN_UX
+   :details: REQ_KAN_FILEOPEN
+   :links: SPEC_KAN_RENDERER; SPEC_KAN_UX
 
    **Description:**
    Register a VS Code ``CustomReadonlyEditorProvider`` for globs
@@ -771,7 +779,8 @@ Kanban Design Specifications
 .. spec:: Kanban Board Refresh Action
    :id: SPEC_KAN_REFRESH
    :status: implemented
-   :links: REQ_KAN_REFRESH; SPEC_KAN_FILEOPEN; SPEC_KAN_RENDERER
+   :details: REQ_KAN_REFRESH
+   :links: SPEC_KAN_FILEOPEN; SPEC_KAN_RENDERER
 
    **Description:**
    A command ``jarvis.refreshKanbanBoard`` re-reads the board file of a kanban custom
@@ -827,7 +836,8 @@ Kanban Design Specifications
 .. spec:: Kanban Swimlanes
    :id: SPEC_KAN_LANES
    :status: implemented
-   :links: REQ_KAN_LANES; SPEC_KAN_RENDERER
+   :details: REQ_KAN_LANES
+   :links: SPEC_KAN_RENDERER
 
    **Description:**
    The webview script ``webview/kanban.ts`` groups the cards it already renders into
@@ -920,7 +930,8 @@ Kanban Design Specifications
 .. spec:: Kanban Module Integration
    :id: SPEC_KAN_MODULE
    :status: implemented
-   :links: REQ_KAN_MODULE; SPEC_MOD_FLOW_PKG; SPEC_REL_PKGCONTRACT
+   :details: REQ_KAN_MODULE
+   :links: SPEC_MOD_FLOW_PKG; SPEC_REL_PKGCONTRACT
 
    **Description:**
    ``packages/kanban/`` builds ``enthali.jarvis-kanban`` following the exact
@@ -1039,7 +1050,8 @@ Kanban Design Specifications
 .. spec:: Board Write Validation Helper
    :id: SPEC_KAN_WRITEVALID
    :status: approved
-   :links: REQ_KAN_WRITEVALID; SPEC_KAN_UPDATE; SPEC_KAN_VERIFY; SPEC_KAN_SCHEMA
+   :details: REQ_KAN_WRITEVALID
+   :links: SPEC_KAN_UPDATE; SPEC_KAN_VERIFY; SPEC_KAN_SCHEMA
 
    **Description:**
    A shared private helper in ``packages/kanban/src/extension.ts`` that every
@@ -1131,7 +1143,8 @@ Kanban Design Specifications
 .. spec:: jarvis_addKanbanItem Tool
    :id: SPEC_KAN_ADD
    :status: approved
-   :links: REQ_KAN_ADD; SPEC_KAN_WRITEVALID; SPEC_KAN_UPDATE; SPEC_ACTOR_WHOAMI; REQ_ENG_TOOLREF
+   :details: REQ_KAN_ADD; REQ_ENG_TOOLREF
+   :links: SPEC_KAN_WRITEVALID; SPEC_KAN_UPDATE; SPEC_ACTOR_WHOAMI
 
    **Description:**
    Register ``jarvis_addKanbanItem`` via ``api.registerTool()`` in the kanban
@@ -1195,7 +1208,8 @@ Kanban Design Specifications
 .. spec:: jarvis_deleteKanbanItem Tool
    :id: SPEC_KAN_DELETE
    :status: approved
-   :links: REQ_KAN_DELETE; SPEC_KAN_UPDATE; SPEC_ACTOR_WHOAMI; REQ_ENG_TOOLREF
+   :details: REQ_KAN_DELETE; REQ_ENG_TOOLREF
+   :links: SPEC_KAN_UPDATE; SPEC_ACTOR_WHOAMI
 
    **Description:**
    Register ``jarvis_deleteKanbanItem`` via ``api.registerTool()``, using the
@@ -1243,7 +1257,8 @@ Kanban Design Specifications
 .. spec:: jarvis_listKanbanItems Tool
    :id: SPEC_KAN_LIST
    :status: implemented
-   :links: REQ_KAN_LIST; REQ_KAN_FILTERVALUES; SPEC_ACTOR_WHOAMI; REQ_ENG_TOOLREF
+   :details: REQ_KAN_LIST; REQ_KAN_FILTERVALUES; REQ_ENG_TOOLREF
+   :links: SPEC_ACTOR_WHOAMI
 
    **Description:**
    Register ``jarvis_listKanbanItems`` via ``api.registerTool()``. Read-only:
@@ -1417,7 +1432,8 @@ Kanban Design Specifications
 .. spec:: jarvis_listKanbanFilterValues Tool
    :id: SPEC_KAN_FILTERVALUES
    :status: implemented
-   :links: REQ_KAN_FILTERVALUES; SPEC_KAN_LIST; REQ_ENG_TOOLREF
+   :details: REQ_KAN_FILTERVALUES; REQ_ENG_TOOLREF
+   :links: SPEC_KAN_LIST
 
    **Description:**
    Register ``jarvis_listKanbanFilterValues`` via ``api.registerTool()``. Read-only:
@@ -1523,7 +1539,8 @@ Kanban Design Specifications
 .. spec:: jarvis_updateKanbanFields Tool
    :id: SPEC_KAN_FIELDS
    :status: approved
-   :links: REQ_KAN_FIELDS; SPEC_KAN_SCHEMA; SPEC_KAN_UPDATE; SPEC_ACTOR_WHOAMI; REQ_ENG_TOOLREF
+   :details: REQ_KAN_FIELDS; REQ_ENG_TOOLREF
+   :links: SPEC_KAN_SCHEMA; SPEC_KAN_UPDATE; SPEC_ACTOR_WHOAMI
 
    **Description:**
    Register ``jarvis_updateKanbanFields`` via ``api.registerTool()``, using the
@@ -1605,7 +1622,8 @@ Kanban Design Specifications
 .. spec:: Kanban Skill Asset Content
    :id: SPEC_KAN_SKILLCONTENT
    :status: implemented
-   :links: REQ_KAN_SKILLCONTENT; SPEC_KAN_SCHEMA; SPEC_MOD_SKILL_PROVISION
+   :details: REQ_KAN_SKILLCONTENT
+   :links: SPEC_KAN_SCHEMA; SPEC_MOD_SKILL_PROVISION
 
    **Description:**
    Content specification for
@@ -1770,7 +1788,8 @@ Kanban Design Specifications
 .. spec:: Kanban Instructions Asset Content
    :id: SPEC_KAN_INSTRUCTIONS
    :status: approved
-   :links: REQ_KAN_INSTRUCTIONS; SPEC_KAN_SCHEMA
+   :details: REQ_KAN_INSTRUCTIONS
+   :links: SPEC_KAN_SCHEMA
 
    **Description:**
    Content specification for
@@ -1819,7 +1838,8 @@ Kanban Design Specifications
 .. spec:: Kanban Atomic Write & Per-Path Mutex
    :id: SPEC_KAN_ATOMICWRITE
    :status: implemented
-   :links: REQ_KAN_ATOMICWRITE; SPEC_KAN_CREATE; SPEC_KAN_UPDATE; SPEC_KAN_ADD; SPEC_KAN_DELETE; SPEC_KAN_FIELDS
+   :details: REQ_KAN_ATOMICWRITE
+   :links: SPEC_KAN_CREATE; SPEC_KAN_UPDATE; SPEC_KAN_ADD; SPEC_KAN_DELETE; SPEC_KAN_FIELDS
 
    **Description:**
    Because ``packages/kanban`` is packaged independently with ``jarvis-core``

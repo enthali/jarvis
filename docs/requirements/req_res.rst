@@ -5,7 +5,8 @@ Resource Mutex Requirements
    :id: REQ_RES_TOOLS
    :status: implemented
    :priority: mandatory
-   :links: US_RES_MUTEX; US_RES_CATALOG; REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS
+   :implements: US_RES_MUTEX; US_RES_CATALOG
+   :links: REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS
 
    **Description:**
    When ``jarvis.resources.enabled`` is ``true`` (default; ``REQ_CFG_TOGGLES``
@@ -71,7 +72,8 @@ Resource Mutex Requirements
    :id: REQ_RES_WAKEUP
    :status: implemented
    :priority: mandatory
-   :links: US_RES_MUTEX; US_RES_VIEW; REQ_MSG_QUEUE; REQ_COM_NOTIFY
+   :implements: US_RES_MUTEX; US_RES_VIEW
+   :links: REQ_MSG_QUEUE; REQ_COM_NOTIFY
 
    **Description:**
    Whenever a waiting Actor becomes holder of a resource — whether via
@@ -102,7 +104,8 @@ Resource Mutex Requirements
    :id: REQ_RES_STATE_LOG
    :status: implemented
    :priority: mandatory
-   :links: US_RES_MUTEX; REQ_CFG_FIXEDPATHS; REQ_CFG_IGNOREPATTERNS
+   :implements: US_RES_MUTEX
+   :links: REQ_CFG_FIXEDPATHS; REQ_CFG_IGNOREPATTERNS
 
    **Description:**
    Live mutex state SHALL be stored under the workspace root ``.jarvis/`` so
@@ -140,7 +143,8 @@ Resource Mutex Requirements
    :id: REQ_RES_INSTRUCTIONS
    :status: implemented
    :priority: mandatory
-   :links: US_RES_CATALOG; REQ_MOD_ACTORRULES; REQ_CFG_IGNOREPATTERNS
+   :implements: US_RES_CATALOG
+   :links: REQ_MOD_ACTORRULES; REQ_CFG_IGNOREPATTERNS
 
    **Description:**
    Jarvis Core SHALL provide two separate always-loaded instruction files for
@@ -199,7 +203,8 @@ Resource Mutex Requirements
    :id: REQ_RES_VIEW
    :status: implemented
    :priority: mandatory
-   :links: US_RES_VIEW; REQ_EXP_TREEVIEW; REQ_RES_WAKEUP
+   :implements: US_RES_VIEW
+   :links: REQ_EXP_TREEVIEW; REQ_RES_WAKEUP
 
    **Description:**
    Jarvis Core SHALL contribute a dedicated "Resources" tree view
