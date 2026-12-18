@@ -2,7 +2,7 @@
 
 **Status:** active<br>
 **Process owner:** Admin<br>
-**Current responsibility:** Quality<br>
+**Current responsibility:** Admin<br>
 **Assigned crew:** Crew1<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-17<br>
@@ -20,6 +20,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 | 2026-12-18 | 00:01 | Admin | Quality | Changed process documents complete: process documents, shared `syspilot.*` skills (actor-context `2833cde`, `7cf1bae`) and consultations recorded (all consultees answered, findings dispositioned in the table notes). `release.md` and release ownership shifts unchanged per Option A (known gaps recorded). Strict Sphinx, 4 matching Vitest suites (78 tests) and contract-needs script tests pass. |
 | 2026-12-18 | 00:12 | Quality | Admin | Judgment proceed at 4bec47ad, then the User requested changes: remove the guide and keep one Model Considerations Contract (F1 in Open Findings). Other Goals unchanged. |
 | 2026-12-18 | 00:17 | Admin | Quality | F1 resolved: `docs/model-considerations.md` deleted; the Model Considerations Contract is the single document (mapping, Min Index, rules, workflow); all references updated. Strict Sphinx, four pinned suites (78 tests) and contract-needs tests pass. |
+| 2026-12-18 | 08:42 | Quality | Admin | User validation failed: Model Considerations deviates from upstream v0.13.0 (F2). |
 
 ## Intent And Outcome
 
@@ -58,7 +59,7 @@ The handing-over actor appends one line as the last act before handing over, in 
 | Contract release | yes | User | Explicit authorization to start artifact work; approved 2026-12-17 23:49 CET | approved |
 | Version control | yes | Project Manager | Local branch `feature/process-change-syspilot-v0-13` squash-integrated into `development` at closure and commit recorded | pending |
 | Changed process documents | yes | Admin | Included documents, rationale, applicable checks (including `src/tests/` sweep on touched process documents), and affected process-owner and described-actor consultations are linked | complete |
-| Quality review | yes | Quality | Each affected document compared with listed same-kind peers; applicable checks verified; findings resolved; current judgment `proceed` | proceed |
+| Quality review | yes | Quality | Each affected document compared with listed same-kind peers; applicable checks verified; findings resolved; current judgment `blocked` | blocked |
 | User validation | yes | User | Observable outcome accepted or changes requested | changes requested |
 | Closure | yes | Project Manager | Closure checklist satisfied | pending |
 
@@ -99,8 +100,8 @@ Shared resources follow Jarvis Core's `jarvis-actor.resources.instructions.md` a
 
 ## Quality Review
 
-**Status:** proceed<br>
-**Current judgment:** `proceed` at `970afed1`. F1 (one model-considerations document) is resolved: the guide is deleted, the Contract holds Min Index, rules, workflow and current mapping with the 2026-12-11 models unchanged, and no reference to the guide remains. Strict Sphinx build exit 0 and the four pinned suites (78 tests) pass, re-run by Quality. The three minor observations below stay as recorded; Min Index values are derived from the former bands and still await User confirmation.
+**Status:** blocked<br>
+**Current judgment:** `blocked` at `37ca202b`: User validation failed because Model Considerations deviates from upstream (F2). Earlier checks at `970afed1`: strict Sphinx build exit 0 and the four pinned suites (78 tests) pass, re-run by Quality. The three minor observations below stay as recorded.
 
 ### Applied Review Methods
 
@@ -117,18 +118,20 @@ Enumerate peers for every affected document, explain same-kind selection, and ex
 
 Keep only current findings; resolve each through its artifact owner, and let Quality confirm the outcome. An unresolved finding keeps the judgment `blocked`.
 
-None
+| ID | Finding | Owner | Status |
+|---|---|---|---|
+| F2 | User rejected the outcome because `docs/Jarvis Contracts/model-considerations.md` deviates from Syspilot v0.13.0 `profiles/tool-dev/contracts/model-considerations.md`, including its Min Index table and rules. Compare with upstream and resolve the deviations; preserve the User's requirement for a single document and escalate any conflict rather than inventing a compromise. | Admin | open |
 
 ## User Validation
 
 **Recorded by:** Quality<br>
-**Status:** pending
+**Status:** changes requested
 
 After Quality's `proceed` (`Open Findings` is `None`), `Quality@Crew1` presents the observable outcome directly to the User with a direct link to this concrete Contract's `User Validation` section (opening or focusing the Contract in the User's editor only on User request, so gate presentation neither redirects active User typing nor leaves a stale editor buffer open). The User reviews the outcome and communicates the decision directly to `Quality@Crew1`, who records it here; a review judgment or forwarded claim from another actor does not replace this decision. Once `accepted`, `Quality@Crew1` hands responsibility to `Project Manager@` for integration and closure. If the User requests changes, `Quality@Crew1` transfers responsibility to the artifact owner who can produce the required outcome.
 
 Set this artifact to `not applicable` only when the User explicitly delegates validation of the finished outcome and that delegation is recorded in its artifact row. Operation mode does not delegate validation. In unattended mode, keep it `pending` until the User returns; Current responsibility stays with the User from Quality's handoff until the decision is recorded.
 
-**Decision and evidence:** changes requested by the User on 2026-12-18 (chat): the guide `docs/model-considerations.md` is to be removed and only the Model Considerations Contract is to apply, so the information sits in one place. Routed to Admin as F1.
+**Decision and evidence:** changes requested by the User on 2026-12-18 (chat): "faild, model-considerations deviates from upstream". The earlier requirement for one Model Considerations document remains; routed to Admin as F2.
 
 ## Closure
 
