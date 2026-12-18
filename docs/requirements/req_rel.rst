@@ -48,9 +48,9 @@ Release Requirements
      each of which runs on Node 24, so that the runner reports no Node
      deprecation warning for it
    * AC-9: The Release Contract (``docs/Jarvis Contracts/release.md``) requires
-     Release to watch the ``docs.yml`` run on ``main`` to completion, next to
-     ``release.yml``, and to record that run in the Publication evidence, so
-     that a failed Pages deployment is not overlooked at a release
+     the ``docs.yml`` run on ``main`` to be watched to completion, next to
+     ``release.yml``, and recorded in the Publication evidence, so that a
+     failed Pages deployment is not overlooked at a release
 
 
 .. req:: Release GitHub Action
@@ -86,8 +86,8 @@ Release Requirements
      then publish the draft. Any verification mismatch SHALL fail the workflow,
      leave the draft unpublished, and prevent Marketplace publication
      (``REQ_REL_MKTPUBLISH``) from running.
-   * AC-8: The Release Contract template (``docs/Jarvis Contracts/release.md``)
-     SHALL record User approval of the exact public GitHub Release title and
+   * AC-8: The Release Contract (``docs/Jarvis Contracts/release.md``) SHALL
+     record the User's check of the exact public GitHub Release title and
      body before the release tag is pushed.
 
 
@@ -668,11 +668,11 @@ Release Requirements
      ends in ``-pre``. Consequently ``releases/latest``, which
      ``REQ_REL_UPDATECHECK`` queries, never returns a pre-release, and a user on
      the GitHub update path is never offered one
-   * AC-7: The Release Contract (``docs/Jarvis Contracts/release.md``) records the
-     channel in its header, tags ``v{version}`` for a release and
-     ``v{version}-pre`` for a pre-release, and requires the heading of a
-     pre-release in ``docs/releasenotes.md`` to carry ``(Pre-Release)``, so that
-     the channel is decided in the Contract before the tag is pushed
+   * AC-7: The Release Contract (``docs/Jarvis Contracts/release.md``) states the
+     tag ``v{version}`` for a release and ``v{version}-pre`` for a pre-release,
+     and requires the heading of a pre-release in ``docs/releasenotes.md`` to
+     carry ``(Pre-Release)``, so that the channel is decided in the Contract
+     before the tag is pushed
    * AC-8: The user guide explains that Jarvis Core and each installed add-on are
      switched to pre-release individually, with *Switch to Pre-Release Version*,
      and switched back with *Switch to Release Version*
@@ -755,7 +755,9 @@ Release Requirements
 
    * AC-1: The check takes the Change Contract and a base ref. Without a Contract path it
      uses ``docs/changes/<name>.md`` for the branch ``feature/<name>``; without a base ref it
-     uses ``development``.
+     uses ``development``. The Contract follows the Change Contract format of
+     ``docs/Jarvis Contracts/change.md``: a ``## Goals`` table, and the ``### Impact`` and
+     ``### Verification`` records.
    * AC-2: The changed Needs are those whose ID is new, or whose status or content differs,
      between the merge base with the base ref and the branch head. A Need that no longer
      exists is not a changed Need, and neither is a Need whose links alone changed.
@@ -763,17 +765,24 @@ Release Requirements
      ``implemented`` or ``verified``. A changed ``ac`` has the status
      ``approved`` or ``verified``: an ``ac`` is defined before it is run, so
      ``approved`` is a complete state for a criterion the Contract does not execute.
-   * AC-4: Every changed ``story`` is named in the User
-     validation section of the Contract.
-   * AC-5: A changed ``ac`` has the status ``verified`` if it is
-     named in the User validation section or in the Test Execution subsection of the
-     Contract, and ``approved`` otherwise. Naming an ``ac`` states that the Contract
-     executed it; ``verified`` records that the result is on file.
-   * AC-6: When any changed ``story`` or ``ac`` is named in the User validation section,
-     that section's status line is ``accepted`` or ``explicit User delegation``, optionally
-     preceded by ``not applicable:``. A status line that opens with anything else, such as
-     ``pending`` or ``changes requested``, does not satisfy this criterion.
-   * AC-7: The check exits with 0 when AC-3 to AC-6 hold. Otherwise it exits non-zero and
+   * AC-4: Every changed ``story`` is named in a Verification row owned by the User, which
+     is the User's validation recorded in the Contract.
+   * AC-5: A changed ``ac`` has the status ``verified`` if it is named in any row of the
+     Contract's ``### Verification`` record, and ``approved`` otherwise. Naming an ``ac``
+     states that the Contract executed it; ``verified`` records that the result is on file.
+   * AC-6: When any changed ``story`` or ``ac`` is named in a Verification row owned by the
+     User, the Outcome of that row opens with ``accepted`` and the ``User Validation`` goal
+     of the Goals table has the status ``checked @ <sha>``. Any other outcome or status,
+     such as ``rejected``, ``open`` or ``checked-later``, does not satisfy this criterion.
+   * AC-7: The check exits with 0 when AC-3 to AC-6 and AC-9 hold. Otherwise it exits 1 and
      names each violating Need ID with the violated criterion.
    * AC-8: The check reads only the repository: the built Needs data of the two commits and
      the Contract file. It starts no network access.
+   * AC-9: Every Need ID the ``### Impact`` record of the Contract names exists in the Needs
+     data of the merge base or of the branch head, so that a mistyped or invented ID is
+     reported before Quality reviews the Contract. A token that starts with a type prefix of
+     the Jarvis Ontology is an ID, whether or not any Need of that type exists; a token that
+     looks like an ID but starts with no such prefix is reported as unknown. A family
+     reference that ends in ``*``, such as ``REQ_REL_*``, is not an ID.
+   * AC-10: A Contract without a ``## Goals`` table is not checked: the check exits with 2
+     and says so. Contracts of the earlier format are not supported.

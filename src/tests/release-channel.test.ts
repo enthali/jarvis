@@ -106,22 +106,14 @@ describe('REQ_REL_CHANNEL AC-2 / SPEC_REL_CHANNEL AC-5: plain X.Y.Z manifests', 
 describe('REQ_REL_CHANNEL AC-7 / SPEC_REL_CHANNEL AC-6: Release Contract', () => {
     const rc = read('docs/Jarvis Contracts/release.md');
 
-    it('has the Channel header field', () => {
-        expect(rc).toMatch(/^\*\*Channel:\*\* release \| pre-release/m);
-    });
-
-    it('step 3 tags v{version} or v{version}-pre per the Channel', () => {
-        expect(rc).toMatch(/^3\. Tag `v\{version\}` for the release channel or `v\{version\}-pre` for the pre-release channel/m);
+    it('states the tag spelling of each channel', () => {
+        const text = rc.replace(/\s+/g, ' ');
+        expect(text).toContain('tag `v{version}` publishes a release; tag `v{version}-pre` publishes a pre-release on GitHub and the Marketplace');
     });
 
     it('releasenotes heading rule requires (Pre-Release)', () => {
         expect(rc).toContain('carries `(Pre-Release)`');
         expect(rc).toContain('## v0.35.1 (Pre-Release) - {title}');
-    });
-
-    it('Publication gate and step 4 check the channel on GitHub and Marketplace', () => {
-        expect(rc).toMatch(/\| Publication \| Admin \| Tag pushed \(`v\{version\}` for a release, `v\{version\}-pre` for a pre-release\)/);
-        expect(rc).toContain('marked Pre-release if and only if the tag ends in `-pre`');
     });
 });
 

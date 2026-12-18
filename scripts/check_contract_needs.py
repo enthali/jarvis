@@ -9,7 +9,7 @@ Usage (from anywhere inside the repository):
     python scripts/check_contract_needs.py [--contract PATH] [--base REF]
 
 Exit code 0 when no Need violates the rules, 1 when at least one does, 2 when
-the check itself could not run.
+the check itself could not run, also for a Contract without a `## Goals` table.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 DEFAULT_BASE = "development"
@@ -61,65 +62,98 @@ def changed_needs(base: dict[str, dict], head: dict[str, dict]) -> dict[str, dic
     return changed
 
 
-def parse_user_validation(contract: str) -> tuple[str, str, set[str]]:
-    """Return (status line value, Decision line value, IDs named in the Validation table)."""
-    section = re.search(
-        r"^## User Validation\s*$(.*?)(?=^## |\Z)", contract, re.MULTILINE | re.DOTALL
-    )
-    if not section:
-        return "", "", set()
-    body = section.group(1)
-    status = re.search(r"^\*\*Status:\*\*\s*(.*?)\s*(?:<br>)?\s*$", body, re.MULTILINE)
-    decision = re.search(r"^\*\*Decision:\*\*\s*(.*?)\s*$", body, re.MULTILINE)
-    named: set[str] = set()
-    for line in body.splitlines():
-        if line.lstrip().startswith("|"):
-            named.update(ID_PATTERN.findall(line))
-    return (
-        status.group(1) if status else "",
-        decision.group(1) if decision else "",
-        named,
-    )
-
-
-def validation_is_settled(status: str, decision: str) -> bool:
-    """The section is accepted, or records the User's explicit delegation.
-
-    Only an affirmative opening counts (`accepted...`, `explicit User delegation...`,
-    optionally after `not applicable:`), so "did not delegate" is not a delegation. A
-    value that still lists alternatives (`a | b`) or a placeholder (`{...}`) is the
-    unfilled template, not a decision.
-    """
-    for value in (status, decision):
-        if "|" in value or "{" in value:
+def table_rows(text: str) -> list[list[str]]:
+    """Cells of every table row in text, without the separator rows."""
+    rows = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line.startswith("|"):
             continue
-        if re.match(
-            r"(accepted|(not applicable:\s*)?explicit user delegation)\b", value.strip(), re.I
-        ):
-            return True
-    return False
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells if cell):
+            continue
+        rows.append(cells)
+    return rows
 
 
-def parse_test_execution(contract: str) -> set[str]:
-    """IDs named in the Test Execution subsection of the Quality Review."""
-    section = re.search(
-        r"^### Test Execution\s*$(.*?)(?=^#{1,3} |\Z)", contract, re.MULTILINE | re.DOTALL
+def section(contract: str, heading: str) -> str | None:
+    """Body of the heading, up to the next heading of level 1 to 3."""
+    level = len(heading) - len(heading.lstrip("#"))
+    found = re.search(
+        rf"^{re.escape(heading)}\s*$(.*?)(?=^#{{1,{level}}} |\Z)",
+        contract,
+        re.MULTILINE | re.DOTALL,
     )
-    if not section:
-        return set()
-    return {
-        found
-        for line in section.group(1).splitlines()
-        if line.lstrip().startswith("|")
-        for found in ID_PATTERN.findall(line)
-    }
+    return found.group(1) if found else None
 
 
-def evaluate(base: dict[str, dict], head: dict[str, dict], contract: str) -> list[str]:
-    """Return one `<ID>: <rule>` line per violation, ordered by Need ID."""
-    status_line, decision_line, user_named = parse_user_validation(contract)
-    settled = validation_is_settled(status_line, decision_line)
-    executed = user_named | parse_test_execution(contract)
+def parse_goals(contract: str) -> str:
+    """Status cell of the `User Validation` goal ('' when the row is missing)."""
+    body = section(contract, "## Goals")
+    if body is None:
+        raise CheckError("the Contract has no '## Goals' table; earlier formats are not checked")
+    rows = table_rows(body)
+    header = next((row for row in rows if "Status" in row), None)
+    if header is None:
+        raise CheckError("the '## Goals' table has no Status column")
+    index = header.index("Status")
+    for row in rows:
+        if row[0].strip("*").strip() == "User Validation" and len(row) > index:
+            return row[index]
+    return ""
+
+
+def parse_verification(contract: str) -> tuple[set[str], set[str], set[str]]:
+    """IDs named in any Verification row, in User-owned rows, and in accepted User rows."""
+    named: set[str] = set()
+    user_named: set[str] = set()
+    accepted: set[str] = set()
+    outcome = 2
+    for row in table_rows(section(contract, "### Verification") or ""):
+        if "Owner" in row and "Outcome" in row:
+            outcome = row.index("Outcome")
+            continue
+        found = set(ID_PATTERN.findall(" ".join(row)))
+        named |= found
+        if row[0].strip("*").strip() == "User":
+            user_named |= found
+            if len(row) > outcome and row[outcome].lower().startswith("accepted"):
+                accepted |= found
+    return named, user_named, accepted
+
+
+def load_prefixes(ontology: Path) -> set[str]:
+    """The `prefix` of every `[[needs.types]]` entry of the ontology file."""
+    try:
+        data = tomllib.loads(ontology.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        raise CheckError(f"{ontology}: cannot read the ontology: {error}") from error
+    prefixes = {entry["prefix"] for entry in data.get("needs", {}).get("types", []) if "prefix" in entry}
+    if not prefixes:
+        raise CheckError(f"{ontology}: no [[needs.types]] prefix")
+    return prefixes
+
+
+def impact_tokens(contract: str) -> set[str]:
+    """Upper-case PREFIX_NAME tokens of the Impact record; family references ending in `*` are skipped."""
+    tokens = re.findall(r"\b[A-Z][A-Z0-9]*_[A-Z0-9_]*\*?", section(contract, "### Impact") or "")
+    return {token for token in tokens if not token.endswith("*")}
+
+
+def evaluate(
+    base: dict[str, dict],
+    head: dict[str, dict],
+    contract: str,
+    prefixes: set[str] | None = None,
+) -> list[str]:
+    """Return one `<ID>: <rule>` line per violation, ordered by Need ID.
+
+    prefixes are the ontology's type prefixes; the repository's ontology when omitted.
+    """
+    if prefixes is None:
+        prefixes = load_prefixes(Path(__file__).resolve().parent.parent / ONTOLOGY)
+    validated = re.fullmatch(r"checked @ [0-9a-fA-F]+", parse_goals(contract).strip()) is not None
+    executed, user_named, accepted = parse_verification(contract)
     violations: list[str] = []
 
     for need_id, need in sorted(changed_needs(base, head).items()):
@@ -137,26 +171,41 @@ def evaluate(base: dict[str, dict], head: dict[str, dict], contract: str) -> lis
             )
         if need_type == "story" and need_id not in user_named:
             violations.append(
-                f"{need_id}: REQ_REL_NEEDSCHECK AC-4: not named in the User validation section"
+                f"{need_id}: REQ_REL_NEEDSCHECK AC-4: not named in a Verification row "
+                "owned by the User"
             )
         if need_type == "ac" and status in AC_STATUSES:
             expected = "verified" if need_id in executed else "approved"
             if status != expected:
                 where = (
-                    "names it in User validation or Test Execution"
+                    "names it in a Verification row"
                     if need_id in executed
-                    else "does not name it in User validation or Test Execution"
+                    else "does not name it in a Verification row"
                 )
                 violations.append(
                     f"{need_id}: REQ_REL_NEEDSCHECK AC-5: status is '{status}' but the "
                     f"Contract {where}, so '{expected}' is required"
                 )
-        if need_type in ("story", "ac") and need_id in user_named and not settled:
-            violations.append(
-                f"{need_id}: REQ_REL_NEEDSCHECK AC-6: User validation names it but its "
-                "status is neither accepted nor an explicit User delegation"
-            )
-    return violations
+        if need_type in ("story", "ac") and need_id in user_named:
+            if need_id not in accepted:
+                violations.append(
+                    f"{need_id}: REQ_REL_NEEDSCHECK AC-6: no User-owned Verification row "
+                    "naming it has an Outcome that opens with 'accepted'"
+                )
+            if not validated:
+                violations.append(
+                    f"{need_id}: REQ_REL_NEEDSCHECK AC-6: a User-owned Verification row names it "
+                    "but the User Validation goal is not 'checked @ <sha>'"
+                )
+
+    known = set(base) | set(head)
+    for token in sorted(impact_tokens(contract) - known):
+        if token.split("_")[0] + "_" in prefixes:
+            problem = "named in Impact but not a Need of the base or the head"
+        else:
+            problem = "named in Impact with a prefix that is no type of the ontology"
+        violations.append(f"{token}: REQ_REL_NEEDSCHECK AC-9: {problem}")
+    return sorted(violations, key=lambda line: line.split(":")[0])
 
 
 def git(repo: Path, *args: str) -> str:
@@ -217,7 +266,12 @@ def run_with_builds(repo: Path, base_ref: str, contract_arg: str | None) -> list
         ontology = head_tree / ONTOLOGY
         base_needs = load_needs(build_needs(tmp / "base", tmp / "out-base", ontology))
         head_needs = load_needs(build_needs(head_tree, tmp / "out-head", ontology))
-        return evaluate(base_needs, head_needs, contract_file.read_text(encoding="utf-8"))
+        return evaluate(
+            base_needs,
+            head_needs,
+            contract_file.read_text(encoding="utf-8"),
+            load_prefixes(ontology),
+        )
     finally:
         for path in worktrees:
             subprocess.run(

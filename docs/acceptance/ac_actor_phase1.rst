@@ -9,7 +9,7 @@ ACTORS tree, the chat and the Actors' own files.
 The User validates the first and third criterion. The second criterion
 (``AC_ACTOR_PHASE1_SECOND``) is technical verification by the Tester or Quality: it
 checks separate ACTORS entries, chat routing and separate context files, and the
-Contract names it in Quality's Test Execution, not in User validation. Creating the
+Contract names it in a Verification row of Quality or the Tester, not in a row of the User. Creating the
 second Actor stays setup for the third criterion.
 
 .. ac:: Actor keeps its memory when its chat session is deleted

@@ -1,4 +1,4 @@
-"""Black-box tests for check_contract_needs.py from REQ_REL_NEEDSCHECK AC-2..AC-6 (Tester).
+"""Black-box tests for check_contract_needs.py from REQ_REL_NEEDSCHECK AC-3..AC-10 (Tester).
 
 Run: python -m unittest discover scripts
 """
@@ -10,16 +10,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import check_contract_needs as check  # noqa: E402
 
-TEMPLATE_VALIDATION = (
-    "## User Validation\n\n**Owner:** User<br>\n**Recorded by:** Project Manager<br>\n"
-    "**Status:** {status}\n\n| Validation | Observation | Date |\n|---|---|---|\n{rows}\n\n"
-    "**Decision:** {decision}\n\n## Closure\n"
+GOALS = (
+    "## Goals\n\n| Goal | Owner | Oracle | Checked by | Status |\n|---|---|---|---|---|\n"
+    "| **User Validation** | Quality | x | User | {status} |\n\n"
+)
+RECORDS = (
+    "## Records\n\n### Impact\n\n{impact}\n\n### Verification\n\n"
+    "| Owner | Command | Outcome | Commit |\n|---|---|---|---|\n{rows}\n"
 )
 
 
-def validation(status, decision, named=("AC_X",)):
-    rows = "\n".join(f"| {n} | seen | 2026-11-18 |" for n in named)
-    return TEMPLATE_VALIDATION.format(status=status, decision=decision, rows=rows)
+def contract(status="checked @ abc", rows="| User | AC_X | accepted | abc |", impact=""):
+    return GOALS.format(status=status) + RECORDS.format(rows=rows, impact=impact)
 
 
 def violations(contract_text, head=None):
@@ -27,58 +29,53 @@ def violations(contract_text, head=None):
     return check.evaluate({}, head, contract_text)
 
 
-class UserValidationDecision(unittest.TestCase):
-    """AC-5: accepted, or the User's explicit delegation. Anything else must be reported."""
+class UserValidationGoal(unittest.TestCase):
+    """AC-6: only a status that opens with `checked` satisfies the User Validation goal."""
 
-    def test_accepted_with_the_status_line_ending_in_br(self):
-        self.assertEqual(violations(validation("accepted<br>", "accepted")), [])
+    def test_checked_with_a_commit_passes(self):
+        self.assertEqual(violations(contract("checked @ 1a2b3c4")), [])
 
-    def test_unfilled_template_is_not_a_decision(self):
-        template = validation(
-            "pending | accepted | changes requested | not applicable",
-            "{accepted | changes requested | explicit User delegation from the artifact row}",
-        )
-        self.assertEqual(len(violations(template)), 1)
-
-    def test_changes_requested_is_not_accepted_even_when_the_decision_mentions_delegation(self):
-        for decision in (
-            "changes requested: the User did not delegate",
-            "no delegation was given",
-            "not delegated",
-        ):
-            with self.subTest(decision=decision):
-                self.assertEqual(
-                    len(violations(validation("changes requested", decision))), 1, decision
-                )
-
-    def test_not_accepted_is_not_accepted(self):
-        self.assertEqual(len(violations(validation("pending", "not accepted"))), 1)
-
-    def test_a_filled_delegation_is_accepted(self):
-        self.assertEqual(
-            violations(validation("not applicable", "explicit User delegation recorded in the artifact row")),
-            [],
-        )
+    def test_other_statuses_are_reported(self):
+        for status in ("open", "done @ abc", "reopened", "n/a (reason)", "not checked", "checked-later", "checked"):
+            with self.subTest(status=status):
+                self.assertEqual(len(violations(contract(status))), 1, status)
 
 
-class NamedInValidation(unittest.TestCase):
+class UserOutcome(unittest.TestCase):
+    """AC-6: the User-owned row names the Need with an Outcome that opens with `accepted`."""
+
+    def test_rejected_or_other_outcomes_fail_even_with_a_checked_goal(self):
+        for outcome in ("rejected", "not accepted", "pending"):
+            with self.subTest(outcome=outcome):
+                out = violations(contract(rows=f"| User | AC_X | {outcome} | abc |"))
+                self.assertEqual(len(out), 1, outcome)
+                self.assertIn("AC-6", out[0])
+
+    def test_accepted_with_a_note_passes(self):
+        self.assertEqual(violations(contract(rows="| User | AC_X | accepted by the User | abc |")), [])
+
+
+class NamedInVerification(unittest.TestCase):
     def test_a_prefix_of_a_named_id_does_not_name_the_need(self):
-        head = {"AC_X": {"type": "ac", "status": "verified", "content": "c"}}
-        self.assertEqual(len(violations(validation("accepted", "accepted", named=("AC_X_LONGER",)), head)), 1)
+        rows = "| User | AC_X_LONGER | accepted | abc |"
+        self.assertEqual(len(violations(contract(rows=rows))), 1)
 
-    def test_no_user_validation_section_reports_every_story_and_ac(self):
+    def test_every_story_and_ac_is_reported_without_verification_rows(self):
         head = {
             "AC_X": {"type": "ac", "status": "verified", "content": "c"},
             "US_Y": {"type": "story", "status": "verified", "content": "c"},
         }
-        out = check.evaluate({}, head, "# Contract\n\n## Closure\n")
+        out = check.evaluate({}, head, contract(rows=""))
         self.assertEqual([line.split(":")[0] for line in out], ["AC_X", "US_Y"])
 
     def test_every_violation_names_the_need_and_the_criterion(self):
         head = {"US_Y": {"type": "story", "status": "draft", "content": "c"}}
-        out = check.evaluate({}, head, validation("pending", "x", named=()))
+        out = check.evaluate({}, head, contract(rows=""))
         self.assertTrue(all(line.startswith("US_Y: REQ_REL_NEEDSCHECK AC-") for line in out))
-        self.assertEqual({line.split(": ")[1][:24] for line in out}, {"REQ_REL_NEEDSCHECK AC-3", "REQ_REL_NEEDSCHECK AC-4"})
+        self.assertEqual(
+            {line.split(": ")[1][:24] for line in out},
+            {"REQ_REL_NEEDSCHECK AC-3", "REQ_REL_NEEDSCHECK AC-4"},
+        )
 
 
 if __name__ == "__main__":
