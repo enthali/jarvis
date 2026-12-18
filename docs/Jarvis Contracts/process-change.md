@@ -16,8 +16,8 @@ integration, and closure. It governs process-document-only changes in Jarvis.
   product source code, a product specification/Need, a test, a packaging/CI
   workflow, or user-facing documentation; a mixed change runs under
   [Change](change.md). The regular actor-model refresh runs under
-  [Model Considerations](model-considerations.md); a change to its selection
-  rules runs here.
+  [Model Considerations](model-considerations.md); a change to its definitions
+  runs here.
 - **Operation Mode:** use the Change definition; the User keeps ownership of
   start and validation checks.
 - **Execution:** Project Manager initializes the Contract in a free crew as for
