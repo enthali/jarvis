@@ -1,6 +1,6 @@
 # Change Contract: syspilot-v0-13-migration
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -30,8 +30,8 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew1 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew1 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -50,7 +50,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | n/a: internal process/tooling change; README, CONTRIBUTING and user guides name no Contract section, release.md layout or `check_contract_needs.py` (searched), links unchanged |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 245e1871 |
 | **User Validation** | Quality | Observable outcome and final upstream/Jarvis delta summary are presented from the crew worktree and accepted directly by User. | User | checked @ 9473268f |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 60e8878c |
 
 ## Records
 
@@ -115,6 +115,7 @@ Impact query: `get_need_links.py REQ_REL_NEEDSCHECK` and `SPEC_REL_NEEDSCHECK`; 
 | Quality | Full re-review at `b6520c20`: `python -m unittest discover -s scripts -p 'test_check_contract_needs*.py'`; `python -m sphinx -b html docs docs/_build/html -W --keep-going -E`; `npm run lint`; `npx vitest run` on 3 pinned release suites; `npx vitest run --testTimeout=60000 --maxWorkers=2`; `python scripts/check_contract_needs.py --contract docs/changes/syspilot-v0-13-migration.md --base d4104f52`; `pim-mail-api.test.ts` on `b6520c20` and `d4104f52` | Full verification pass: 29 Python tests pass; strict Sphinx exit 0; lint 0 warnings; 3 pinned release suites 73 passed; full suite 110 files / 1793 passed, 3 skipped; Needs gate exits 1 only for `US_REL_GITWORKFLOW` AC-4 (awaiting User Validation). `pim-mail-api.test.ts` 5s default-timeout failure reproduced identically on branch base `d4104f52` (inherited). | b6520c20 |
 | Quality | Complete MECE (`same-document`) and Trace (`both`, depth 2) for remaining 8 impacted Needs (`SPEC_REL_NEEDSCHECK`, `US_REL_GITWORKFLOW`, `REQ_REL_DOCSWORKFLOW`, `SPEC_REL_DOCSWORKFLOW`, `REQ_REL_RELEASEACTION`, `SPEC_REL_RELEASEACTION`, `REQ_REL_CHANNEL`, `SPEC_REL_CHANNEL`) + semantic reading + upstream `v0.13.0` (`28fe097b`) diff | 0 structural findings across all 9 impacted Needs; semantic reading confirms alignment across `req_rel.rst`, `spec_rel.rst`, `us_rel.rst`, `ac_actor_phase1.rst`, and `release.md` (with `semantic-content-review-required` / `structured-coverage-data-unavailable` limits resolved by review). Upstream diff confirms verbatim adoption except documented Jarvis deltas. Append-only log note: Developer→Quality (`b6520c20`) was 18:39 (confirmed, log says 18:40); Architect→Developer (`902ea1c9`/`ef01b067`) commits were 18:37 (log says 18:45). | b6520c20 |
 | User | Direct User Validation of observable outcome, final upstream/Jarvis delta, and `US_REL_GITWORKFLOW` | accepted | 9473268f |
+| Project Manager | Squash-merge `feature/syspilot-v0-13-migration` into `development` (`60e8878c`), run `contract_stats.py` (`.syspilot/stats/syspilot-v0-13-migration-stat.md`), push `origin/development`, detach `Crew1` onto `development`, release locks | Pass | 60e8878c |
 
 ### Findings & Final Approval
 
