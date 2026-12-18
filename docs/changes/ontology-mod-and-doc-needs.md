@@ -1,6 +1,6 @@
 # Change Contract: ontology-mod-and-doc-needs
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -28,8 +28,8 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew2 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew2 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -48,7 +48,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ bc6a9908 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ bc6a9908 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | checked @ 56a81015 |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 45dc26c5 |
 
 ## Records
 
@@ -106,6 +106,7 @@ Impact query: `get_need_links.py REQ_REL_NEEDSCHECK` and `SPEC_REL_NEEDSCHECK`; 
 
 | Quality | Round 2 re-check of F1: `git diff --stat bc6a9908..a65ee5b8 -- packages src docs/requirements docs/design docs/Jarvis* docs/userdocs docs/index.rst` (empty); `python scripts/check_contract_needs.py --contract docs/changes/ontology-mod-and-doc-needs.md --base development`. | Pass (exit 0, 0 violations); all Round 1 checks at `bc6a9908` remain valid. | a65ee5b8 |
 | User | User Validation of K136 observable outcome (review-only approval of ontology `MOD` + `doc` Needs + typed `implements`/`details`/`includes` links without `deprecated`, 9 `DOC_*` Needs, K25 test update, and verification summary). | accepted (review-only; User replied "approved" at 2026-12-18 22:56). | 56a81015 |
+| Project Manager | Squash-merge `feature/ontology-mod-and-doc-needs` into `development` (`45dc26c5`), run `contract_stats.py` (`.syspilot/stats/ontology-mod-and-doc-needs-stat.md`), push `origin/development`, detach `Crew2` onto `development`, release locks | Pass | 45dc26c5 |
 
 ### Findings & Final Approval
 
