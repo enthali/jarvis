@@ -1,6 +1,6 @@
 # Change Contract: pim-outlook-handles-and-inline-pdf
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -26,8 +26,8 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew1 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew1 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -46,7 +46,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ 4eedd4f8 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ b012b691 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | checked @ 68176357 |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ f5efa0c9 |
 
 ## Records
 
@@ -102,6 +102,7 @@ Impact query: `get_need_links.py` (syspilot.impact-python, `--direction both --d
 | Tester | Live `hw-outlook-com` against the built facet (`tsc -p`, Outlook running, 1 account, 60 inbox mails): `accounts()` and every `ref.account` are the 9-char handle `a89275007`; 26 real attachments: images `isInline: true`, `.pdf` (2), `.pptx` (2) and `.msg` `isInline: false`; unknown account `a00000000` gives `notFound` in get, setRead, setFlag, reveal, thread, list, search, listScopes and ensureScope; `h:0123456789` and a nonexistent `m:` give `staleRef`; `createReplyDraft` returned fallback `h:894c705042` (12 chars) that get, setFlag and reveal resolved; a fresh facet gives `staleRef` for it (handle dies at reload, as documented). Probe draft deleted. `npx vitest run --testTimeout=60000 --maxWorkers=2`; `npm run lint`. | Live checks all as specified; 1798 passed, 3 skipped, 111 files; lint 0 warnings. Not run: a mail without Message-ID in the inbox list (none present), saveAttachment of a real PDF, handle collision (unit level only), `AC_PIM_MAILATTACHMENT_JOURNEY` in the Extension Development Host. | b012b691 |
 | Quality | MECE (`--scope same-document`) and Trace (`--direction both --depth 2`) across all 13 changed Needs (`US_PIM_MAILREAD`, `US_PIM_MAILATTACHMENT`, `REQ_PIM_API`, `REQ_PIM_MAILATTACHMENT`, `REQ_PIM_MAILSKILL`, `REQ_OLK_MAILREAD`, `REQ_OLK_MAILATTACHMENT`, `SPEC_PIM_API`, `SPEC_PIM_MAILATTACHMENT`, `SPEC_PIM_MAILSKILL`, `SPEC_OLK_MAILREAD`, `SPEC_OLK_MAILWRITE`, `SPEC_OLK_MAILATTACHMENT`); semantic review of full branch diff (`1ef24dde..379b2f1b`, 14 files); `npx vitest run src/tests/pim-outlook-handles.test.ts src/tests/pim-mail-api.test.ts src/tests/pim-mail-read-requirements.test.ts --testTimeout=60000`; `python scripts/check_contract_needs.py --contract docs/changes/pim-outlook-handles-and-inline-pdf.md --base 1ef24ddedc8168f94ef6ad1b8a1b0dd23d4f2bbf`. | MECE and Trace: 0 structural findings, 0 unresolved targets (`semantic-content-review-required` and `structured-coverage-data-unavailable` cleared by direct reading); 64/64 targeted tests pass on `379b2f1b` (only Contract changed since Tester's `b012b691` full-suite/lint run); Needs gate exits 1 solely for `US_PIM_MAILREAD` and `US_PIM_MAILATTACHMENT` AC-4 pending User Validation. | 379b2f1b |
 | User | User Validation of US_PIM_MAILREAD and US_PIM_MAILATTACHMENT observable outcome from Crew1 | accepted | 68176357 |
+| Project Manager | `check_contract_needs.py` (exit 0), squash-merge `feature/pim-outlook-handles-and-inline-pdf` into `development` (`f5efa0c9`), `contract_stats.py` (`.syspilot/stats/pim-outlook-handles-and-inline-pdf-stat.md`), push `origin/development`, detach `Crew1` onto `development`, release locks | Pass | f5efa0c9 |
 
 ### Findings & Final Approval
 
