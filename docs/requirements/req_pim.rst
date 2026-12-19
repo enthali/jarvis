@@ -125,6 +125,13 @@ PIM Requirements
    * AC-10: The mail facet MAY also offer the read operations ``searchMessages``
      and ``getThread`` and the reserved scope ``@Sent`` as specified in
      ``REQ_PIM_MAILDISCOVER``; they never change mail.
+   * AC-11: A mail that is a meeting invitation or a meeting cancellation SHALL
+     carry ``meeting`` with its ``kind`` (``request`` or ``cancellation``) in
+     lists and in ``getMessage``; ``getMessage`` SHALL also give ``start`` and
+     ``end`` (ISO-8601 with offset), the ``organizer`` and the User's
+     ``responseStatus``, each ``null`` when the backend does not know it. Any
+     other mail SHALL carry no ``meeting``. Reading SHALL NOT add the meeting to
+     a calendar, answer it or change any state.
 
 
 .. req:: Category Provider Interface (Strategy Pattern)
@@ -438,7 +445,8 @@ PIM Requirements
 
    * AC-1: The tool SHALL accept ``action: "list" | "get" | "accounts" | "scopes" |
      "setRead" | "setFlag" | "assignScope" | "ensureScope" | "createReplyDraft" |
-     "reveal" | "saveAttachment" | "search" | "thread"`` and reject any other value,
+     "createForwardDraft" | "reveal" | "saveAttachment" | "search" | "thread"``
+     and reject any other value,
      any unknown parameter and any parameter that does not belong to the requested
      action.
    * AC-2: ``list`` SHALL accept optional ``provider``, ``account``, ``scope``
@@ -503,7 +511,12 @@ PIM Requirements
      ``ref`` and ``scope`` (an Actor name, never a name starting with ``@``); ``ensureScope``
      ``scope`` (an Actor name) and, optional, ``provider``, ``account`` and
      ``dryRun`` (boolean); ``createReplyDraft`` ``ref`` and ``body`` (non-empty
-     text of at most 20000 characters) and, optional, ``replyAll`` (boolean);
+     text of at most 20000 characters) and, optional, ``replyAll`` (boolean) and
+     ``cc`` (an array of at most 20 mail addresses); ``createForwardDraft``
+     ``ref`` and ``to`` (an array of 1 to 20 mail addresses) and, optional,
+     ``cc`` (as above) and ``body`` (text of at most 20000 characters); a mail
+     address is one address of at most 254 characters with exactly one ``@``
+     and no blank, comma, semicolon or line break;
      ``reveal`` ``ref`` and, optional, ``unlock`` (boolean, default ``false``). A
      missing, mistyped or out-of-range parameter SHALL be
      rejected with an error naming the parameter before any provider is called.
@@ -512,8 +525,8 @@ PIM Requirements
      ``provider`` or, when it is omitted, to the only registered mail provider,
      and SHALL be rejected naming ``provider`` when several are registered; its
      ``account`` defaults to the default account of that provider.
-   * AC-13: ``setRead``, ``setFlag``, ``assignScope`` and ``createReplyDraft``
-     SHALL return ``{ item }`` with the fields of AC-4 of the resulting mail
+   * AC-13: ``setRead``, ``setFlag``, ``assignScope``, ``createReplyDraft`` and
+     ``createForwardDraft`` SHALL return ``{ item }`` with the fields of AC-4 of the resulting mail
      (for ``assignScope`` and ``createReplyDraft`` with the new ``ref`` of the
      moved mail or of the draft); ``ensureScope`` SHALL return ``account``,
      ``scope``, ``exists`` and ``created``; ``reveal`` SHALL return
@@ -548,6 +561,10 @@ PIM Requirements
    * AC-18: ``unlock`` SHALL be accepted by ``reveal`` only and SHALL be passed to
      the provider; no other action SHALL be able to ask the mail application for
      the User's PIN or unlock dialog (``REQ_PIM_MAILWRITE`` AC-7).
+   * AC-19: The tool SHALL offer no way to send or delete mail through
+     ``createForwardDraft`` or ``cc``: the result is a draft ``item`` that
+     ``reveal`` shows, and the tool SHALL return ``meeting`` as the item field of
+     ``REQ_PIM_MAILPROVIDER`` AC-11.
 
 
 .. req:: Bundled Mail Skill
@@ -638,6 +655,12 @@ PIM Requirements
      are opaque handles to pass back exactly as received, never retyped or
      shortened, and that ``notFound`` for a ``ref`` means an unknown account,
      whereas ``staleRef`` means a mail that must be listed again.
+   * AC-13: The skill SHALL describe ``createForwardDraft`` (``to``, optional
+     ``cc`` and ``body``, original content and attachments kept, followed by
+     ``reveal``), ``cc`` of ``createReplyDraft``, that a forward is a draft the
+     User sends, and the ``meeting`` field (``kind``, ``start``, ``end``,
+     ``organizer``, ``responseStatus``; an invitation is answered by the User,
+     never by the Actor).
 
 
 .. req:: Mail Write Operations
@@ -661,16 +684,17 @@ PIM Requirements
    * AC-1: ``MailFacet`` SHALL define the optional operations
      ``setRead(ref, read, options)``, ``setFlag(ref, flag, options)``,
      ``assignScope(ref, scope, options)``, ``ensureScope(scope, params, options)``,
-     ``createReplyDraft(ref, params, options)`` and ``reveal(ref, options)``,
-     advertised in ``capabilities`` as ``setRead``, ``setFlag``, ``assignScope``,
-     ``ensureScope``, ``createReplyDraft`` and ``reveal``; an operation absent
+     ``createReplyDraft(ref, params, options)``, ``createForwardDraft(ref, params,
+     options)`` and ``reveal(ref, options)``, advertised in ``capabilities`` as
+     ``setRead``, ``setFlag``, ``assignScope``, ``ensureScope``,
+     ``createReplyDraft``, ``createForwardDraft`` and ``reveal``; an operation absent
      from ``capabilities`` fails with ``unsupported``.
    * AC-2: ``setRead`` SHALL set the read state of the mail; ``setFlag`` SHALL
      take exactly one of open (with an optional due date), complete or clear.
      Each SHALL leave every other state of the mail unchanged, in particular
      ``setFlag`` the read state and ``setRead`` the flag.
-   * AC-3: ``setRead``, ``setFlag``, ``assignScope`` and ``createReplyDraft``
-     SHALL return the resulting mail as ``MailSummary`` read back from the mail
+   * AC-3: ``setRead``, ``setFlag``, ``assignScope``, ``createReplyDraft`` and
+     ``createForwardDraft`` SHALL return the resulting mail as ``MailSummary`` read back from the mail
      system after the change; when the read-back does not show the requested
      state the operation SHALL fail with ``unavailable`` and never report
      success.
@@ -691,7 +715,8 @@ PIM Requirements
      a reply, or a reply to all with ``replyAll``, to the mail, containing
      ``body`` above the quoted original, and return the draft as ``MailSummary``
      with the ``ref`` of the draft. It SHALL NOT send the draft and SHALL leave
-     the original mail unchanged.
+     the original mail unchanged. With ``cc`` the named addresses SHALL be added
+     as copy recipients of the draft.
    * AC-7: ``reveal(ref, params)`` SHALL show the mail or draft to the User in the
      mail application and SHALL change no state of any mail. A certificate-protected
      mail that the User has not unlocked SHALL be shown only when ``params.unlock``
@@ -707,6 +732,15 @@ PIM Requirements
    * AC-9: ``setRead``, ``setFlag`` and ``assignScope`` SHALL fail with
      ``unsupported`` for a mail that lies in the sent items (``@Sent``) and
      change nothing; sent mail is read-only for these operations.
+   * AC-10: ``createForwardDraft(ref, { to, cc?, body? })`` SHALL create and save
+     a forward of the mail addressed to ``to`` (and ``cc``), with ``body`` above
+     the original when given, that keeps the content and every attachment of
+     the original, and return the draft as ``MailSummary`` with the ``ref`` of
+     the draft. It SHALL NOT send the draft and SHALL leave the original mail
+     unchanged. An address that the mail system cannot resolve SHALL fail the
+     operation with ``unsupported`` naming the parameter (``to`` or ``cc``) and
+     leave no draft. A forward of a meeting invitation or cancellation is a
+     forward like any other.
 
 
 .. req:: Mail Attachments

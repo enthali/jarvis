@@ -24,7 +24,8 @@ const ACTION_PARAMETERS: Record<string, readonly string[]> = {
     setFlag: ['ref', 'flag', 'dueDate'],
     assignScope: ['ref', 'scope'],
     ensureScope: ['scope', 'provider', 'account', 'dryRun'],
-    createReplyDraft: ['ref', 'body', 'replyAll'],
+    createReplyDraft: ['ref', 'body', 'replyAll', 'cc'],
+    createForwardDraft: ['ref', 'to', 'cc', 'body'],
     reveal: ['ref', 'unlock'],
     saveAttachment: ['ref', 'attachmentId', 'directory'],
     search: ['provider', 'account', 'scope', 'query', 'subject', 'sender', 'since', 'until', 'limit'],
@@ -32,7 +33,9 @@ const ACTION_PARAMETERS: Record<string, readonly string[]> = {
 };
 const ALL_PARAMETERS = new Set(['action', ...Object.values(ACTION_PARAMETERS).flat()]);
 const MAX_BODY = 20000;
-const WRITE_ACTIONS = new Set(['setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal', 'saveAttachment']);
+const WRITE_ACTIONS = new Set(['setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'createForwardDraft', 'reveal', 'saveAttachment']);
+const MAX_ADDRESSES = 20;
+const MAX_ADDRESS = 254;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 function isCalendarDate(value: string): boolean {
     const date = new Date(value);
@@ -156,6 +159,33 @@ function requireBoolean(input: Record<string, unknown>, key: string): boolean | 
     return value;
 }
 
+/** A plain mail address: at most 254 characters, exactly one `@`, no blank, comma, semicolon or line break. */
+function parseAddresses(input: Record<string, unknown>, key: string, required: boolean): string[] | undefined {
+    const value = input[key];
+    if (value === undefined) {
+        if (required) { throw new Error(`${key} required for createForwardDraft`); }
+        return undefined;
+    }
+    if (!Array.isArray(value) || (required && value.length === 0) || value.length > MAX_ADDRESSES) {
+        throw new Error(`${key} must be an array of ${required ? 1 : 0} to ${MAX_ADDRESSES} mail addresses`);
+    }
+    for (const entry of value) {
+        if (typeof entry !== 'string' || entry.length === 0 || entry.length > MAX_ADDRESS
+            || entry.split('@').length !== 2 || /[\s,;]/.test(entry)) {
+            throw new Error(`${key} must hold plain mail addresses (one @, no blank, comma or semicolon, at most ${MAX_ADDRESS} characters)`);
+        }
+    }
+    return value as string[];
+}
+
+function parseBody(input: Record<string, unknown>): string {
+    const body = input.body;
+    if (typeof body !== 'string' || body === '' || body.length > MAX_BODY) {
+        throw new Error(`body must be a text of 1 to ${MAX_BODY} characters`);
+    }
+    return body;
+}
+
 function parseRef(value: unknown, action: string): ItemRef {
     const ref = value as Record<string, unknown> | undefined;
     if (!ref || typeof ref !== 'object' || ['provider', 'account', 'id'].some(key => typeof ref[key] !== 'string' || ref[key] === '')) {
@@ -186,7 +216,7 @@ function requireDefined<T>(value: T | undefined, key: string, action: string): T
 /** Validates the parameters of a write action before any provider is called; the error names the parameter. */
 function parseWrite(action: string, input: Record<string, unknown>): {
     ref?: ItemRef; read?: boolean; flag?: MailFlagChange; scope?: string;
-    body?: string; replyAll?: boolean; provider?: string; account?: string; dryRun?: boolean;
+    body?: string; replyAll?: boolean; to?: string[]; cc?: string[]; provider?: string; account?: string; dryRun?: boolean;
     attachmentId?: string; directory?: string; unlock?: boolean;
 } {
     switch (action) {
@@ -229,11 +259,16 @@ function parseWrite(action: string, input: Record<string, unknown>): {
                 dryRun: requireBoolean(input, 'dryRun'),
             };
         case 'createReplyDraft': {
-            const body = input.body;
-            if (typeof body !== 'string' || body === '' || body.length > MAX_BODY) {
-                throw new Error(`body must be a text of 1 to ${MAX_BODY} characters`);
-            }
-            return { ref: parseRef(input.ref, action), body, replyAll: requireBoolean(input, 'replyAll') };
+            const body = parseBody(input);
+            return { ref: parseRef(input.ref, action), body, replyAll: requireBoolean(input, 'replyAll'), cc: parseAddresses(input, 'cc', false) };
+        }
+        case 'createForwardDraft': {
+            const to = parseAddresses(input, 'to', true);
+            return {
+                ref: parseRef(input.ref, action), to,
+                cc: parseAddresses(input, 'cc', false),
+                body: input.body === undefined ? undefined : parseBody(input),
+            };
         }
         default:
             return { ref: parseRef(input.ref, action) };
@@ -339,7 +374,17 @@ async function runWrite(
             case 'setFlag': return { item: await mail.setFlag!(params.ref!, params.flag!) };
             case 'assignScope': return { item: await mail.assignScope!(params.ref!, params.scope!) };
             case 'createReplyDraft':
-                return { item: await mail.createReplyDraft!(params.ref!, { body: params.body!, ...(params.replyAll !== undefined && { replyAll: params.replyAll }) }) };
+                return { item: await mail.createReplyDraft!(params.ref!, {
+                    body: params.body!,
+                    ...(params.replyAll !== undefined && { replyAll: params.replyAll }),
+                    ...(params.cc !== undefined && { cc: params.cc }),
+                }) };
+            case 'createForwardDraft':
+                return { item: await mail.createForwardDraft!(params.ref!, {
+                    to: params.to!,
+                    ...(params.cc !== undefined && { cc: params.cc }),
+                    ...(params.body !== undefined && { body: params.body }),
+                }) };
             case 'reveal':
                 await mail.reveal!(params.ref!, { unlock: params.unlock === true });
                 return { revealed: true };

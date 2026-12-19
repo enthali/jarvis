@@ -216,7 +216,7 @@ describe('REQ_PIM_MAILTOOL AC-16: search over several providers and accounts', (
         const ops = ['listMessages', 'getMessage', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal', 'saveAttachment', 'getThread']
             .map(name => [name, vi.fn(async () => { throw new Error(`${name} called`); })] as const);
         const registry = registryOf({
-            id: 'p', caps: ['search', 'list', 'get', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal', 'saveAttachment', 'thread'],
+            id: 'p', caps: ['search', 'list', 'get', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'createForwardDraft', 'reveal', 'saveAttachment', 'thread'],
             ops: { searchMessages: async () => [], ...Object.fromEntries(ops) },
         });
         await runMailTool(registry, { action: 'search', query: 'x' });
@@ -869,7 +869,7 @@ ${tail}
     ];
     const noise: Item[] = [
         item('elsewhere', 'F-OTHER', '2026-01-01T09:30:00', { conv: 'C' }),
-        item('meeting', 'F-IN', '2026-01-01T09:40:00', { conv: 'C', cls: 'IPM.Schedule.Meeting.Request' }),
+        item('meeting', 'F-IN', '2026-01-01T09:40:00', { conv: 'C', cls: 'IPM.Schedule.Meeting.Resp.Pos' }),
     ];
     const world = (limit: number, extra: Partial<World> = {}): World => ({
         items: [...six, ...noise], rows: ['i1', 'elsewhere', 's1', 'meeting', 'vanished', 'a1', 'i2', 's2', 'i3'], start: 'i2', limit, ...extra,

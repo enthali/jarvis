@@ -75,7 +75,7 @@ describe('SPEC_PIM_MAILTOOL: runMailTool', () => {
         const registry = new PimProviderRegistry();
         expect(await runMailTool(registry, { action: 'list' })).toBe(NO_MAIL_PROVIDERS);
         await expect(runMailTool(registry, { action: 'send' })).rejects.toThrow(/Unknown action/);
-        await expect(runMailTool(registry, { action: 'list', to: 'x' })).rejects.toThrow(/Unknown parameter/);
+        await expect(runMailTool(registry, { action: 'list', bogus: 'x' })).rejects.toThrow(/Unknown parameter/);
     });
 
     it('rejects an invalid since or limit instead of clamping, and accepts the ISO forms', async () => {
@@ -213,12 +213,13 @@ describe('SPEC_PIM_MAILWRITE: write actions of runMailTool', () => {
             assignScope: vi.fn(async () => ({ ...item, ref: { ...item.ref, id: 'e:new' } })),
             ensureScope: vi.fn(async (scope: string) => ({ account: 'acc', scope, exists: false, created: true })),
             createReplyDraft: vi.fn(async () => item),
+            createForwardDraft: vi.fn(async () => item),
             reveal: vi.fn(async () => undefined),
             ...over,
         };
         return {
             ...raw,
-            capabilities: { mail: ['list', 'get', 'scopes', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal'] as const },
+            capabilities: { mail: ['list', 'get', 'scopes', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'createForwardDraft', 'reveal'] as const },
             mail: facet,
         } as PimProvider;
     };
@@ -249,11 +250,38 @@ describe('SPEC_PIM_MAILWRITE: write actions of runMailTool', () => {
         for (const [input, message] of cases) {
             await expect(runMailTool(registry, input), JSON.stringify(input).slice(0, 80)).rejects.toThrow(message);
         }
-        for (const fn of ['setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal'] as const) {
+        for (const fn of ['setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'createForwardDraft', 'reveal'] as const) {
             expect(raw.mail![fn]).not.toHaveBeenCalled();
         }
         await expect(runMailTool(registry, { action: 'send', ref })).rejects.toThrow(/Unknown action/);
         await expect(runMailTool(registry, { action: 'reveal', ref, body: 'x' })).rejects.toThrow(/does not belong/);
+    });
+
+    it('validates cc and the forward addresses and passes them on', async () => {
+        const registry = new PimProviderRegistry();
+        const raw = writeProvider('p');
+        registry.add(raw);
+        const bad: [Record<string, unknown>, RegExp][] = [
+            [{ action: 'createForwardDraft', ref, body: 'x' }, /to/],
+            [{ action: 'createForwardDraft', ref, to: [] }, /to/],
+            [{ action: 'createForwardDraft', ref, to: 'a@b.de' }, /to/],
+            [{ action: 'createForwardDraft', ref, to: ['a@b.de', 'no-at-sign'] }, /to/],
+            [{ action: 'createForwardDraft', ref, to: ['a@b.de;c@d.de'] }, /to/],
+            [{ action: 'createForwardDraft', ref, to: Array(21).fill('a@b.de') }, /to/],
+            [{ action: 'createForwardDraft', ref, to: ['a@b.de'], cc: ['x y@b.de'] }, /cc/],
+            [{ action: 'createReplyDraft', ref, body: 'x', cc: 'a@b.de' }, /cc/],
+            [{ action: 'createForwardDraft', ref, to: ['a@b.de'], replyAll: true }, /replyAll/],
+            [{ action: 'list', cc: ['a@b.de'] }, /cc/],
+        ];
+        for (const [input, message] of bad) {
+            await expect(runMailTool(registry, input), JSON.stringify(input).slice(0, 80)).rejects.toThrow(message);
+        }
+        expect(raw.mail!.createForwardDraft).not.toHaveBeenCalled();
+        const forwarded = await runMailTool(registry, { action: 'createForwardDraft', ref, to: ['a@b.de'], cc: ['c@d.de'], body: 'FYI' }) as { item: MailSummary };
+        expect(forwarded.item).toBeDefined();
+        expect(firstArgs(raw.mail!.createForwardDraft)).toEqual([ref, { to: ['a@b.de'], cc: ['c@d.de'], body: 'FYI' }]);
+        await runMailTool(registry, { action: 'createReplyDraft', ref, body: 'x', cc: ['c@d.de'] });
+        expect(firstArgs(raw.mail!.createReplyDraft)).toEqual([ref, expect.objectContaining({ cc: ['c@d.de'] })]);
     });
 
     it('routes by ref.provider and returns item, ensureScope fields and revealed', async () => {
@@ -330,6 +358,34 @@ describe('SPEC_OLK_MAILWRITE: Outlook mail facet write calls', () => {
         expect(args[2]).toMatch(/\$draft\.Save\(\)/);
     });
 
+    it('forwards as a saved draft with addresses as data, resolves them and never sends', async () => {
+        vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+        answer(JSON.stringify(raw));
+        await facet().createForwardDraft(ref, { to: ['a@b.de'], cc: ['c@d.de'], body: 'FYI' });
+        const [, args, options] = powershellCall();
+        expect(args[2]).not.toContain('a@b.de');
+        expect(JSON.parse(options.env.JARVIS_PIM_INPUT)).toMatchObject({ id: 'm:1', to: ['a@b.de'], cc: ['c@d.de'], body: 'FYI' });
+        expect(args[2]).toMatch(/\$fresh\.Forward\(\)/);
+        expect(args[2]).toContain('ResolveAll()');
+        expect(args[2]).toMatch(/\$draft\.Save\(\)/);
+        expect(args[2]).not.toMatch(/\.Send\(/);
+        answer(JSON.stringify({ unresolved: 'cc' }));
+        const failure = facet().createForwardDraft(ref, { to: ['a@b.de'], cc: ['nobody@x.invalid'] });
+        await expect(failure).rejects.toMatchObject({ code: 'unsupported', message: expect.stringContaining('cc') });
+        await expect(failure).rejects.not.toMatchObject({ message: expect.stringContaining('nobody') });
+    });
+
+    it('adds reply cc recipients before saving and maps the meeting field', async () => {
+        vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+        const meeting = { kind: 'request', start: '2026-02-01T10:00:00+01:00', end: null, organizer: { name: 'O', address: 'o@x.de' }, responseStatus: 'notResponded' };
+        answer(JSON.stringify({ ...raw, meeting }));
+        const summary = await facet().createReplyDraft(ref, { body: 'x', cc: ['c@d.de'] });
+        const script = powershellCall()[1][2];
+        expect(script.indexOf('AddRecipients $draft $null $in.cc')).toBeGreaterThan(script.indexOf('$fresh.Reply()'));
+        expect(script.indexOf('AddRecipients $draft $null $in.cc')).toBeLessThan(script.indexOf('$draft.Save()'));
+        expect(summary.meeting).toEqual({ kind: 'request', start: '2026-02-01T10:00:00+01:00', end: null, organizer: { name: 'O', address: 'o@x.de' }, responseStatus: 'notResponded' });
+    });
+
     it('opens fresh items, saves and closes discarding, and reads back before returning', async () => {
         vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
         answer(JSON.stringify(raw));
@@ -404,7 +460,7 @@ describe('SPEC_OLK_MAILWRITE: Outlook mail facet write calls', () => {
         await expect(facet().createReplyDraft(ref, { body: 'x' })).rejects.toMatchObject({ code: 'unavailable' });
         const provider = createOutlookProvider({ mail: true, tasks: false, categories: false }, { warn: () => {} });
         expect(provider.capabilities.mail).toEqual([
-            'list', 'get', 'scopes', 'scopeStatus', 'setRead', 'setFlag', 'assignScope', 'ensureScope',             'createReplyDraft', 'reveal', 'saveAttachment', 'search', 'thread',        ]);
+            'list', 'get', 'scopes', 'scopeStatus', 'setRead', 'setFlag', 'assignScope', 'ensureScope',             'createReplyDraft', 'createForwardDraft', 'reveal', 'saveAttachment', 'search', 'thread',        ]);
         for (const dir of ['packages/pim-outlook-com/src', 'packages/pim/src']) {
             for (const file of fs.readdirSync(path.join(root, dir)).filter(name => name.endsWith('.ts'))) {
                 const text = fs.readFileSync(path.join(root, dir, file), 'utf8');

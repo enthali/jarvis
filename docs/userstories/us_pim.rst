@@ -253,6 +253,9 @@ PIM User Stories
      of the others, together with the failure.
    * AC-10: I find usage guidance, with its limits, in my workspace before I
      use these capabilities.
+   * AC-12: A meeting invitation or a meeting cancellation is recognizable as
+     such and tells me when the meeting starts and ends, who organizes it and
+     what my User's answer to it is, without my reading the mail text.
    * AC-11: The references that identify an account or a mail are short enough
      to pass back unchanged without damage, and a reference to an account that
      does not exist is reported as an unknown account, not as a moved mail.
@@ -364,11 +367,12 @@ PIM User Stories
    * AC-4: After filing a mail I can keep working with that mail without
      listing it again.
    * AC-5: I can prepare a reply or a reply to all to one mail as a draft that
-     contains my text above the original; the original mail stays as it was.
+     contains my text above the original, with further copy recipients when I
+     name them; the original mail stays as it was.
    * AC-6: I can open a mail or a draft on my User's screen, so that my User
      reviews it and decides what happens next.
-   * AC-7: I cannot send a mail, and I cannot delete a mail; a reply stays a
-     draft until my User sends it.
+   * AC-7: I cannot send a mail, and I cannot delete a mail; a reply or a
+     forward stays a draft until my User sends it.
    * AC-8: I am told the resulting state of the mail after each change, or the
      reason why the change failed; a change that cannot be confirmed is
      reported as failed, never as done.
@@ -388,3 +392,7 @@ PIM User Stories
      rules when the file exists, and a Jarvis update never overwrites that file.
    * AC-14: When the mail capability seems missing among many available tools, I
      look for it before I tell my User that it is not there.
+   * AC-15: I can prepare a forward of one mail to recipients I name, with copy
+     recipients and a text of mine above the original when I give them, as a
+     draft that keeps the original content and its attachments; the original
+     mail stays as it was.

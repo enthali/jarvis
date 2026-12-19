@@ -3,7 +3,7 @@
 
 import type {
     CallOptions, EnsureScopeParams, EnsureScopeResult, ItemRef, MailAddress, MailFlagChange, MailMessage, MailQuery,
-    MailScopeInfo, MailSummary, PimAccount, ReplyDraftParams, RevealParams, SaveAttachmentParams, SavedAttachment, MailAttachment,
+    MailScopeInfo, MailSummary, MailMeeting, PimAccount, ReplyDraftParams, ForwardDraftParams, RevealParams, SaveAttachmentParams, SavedAttachment, MailAttachment,
     MailSearchQuery, MailThread, ThreadQuery,
 } from 'jarvis-pim';
 import { ComWorker, PimError, type Log } from './ComRunner';
@@ -78,6 +78,10 @@ function AcctHandle($storeId) {
 }
 function IsStore($s, $account) { ([string]$s.StoreID -eq [string]$account) -or ((AcctHandle $s.StoreID) -eq [string]$account) }
 function StoreOf($account) { foreach ($s in $ns.Stores) { if (IsStore $s $account) { return $s } }; throw 'PIM:notFound' }
+# Mail and meeting invitations or cancellations (SPEC_OLK_MAILREAD); meeting responses and reports stay out
+function IsMailClass($c) { $c = [string]$c; ($c -like 'IPM.Note*') -or ($c -like 'IPM.Schedule.Meeting.Request*') -or ($c -like 'IPM.Schedule.Meeting.Canceled*') }
+$PRCLASS = '"http://schemas.microsoft.com/mapi/proptag/0x001A001F"'
+$MAILFILTER = '(' + $PRCLASS + ' like ''IPM.Note%'' OR ' + $PRCLASS + ' like ''IPM.Schedule.Meeting.Request%'' OR ' + $PRCLASS + ' like ''IPM.Schedule.Meeting.Canceled%'')'
 function InboxOf($store) { try { $store.GetDefaultFolder(6) } catch { $null } }    # olFolderInbox
 function SentOf($store) { try { $store.GetDefaultFolder(5) } catch { $null } }    # olFolderSentMail, never found by name
 $folderIds = @{}
@@ -209,7 +213,10 @@ function SummaryOf($it, $store, $withBody, $locked) {
         cc = @()
         recipientsTruncated = $false
         attachments = @()
+        meeting = $null
     }
+    $kind = if ($class -like 'IPM.Schedule.Meeting.Request*') { 'request' } elseif ($class -like 'IPM.Schedule.Meeting.Canceled*') { 'cancellation' } else { '' }
+    if ($kind) { $o.meeting = [pscustomobject]@{ kind = $kind; start = $null; end = $null; organizer = $null; responseStatus = $null } }
     if ($it.FlagStatus -eq 2) {
         $o.flag = 'open'
         try { if ($it.TaskDueDate.Year -lt 4000) { $o.dueDate = $it.TaskDueDate.ToString('yyyy-MM-dd') } } catch { }
@@ -237,6 +244,20 @@ function SummaryOf($it, $store, $withBody, $locked) {
     $o.to = $to; $o.cc = $cc
     $text = [string]$it.Body
     if ($withBody) { $o.body = $text; $o.attachments = AttachmentInfos $it }
+    if ($withBody -and $kind) {
+        # false: reading never adds the meeting to the calendar; a failing or empty call leaves the fields null
+        try {
+            $ap = $it.GetAssociatedAppointment($false)
+            if ($ap) {
+                $m = $o.meeting
+                $m.start = Iso $ap.Start; $m.end = Iso $ap.End
+                $orgName = [string]$ap.Organizer
+                $orgAddr = ''; try { $orgAddr = Smtp ($ap.GetOrganizer()) '' } catch { }
+                if ($orgName -or $orgAddr) { $m.organizer = [pscustomobject]@{ name = $orgName; address = $orgAddr } }
+                $m.responseStatus = switch ([int]$ap.ResponseStatus) { 0 { 'none' } 1 { 'organized' } 2 { 'tentative' } 3 { 'accepted' } 4 { 'declined' } 5 { 'notResponded' } default { $null } }
+            }
+        } catch { }
+    }
     $head = if ($text.Length -gt ${PREVIEW_MAX} * 4) { $text.Substring(0, ${PREVIEW_MAX} * 4) } else { $text }    # whitespace-heavy bodies need a longer head than the preview
     $o.preview = ($head -replace '\\s+', ' ').Trim()
     if ($o.preview.Length -gt ${PREVIEW_MAX}) { $o.preview = $o.preview.Substring(0, ${PREVIEW_MAX}) }
@@ -265,7 +286,7 @@ foreach ($store in @(Stores $in.account)) {
             # Open flags are never cut by limit, so they are read through a server-side restriction without scanning the folder
             $flagged = $folder.Items.Restrict('[FlagStatus] >= 2')    # '= 2' matches nothing on some stores
             foreach ($it in $flagged) {
-                if ($it.MessageClass -notlike 'IPM.Note*') { continue }
+                if (-not (IsMailClass $it.MessageClass)) { continue }
                 if ($since -and $it.$field -lt $since) { continue }
                 $seen[(Key $it)] = $true
                 $flaggedOut += Summary $it $store $false
@@ -273,7 +294,7 @@ foreach ($store in @(Stores $in.account)) {
         }
         # Restricting to mail keeps non-mail items out of the folder counts the cutoff below relies on
         $items = @(); if ($in.unread) { $items = $folder.Items.Restrict('[UnRead] = true') } elseif (-not $filtered) { $items = $folder.Items }
-        if ($items.Count -gt 0) { $items = $items.Restrict('@SQL="http://schemas.microsoft.com/mapi/proptag/0x001A001F" like ''IPM.Note%'''); }
+        if ($items.Count -gt 0) { $items = $items.Restrict('@SQL=' + $MAILFILTER); }
         if ($items.Count -gt 0) {
             $items.Sort('[' + $field + ']', $true)
             $work += [pscustomobject]@{ Store = $store; Items = $items; Seen = $seen; Field = $field }
@@ -338,7 +359,7 @@ if ($until -and ([string]$in.until) -match '^\\d{4}-\\d{2}-\\d{2}$') { $until = 
 function DaslText($t) { ([string]$t).Replace("'", "''") }
 function Has($hay, $needle) { ([string]$hay).IndexOf([string]$needle, [StringComparison]::OrdinalIgnoreCase) -ge 0 }
 # The DASL filter narrows the candidates; % and _ keep their wildcard meaning there, so every candidate is re-checked as plain text below
-$parts = @('"http://schemas.microsoft.com/mapi/proptag/0x001A001F" LIKE ''IPM.Note%''')
+$parts = @($MAILFILTER)
 if ($in.subject) { $parts += '"urn:schemas:httpmail:subject" LIKE ''%' + (DaslText $in.subject) + '%''' }
 # An address is stored as X.500 for Exchange-internal senders, so DASL cannot narrow by it; such terms are matched in the loop only
 if ($in.sender -and ([string]$in.sender) -notmatch '@') { $s = DaslText $in.sender; $parts += '("urn:schemas:httpmail:fromname" LIKE ''%' + $s + '%'' OR "urn:schemas:httpmail:fromemail" LIKE ''%' + $s + '%'')' }
@@ -426,7 +447,7 @@ if ($conv) {
         $it = $null
         try { $it = $ns.GetItemFromID([string]$row['EntryID'], $store.StoreID) } catch { continue }
         if (-not $inSet.ContainsKey([string]$it.Parent.EntryID)) { continue }
-        if (([string]$it.MessageClass) -notlike 'IPM.Note*') { continue }
+        if (-not (IsMailClass $it.MessageClass)) { continue }
         $rows += [pscustomobject]@{ Item = $it; Time = (TimeOf $it) }
     }
 }
@@ -493,6 +514,35 @@ function Locate($store, $id, $mode) {
         if (-not $pass) { throw 'PIM:needsUserInteraction' }
     }
     $item
+}
+# Adds the recipients of a draft and returns 'to' or 'cc' for the first list with an address Outlook does not resolve, else ''
+function AddRecipients($draft, $to, $cc) {
+    $added = @()
+    if ($to) { foreach ($a in @($to)) { $r = $draft.Recipients.Add([string]$a); $r.Type = 1; $added += [pscustomobject]@{ R = $r; Part = 'to' } } }
+    if ($cc) { foreach ($a in @($cc)) { $r = $draft.Recipients.Add([string]$a); $r.Type = 2; $added += [pscustomobject]@{ R = $r; Part = 'cc' } } }
+    if ($added.Count -gt 0) { $null = $draft.Recipients.ResolveAll() }
+    # ResolveAll alone leaves plain SMTP addresses unresolved on some profiles; Resolve() per recipient settles them
+    foreach ($x in $added) { if (-not $x.R.Resolved -and -not $x.R.Resolve()) { return $x.Part } }
+    ''
+}
+function RecipientsOf($item, $type) {
+    $set = @()
+    foreach ($r in $item.Recipients) { if ($r.Type -eq $type) { $set += ([string](RecipientSmtp $r)).ToLowerInvariant() } }
+    $set
+}
+# True when the item has exactly the wanted addresses of that recipient type
+function SameRecipients($item, $type, $want) {
+    $have = @(RecipientsOf $item $type)
+    $wanted = if ($want) { @($want) } else { @() }
+    if ($have.Count -ne $wanted.Count) { return $false }
+    foreach ($a in $wanted) { if ($have -notcontains ([string]$a).ToLowerInvariant()) { return $false } }
+    $true
+}
+function HasRecipients($item, $type, $want) {
+    if (-not $want) { return $true }
+    $have = @(RecipientsOf $item $type)
+    foreach ($a in @($want)) { if ($have -notcontains ([string]$a).ToLowerInvariant()) { return $false } }
+    $true
 }
 function FlagName($status) { if ($status -eq 2) { 'open' } elseif ($status -eq 1) { 'complete' } else { 'none' } }
 `;
@@ -599,6 +649,8 @@ $entry = [string]$found.EntryID
 $wasUnread = [bool]$found.UnRead
 $fresh = Fresh $entry $store
 $draft = if ([bool]$in.replyAll) { $fresh.ReplyAll() } else { $fresh.Reply() }
+$bad = AddRecipients $draft $null $in.cc
+if ($bad) { $draft.Close(1); ConvertTo-Json -InputObject ([pscustomobject]@{ unresolved = $bad }) -Compress; return }
 $nl = [Environment]::NewLine
 $draft.Body = [string]$in.body + $nl + $nl + [string]$draft.Body
 $draft.Save()
@@ -610,6 +662,33 @@ if ([bool]$orig.UnRead -ne $wasUnread) { $orig.UnRead = $wasUnread; $orig.Save()
 $back = Fresh $draftEntry $store
 $norm = { param($t) ([string]$t -replace '\\s+', ' ').Trim() }
 if ($back.Sent -or -not (& $norm $back.Body).Contains((& $norm $in.body))) { throw 'PIM:unavailable' }
+if (-not (HasRecipients $back 2 $in.cc)) { throw 'PIM:unavailable' }
+ConvertTo-Json -InputObject (Summary $back $store $false) -Depth 6 -Compress
+`;
+
+const FORWARD_SCRIPT = `${PRELUDE}${ITEM_FIELDS}${WRITE_HELPERS}
+$store = StoreOf $in.account
+$found = Locate $store $in.id
+$entry = [string]$found.EntryID
+$wasUnread = [bool]$found.UnRead
+$attachments = [int]$found.Attachments.Count
+$fresh = Fresh $entry $store
+$draft = $fresh.Forward()
+$bad = AddRecipients $draft $in.to $in.cc
+if ($bad) { $draft.Close(1); ConvertTo-Json -InputObject ([pscustomobject]@{ unresolved = $bad }) -Compress; return }
+if ($in.body) {
+    $nl = [Environment]::NewLine
+    $draft.Body = [string]$in.body + $nl + $nl + [string]$draft.Body
+}
+$draft.Save()
+$draftEntry = [string]$draft.EntryID
+$draft.Close(1)
+# The original keeps its read state
+$orig = Fresh $entry $store
+if ([bool]$orig.UnRead -ne $wasUnread) { $orig.UnRead = $wasUnread; $orig.Save(); $orig.Close(1) }
+$back = Fresh $draftEntry $store
+if ($back.Sent -or [int]$back.Attachments.Count -ne $attachments) { throw 'PIM:unavailable' }
+if (-not (SameRecipients $back 1 $in.to) -or -not (SameRecipients $back 2 $in.cc)) { throw 'PIM:unavailable' }
 ConvertTo-Json -InputObject (Summary $back $store $false) -Depth 6 -Compress
 `;
 
@@ -680,7 +759,11 @@ interface RawMail {
     account: string; accountName: string; id: string; subject: string; received: string; unread: boolean;
     flag: 'none' | 'open' | 'complete'; dueDate: string | null; status: 'ok' | 'needsUserInteraction';
     preview: string; body: string; from: RawAddress | null; to: unknown; cc: unknown; recipientsTruncated?: boolean;
-    attachments?: unknown; conversationId?: string; scope?: string;
+    attachments?: unknown; conversationId?: string; scope?: string; meeting?: RawMeeting | null;
+}
+interface RawMeeting {
+    kind: 'request' | 'cancellation'; start?: string | null; end?: string | null;
+    organizer?: RawAddress | null; responseStatus?: MailMeeting['responseStatus'];
 }
 
 function asArray<T>(value: unknown): T[] {
@@ -708,6 +791,16 @@ function toAttachment(raw: RawAttachment): MailAttachment {
     };
 }
 
+function toMeeting(raw: RawMeeting): MailMeeting {
+    return {
+        kind: raw.kind,
+        start: raw.start || null,
+        end: raw.end || null,
+        organizer: raw.organizer ? address(raw.organizer) : null,
+        responseStatus: raw.responseStatus ?? null,
+    };
+}
+
 function toSummary(raw: RawMail, handles: EntryHandles): MailSummary {
     const secure = raw.status === 'needsUserInteraction';
     return {
@@ -726,6 +819,7 @@ function toSummary(raw: RawMail, handles: EntryHandles): MailSummary {
         status: raw.status,
         ...(raw.conversationId ? { conversationId: raw.conversationId } : {}),
         ...(raw.scope ? { scope: raw.scope } : {}),
+        ...(raw.meeting ? { meeting: toMeeting(raw.meeting) } : {}),
     };
 }
 
@@ -876,8 +970,23 @@ export class OutlookMailFacet {
     }
 
     async createReplyDraft(ref: ItemRef, params: ReplyDraftParams, options?: CallOptions): Promise<MailSummary> {
-        const input = { ...this.refInput(ref), body: params.body, replyAll: params.replyAll === true };
-        return this.summary(await this.runWrite('createReplyDraft', REPLY_SCRIPT, input, options));
+        const input = { ...this.refInput(ref), body: params.body, replyAll: params.replyAll === true, ...(params.cc !== undefined && { cc: params.cc }) };
+        return this.draft(await this.runWrite('createReplyDraft', REPLY_SCRIPT, input, options));
+    }
+
+    async createForwardDraft(ref: ItemRef, params: ForwardDraftParams, options?: CallOptions): Promise<MailSummary> {
+        const input = {
+            ...this.refInput(ref), to: params.to,
+            ...(params.cc !== undefined && { cc: params.cc }), ...(params.body !== undefined && { body: params.body }),
+        };
+        return this.draft(await this.runWrite('createForwardDraft', FORWARD_SCRIPT, input, options));
+    }
+
+    /** A draft whose recipient Outlook could not resolve was discarded by the script: no address in the message. */
+    private draft(raw: unknown): MailSummary {
+        const unresolved = (raw as { unresolved?: string }).unresolved;
+        if (unresolved) { throw new PimError('unsupported', `a recipient in ${unresolved} could not be resolved; no draft was saved`); }
+        return this.summary(raw);
     }
 
     async reveal(ref: ItemRef, params?: RevealParams, options?: CallOptions): Promise<void> {

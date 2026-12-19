@@ -9,7 +9,7 @@ import type { MailFacet } from './MailFacet';
 export type { Category, Task, TaskPriority, TaskStatus };
 export type {
     MailFacet, MailQuery, MailAddress, MailSummary, MailMessage, MailScopeInfo, ScopeStatus,
-    MailFlagChange, EnsureScopeParams, EnsureScopeResult, ReplyDraftParams, RevealParams,
+    MailFlagChange, EnsureScopeParams, EnsureScopeResult, ReplyDraftParams, ForwardDraftParams, MailMeeting, RevealParams,
     MailAttachment, SaveAttachmentParams, SavedAttachment,
     MailSearchQuery, ThreadQuery, MailThread,
 } from './MailFacet';
@@ -39,7 +39,7 @@ export type TaskFacet = Omit<ITaskProvider, 'source'>;
 export interface ProviderCapabilities {
     readonly mail?: ReadonlyArray<
         'list' | 'get' | 'scopes' | 'scopeStatus' |
-        'setRead' | 'setFlag' | 'assignScope' | 'ensureScope' | 'createReplyDraft' | 'reveal' | 'saveAttachment' |
+        'setRead' | 'setFlag' | 'assignScope' | 'ensureScope' | 'createReplyDraft' | 'createForwardDraft' | 'reveal' | 'saveAttachment' |
         'search' | 'thread'>;
     readonly tasks?: ReadonlyArray<'read' | 'create' | 'update' | 'delete'>;
     readonly categories?: ReadonlyArray<'read' | 'set' | 'delete' | 'rename'>;

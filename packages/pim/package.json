@@ -247,7 +247,7 @@
       {
         "name": "jarvis_pim_mail",
         "displayName": "Mail",
-        "modelDescription": "jarvis_pim: Read and handle mail: list, get, accounts, scopes, search (subject/sender, incl. sent mail), thread (a conversation incl. sent replies), setRead, setFlag, assignScope, ensureScope, createReplyDraft (draft only), reveal, saveAttachment. Never sends or deletes mail. Read the skill jarvis-pim-mail first. Without a mail provider, returns an informational message.",
+        "modelDescription": "jarvis_pim: Read and handle mail: list, get, accounts, scopes, search, thread, setRead, setFlag, assignScope, ensureScope, createReplyDraft, createForwardDraft, reveal, saveAttachment. Drafts only; never sends or deletes mail. Read the skill jarvis-pim-mail first. Without a mail provider, returns an informational message.",
         "canBeReferencedInPrompt": true,
         "toolReferenceName": "jarvis_pim_mail",
         "icon": "$(mail)",
@@ -266,6 +266,7 @@
                 "assignScope",
                 "ensureScope",
                 "createReplyDraft",
+                "createForwardDraft",
                 "reveal",
                 "saveAttachment",
                 "search",
@@ -332,7 +333,7 @@
             },
             "ref": {
               "type": "object",
-              "description": "get, thread and every write action except ensureScope (required; thread: or conversationId): the ref of a mail, passed back unchanged; after assignScope and createReplyDraft use the returned ref; saveAttachment: the ref of the mail that carries the attachment",
+              "description": "get, thread and every write action except ensureScope (required; thread: or conversationId): the ref of a mail, passed back unchanged; after assignScope, createReplyDraft and createForwardDraft use the returned ref; saveAttachment: the ref of the mail that carries the attachment",
               "properties": {
                 "provider": { "type": "string" },
                 "account": { "type": "string" },
@@ -366,7 +367,20 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 20000,
-              "description": "createReplyDraft (required): reply text placed above the quoted original"
+              "description": "createReplyDraft (required): reply text placed above the quoted original; createForwardDraft (optional): text placed above the forwarded original"
+            },
+            "to": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "items": { "type": "string", "maxLength": 254 },
+              "description": "createForwardDraft (required): 1 to 20 plain mail addresses of the recipients"
+            },
+            "cc": {
+              "type": "array",
+              "maxItems": 20,
+              "items": { "type": "string", "maxLength": 254 },
+              "description": "createReplyDraft, createForwardDraft (optional): up to 20 plain mail addresses as copy recipients"
             },
             "replyAll": {
               "type": "boolean",

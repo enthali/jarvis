@@ -308,8 +308,9 @@ Outlook Requirements
      resolves all recipients (resolving an Exchange recipient costs about 2.5 ms,
      and mass mails carry hundreds).
    * AC-8: An item whose message class is not a mail message (``IPM.Note``
-     family), such as meeting requests and reports, SHALL NOT appear in
-     ``listMessages`` results.
+     family) or a meeting invitation or cancellation (``IPM.Schedule.Meeting.Request``,
+     ``IPM.Schedule.Meeting.Canceled``), such as meeting responses and reports,
+     SHALL NOT appear in ``listMessages`` results.
    * AC-9: Queries SHALL sort and stop early, and the body of a mail SHALL be
      read only by ``getMessage``.
    * AC-10: Every input value (scope names, account identifiers, Message-IDs,
@@ -333,6 +334,12 @@ Outlook Requirements
      ``notFound``; a ``ref`` of a known account whose mail no longer resolves,
      including a fallback handle the provider no longer knows, SHALL fail with
      ``staleRef``.
+   * AC-15: A meeting invitation or cancellation SHALL carry
+     ``meeting.kind`` from its message class in lists and, in ``getMessage``,
+     ``start``, ``end``, ``organizer`` and ``responseStatus`` of its associated
+     appointment, read without adding the meeting to the calendar and without
+     changing the unread state (``REQ_PIM_MAILPROVIDER`` AC-11); an appointment
+     that Outlook does not return gives ``null`` fields.
 
 
 .. req:: Outlook COM Persistent Worker
@@ -458,3 +465,10 @@ Outlook Requirements
    * AC-11: ``setRead``, ``setFlag`` and ``assignScope`` SHALL fail with
      ``unsupported`` for a mail that lies in the default Sent Items folder of
      its account, before anything is changed (``REQ_PIM_MAILWRITE`` AC-9).
+   * AC-12: ``createForwardDraft`` SHALL create the forward with Outlook's
+     forward of the freshly opened original, so that the original content and
+     attachments are kept, add the recipients of ``to`` and ``cc``, put ``body``
+     as plain text above the original when given, and save it into the drafts
+     folder. A recipient that does not resolve SHALL fail the operation without
+     a saved draft. The ``cc`` of ``createReplyDraft`` SHALL be added the same
+     way. The provider SHALL still contain no call that sends a mail.

@@ -38,6 +38,15 @@ export interface MailSummary {
     status: 'ok' | 'needsUserInteraction';
     conversationId?: string;  // opaque, equal within one conversation; omitted when unknown
     scope?: string;           // INBOX_SCOPE, SENT_SCOPE or the Actor name of the folder of the mail
+    meeting?: MailMeeting;    // only on a meeting invitation or cancellation
+}
+
+export interface MailMeeting {
+    kind: 'request' | 'cancellation';
+    start: string | null;     // ISO-8601 with offset; null in lists and when unknown
+    end: string | null;
+    organizer: MailAddress | null;
+    responseStatus: 'none' | 'organized' | 'tentative' | 'accepted' | 'declined' | 'notResponded' | null;
 }
 
 export interface MailSearchQuery {
@@ -114,7 +123,8 @@ export interface EnsureScopeResult {
     exists: boolean;     // the scope existed before the call
     created: boolean;    // the call created it; always false with dryRun
 }
-export interface ReplyDraftParams { body: string; replyAll?: boolean }
+export interface ReplyDraftParams { body: string; replyAll?: boolean; cc?: string[] }
+export interface ForwardDraftParams { to: string[]; cc?: string[]; body?: string }
 /** `unlock`: let the mail application ask the User for the unlock or PIN of a locked certificate-protected mail (default false). */
 export interface RevealParams { unlock?: boolean }
 
@@ -129,6 +139,7 @@ export interface MailFacet {
     assignScope?(ref: ItemRef, scope: string, options?: CallOptions): Promise<MailSummary>;
     ensureScope?(scope: string, params?: EnsureScopeParams, options?: CallOptions): Promise<EnsureScopeResult>;
     createReplyDraft?(ref: ItemRef, params: ReplyDraftParams, options?: CallOptions): Promise<MailSummary>;
+    createForwardDraft?(ref: ItemRef, params: ForwardDraftParams, options?: CallOptions): Promise<MailSummary>;
     reveal?(ref: ItemRef, params?: RevealParams, options?: CallOptions): Promise<void>;
     saveAttachment?(ref: ItemRef, params: SaveAttachmentParams, options?: CallOptions): Promise<SavedAttachment>;
         // optional, read-only (SPEC_PIM_MAILDISCOVER)

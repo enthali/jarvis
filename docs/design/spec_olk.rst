@@ -513,6 +513,17 @@ Outlook Design Specifications
      or any member that decrypts on the candidate item. Live check (open): that
      reading ``Body`` of a window-shown item raises no dialog, and whether a
      signed-only mail needs the probe at all; the Developer reports a difference.
+   * **Meeting items:** the ``IPM.Note`` restriction of the queries also admits
+     the message classes ``IPM.Schedule.Meeting.Request`` and
+     ``IPM.Schedule.Meeting.Canceled``; every other ``IPM.Schedule.*`` class stays
+     out. A summary of such an item carries ``meeting: { kind }`` from the class.
+     ``getMessage`` fills ``start``, ``end``, ``organizer`` and
+     ``responseStatus`` from ``MeetingItem.GetAssociatedAppointment(false)``
+     (``false``: never adds to the calendar) with ``Start``, ``End``,
+     ``Organizer`` (resolved like a sender) and ``ResponseStatus``; a failing or
+     empty call gives ``null`` for these fields, never an error. The Developer
+     verifies on live invitations and cancellations and records deviations in the
+     Contract.
    * ``getMessage`` records ``UnRead`` before opening the item and writes it back
      when it changed; no other property is written. It also returns
      ``attachments`` from the ``Attachments`` collection (``SPEC_OLK_MAILATTACHMENT``).
@@ -549,6 +560,16 @@ Outlook Design Specifications
    * AC-9: A ``ref`` with an unknown account rejects with ``notFound`` in every
      read and write operation; a moved mail and an unknown ``h:`` handle reject
      with ``staleRef``.
+   * AC-10: ``listMessages`` returns an ``IPM.Schedule.Meeting.Request`` and an
+     ``IPM.Schedule.Meeting.Canceled`` item with ``meeting.kind`` ``request`` and
+     ``cancellation`` and ``null`` for the other fields, and still no meeting
+     response and no report.
+   * AC-11: ``getMessage`` of a meeting invitation returns ``start`` and ``end``
+     of its associated appointment (ISO-8601 with the local offset), the
+     organizer as ``MailAddress`` and ``responseStatus`` mapped from
+     ``olResponse*`` (0 ``none``, 1 ``organized``, 2 ``tentative``, 3 ``accepted``,
+     4 ``declined``, 5 ``notResponded``); the calendar gains no item, ``UnRead``
+     is unchanged, and a missing appointment gives ``null`` fields.
 
 
 .. spec:: Outlook Mail Discovery (COM Bridge)
@@ -821,6 +842,19 @@ Outlook Design Specifications
      ``Save()`` and ``Close(olDiscard)`` of the draft, never ``Send()``, reads
      the draft back (subject, recipients, ``ref``) and returns it. The original
      keeps its ``UnRead`` value.
+   * ``createForwardDraft``: opens a fresh item, calls ``Forward()``, adds each
+     ``to`` address with ``Recipients.Add`` (type ``olTo``) and each ``cc``
+     address (type ``olCC``), calls ``Recipients.ResolveAll()`` and, when any
+     recipient is not resolved, closes the draft with ``olDiscard`` without
+     ``Save()`` and rejects with ``unsupported`` naming ``to`` or ``cc``. Without
+     failure it writes ``body`` as plain text above the forwarded text
+     (``Forward()`` keeps the original body and attachments), ``Save()`` and
+     ``Close(olDiscard)`` of the draft, never ``Send()``, reads the draft back
+     (recipients, attachment count equal to the original's, ``ref``) and returns
+     it; a differing read-back rejects with ``unavailable``. The original keeps
+     its ``UnRead`` value. The ``cc`` of ``createReplyDraft`` is added the same
+     way after ``Reply()``/``ReplyAll()``, before ``Save()``. An S/MIME original
+     rejects with ``needsUserInteraction`` before opening.
    * ``reveal``: opens the item and calls ``Display()``; Outlook is started
      when not running. A locked ``IPM.Note.SMIME*`` item (unlock probe of
      ``SPEC_OLK_MAILREAD``) rejects with ``needsUserInteraction`` before opening
@@ -847,7 +881,7 @@ Outlook Design Specifications
    * AC-4: ``ensureScope`` creates a missing folder directly under the default
      Inbox once and reports ``created: true``; a second call reports
      ``exists: true`` and ``created: false``; ``dryRun`` creates nothing.
-   * AC-5: ``createReplyDraft`` leaves a saved draft with the text above the
+   * AC-5: ``createReplyDraft`` and ``createForwardDraft`` leave a saved draft with the text above the
      quoted original and nothing in the sent items; ``packages/pim-outlook-com``
      contains no call that sends a mail and none that deletes a mail or folder.
    * AC-6: Every write operation on an S/MIME mail rejects with
@@ -859,6 +893,16 @@ Outlook Design Specifications
    * AC-9: ``setRead``, ``setFlag`` and ``assignScope`` on a mail of the Sent
      Items folder reject with ``unsupported`` and the mail keeps ``UnRead``, flag
      and folder.
+   * AC-10: ``createForwardDraft`` of a mail with two attachments leaves a saved
+     draft with the requested ``to`` and ``cc``, the text above the original
+     and both attachments, and nothing in the sent items; the original keeps its
+     ``UnRead``; the returned ``ref`` works for ``reveal``.
+   * AC-11: ``createForwardDraft`` with an unresolvable address rejects with
+     ``unsupported`` and leaves no draft; with an S/MIME original it rejects with
+     ``needsUserInteraction`` without opening it; a meeting invitation can be
+     forwarded.
+   * AC-12: ``createReplyDraft`` with ``cc`` leaves a draft whose copy
+     recipients include the addresses; without ``cc`` it behaves as before.
 
 
 .. spec:: Outlook Mail Attachments (COM Bridge)

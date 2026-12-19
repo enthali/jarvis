@@ -214,7 +214,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
     // Tool: jarvis_pim_mail (read and draft-only write actions)
     context.subscriptions.push(api.registerTool(
         'jarvis_pim_mail',
-        'Read and handle mail: list, get, accounts, scopes, search, thread, setRead, setFlag, assignScope, ensureScope, createReplyDraft, reveal, saveAttachment. Never sends or deletes mail.',
+        'Read and handle mail: list, get, accounts, scopes, search, thread, setRead, setFlag, assignScope, ensureScope, createReplyDraft, createForwardDraft, reveal, saveAttachment. Never sends or deletes mail.',
         async (options, _token) => {
             void _token;
                     const workspaceFolders = (vscode.workspace.workspaceFolders ?? []).map(folder => folder.uri.fsPath);

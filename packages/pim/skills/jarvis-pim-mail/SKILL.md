@@ -55,7 +55,8 @@ The default walkthrough of open mail, neutral in language. Use it when no overla
 | `setFlag` | Set, complete or clear the follow-up flag | `ref`, `flag` (`open`, `complete` or `clear`) (required), `dueDate` (only with `open`) |
 | `assignScope` | Move a mail into the folder of an Actor | `ref`, `scope` (Actor name, never `@Inbox` or another `@` scope) (both required) |
 | `ensureScope` | Create the folder of an Actor when missing | `scope` (required), `provider`, `account`, `dryRun` |
-| `createReplyDraft` | Prepare a reply as a saved draft | `ref`, `body` (1 to 20000 characters) (required), `replyAll` |
+| `createReplyDraft` | Prepare a reply as a saved draft | `ref`, `body` (1 to 20000 characters) (required), `replyAll`, `cc` (optional list of addresses) |
+| `createForwardDraft` | Prepare a forward as a saved draft; the original text and attachments are kept | `ref`, `to` (1 to 20 addresses) (required), `cc`, `body` (optional text placed above the forwarded mail) |
 | `reveal` | Show a mail or draft to the User | `ref` (required), `unlock` (optional boolean, default false) |
 | `saveAttachment` | Save one attachment of a mail to a local file | `ref`, `attachmentId` (both required), `directory` |
 | `search` | Find mails by subject or sender, also in sent mail | at least one of `query`, `subject`, `sender`, `since`, `until`; `provider`, `account`, `scope`, `limit` |
@@ -89,6 +90,8 @@ Any other `action` and any parameter that does not belong to the requested actio
 - After `assignScope` and `createReplyDraft`, use the `ref` of the returned `item` from then on; the old `ref` may be stale.
 - To file a mail for a new Actor, call `ensureScope` first (`dryRun: true` shows what it would do), then `assignScope`. `assignScope` never creates a folder: a missing one fails with `notFound`, and `@Inbox` is refused.
 - Flag states: `open` marks the mail for follow-up (with `dueDate` it also sets the due date), `complete` marks it done, `clear` removes the flag. A flag change keeps the unread state, and `setRead` keeps the flag.
+- To forward a mail: `createForwardDraft`, then `reveal` on the returned `ref`. A forward is a draft that the User sends; an address the mail application cannot resolve is refused with `unsupported` and no draft is saved.
+- A mail with a `meeting` field is a meeting invitation (`kind` `request`) or cancellation (`cancellation`). `get` adds `start`, `end`, `organizer` and `responseStatus` (null when unknown); lists carry `kind` only. Never accept or decline for the User: the User answers an invitation, you may only prepare a reply or forward draft.
 - To answer a mail: `createReplyDraft`, then `reveal` on the returned `ref` so that the User can review and send it. Never claim that a reply was sent.
 - A `timeout` on a write action means that the change may have been applied: `list` or `get` before trying again.
 

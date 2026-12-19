@@ -27,13 +27,14 @@ const summary = (over: Partial<MailSummary> = {}): MailSummary => ({
     received: '2026-01-01T10:00:00+01:00', unread: true, flag: 'none', dueDate: null, preview: '', status: 'ok', ...over,
 });
 
-const WRITES = ['setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal'] as const;
+const WRITES = ['setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'createForwardDraft', 'reveal'] as const;
 const VALID: Record<string, Record<string, unknown>> = {
     setRead: { ref: ref(), read: true },
     setFlag: { ref: ref(), flag: 'open', dueDate: '2026-12-24' },
     assignScope: { ref: ref(), scope: 'Test1' },
     ensureScope: { scope: 'Test1', provider: 'p', account: 'a', dryRun: true },
     createReplyDraft: { ref: ref(), body: 'Thanks', replyAll: true },
+    createForwardDraft: { ref: ref(), to: ['a@b.de'], cc: ['c@d.de'], body: 'FYI' },
     reveal: { ref: ref(), unlock: false },
 };
 
@@ -220,12 +221,12 @@ describe('REQ_PIM_MAILTOOL AC-14 / REQ_PIM_MAILWRITE: no send and no delete anyw
     const manifest = JSON.parse(read('packages/pim/package.json')).contributes.languageModelTools
         .find((tool: { name: string }) => tool.name === 'jarvis_pim_mail');
 
-    it('offers exactly the ten actions and no parameter that could send, delete or address a mail', () => {
+    it('offers exactly the eleven actions and no parameter that could send or delete a mail', () => {
         expect(manifest.inputSchema.properties.action.enum).toEqual(
             ['list', 'get', 'accounts', 'scopes', ...WRITES, 'saveAttachment', 'search', 'thread']);
         expect(manifest.inputSchema.additionalProperties).toBe(false);
         const names = Object.keys(manifest.inputSchema.properties).join(' ').toLowerCase();
-        expect(names).not.toMatch(/send(?!er)|delete|remove|recipient|\bto\b|\bcc\b|attach\b|forward|draftid/);
+        expect(names).not.toMatch(/send(?!er)|delete|remove|recipient|attach\b|draftid/);
         // `subject` and `sender` are only search filters of the read action `search`; no write action takes them.
         expect(names).toMatch(/\bsubject\b/);
         expect(manifest.inputSchema.properties.body).toMatchObject({ minLength: 1, maxLength: 20000 });

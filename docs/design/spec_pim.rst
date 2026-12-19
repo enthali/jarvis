@@ -50,7 +50,7 @@ PIM Design Specifications
       export interface ProviderCapabilities {
           readonly mail?: ReadonlyArray<
               'list' | 'get' | 'scopes' | 'scopeStatus' |
-              'setRead' | 'setFlag' | 'assignScope' | 'ensureScope' | 'createReplyDraft' | 'reveal' |
+              'setRead' | 'setFlag' | 'assignScope' | 'ensureScope' | 'createReplyDraft' | 'createForwardDraft' | 'reveal' |
               'saveAttachment' |
               'search' | 'thread'>;
           readonly tasks?: ReadonlyArray<'read' | 'create' | 'update' | 'delete'>;
@@ -177,6 +177,15 @@ PIM Design Specifications
           status: 'ok' | 'needsUserInteraction';
           conversationId?: string;  // opaque, equal within one conversation; omitted when unknown
           scope?: string;           // INBOX_SCOPE, SENT_SCOPE or the Actor name of the folder of the mail
+          meeting?: MailMeeting;    // only on a meeting invitation or cancellation
+      }
+
+      export interface MailMeeting {
+          kind: 'request' | 'cancellation';
+          start: string | null;     // ISO-8601 with offset; null in lists and when unknown
+          end: string | null;
+          organizer: MailAddress | null;
+          responseStatus: 'none' | 'organized' | 'tentative' | 'accepted' | 'declined' | 'notResponded' | null;
       }
 
       export interface MailAttachment {
@@ -213,6 +222,7 @@ PIM Design Specifications
           assignScope?(ref: ItemRef, scope: string, options?: CallOptions): Promise<MailSummary>;
           ensureScope?(scope: string, params?: EnsureScopeParams, options?: CallOptions): Promise<EnsureScopeResult>;
           createReplyDraft?(ref: ItemRef, params: ReplyDraftParams, options?: CallOptions): Promise<MailSummary>;
+          createForwardDraft?(ref: ItemRef, params: ForwardDraftParams, options?: CallOptions): Promise<MailSummary>;
           reveal?(ref: ItemRef, params?: { unlock?: boolean }, options?: CallOptions): Promise<void>;
           // optional, changes no mail (SPEC_PIM_MAILATTACHMENT)
           saveAttachment?(ref: ItemRef, params: SaveAttachmentParams, options?: CallOptions): Promise<SavedAttachment>;
@@ -238,7 +248,7 @@ PIM Design Specifications
    **Acceptance Criteria:**
 
    * AC-1: ``MailFacet`` has the four read operations as required members, the
-     six write operations of ``SPEC_PIM_MAILWRITE``, ``saveAttachment``,
+     seven write operations of ``SPEC_PIM_MAILWRITE``, ``saveAttachment``,
      ``searchMessages`` and ``getThread`` as optional members;
      ``packages/pim/src`` has no ``send`` and no ``delete`` member on it.
    * AC-2: ``listMessages`` with neither ``unread`` nor ``openFlag`` returns
@@ -249,6 +259,10 @@ PIM Design Specifications
    * AC-4: ``getScopeStatus`` reports the default account only and returns one
      ``ScopeStatus`` per existing scope; a scope that does not exist yields no
      entry.
+   * AC-5: A meeting invitation or cancellation carries ``meeting`` with its
+     ``kind`` in ``listMessages`` and ``getMessage``, with ``start``, ``end``,
+     ``organizer`` and ``responseStatus`` only in ``getMessage`` (``null`` in
+     lists); any other mail has no ``meeting``.
 
 
 .. spec:: MailFacet Write Operations
@@ -281,7 +295,8 @@ PIM Design Specifications
           exists: boolean;     // the scope existed before the call
           created: boolean;    // the call created it; always false with dryRun
       }
-      export interface ReplyDraftParams { body: string; replyAll?: boolean }
+      export interface ReplyDraftParams { body: string; replyAll?: boolean; cc?: string[] }
+      export interface ForwardDraftParams { to: string[]; cc?: string[]; body?: string }
 
    **Operations:**
 
@@ -303,15 +318,23 @@ PIM Design Specifications
      ``exists`` and ``created: false`` and changes nothing.
    * ``createReplyDraft(ref, params)``: creates and saves a reply or reply-all
      draft with ``body`` above the quoted original and returns it as
-     ``MailSummary`` with the ``ref`` of the draft; it never sends and leaves
-     the original unchanged.
+     ``MailSummary`` with the ``ref`` of the draft; ``cc`` addresses are added
+     as copy recipients; it never sends and leaves the original unchanged.
+   * ``createForwardDraft(ref, params)``: creates and saves a forward addressed
+     to ``to`` and ``cc`` with the optional ``body`` above the original, keeping
+     the original content and every attachment, and returns it as
+     ``MailSummary`` with the ``ref`` of the draft; an address the backend cannot
+     resolve rejects with ``unsupported`` (message names ``to`` or ``cc``, never
+     the address) and leaves no draft; it never sends and leaves the original
+     unchanged. A mail in the sent items and a meeting invitation can be
+     forwarded.
    * ``reveal(ref, params)``: shows the mail or draft to the User; changes no state.
      ``params.unlock`` (default ``false``) lets the provider open a locked
      certificate-protected mail so that the mail application asks the User for the
      unlock or PIN; without it that mail fails with ``needsUserInteraction``. The
      PIN never passes through Jarvis.
-   * Verification: ``setRead``, ``setFlag``, ``assignScope`` and
-     ``createReplyDraft`` return what the backend shows after the change; when
+   * Verification: ``setRead``, ``setFlag``, ``assignScope``,
+     ``createReplyDraft`` and ``createForwardDraft`` return what the backend shows after the change; when
      it differs from the request the provider rejects with ``unavailable``.
    * Errors are ``PimError`` as in ``SPEC_PIM_API``: ``staleRef``, ``notFound``,
      ``needsUserInteraction`` (certificate-protected mail), ``unavailable`` and
@@ -332,6 +355,11 @@ PIM Design Specifications
    * AC-5: No member of ``MailFacet`` and no capability sends or deletes mail.
    * AC-6: ``setRead``, ``setFlag`` and ``assignScope`` on a mail of the sent items
      fail with ``unsupported`` and leave the mail unchanged.
+   * AC-7: A provider whose ``capabilities.mail`` lacks ``createForwardDraft``
+     answers it with ``unsupported`` without being called.
+   * AC-8: ``createForwardDraft`` returns a draft whose ``to`` and ``cc`` equal
+     the requested addresses and which has as many attachments as the original;
+     a differing read-back rejects with ``unavailable``.
 
 
 .. spec:: Mail Discovery (Search, Thread, Sent Items)
@@ -1388,7 +1416,7 @@ PIM Design Specifications
    ``packages/pim/src/MailTool.ts`` over the ``PimProviderRegistry`` of
    ``SPEC_PIM_API``. The MCP extension reaches it through the engine's tool
    registry and the manifest ``inputSchema`` (``SPEC_MOD_MCP_PKG``). The tool
-   calls the four read operations, the six write operations of ``MailFacet``
+   calls the four read operations, the seven write operations of ``MailFacet``
    (``SPEC_PIM_MAILWRITE``), ``saveAttachment`` (``SPEC_PIM_MAILATTACHMENT``), ``searchMessages`` and
    ``getThread`` (``SPEC_PIM_MAILDISCOVER``) and the provider's ``accounts()``;
    it has no action
@@ -1400,7 +1428,7 @@ PIM Design Specifications
 
       {                                   // additionalProperties: false
         action:     "list" | "get" | "accounts" | "scopes" |
-                    "setRead" | "setFlag" | "assignScope" | "ensureScope" | "createReplyDraft" | "reveal" |
+                    "setRead" | "setFlag" | "assignScope" | "ensureScope" | "createReplyDraft" | "createForwardDraft" | "reveal" |
                     "saveAttachment" | "search" | "thread",
         provider?:  string,               // provider id
         account?:   string,               // account id from "accounts"
@@ -1416,6 +1444,8 @@ PIM Design Specifications
         dryRun?:    boolean,              // ensureScope
         body?:      string,               // createReplyDraft: required, 1..20000 characters
         replyAll?:  boolean,              // createReplyDraft
+        to?:        string[],             // createForwardDraft: required, 1..20 mail addresses
+        cc?:        string[],             // createReplyDraft, createForwardDraft: 0..20 mail addresses
         attachmentId?: string,            // saveAttachment: required, an id from the "attachments" of get
         directory?: string,               // saveAttachment: absolute, inside a workspace folder or the temp folder
         query?:     string,               // search: subject or sender contains it; 1..200 characters
@@ -1435,7 +1465,8 @@ PIM Design Specifications
    ``provider``, ``account``; ``setRead`` ``ref``, ``read``; ``setFlag`` ``ref``,
    ``flag``, ``dueDate``; ``assignScope`` ``ref``, ``scope``; ``ensureScope``
    ``scope``, ``provider``, ``account``, ``dryRun``; ``createReplyDraft``
-   ``ref``, ``body``, ``replyAll``; ``saveAttachment`` ``ref``, ``attachmentId``,
+   ``ref``, ``body``, ``replyAll``, ``cc``; ``createForwardDraft`` ``ref``, ``to``,
+   ``cc``, ``body``; ``saveAttachment`` ``ref``, ``attachmentId``,
    ``directory``.
 
    **Handler logic:**
@@ -1466,7 +1497,7 @@ PIM Design Specifications
      ``{ error: { code, message } }``.
    * Write actions: validate the parameters against the table above before any
      provider call (the error names the parameter); ``setRead``, ``setFlag``,
-     ``assignScope``, ``createReplyDraft`` and ``reveal`` resolve
+     ``assignScope``, ``createReplyDraft``, ``createForwardDraft`` and ``reveal`` resolve
      ``ref.provider`` (``notFound`` for an unknown provider) and call the facet
      operation (``reveal`` passes ``{ unlock }``, default ``false``; ``unlock`` is
      rejected on every other action), ``ensureScope`` resolves the named or only mail provider and
@@ -1520,7 +1551,7 @@ PIM Design Specifications
      unknown provider without calling a provider; a provider answers an
      unknown account with ``notFound``.
    * AC-6: The tool calls no operation other than ``accounts``, ``listScopes``,
-     ``listMessages``, ``getMessage``, the six write operations of
+     ``listMessages``, ``getMessage``, the seven write operations of
      ``SPEC_PIM_MAILWRITE``, ``saveAttachment``, ``searchMessages`` and
      ``getThread``.
    * AC-7: With no mail provider registered the tool returns the
@@ -1534,7 +1565,14 @@ PIM Design Specifications
      when more than one mail provider is registered and routed to the only one
      otherwise.
    * AC-10: The tool offers no action or parameter that sends or deletes mail;
-     the result of ``createReplyDraft`` is a draft ``item``.
+     the result of ``createReplyDraft`` and of ``createForwardDraft`` is a draft
+     ``item``.
+   * AC-15: ``createForwardDraft`` without ``to`` or with an empty ``to``, and
+     ``to`` or ``cc`` with more than 20 entries or with an entry that is longer
+     than 254 characters, has no ``@`` or two, or contains a blank, comma,
+     semicolon or line break, is rejected naming the parameter and no provider
+     is called; ``cc`` is rejected on every action but ``createReplyDraft`` and
+     ``createForwardDraft``.
    * AC-11: ``saveAttachment`` without ``attachmentId``, or with a ``directory``
      that is relative or outside the allowed places, is rejected naming the
      parameter and no provider is called; ``get`` returns ``attachments``.
@@ -1623,6 +1661,10 @@ PIM Design Specifications
      ``conversationId`` meaning no thread information; reading the thread,
      with what the User has already sent, before a reply draft; sent mail is
      read-only.
+   * Forward and meetings: ``createForwardDraft`` with ``to``, optional ``cc``
+     and ``body``, original content and attachments kept, then ``reveal``;
+     ``cc`` on ``createReplyDraft``; the ``meeting`` field and that the User, not
+     the Actor, answers an invitation.
 
    **Acceptance Criteria:**
 
@@ -1644,6 +1686,8 @@ PIM Design Specifications
    * AC-8: The body contains the discovery item of the structure above: ``@Sent``,
      ``search``, ``thread``, the coverage limits and the read-only rule for sent
      mail, and names no Outlook-specific setting or tool.
+   * AC-9: The body contains the forward, ``cc`` and ``meeting`` item of the
+     structure above and names no Outlook-specific setting or tool.
 
 
 .. spec:: Actor Mail Indicators

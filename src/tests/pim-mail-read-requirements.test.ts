@@ -230,11 +230,11 @@ describe('REQ_PIM_MAILTOOL AC-10 / REQ_PIM_API AC-1: manifest and API shape', ()
         expect(tool.modelDescription).toContain('jarvis-pim-mail');
         expect(tool.inputSchema.additionalProperties).toBe(false);
         expect(tool.inputSchema.properties.action.enum).toEqual([
-            'list', 'get', 'accounts', 'scopes', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal', 'saveAttachment', 'search', 'thread',
+            'list', 'get', 'accounts', 'scopes', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'createForwardDraft', 'reveal', 'saveAttachment', 'search', 'thread',
         ]);
         expect(tool.inputSchema.required).toContain('action');
         expect(Object.keys(tool.inputSchema.properties).sort()).toEqual([
-            'account', 'action', 'attachmentId', 'body', 'conversationId', 'directory', 'dryRun', 'dueDate', 'flag', 'limit', 'openFlag', 'provider', 'query', 'read', 'ref', 'replyAll', 'scope', 'sender', 'since', 'subject', 'unlock', 'unread', 'until',
+            'account', 'action', 'attachmentId', 'body', 'cc', 'conversationId', 'directory', 'dryRun', 'dueDate', 'flag', 'limit', 'openFlag', 'provider', 'query', 'read', 'ref', 'replyAll', 'scope', 'sender', 'since', 'subject', 'to', 'unlock', 'unread', 'until',
         ]);
         expect(tool.inputSchema.properties.limit).toMatchObject({ minimum: 1, maximum: 200 });
     });
