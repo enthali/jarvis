@@ -1,6 +1,6 @@
 # Change Contract: pim-smime-unlocked-mail
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -30,9 +30,9 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew2 | Project Manager | held |
-| `development` | Project Manager | not held |
-| `hw-outlook-com` | Quality / Tester (only during live Outlook COM verification) | not held |
+| Crew2 | Project Manager | released |
+| `development` | Project Manager | released |
+| `hw-outlook-com` | Quality / Tester (only during live Outlook COM verification) | released |
 
 ## Intent
 
@@ -51,7 +51,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ 20d847d6 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ c200a05c |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | open |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 08cf2b87 (USER REVIEW REQUIRED) |
 
 ## Records
 
@@ -108,6 +108,7 @@ Impact query: `get_need_links.py REQ_OLK_MAILREAD`, `SPEC_OLK_MAILREAD` and `REQ
 | Tester | Full-suite gate: `npm run lint` (0 warnings); `python -m unittest discover -s scripts -p "test_check_contract_needs*.py"` OK; `npx vitest run --testTimeout=60000` (112 files, 1843 passed, 3 skipped, 0 failed). | Pass. | 91fcafa8 |
 | Quality | MECE (`same-document` on all 15 modified `REQ_*`/`SPEC_*`, `all-type` on the new S/MIME unlock AC in `docs/acceptance/ac_pim_smimeunlock.rst` [59 peers]); Trace (`--direction both --depth 1` across all 16 impacted Needs); code/spec/doc diff audit; AC-ID uniqueness sweep; strict Sphinx build (`-W --keep-going -E`); `npm run lint`; `compile:packages`; VSIX packaging (`vsce package --no-dependencies`, partial/in-place) + archive inspection (`jarvis-pim` 59 files, `jarvis-pim-outlook-com` 22 files); `check_contract_needs.py --base development`. | Partial fail (F1, F2). MECE: 0 structural findings (limits: `semantic-content-review-required`, `structured-coverage-data-unavailable`); semantic review found F2 (duplicate `AC-15` in `REQ_PIM_MAILTOOL`). Trace: 0 unresolved targets, 0 findings (limit: `semantic-content-review-required`); semantic review clean. Strict Sphinx, lint (0 warnings), compile, and both VSIX archives verified (`package.json`, `SKILL.md`, `extension.js` contain `unlock` / `IsUnlocked` / timeout wording). `check_contract_needs.py` exits 1 on F1 (AC-5). | 20d847d6 |
 | Quality | Round 2 re-check of F1 and F2: diff audit `24331d24..c200a05c` (`packages/` untouched; `REQ_PIM_MAILTOOL` AC-18 unique; test label updated); strict Sphinx build; `npm run lint`; `pim-smime-unlock-requirements.test.ts` (39/39); `check_contract_needs.py --base development`. | Pass (exit 0, 0 violations); all Round 1 checks at `20d847d6` remain valid. `USER REVIEW REQUIRED` (`unattended` mode: live S/MIME unlock journey not run due to missing mail certificate on `hw-outlook-com`; User Validation deferred for combined review after K132). | c200a05c |
+| Project Manager | `unattended` integration per User 2026-12-19 20:44 authorization: squash-merge `feature/pim-smime-unlocked-mail` into `development` (`08cf2b87`), `contract_stats.py` (`.syspilot/stats/pim-smime-unlocked-mail-stat.md`), push `origin/development`, detach `Crew2` onto `development`, release locks | Pass (`USER REVIEW REQUIRED`: combined User review & live S/MIME test after K132 before any Release) | 08cf2b87 |
 
 **Live-check limits (open for the Architect):** no unlocked S/MIME mail was available, so the "unlocked read" path, whether `Body` of a window-shown item raises a dialog, signed-only mail and the reading-pane signal are verified only by unit tests with a fake worker; `reveal` with `unlock: true` was deliberately not run live (it opens the PIN dialog). Residual risks: closing the window locks the mail again; an S/MIME item with an empty `EntryID` stays locked; `thread` by `conversationId` can reach the 60 s limit on a large mailbox (K131).
 
