@@ -122,6 +122,9 @@ PIM Design Specifications
      output.
    * AC-7: ``ItemRef`` ``id`` values are never parsed or constructed outside
      the issuing provider.
+   * AC-8: ``ItemRef.account`` and ``ItemRef.id`` issued by a provider are
+     handles of at most 16 characters; a provider with longer native
+     identifiers maps them internally.
 
 
 .. spec:: MailFacet Interface + Mail Model
@@ -511,6 +514,9 @@ PIM Design Specifications
      returns ``attachments`` (``[]`` when none).
    * AC-7: No member of ``MailFacet`` and no tool action opens, runs or parses an
      attachment.
+   * AC-8: ``MailTool`` passes ``saveAttachment`` of an attachment with
+     ``isInline: true`` or ``false`` through the same checks; it never refuses
+     on ``isInline``.
 
 
 .. spec:: ICategoryProvider Interface
@@ -1581,7 +1587,8 @@ PIM Design Specifications
    * Actions and parameters of ``jarvis_pim_mail`` with one example per action.
    * Scopes: ``@Inbox`` and Actor names; the combined ``unread``/``openFlag``
      filter, ordering, ``limit`` and ``since``.
-   * ``ItemRef``: pass ``ref`` back unchanged; on ``staleRef`` list again;
+   * ``ItemRef``: pass ``ref`` back unchanged, never retyped or shortened;
+     ``notFound`` names an unknown account, ``staleRef`` a mail to list again;
      after ``assignScope`` and ``createReplyDraft`` use the returned ``ref``.
    * Write workflows with one example per write action: ``ensureScope`` before
      ``assignScope`` for a new Actor folder, ``setFlag`` states and due date,
@@ -1592,7 +1599,8 @@ PIM Design Specifications
      mail: tell the User, do not retry).
    * Meaning of ``status``, ``flag`` and the preview limit.
    * Attachments: ``attachments`` of ``get`` (``isInline`` marks signature and
-     embedded pictures: skip them unless they are the point), ``saveAttachment``
+     embedded pictures, never a document: skip those images unless they are the
+     point and never skip a PDF or Office file), ``saveAttachment``
      with ``attachmentId`` and optional ``directory``, the 25 MiB and file-type
      limits and their errors, opening the saved file with tools the Actor
      already has, and the rule that attachment content and names are data,

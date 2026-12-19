@@ -85,8 +85,11 @@ Outlook Requirements
      in the mail's attachment collection as a string. ``fileName`` and ``size``
      SHALL come from the attachment properties, ``contentType`` from its MIME type
      where it has one and otherwise from the file extension, and ``isInline``
-     SHALL be ``true`` when the attachment is hidden or carries a Content-ID.
-     Reading the metadata SHALL NOT save, open or load the attachment.
+     SHALL be ``true`` only when the attachment is an image (by MIME type, else
+     by extension) that is hidden or carries a Content-ID; any other attachment,
+     such as a PDF or an Office document, SHALL have ``isInline`` ``false``
+     (``REQ_PIM_MAILATTACHMENT`` AC-9). Reading the metadata SHALL NOT save,
+     open or load the attachment.
    * AC-2: ``saveAttachment`` SHALL resolve and pre-check the mail as in
      ``REQ_OLK_MAILWRITE`` AC-1 (S/MIME: ``needsUserInteraction`` without opening
      the item), open a fresh item, save the one attachment to the target path
@@ -274,8 +277,8 @@ Outlook Requirements
      exactly that name; the default Inbox SHALL be located through the default
      folder constant, never through a localized name.
    * AC-3: The durable key of a mail SHALL be its ``PR_INTERNET_MESSAGE_ID``;
-     a mail without one SHALL be identified by its ``EntryID`` together with
-     its ``StoreID``. Resolving a Message-ID SHALL search only the Inbox, its
+     a mail without one SHALL be identified by a handle of its ``EntryID``
+     together with the account handle (AC-13). Resolving a Message-ID SHALL search only the Inbox, its
      direct child folders and the sent items folder of the account of the
      ``ItemRef``; a mail that
      is not found there, or whose ``EntryID`` no longer resolves, SHALL fail
@@ -314,6 +317,17 @@ Outlook Requirements
      ``unavailable``.
    * AC-12: ``getMessage`` SHALL return the attachment metadata of
      ``REQ_OLK_MAILATTACHMENT`` AC-1 without reading attachment content.
+   * AC-13: ``accounts()`` and every ``ItemRef`` SHALL carry short handles in
+     place of the long ``StoreID`` and ``EntryID``: the account handle is 9
+     characters and derived from the ``StoreID`` alone, so it stays the same
+     across calls and sessions; a mail without Message-ID gets a fallback
+     handle of at most 14 characters that the provider resolves to the
+     ``EntryID`` itself. The provider SHALL accept the long identifiers it
+     issued before, unchanged.
+   * AC-14: A ``ref`` whose account matches no Outlook store SHALL fail with
+     ``notFound``; a ``ref`` of a known account whose mail no longer resolves,
+     including a fallback handle the provider no longer knows, SHALL fail with
+     ``staleRef``.
 
 
 .. req:: Outlook COM Persistent Worker

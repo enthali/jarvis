@@ -3,6 +3,7 @@
 
 import type { CallOptions, ScopeStatus } from 'jarvis-pim';
 import { PimError, type ComWorker, type Log } from './ComRunner';
+import { accountHandle } from './Handles';
 
 export type { Log };
 
@@ -73,5 +74,5 @@ export async function getScopeStatus(scopes: string[], options: CallOptions | un
     const wanted = new Set(scopes);
     return folders
         .filter(folder => wanted.has(folder.name))
-        .map(({ account, name, unread, flagged, checked }) => ({ account, scope: name, unread, flagged, checked }));
+        .map(({ account, name, unread, flagged, checked }) => ({ account: accountHandle(account), scope: name, unread, flagged, checked }));
 }

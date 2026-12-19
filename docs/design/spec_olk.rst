@@ -451,8 +451,9 @@ Outlook Design Specifications
    **Accounts and scopes:**
 
    * ``accounts()``: one entry per store in ``Namespace.Stores`` whose
-     ``GetDefaultFolder(6)`` succeeds; ``id`` is the store ``StoreID``,
-     ``displayName`` the store display name. Stores without an Inbox are skipped.
+     ``GetDefaultFolder(6)`` succeeds; ``id`` is the account handle of the store
+     (below), ``displayName`` the store display name. Stores without an Inbox are
+     skipped.
    * ``@Inbox`` is ``store.GetDefaultFolder(6)``; any other scope is
      ``Inbox.Folders[name]`` (exact name, case-insensitive as Outlook matches it).
      ``listScopes`` returns ``@Inbox``, ``@Sent`` when the store has a Sent
@@ -463,10 +464,27 @@ Outlook Design Specifications
 
    * ``ItemRef.id`` is ``m:<Message-ID>`` when ``PR_INTERNET_MESSAGE_ID``
      (``http://schemas.microsoft.com/mapi/proptag/0x1035001F``) exists, else
-     ``e:<EntryID>``; ``ItemRef.account`` carries the ``StoreID``.
+     ``h:<handle>``. ``ItemRef.account`` is the account handle.
+   * **Account handle:** ``a`` followed by the first 8 lowercase hex digits of
+     the SHA-256 of the ``StoreID`` (UTF-8): derived, stateless, stable across
+     calls and sessions. The facet resolves it against the current
+     ``accounts()`` result, refreshed once on a miss; no store matches: reject
+     with ``notFound`` before any item is opened. A full ``StoreID`` issued
+     earlier is accepted and matched directly.
+   * **Fallback handle:** ``h:`` followed by the first 10 lowercase hex digits
+     of the SHA-256 of the ``EntryID``, minted in ``OutlookMailFacet.ts``
+     wherever a ``ref`` without Message-ID is returned (list, get, search,
+     thread, write results and the draft of ``createReplyDraft``) and kept in a
+     bounded in-memory map (2 000 entries, oldest dropped) from handle to
+     ``EntryID``. A handle that would collide with a different ``EntryID`` gets
+     two more digits. An unknown handle (after an extension reload or eviction)
+     rejects with ``staleRef``; an issued ``e:<EntryID>`` is still accepted.
    * ``m:`` is resolved with a DASL filter on the Inbox, its direct child
-     folders and the Sent Items folder of that store, single quotes doubled; ``e:`` with
-     ``GetItemFromID(EntryID, StoreID)``. A miss rejects with ``staleRef``.
+     folders and the Sent Items folder of that store, single quotes doubled; a
+     fallback handle and ``e:`` with ``GetItemFromID(EntryID, StoreID)``. A miss
+     rejects with ``staleRef``; the lookup of the store by its account is the
+     only ``notFound`` of the reference (the store lookup of every facet
+     operation, read and write, uses this rule).
 
    **Query:**
 
@@ -509,6 +527,16 @@ Outlook Design Specifications
      rejects with ``unavailable`` and Outlook stays closed.
    * AC-6: On a non-Windows platform every operation rejects with
      ``unavailable``.
+   * AC-7: ``accounts()`` returns 9-character handles, and the same store gives
+     the same handle in two calls; a ``ref`` made of such a handle and a
+     Message-ID resolves.
+   * AC-8: A mail without Message-ID is returned with ``h:`` and at most 10 hex
+     digits; ``getMessage``, ``setRead``, ``setFlag``, ``assignScope``,
+     ``createReplyDraft`` and ``reveal`` resolve it, and ``reveal`` resolves the
+     ``ref`` returned by ``createReplyDraft``.
+   * AC-9: A ``ref`` with an unknown account rejects with ``notFound`` in every
+     read and write operation; a moved mail and an unknown ``h:`` handle reject
+     with ``staleRef``.
 
 
 .. spec:: Outlook Mail Discovery (COM Bridge)
@@ -761,7 +789,8 @@ Outlook Design Specifications
      store of the item (never creating it; missing: ``notFound``; ``@Inbox`` and
      ``@Sent``: ``unsupported``), calls ``Move(target)`` on the item and, because the move
      changes the ``EntryID``, builds the returned ``ref`` from the moved item
-     (``m:<Message-ID>`` where present, else ``e:<new EntryID>``) and reads the
+     (``m:<Message-ID>`` where present, else the fallback handle of the new
+     ``EntryID``, ``SPEC_OLK_MAILREAD``) and reads the
      state back from it. A "message has been changed" COM error is retried up
      to three times with a pause of about 500 ms, then rejects with
      ``unavailable``. An item already in the target folder is returned as is.
@@ -833,7 +862,13 @@ Outlook Design Specifications
    ``PR_ATTACH_MIME_TAG`` (``http://schemas.microsoft.com/mapi/proptag/0x370E001F``)
    when present, else derived from the extension, else omitted; ``isInline`` is
    ``true`` when ``PR_ATTACHMENT_HIDDEN`` (``0x7FFE000B``) is ``true`` or
-   ``PR_ATTACH_CONTENT_ID`` (``0x3712001F``) is not empty. Only property reads
+   ``PR_ATTACH_CONTENT_ID`` (``0x3712001F``) is not empty, and the attachment is
+   an image: ``contentType`` starting with ``image/``, else (no type) an
+   extension of ``png``, ``jpg``, ``jpeg``, ``gif``, ``bmp``, ``tif``, ``tiff``,
+   ``webp``, ``svg``, ``emf`` or ``wmf``. Every other attachment (PDF, Office
+   and any unknown type) has ``isInline`` ``false`` even with a Content-ID or
+   the hidden flag, because mail programs flag embedded documents that way.
+   ``saveAttachment`` does not look at ``isInline``. Only property reads
    through ``PropertyAccessor`` are made; no attachment is saved, opened or
    displayed. The Developer verifies the ``isInline`` rule on live mails with a
    signature image, an embedded picture and a plain file, and records deviations
@@ -880,3 +915,6 @@ Outlook Design Specifications
      attachment.
    * AC-7: On a non-Windows platform, and with ``background: true`` and no running
      Outlook, ``saveAttachment`` rejects with ``unavailable``.
+   * AC-8: A PDF, a DOCX and an XLSX with a Content-ID or the hidden flag
+     return ``isInline: false`` and can be saved; a PNG with a Content-ID
+     returns ``true``; a PNG without Content-ID and hidden flag returns ``false``.

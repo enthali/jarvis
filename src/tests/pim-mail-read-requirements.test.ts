@@ -7,6 +7,7 @@ import { PimError, type MailMessage, type MailSummary, type PimProvider } from '
 import { PimProviderRegistry } from '../../packages/pim/src/PimProviderRegistry';
 import { NO_MAIL_PROVIDERS, runMailTool } from '../../packages/pim/src/MailTool';
 import { OutlookMailFacet } from '../../packages/pim-outlook-com/src/OutlookMailFacet';
+import { accountHandle } from '../../packages/pim-outlook-com/src/Handles';
 import { WORKER_SCRIPT } from '../../packages/pim-outlook-com/src/ComRunner';
 import { runIntoLimit } from './fakeComWorker';
 
@@ -393,7 +394,7 @@ describe('REQ_OLK_MAILREAD: process contract of the Outlook facet', () => {
         fake('');
         await expect(facet().listMessages({ limit: 5 })).rejects.toMatchObject({ code: 'unavailable' });
         fake('{"id":"S","displayName":"Only"}');
-        expect(await facet().accounts()).toEqual([{ id: 'S', displayName: 'Only' }]);
+        expect(await facet().accounts()).toEqual([{ id: accountHandle('S'), displayName: 'Only' }]);
     });
 
     it('AC-7: the Outlook facet applies the limit to what the script returned', async () => {

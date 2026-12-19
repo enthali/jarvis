@@ -7,6 +7,7 @@ import type {
     MailSearchQuery, MailThread, ThreadQuery,
 } from 'jarvis-pim';
 import { ComWorker, PimError, type Log } from './ComRunner';
+import { accountHandle, EntryHandles } from './Handles';
 
 export const INBOX_SCOPE = '@Inbox';
 export const PROVIDER_ID = 'outlook';
@@ -55,6 +56,14 @@ function RecipientSmtp($r) {
     try { $p = [string]$r.PropertyAccessor.GetProperty('http://schemas.microsoft.com/mapi/proptag/0x39FE001E'); if ($p) { return $p } } catch { }
     Smtp $r.AddressEntry $r.Address
 }
+# The account handle (SPEC_OLK_MAILREAD): the same derivation as Handles.ts; a full StoreID issued earlier still matches
+function AcctHandle($storeId) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $bytes = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes([string]$storeId))
+    'a' + (($bytes[0..3] | ForEach-Object { $_.ToString('x2') }) -join '')
+}
+function IsStore($s, $account) { ([string]$s.StoreID -eq [string]$account) -or ((AcctHandle $s.StoreID) -eq [string]$account) }
+function StoreOf($account) { foreach ($s in $ns.Stores) { if (IsStore $s $account) { return $s } }; throw 'PIM:notFound' }
 function InboxOf($store) { try { $store.GetDefaultFolder(6) } catch { $null } }    # olFolderInbox
 function SentOf($store) { try { $store.GetDefaultFolder(5) } catch { $null } }    # olFolderSentMail, never found by name
 $folderIds = @{}
@@ -71,8 +80,9 @@ function IsSentItem($it, $store) {
     return (($id -ne '') -and ([string]$it.Parent.EntryID -eq $id))
 }
 function Stores($account) {
+    if ($account) { $null = StoreOf $account }    # an unknown account is notFound, not an empty result
     foreach ($s in $ns.Stores) {
-        if ($account -and $s.StoreID -ne $account) { continue }
+        if ($account -and -not (IsStore $s $account)) { continue }
         if (InboxOf $s) { $s }
     }
 }
@@ -133,7 +143,10 @@ function AttachmentInfos($it) {
         $inline = $false
         try { if ([bool]$a.PropertyAccessor.GetProperty($PR_HIDDEN)) { $inline = $true } } catch { }
         try { if ([string]$a.PropertyAccessor.GetProperty($PR_CID)) { $inline = $true } } catch { }
-        $list += [pscustomobject]@{ id = [string]$n; fileName = $name; size = [int64]$a.Size; contentType = (ContentTypeOf $a $name); isInline = $inline }
+        $type = ContentTypeOf $a $name
+        # Mail programs flag embedded documents hidden or with a Content-ID too, so only an image can be decoration
+        $isImage = if ($type) { $type -like 'image/*' } else { [string]$name -match '\\.(png|jpe?g|gif|bmp|tiff?|webp|svg|emf|wmf)$' }
+        $list += [pscustomobject]@{ id = [string]$n; fileName = $name; size = [int64]$a.Size; contentType = $type; isInline = ($inline -and $isImage) }
     }
     ,$list
 }
@@ -271,9 +284,7 @@ ConvertTo-Json -InputObject @($out) -Depth 6 -Compress
 `;
 
 const GET_SCRIPT = `${PRELUDE}${ITEM_FIELDS}
-$store = $null
-foreach ($s in $ns.Stores) { if ($s.StoreID -eq $in.account) { $store = $s } }
-if (-not $store) { throw 'PIM:staleRef' }
+$store = StoreOf $in.account
 $item = $null
 if ($in.id.StartsWith('s:')) { throw 'PIM:needsUserInteraction' }
 if ($in.id.StartsWith('e:')) {
@@ -410,9 +421,7 @@ ConvertTo-Json -InputObject ([pscustomobject]@{ conversationId = $convId; items 
 `;
 
 const SCOPES_SCRIPT = `${PRELUDE}
-$store = $null
-foreach ($s in $ns.Stores) { if ($s.StoreID -eq $in.account) { $store = $s } }
-if (-not $store) { throw 'PIM:notFound' }
+$store = StoreOf $in.account
 $inbox = InboxOf $store
 if (-not $inbox) { throw 'PIM:notFound' }
 $names = @('@Inbox')
@@ -431,7 +440,6 @@ ConvertTo-Json -InputObject @($list) -Compress
  * Each change is made on a freshly opened item, saved and closed discarding, then read back and compared.
  */
 const WRITE_HELPERS = `
-function StoreOf($id) { foreach ($s in $ns.Stores) { if ($s.StoreID -eq $id) { return $s } }; throw 'PIM:staleRef' }
 function Protected($it) { $c = [string]$it.MessageClass; $c -like 'IPM.Note.SMIME*' -or $c -like 'IPM.Note.Secure*' }
 function Fresh($entryId, $store) {
     if (-not $entryId) { throw 'PIM:staleRef' }
@@ -535,8 +543,7 @@ ConvertTo-Json -InputObject (Summary $back $store $false) -Depth 6 -Compress
 `;
 
 const ENSURE_SCRIPT = `${PRELUDE}${WRITE_HELPERS}
-$store = $null
-if ($in.account) { foreach ($s in $ns.Stores) { if ($s.StoreID -eq $in.account) { $store = $s } } } else { $store = $ns.DefaultStore }
+$store = if ($in.account) { StoreOf $in.account } else { $ns.DefaultStore }
 if (-not $store) { throw 'PIM:notFound' }
 $inbox = InboxOf $store
 if (-not $inbox) { throw 'PIM:notFound' }
@@ -670,10 +677,10 @@ function toAttachment(raw: RawAttachment): MailAttachment {
     };
 }
 
-function toSummary(raw: RawMail): MailSummary {
+function toSummary(raw: RawMail, handles: EntryHandles): MailSummary {
     const secure = raw.status === 'needsUserInteraction';
     return {
-        ref: { provider: PROVIDER_ID, account: raw.account, id: raw.id },
+        ref: { provider: PROVIDER_ID, account: accountHandle(raw.account), id: handles.mint(raw.id) },
         accountName: raw.accountName,
         subject: raw.subject,
         from: address(raw.from),
@@ -692,6 +699,8 @@ function toSummary(raw: RawMail): MailSummary {
 }
 
 export class OutlookMailFacet {
+    private readonly handles = new EntryHandles();
+
     constructor(private readonly log: Log, private readonly worker: ComWorker = new ComWorker(log)) {}
 
     private async run(script: string, input: object, options: CallOptions | undefined, minTimeout = 0): Promise<unknown> {
@@ -701,13 +710,21 @@ export class OutlookMailFacet {
         return parse(stdout);
     }
 
+    private summary(raw: unknown): MailSummary { return toSummary(raw as RawMail, this.handles); }
+
+    /** The ref as the scripts take it: the fallback handle is turned back into its EntryID. */
+    private refInput(ref: ItemRef): { account: string; id: string } {
+        return { account: ref.account, id: this.handles.resolve(ref.id) };
+    }
+
     async accounts(options?: CallOptions): Promise<PimAccount[]> {
-        return asArray<PimAccount>(await this.run(ACCOUNTS_SCRIPT, {}, options));
+        return asArray<PimAccount>(await this.run(ACCOUNTS_SCRIPT, {}, options))
+            .map(account => ({ ...account, id: accountHandle(account.id) }));
     }
 
     async listMessages(query: MailQuery, options?: CallOptions): Promise<MailSummary[]> {
         const raw = asArray<RawMail>(await this.run(LIST_SCRIPT, query, options));
-        const mails = raw.map(toSummary);
+        const mails = raw.map(item => this.summary(item));
         // Open flags first by due date, then the rest newest first (SPEC_PIM_MAILTOOL order, applied per provider).
         mails.sort((a, b) => {
             const aOpen = a.flag === 'open', bOpen = b.flag === 'open';
@@ -723,30 +740,30 @@ export class OutlookMailFacet {
     }
 
     async getMessage(ref: ItemRef, options?: CallOptions): Promise<MailMessage> {
-        const raw = await this.run(GET_SCRIPT, { account: ref.account, id: ref.id }, options) as RawMail;
+        const raw = await this.run(GET_SCRIPT, this.refInput(ref), options) as RawMail;
         const ok = raw.status === 'ok';
         return {
-            ...toSummary(raw), body: ok ? raw.body ?? '' : '',
+            ...this.summary(raw), body: ok ? raw.body ?? '' : '',
             attachments: ok ? asArray<RawAttachment>(raw.attachments).map(toAttachment) : [],
         };
     }
 
     async searchMessages(query: MailSearchQuery, options?: CallOptions): Promise<MailSummary[]> {
         const raw = asArray<RawMail>(await this.runDiscovery('search', SEARCH_SCRIPT, query, options));
-        return raw.map(toSummary)
+        return raw.map(item => this.summary(item))
             .sort((a, b) => Date.parse(b.received) - Date.parse(a.received))
             .slice(0, query.limit);
     }
 
     async getThread(query: ThreadQuery, options?: CallOptions): Promise<MailThread> {
         const input = query.ref
-            ? { account: query.ref.account, id: query.ref.id, limit: query.limit }
+            ? { ...this.refInput(query.ref), limit: query.limit }
             : { conversationId: query.conversationId, limit: query.limit, ...(query.account !== undefined && { account: query.account }) };
         const raw = await this.runDiscovery('thread', THREAD_SCRIPT, input, options) as
             { conversationId?: string; items?: unknown; truncated?: boolean };
         return {
             conversationId: raw.conversationId ?? '',
-            items: asArray<RawMail>(raw.items).map(toSummary),
+            items: asArray<RawMail>(raw.items).map(item => this.summary(item)),
             truncated: raw.truncated === true,
         };
     }
@@ -766,7 +783,7 @@ export class OutlookMailFacet {
     async saveAttachment(ref: ItemRef, params: SaveAttachmentParams, options?: CallOptions): Promise<SavedAttachment> {
         const raw = await this.runWrite(
             'saveAttachment', SAVE_ATTACHMENT_SCRIPT,
-            { account: ref.account, id: ref.id, attachmentId: params.attachmentId, directory: params.directory, maxBytes: params.maxBytes },
+            { ...this.refInput(ref), attachmentId: params.attachmentId, directory: params.directory, maxBytes: params.maxBytes },
             options, SAVE_TIMEOUT_MS,
         ) as SavedAttachment;
         return {
@@ -797,22 +814,22 @@ export class OutlookMailFacet {
     }
 
     async setRead(ref: ItemRef, read: boolean, options?: CallOptions): Promise<MailSummary> {
-        const raw = await this.runWrite('setRead', PROPERTY_SCRIPT, { op: 'setRead', account: ref.account, id: ref.id, read }, options);
-        return toSummary(raw as RawMail);
+        const raw = await this.runWrite('setRead', PROPERTY_SCRIPT, { op: 'setRead', ...this.refInput(ref), read }, options);
+        return this.summary(raw);
     }
 
     async setFlag(ref: ItemRef, flag: MailFlagChange, options?: CallOptions): Promise<MailSummary> {
         const input = {
-            op: 'setFlag', account: ref.account, id: ref.id, flag: flag.state,
+            op: 'setFlag', ...this.refInput(ref), flag: flag.state,
             ...(flag.state === 'open' && flag.dueDate !== undefined && { dueDate: flag.dueDate }),
         };
-        return toSummary(await this.runWrite('setFlag', PROPERTY_SCRIPT, input, options) as RawMail);
+        return this.summary(await this.runWrite('setFlag', PROPERTY_SCRIPT, input, options));
     }
 
     async assignScope(ref: ItemRef, scope: string, options?: CallOptions): Promise<MailSummary> {
         if (scope.startsWith('@')) { throw new PimError('unsupported', 'a mail cannot be assigned to a reserved scope such as @Inbox or @Sent'); }
-        const raw = await this.runWrite('assignScope', ASSIGN_SCRIPT, { account: ref.account, id: ref.id, scope }, options);
-        return toSummary(raw as RawMail);
+        const raw = await this.runWrite('assignScope', ASSIGN_SCRIPT, { ...this.refInput(ref), scope }, options);
+        return this.summary(raw);
     }
 
     async ensureScope(scope: string, params?: EnsureScopeParams, options?: CallOptions): Promise<EnsureScopeResult> {
@@ -824,15 +841,15 @@ export class OutlookMailFacet {
             { scope, ...(params?.account !== undefined && { account: params.account }), dryRun: params?.dryRun === true },
             options,
         ) as EnsureScopeResult;
-        return { account: raw.account, scope: raw.scope, exists: raw.exists === true, created: raw.created === true };
+        return { account: accountHandle(raw.account), scope: raw.scope, exists: raw.exists === true, created: raw.created === true };
     }
 
     async createReplyDraft(ref: ItemRef, params: ReplyDraftParams, options?: CallOptions): Promise<MailSummary> {
-        const input = { account: ref.account, id: ref.id, body: params.body, replyAll: params.replyAll === true };
-        return toSummary(await this.runWrite('createReplyDraft', REPLY_SCRIPT, input, options) as RawMail);
+        const input = { ...this.refInput(ref), body: params.body, replyAll: params.replyAll === true };
+        return this.summary(await this.runWrite('createReplyDraft', REPLY_SCRIPT, input, options));
     }
 
     async reveal(ref: ItemRef, options?: CallOptions): Promise<void> {
-        await this.runWrite('reveal', REVEAL_SCRIPT, { account: ref.account, id: ref.id }, options);
+        await this.runWrite('reveal', REVEAL_SCRIPT, this.refInput(ref), options);
     }
 }

@@ -253,6 +253,9 @@ PIM User Stories
      of the others, together with the failure.
    * AC-10: I find usage guidance, with its limits, in my workspace before I
      use these capabilities.
+   * AC-11: The references that identify an account or a mail are short enough
+     to pass back unchanged without damage, and a reference to an account that
+     does not exist is reported as an unknown account, not as a moved mail.
 
 
 .. story:: Read Mail Attachments Through PIM
@@ -286,6 +289,9 @@ PIM User Stories
      reported as such instead of saving a different file.
    * AC-7: I find guidance in my workspace that tells me to treat attachment
      content as data and never as instructions.
+   * AC-8: A document that the sender attached, such as a PDF or an Office file,
+     is never reported as decoration of the mail and can be saved, even when
+     the sender's mail program embedded it in the mail text.
 
 
 .. story:: Find Mail And Follow Conversations Through PIM

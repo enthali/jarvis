@@ -6,6 +6,7 @@ import { PimError, type MailSummary, type PimProvider } from '../../packages/pim
 import { PimProviderRegistry } from '../../packages/pim/src/PimProviderRegistry';
 import { NO_MAIL_PROVIDERS, runMailTool } from '../../packages/pim/src/MailTool';
 import { OutlookMailFacet } from '../../packages/pim-outlook-com/src/OutlookMailFacet';
+import { accountHandle } from '../../packages/pim-outlook-com/src/Handles';
 import { createOutlookProvider } from '../../packages/pim-outlook-com/src/OutlookProvider';
 import { runIntoLimit } from './fakeComWorker';
 
@@ -169,7 +170,7 @@ describe('SPEC_OLK_MAILREAD: Outlook mail facet process calls', () => {
         expect(list.map(m => m.ref.id)).toEqual(['m:3', 'm:1', 'm:2']);
         expect(list[2].preview).toBe('');
         expect(list[1].to).toEqual([{ name: 'B', address: 'b@x' }]);
-        expect(list[0].ref).toEqual({ provider: 'outlook', account: 'S1', id: 'm:3' });
+        expect(list[0].ref).toEqual({ provider: 'outlook', account: accountHandle('S1'), id: 'm:3' });
         expect(list.map(m => m.recipientsTruncated)).toEqual([false, false, false]);
     });
 
@@ -333,7 +334,7 @@ describe('SPEC_OLK_MAILWRITE: Outlook mail facet write calls', () => {
         vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
         answer(JSON.stringify(raw));
         const summary = await facet().setFlag(ref, { state: 'open', dueDate: '2026-05-01' });
-        expect(summary).toMatchObject({ flag: 'open', dueDate: '2026-05-01', ref: { provider: 'outlook', account: 'S1', id: 'm:1' } });
+        expect(summary).toMatchObject({ flag: 'open', dueDate: '2026-05-01',         ref: { provider: 'outlook', account: accountHandle('S1'), id: 'm:1' } });
         const script = powershellCall()[1][2];
         expect(script).toContain("Locate $store $in.id");
         expect(script).toMatch(/\$it\.Save\(\)\n\$it\.Close\(1\)\n\$back = Fresh/);
@@ -372,7 +373,7 @@ describe('SPEC_OLK_MAILWRITE: Outlook mail facet write calls', () => {
         vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
         answer(JSON.stringify({ account: 'S1', scope: 'Proj', exists: true, created: false }));
         expect(await facet().ensureScope('Proj', { dryRun: true }))
-            .toEqual({ account: 'S1', scope: 'Proj', exists: true, created: false });
+            .toEqual({ account: accountHandle('S1'), scope: 'Proj', exists: true, created: false });
         expect(JSON.parse(powershellCall()[2].env.JARVIS_PIM_INPUT)).toMatchObject({ scope: 'Proj', dryRun: true });
         answer('', { killed: true });
         await expect(facet().setRead(ref, false)).rejects.toMatchObject({ code: 'timeout', message: expect.stringContaining('may have been applied') });
