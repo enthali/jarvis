@@ -1,6 +1,6 @@
 # Change Contract: pim-mail-forward-and-cc
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -26,8 +26,8 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew1 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew1 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -46,7 +46,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ dbac5957 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 1d16a1ab |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | open |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 0c21049f (USER REVIEW REQUIRED) |
 
 ## Records
 
@@ -107,6 +107,7 @@ Deviation from SPEC_OLK_MAILWRITE: `ResolveAll()` alone left valid plain SMTP re
 | Technical Writer | `docs\build.ps1 -Clean` (exit 0); `npx vitest run src/tests/extension-readiness-disclosure.test.ts` | passed (7 tests) | dbac5957 |
 | Tester | Live `hw-outlook-com` on the built facet (1 account): forward of a mail with 1 attachment with `to`, `cc`, 2-line `body` gave a draft (`h:` handle) with the recipients, 1 attachment kept, body text above the original, original UnRead kept; forward without `cc`/`body` gave 1 to, 0 cc; unresolvable `to` and `cc` (`nobody-zz@@x`, `@`) gave `unsupported` naming the part; reply with `cc` carried it, reply without `cc` none; 4 saved drafts and none from the refused calls (all deleted afterwards); list over 400 mails returned 2 invitations with `meeting.kind` request and null start/end/organizer/responseStatus; `getMessage` returned start/end with offset, organizer, `accepted`, UnRead unchanged, stable on a second call; thread carries `meeting`. Also `npx vitest run --testTimeout=60000 --maxWorkers=2`; `npm run lint`. | Passed; 1846 passed, 3 skipped, 112 files; lint 0 warnings. Not verified: cancellation (none in mailbox), search returning an invitation live (my text query did not surface it), forward of an invitation, Extension Development Host journey. | 1d16a1ab |
 | Quality | MECE (`--scope same-document`) and Trace (`--direction both --depth 2`) across all 14 changed Needs (`US_PIM_MAILWRITE`, `US_PIM_MAILREAD`, `REQ_PIM_MAILWRITE`, `REQ_PIM_MAILPROVIDER`, `REQ_PIM_MAILTOOL`, `REQ_PIM_MAILSKILL`, `REQ_OLK_MAILWRITE`, `REQ_OLK_MAILREAD`, `SPEC_PIM_IMAILPROVIDER`, `SPEC_PIM_MAILWRITE`, `SPEC_PIM_MAILTOOL`, `SPEC_PIM_MAILSKILL`, `SPEC_OLK_MAILREAD`, `SPEC_OLK_MAILWRITE`); semantic review of full branch diff (`c52e37d5..b6b3b8c0`, 23 files); `npx vitest run src/tests/pim-mail-api.test.ts src/tests/pim-mail-read-requirements.test.ts src/tests/pim-mail-write-requirements.test.ts src/tests/pim-mail-discovery-requirements.test.ts src/tests/pim-provider-api.test.ts --testTimeout=60000`; `python scripts/check_contract_needs.py --contract docs/changes/pim-mail-forward-and-cc.md --base c52e37d519363d271692b56f49e782c8b00c5583`. | MECE and Trace: 0 structural findings, 0 unresolved targets (`semantic-content-review-required` and `structured-coverage-data-unavailable` cleared by direct reading); 235/235 targeted tests pass on `b6b3b8c0` (only Contract changed since Tester's `1d16a1ab` full-suite/lint run); Needs gate exits 1 solely for `US_PIM_MAILREAD` and `US_PIM_MAILWRITE` AC-4 (`User Validation` left `open` in `unattended` mode). | b6b3b8c0 |
+| Project Manager | `unattended` integration per User 2026-12-19 20:44 authorization: squash-merge `feature/pim-mail-forward-and-cc` into `development` (`0c21049f`), `contract_stats.py` (`.syspilot/stats/pim-mail-forward-and-cc-stat.md`), push `origin/development`, detach `Crew1` onto `development`, release locks | Pass (`USER REVIEW REQUIRED`: combined User review of K138 + K132 and meeting items in lists before any Release) | 0c21049f |
 
 ### Findings & Final Approval
 
