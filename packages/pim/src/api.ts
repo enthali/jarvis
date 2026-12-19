@@ -9,7 +9,7 @@ import type { MailFacet } from './MailFacet';
 export type { Category, Task, TaskPriority, TaskStatus };
 export type {
     MailFacet, MailQuery, MailAddress, MailSummary, MailMessage, MailScopeInfo, ScopeStatus,
-    MailFlagChange, EnsureScopeParams, EnsureScopeResult, ReplyDraftParams,
+    MailFlagChange, EnsureScopeParams, EnsureScopeResult, ReplyDraftParams, RevealParams,
     MailAttachment, SaveAttachmentParams, SavedAttachment,
     MailSearchQuery, ThreadQuery, MailThread,
 } from './MailFacet';

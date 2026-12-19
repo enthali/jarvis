@@ -372,6 +372,10 @@
               "type": "boolean",
               "description": "createReplyDraft (optional): reply to all recipients"
             },
+            "unlock": {
+              "type": "boolean",
+              "description": "reveal (optional, default false): only when the User wants a locked certificate-protected mail opened; the mail application then asks the User for the unlock or PIN"
+            },
             "attachmentId": {
               "type": "string",
               "description": "saveAttachment (required): the id of a non-inline attachment from get"

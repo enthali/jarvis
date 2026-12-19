@@ -347,7 +347,7 @@ describe('SPEC_OLK_MAILWRITE: Outlook mail facet write calls', () => {
         answer('', { code: 1, stderr: 'Exception: PIM:needsUserInteraction' });
         await expect(facet().setRead(ref, true)).rejects.toMatchObject({ code: 'needsUserInteraction' });
         const script = powershellCall()[1][2];
-        expect(script.indexOf("if (Protected $item) { throw 'PIM:needsUserInteraction' }")).toBeGreaterThan(-1);
+        expect(script).toContain("if (-not $pass) { throw 'PIM:needsUserInteraction' }");
         expect(script.indexOf("StartsWith('s:')) { throw 'PIM:needsUserInteraction' }")).toBeLessThan(script.indexOf('$item = Fresh'));
         execFile.mockReset();
         answer(JSON.stringify(raw));
@@ -376,7 +376,8 @@ describe('SPEC_OLK_MAILWRITE: Outlook mail facet write calls', () => {
             .toEqual({ account: accountHandle('S1'), scope: 'Proj', exists: true, created: false });
         expect(JSON.parse(powershellCall()[2].env.JARVIS_PIM_INPUT)).toMatchObject({ scope: 'Proj', dryRun: true });
         answer('', { killed: true });
-        await expect(facet().setRead(ref, false)).rejects.toMatchObject({ code: 'timeout', message: expect.stringContaining('may have been applied') });
+        const { error } = await runIntoLimit(() => facet().setRead(ref, false));
+        expect(error).toMatchObject({ code: 'timeout', message: expect.stringContaining('may have been applied') });
     });
 
     it('matches the list scope against folder names case-insensitively', async () => {

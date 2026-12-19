@@ -213,7 +213,7 @@ PIM Design Specifications
           assignScope?(ref: ItemRef, scope: string, options?: CallOptions): Promise<MailSummary>;
           ensureScope?(scope: string, params?: EnsureScopeParams, options?: CallOptions): Promise<EnsureScopeResult>;
           createReplyDraft?(ref: ItemRef, params: ReplyDraftParams, options?: CallOptions): Promise<MailSummary>;
-          reveal?(ref: ItemRef, options?: CallOptions): Promise<void>;
+          reveal?(ref: ItemRef, params?: { unlock?: boolean }, options?: CallOptions): Promise<void>;
           // optional, changes no mail (SPEC_PIM_MAILATTACHMENT)
           saveAttachment?(ref: ItemRef, params: SaveAttachmentParams, options?: CallOptions): Promise<SavedAttachment>;
           // optional, read-only (SPEC_PIM_MAILDISCOVER)
@@ -305,7 +305,11 @@ PIM Design Specifications
      draft with ``body`` above the quoted original and returns it as
      ``MailSummary`` with the ``ref`` of the draft; it never sends and leaves
      the original unchanged.
-   * ``reveal(ref)``: shows the mail or draft to the User; changes no state.
+   * ``reveal(ref, params)``: shows the mail or draft to the User; changes no state.
+     ``params.unlock`` (default ``false``) lets the provider open a locked
+     certificate-protected mail so that the mail application asks the User for the
+     unlock or PIN; without it that mail fails with ``needsUserInteraction``. The
+     PIN never passes through Jarvis.
    * Verification: ``setRead``, ``setFlag``, ``assignScope`` and
      ``createReplyDraft`` return what the backend shows after the change; when
      it differs from the request the provider rejects with ``unavailable``.
@@ -396,8 +400,9 @@ PIM Design Specifications
      returned and ``truncated`` is ``true``. A mail without conversation
      identifier gives a thread of that mail alone with ``conversationId: ''``.
      Bodies are not returned; the Actor reads one mail in full with ``get``.
-   * Read-only: neither operation changes a mail; a certificate-protected mail is
-     listed with ``status: 'needsUserInteraction'`` and not opened. Sent mail
+   * Read-only: neither operation changes a mail; a certificate-protected mail that
+     the User has not unlocked is listed with ``status: 'needsUserInteraction'`` and
+     not opened; an unlocked one is listed like any other mail. Sent mail
      stays read-only for ``setRead``, ``setFlag`` and ``assignScope``
      (``SPEC_PIM_MAILWRITE``).
    * Errors are ``PimError`` as in ``SPEC_PIM_API``; a timeout rejects, it never
@@ -425,8 +430,9 @@ PIM Design Specifications
    * AC-5: ``getThread`` of a mail without conversation identifier returns that
      mail alone with ``conversationId: ''``; an unknown ``conversationId`` fails
      with ``notFound``.
-   * AC-6: Neither operation changes any mail; a certificate-protected mail
-     appears with ``needsUserInteraction`` and is not opened.
+   * AC-6: Neither operation changes any mail; a certificate-protected mail that
+     the User has not unlocked appears with ``needsUserInteraction`` and is not
+     opened; an unlocked one appears like any other mail.
    * AC-7: ``SENT_SCOPE`` is accepted by ``listMessages``, ``getMessage``,
      ``searchMessages`` and ``getThread`` and is included by ``listScopes`` for an
      account with sent items.
@@ -1425,7 +1431,7 @@ PIM Design Specifications
    ``sender``, ``since``, ``until``, ``limit``; ``thread`` ``ref`` or
    ``conversationId`` (exactly one), ``provider`` and ``account`` (only with
    ``conversationId``), ``limit``;
-   ``get`` and ``reveal`` ``ref``; ``accounts`` ``provider``; ``scopes``
+   ``get`` ``ref``; ``reveal`` ``ref``, ``unlock``; ``accounts`` ``provider``; ``scopes``
    ``provider``, ``account``; ``setRead`` ``ref``, ``read``; ``setFlag`` ``ref``,
    ``flag``, ``dueDate``; ``assignScope`` ``ref``, ``scope``; ``ensureScope``
    ``scope``, ``provider``, ``account``, ``dryRun``; ``createReplyDraft``
@@ -1462,7 +1468,8 @@ PIM Design Specifications
      provider call (the error names the parameter); ``setRead``, ``setFlag``,
      ``assignScope``, ``createReplyDraft`` and ``reveal`` resolve
      ``ref.provider`` (``notFound`` for an unknown provider) and call the facet
-     operation, ``ensureScope`` resolves the named or only mail provider and
+     operation (``reveal`` passes ``{ unlock }``, default ``false``; ``unlock`` is
+     rejected on every other action), ``ensureScope`` resolves the named or only mail provider and
      calls ``ensureScope(scope, { account, dryRun })``. Results are ``{ item }``
      with the fields of ``MailSummary`` for the four operations that return a
      mail, ``{ account, scope, exists, created }`` for ``ensureScope`` and
@@ -1596,7 +1603,9 @@ PIM Design Specifications
      rule that an unconfirmed change is a failed change.
    * Error codes with the expected reaction, including ``unavailable`` (mail
      application missing) and ``needsUserInteraction`` (certificate-protected
-     mail: tell the User, do not retry).
+     mail: tell the User and do not retry; the User unlocks it in the mail
+     application, or the Actor calls ``reveal`` with ``unlock: true`` when the User
+     wants it opened, and reads it again afterwards).
    * Meaning of ``status``, ``flag`` and the preview limit.
    * Attachments: ``attachments`` of ``get`` (``isInline`` marks signature and
      embedded pictures, never a document: skip those images unless they are the

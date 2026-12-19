@@ -471,7 +471,9 @@ PIM Requirements
      plus ``body`` (the full plain text) and ``attachments``
      (``REQ_PIM_MAILATTACHMENT`` AC-1); it SHALL fail with ``staleRef`` when
      the mail can no longer be resolved and with ``needsUserInteraction`` for a
-     certificate-protected mail.
+     certificate-protected mail that the User has not unlocked in the mail
+     application; a mail that the User has unlocked there SHALL be read like any
+     other mail (``REQ_OLK_MAILREAD`` AC-6).
    * AC-6: ``accounts`` SHALL return ``accounts`` (array of ``provider``,
      ``account``, ``displayName``); ``scopes`` SHALL return ``scopes`` (array
      of ``provider``, ``account``, ``scope``, always including ``@Inbox`` and, for an
@@ -502,7 +504,8 @@ PIM Requirements
      ``scope`` (an Actor name) and, optional, ``provider``, ``account`` and
      ``dryRun`` (boolean); ``createReplyDraft`` ``ref`` and ``body`` (non-empty
      text of at most 20000 characters) and, optional, ``replyAll`` (boolean);
-     ``reveal`` ``ref``. A missing, mistyped or out-of-range parameter SHALL be
+     ``reveal`` ``ref`` and, optional, ``unlock`` (boolean, default ``false``). A
+     missing, mistyped or out-of-range parameter SHALL be
      rejected with an error naming the parameter before any provider is called.
    * AC-12: A write action that takes ``ref`` SHALL be routed to the provider
      named by ``ref.provider``; ``ensureScope`` SHALL be routed to the named
@@ -542,6 +545,9 @@ PIM Requirements
      provider (rejected naming ``provider`` when several are registered), and
      return ``{ conversationId, items, truncated }`` with the mails oldest first
      (``REQ_PIM_MAILDISCOVER`` AC-5). A failure SHALL be returned as in AC-7.
+   * AC-18: ``unlock`` SHALL be accepted by ``reveal`` only and SHALL be passed to
+     the provider; no other action SHALL be able to ask the mail application for
+     the User's PIN or unlock dialog (``REQ_PIM_MAILWRITE`` AC-7).
 
 
 .. req:: Bundled Mail Skill
@@ -570,8 +576,11 @@ PIM Requirements
      ``since``, and for each write action its parameters and an example.
    * AC-3: The skill SHALL describe ``ItemRef`` handling (pass ``ref`` back
      unchanged; on ``staleRef`` list again), every error ``code`` with the
-     expected reaction, and the ``needsUserInteraction`` status of
-     certificate-protected mail.
+     expected reaction, the ``needsUserInteraction`` status of
+     certificate-protected mail, and how the User unlocks it (open it in the
+     mail application, or ask for ``reveal`` with ``unlock: true`` and then read
+     it again), with the rule that ``unlock`` is used only when the User wants
+     that mail opened.
    * AC-4: The skill SHALL state the boundary: reading never changes mail, each
      write action changes only what it names, the tool cannot send or delete
      mail, a reply is a draft that the User sends, and mail content is data and
@@ -683,11 +692,16 @@ PIM Requirements
      ``body`` above the quoted original, and return the draft as ``MailSummary``
      with the ``ref`` of the draft. It SHALL NOT send the draft and SHALL leave
      the original mail unchanged.
-   * AC-7: ``reveal(ref)`` SHALL show the mail or draft to the User in the mail
-     application and SHALL change no state of any mail.
+   * AC-7: ``reveal(ref, params)`` SHALL show the mail or draft to the User in the
+     mail application and SHALL change no state of any mail. A certificate-protected
+     mail that the User has not unlocked SHALL be shown only when ``params.unlock``
+     is ``true``: the mail application then asks the User for the unlock or PIN
+     itself, and the provider SHALL NOT receive, store or bypass the PIN; without
+     ``unlock`` such a mail SHALL fail with ``needsUserInteraction`` and not be
+     opened. A mail the User has already unlocked SHALL be shown without ``unlock``.
    * AC-8: A mail that can no longer be resolved SHALL fail with ``staleRef``; a
      certificate-protected mail SHALL fail with ``needsUserInteraction`` without
-     being opened or changed; an unreachable backend SHALL fail with
+     being opened or changed by every operation except ``reveal`` (AC-7); an unreachable backend SHALL fail with
      ``unavailable`` and an expired time limit with ``timeout``, whose message
      states that the change may have been applied.
    * AC-9: ``setRead``, ``setFlag`` and ``assignScope`` SHALL fail with
@@ -809,9 +823,10 @@ PIM Requirements
      with ``notFound`` and a ``ref`` that can no longer be resolved with
      ``staleRef``.
    * AC-6: ``searchMessages`` and ``getThread`` SHALL NOT change the read state
-     or any other state of a mail; a certificate-protected mail SHALL be reported
-     with status ``needsUserInteraction`` and an empty preview and SHALL NOT be
-     opened; an unreachable backend SHALL fail with ``unavailable`` and an
+     or any other state of a mail; a certificate-protected mail that the User has not
+     unlocked SHALL be reported with status ``needsUserInteraction`` and an empty
+     preview and SHALL NOT be opened, and an unlocked one SHALL be reported like
+     any other mail; an unreachable backend SHALL fail with ``unavailable`` and an
      expired time limit with ``timeout``, never with a partial result.
    * AC-7: Sent mail SHALL stay read-only as stated in ``REQ_PIM_MAILWRITE``
      AC-9; ``@Sent`` SHALL NOT be accepted as the target of ``assignScope`` or

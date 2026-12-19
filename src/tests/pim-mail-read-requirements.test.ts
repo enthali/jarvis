@@ -234,7 +234,7 @@ describe('REQ_PIM_MAILTOOL AC-10 / REQ_PIM_API AC-1: manifest and API shape', ()
         ]);
         expect(tool.inputSchema.required).toContain('action');
         expect(Object.keys(tool.inputSchema.properties).sort()).toEqual([
-            'account', 'action', 'attachmentId', 'body', 'conversationId', 'directory', 'dryRun', 'dueDate', 'flag', 'limit', 'openFlag', 'provider', 'query', 'read', 'ref', 'replyAll', 'scope', 'sender', 'since', 'subject', 'unread', 'until',
+            'account', 'action', 'attachmentId', 'body', 'conversationId', 'directory', 'dryRun', 'dueDate', 'flag', 'limit', 'openFlag', 'provider', 'query', 'read', 'ref', 'replyAll', 'scope', 'sender', 'since', 'subject', 'unlock', 'unread', 'until',
         ]);
         expect(tool.inputSchema.properties.limit).toMatchObject({ minimum: 1, maximum: 200 });
     });
@@ -264,6 +264,12 @@ describe('REQ_PIM_MAILSKILL AC-1..AC-4: skill content', () => {
         for (const code of ['staleRef', 'notFound', 'unavailable', 'timeout', 'needsUserInteraction', 'unsupported']) {
             expect(skill).toMatch(new RegExp(`\\|\\s*\`${code}\``));
         }
+    });
+
+    it('REQ_PIM_MAILSKILL AC-4: explains how the User unlocks a mail and that unlock is only for a wanted opening', () => {
+        expect(skill).toMatch(/reveal` with `unlock: true`/);
+        expect(skill).toMatch(/only when the User wants that mail opened/);
+        expect(skill).toMatch(/never see or handle a PIN/);
     });
 
     it('states the read-only boundary and that mail content is data', () => {
@@ -348,6 +354,23 @@ describe('REQ_OLK_MAILREAD: process contract of the Outlook facet', () => {
         expect(all).toMatch(/IPM\.Note\.SMIME/);
         expect(all).toMatch(/GetDefaultFolder\(6\)/);
         expect(all).not.toMatch(/Folders(\.Item)?\(\s*['"](Inbox|Posteingang)/i);
+    });
+
+    it('REQ_OLK_MAILREAD AC-6: the unlock probe lists the open windows and never displays or opens the candidate', async () => {
+        win();
+        fake('[]');
+        await facet().listMessages({ limit: 1 });
+        const script = ps()[0][1][2];
+        const probe = script.slice(script.indexOf('function IsUnlocked'), script.indexOf('$addrCache = @{}'));
+        expect(probe).toContain('$ol.Inspectors');
+        expect(probe).toContain('CurrentItem.EntryID');
+        expect(probe).not.toMatch(/\.(Display|GetInspector|Open|Body|Close)\b/);
+        // a locked mail is never read; an unlocked one that fails or has no text ends as locked
+        const wrapper = script.slice(script.indexOf('function Summary('), script.indexOf('function SummaryOf'));
+        expect(wrapper.indexOf('IsUnlocked')).toBeLessThan(wrapper.indexOf('SummaryOf $it $store $withBody $false\n        if'));
+        expect(wrapper).toContain("if (-not ([string]$r.preview)) { throw 'no text' }");
+        expect(wrapper).toContain('catch { return SummaryOf $it $store $withBody $true }');
+        expect(script).toContain('if ($locked) { $o.status = ');
     });
 
     it('AC-9: only get requests the body and the list script keeps the early stop', async () => {

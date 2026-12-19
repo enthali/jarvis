@@ -47,7 +47,7 @@ export function createOutlookProvider(enabled: EnabledFacets, log: Log): PimProv
                 assignScope: (ref, scope, options) => mailFacet.assignScope(ref, scope, options),
                 ensureScope: (scope, params, options) => mailFacet.ensureScope(scope, params, options),
                 createReplyDraft: (ref, params, options) => mailFacet.createReplyDraft(ref, params, options),
-                reveal: (ref, options) => mailFacet.reveal(ref, options),
+                reveal: (ref, params, options) => mailFacet.reveal(ref, params, options),
                 saveAttachment: (ref, params, options) => mailFacet.saveAttachment(ref, params, options),
                 searchMessages: (query, options) => mailFacet.searchMessages(query, options),
                 getThread: (query, options) => mailFacet.getThread(query, options),

@@ -3,7 +3,7 @@
 
 import type {
     CallOptions, EnsureScopeParams, EnsureScopeResult, ItemRef, MailAddress, MailFlagChange, MailMessage, MailQuery,
-    MailScopeInfo, MailSummary, PimAccount, ReplyDraftParams, SaveAttachmentParams, SavedAttachment, MailAttachment,
+    MailScopeInfo, MailSummary, PimAccount, ReplyDraftParams, RevealParams, SaveAttachmentParams, SavedAttachment, MailAttachment,
     MailSearchQuery, MailThread, ThreadQuery,
 } from 'jarvis-pim';
 import { ComWorker, PimError, type Log } from './ComRunner';
@@ -32,6 +32,20 @@ $ns = $ol.Session
 $MSGID = 'http://schemas.microsoft.com/mapi/proptag/0x1035001F'
 function Key($it) { if ($it.EntryID) { [string]$it.EntryID } else { [string]$it.Subject + "|" + (Iso $it.ReceivedTime) } }    # S/MIME items can have an empty EntryID
 function Iso($d) { if (-not $d) { return '' }; ([DateTimeOffset]$d).ToString('o') }
+# SPEC_OLK_MAILREAD unlock probe: a protected mail that an Outlook window shows is unlocked. The windows are listed once per call and only
+# on the first protected mail; the probe never displays or opens the candidate.
+$unlockCache = @{ ready = $false; ids = @{} }
+function IsProtectedClass($it) { $c = [string]$it.MessageClass; $c -like 'IPM.Note.SMIME*' -or $c -like 'IPM.Note.Secure*' }
+function IsUnlocked($it) {
+    $id = ''
+    try { $id = [string]$it.EntryID } catch { }
+    if (-not $id) { return $false }
+    if (-not $unlockCache.ready) {
+        $unlockCache.ready = $true
+        try { foreach ($w in @($ol.Inspectors)) { try { $e = [string]$w.CurrentItem.EntryID; if ($e) { $unlockCache.ids[$e] = $true } } catch { } } } catch { }
+    }
+    $unlockCache.ids.ContainsKey($id)
+}
 $addrCache = @{}
 # Resolving an Exchange address entry is slow, so repeated senders and recipients are answered from a per-call cache
 function Addr($key, $resolve) {
@@ -151,6 +165,16 @@ function AttachmentInfos($it) {
     ,$list
 }
 function Summary($it, $store, $withBody) {
+    if (-not (IsProtectedClass $it)) { return SummaryOf $it $store $withBody $false }
+    if (-not (IsUnlocked $it)) { return SummaryOf $it $store $withBody $true }
+    # An unlocked mail is read like any other; a read that fails or finds no text ends as locked
+    try {
+        $r = SummaryOf $it $store $withBody $false
+        if (-not ([string]$r.preview)) { throw 'no text' }
+        return $r
+    } catch { return SummaryOf $it $store $withBody $true }
+}
+function SummaryOf($it, $store, $withBody, $locked) {
     $class = [string]$it.MessageClass
     $secure = $class -like 'IPM.Note.SMIME*' -or $class -like 'IPM.Note.Secure*'
     $mid = ''
@@ -190,7 +214,7 @@ function Summary($it, $store, $withBody) {
         $o.flag = 'open'
         try { if ($it.TaskDueDate.Year -lt 4000) { $o.dueDate = $it.TaskDueDate.ToString('yyyy-MM-dd') } } catch { }
     } elseif ($it.FlagStatus -eq 1) { $o.flag = 'complete' }
-    if ($secure) { $o.status = 'needsUserInteraction'; return [pscustomobject]$o }
+    if ($locked) { $o.status = 'needsUserInteraction'; return [pscustomobject]$o }
     $o.from = [pscustomobject]@{ name = [string]$it.SenderName; address = (Addr ([string]$it.SenderEmailAddress) { Smtp $it.Sender $it.SenderEmailAddress }) }
     $to = @(); $cc = @()
     $cap = if ($withBody) { [int]::MaxValue } else { ${RECIPIENT_CAP} }    # list cuts long recipient lists; resolving each costs ~2.5 ms
@@ -298,10 +322,11 @@ if ($in.id.StartsWith('e:')) {
     }
 }
 if (-not $item) { throw 'PIM:staleRef' }
-if (([string]$item.MessageClass) -like 'IPM.Note.SMIME*' -or ([string]$item.MessageClass) -like 'IPM.Note.Secure*') { throw 'PIM:needsUserInteraction' }
+if ((IsProtectedClass $item) -and -not (IsUnlocked $item)) { throw 'PIM:needsUserInteraction' }
 $wasUnread = [bool]$item.UnRead
 $result = Summary $item $store $true
 if ([bool]$item.UnRead -ne $wasUnread) { $item.UnRead = $wasUnread; $item.Save() }    # reading must not mark the mail read
+if ($result.status -ne 'ok') { throw 'PIM:needsUserInteraction' }
 ConvertTo-Json -InputObject $result -Depth 6 -Compress
 `;
 
@@ -363,7 +388,7 @@ $limit = [int]$in.limit
 $start = $null
 if ($in.id) {
     $store = StoreOf $in.account
-    $start = Locate $store $in.id
+    $start = Locate $store $in.id 'read'
 } else {
     $store = if ($in.account) { StoreOf $in.account } else { $ns.DefaultStore }
     if (-not (InboxOf $store)) { throw 'PIM:notFound' }
@@ -440,13 +465,14 @@ ConvertTo-Json -InputObject @($list) -Compress
  * Each change is made on a freshly opened item, saved and closed discarding, then read back and compared.
  */
 const WRITE_HELPERS = `
-function Protected($it) { $c = [string]$it.MessageClass; $c -like 'IPM.Note.SMIME*' -or $c -like 'IPM.Note.Secure*' }
+function Protected($it) { IsProtectedClass $it }
 function Fresh($entryId, $store) {
     if (-not $entryId) { throw 'PIM:staleRef' }
     try { $ns.GetItemFromID($entryId, $store.StoreID) } catch { throw 'PIM:staleRef' }
 }
-# Resolves the mail of a ref and refuses a protected mail before anything else touches it
-function Locate($store, $id) {
+# Resolves the mail of a ref and refuses a protected mail before anything else touches it; mode 'read' lets an unlocked mail through,
+# mode 'reveal' also a locked one when the input says unlock (SPEC_OLK_MAILWRITE)
+function Locate($store, $id, $mode) {
     $item = $null
     if ($id.StartsWith('s:')) { throw 'PIM:needsUserInteraction' }
     if ($id.StartsWith('e:')) {
@@ -460,7 +486,12 @@ function Locate($store, $id) {
         }
     }
     if (-not $item) { throw 'PIM:staleRef' }
-    if (Protected $item) { throw 'PIM:needsUserInteraction' }
+    if (Protected $item) {
+        $pass = $false
+        if ($mode -eq 'read') { $pass = IsUnlocked $item }
+        elseif ($mode -eq 'reveal') { $pass = ([bool]$in.unlock) -or (IsUnlocked $item) }
+        if (-not $pass) { throw 'PIM:needsUserInteraction' }
+    }
     $item
 }
 function FlagName($status) { if ($status -eq 2) { 'open' } elseif ($status -eq 1) { 'complete' } else { 'none' } }
@@ -584,7 +615,7 @@ ConvertTo-Json -InputObject (Summary $back $store $false) -Depth 6 -Compress
 
 const REVEAL_SCRIPT = `${PRELUDE}${WRITE_HELPERS}
 $store = StoreOf $in.account
-$found = Locate $store $in.id
+$found = Locate $store $in.id 'reveal'
 $wasUnread = [bool]$found.UnRead
 $found.Display()
 if ($wasUnread) {
@@ -849,7 +880,15 @@ export class OutlookMailFacet {
         return this.summary(await this.runWrite('createReplyDraft', REPLY_SCRIPT, input, options));
     }
 
-    async reveal(ref: ItemRef, options?: CallOptions): Promise<void> {
-        await this.runWrite('reveal', REVEAL_SCRIPT, this.refInput(ref), options);
+    async reveal(ref: ItemRef, params?: RevealParams, options?: CallOptions): Promise<void> {
+        const unlock = params?.unlock === true;
+        try {
+            await this.runWrite('reveal', REVEAL_SCRIPT, { ...this.refInput(ref), unlock }, options);
+        } catch (err) {
+            if (unlock && err instanceof PimError && err.code === 'timeout') {
+                throw new PimError('timeout', `${err.message}; the unlock dialog may still be open in Outlook`);
+            }
+            throw err;
+        }
     }
 }

@@ -34,7 +34,7 @@ const VALID: Record<string, Record<string, unknown>> = {
     assignScope: { ref: ref(), scope: 'Test1' },
     ensureScope: { scope: 'Test1', provider: 'p', account: 'a', dryRun: true },
     createReplyDraft: { ref: ref(), body: 'Thanks', replyAll: true },
-    reveal: { ref: ref() },
+    reveal: { ref: ref(), unlock: false },
 };
 
 function writer(id: string, capabilities: string[] = [...WRITES]): PimProvider & { calls: Record<string, ReturnType<typeof vi.fn>> } {
@@ -57,7 +57,7 @@ describe('REQ_PIM_MAILTOOL AC-1: parameters belong to their action', () => {
         const p = writer('p');
         const registry = registryOf(p);
         const foreign: Record<string, unknown> = {
-            read: true, flag: 'open', dueDate: '2026-12-24', scope: 'x', body: 'b', replyAll: true, dryRun: true,
+            read: true, flag: 'open', dueDate: '2026-12-24', scope: 'x', body: 'b', replyAll: true, dryRun: true, unlock: true,
             ref: ref(), provider: 'p', account: 'a', unread: true, openFlag: true, since: '2026-01-01', limit: 5,
         };
         for (const action of WRITES) {
@@ -104,6 +104,7 @@ describe('REQ_PIM_MAILTOOL AC-11: write parameters are validated before any prov
         ['reply body not text', { action: 'createReplyDraft', ref: ref(), body: 5 }, /body/],
         ['reply replyAll as string', { action: 'createReplyDraft', ref: ref(), body: 'x', replyAll: 'yes' }, /replyAll/],
         ['reveal without ref', { action: 'reveal' }, /ref/],
+        ['reveal unlock as string', { action: 'reveal', ref: ref(), unlock: 'true' }, /unlock/],
     ];
     for (const [title, input, name] of bad) {
         it(`rejects ${title} naming the parameter`, async () => {
@@ -192,6 +193,14 @@ describe('REQ_PIM_MAILTOOL AC-12/AC-13: routing and results', () => {
         p.calls.assignScope.mockRejectedValue(new PimError('notFound', 'no such scope'));
         const missing = await runMailTool(registry, { action: 'assignScope', ...VALID.assignScope }) as { error: { code: string } };
         expect(missing.error.code).toBe('notFound');
+    });
+
+    it('forwards unlock to reveal only as given, false by default', async () => {
+        const p = writer('p');
+        const registry = registryOf(p);
+        await runMailTool(registry, { action: 'reveal', ref: ref() });
+        await runMailTool(registry, { action: 'reveal', ref: ref(), unlock: true });
+        expect(p.calls.reveal.mock.calls.map(c => c[1])).toEqual([{ unlock: false }, { unlock: true }]);
     });
 
     it('answers unsupported for an operation the provider does not list, and never calls it', async () => {
@@ -291,6 +300,31 @@ describe('REQ_OLK_MAILWRITE: Outlook facet process calls', () => {
                 expect(err.message).not.toMatch(/private|applied/);
             }
         }
+    });
+
+    it('lets only reveal pass a locked protected mail, and only with unlock (REQ_OLK_MAILWRITE AC-8)', async () => {
+        vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+        answer(JSON.stringify(raw));
+        const f = facet();
+        await f.reveal(target);
+        await f.reveal(target, { unlock: true });
+        await f.setRead(target, true);
+        const [plain, unlocked, other] = powershell();
+        expect(JSON.parse(plain[2].env.JARVIS_PIM_INPUT)).toMatchObject({ unlock: false });
+        expect(JSON.parse(unlocked[2].env.JARVIS_PIM_INPUT)).toMatchObject({ unlock: true });
+        expect(JSON.parse(other[2].env.JARVIS_PIM_INPUT)).not.toHaveProperty('unlock');
+        expect(plain[1][2]).toContain("Locate $store $in.id 'reveal'");
+        expect(plain[1][2]).toContain('([bool]$in.unlock) -or (IsUnlocked $item)');
+        expect(other[1][2]).toContain('$found = Locate $store $in.id\n');
+    });
+
+    it('tells that the unlock dialog may still be open when reveal with unlock times out', async () => {
+        vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+        answer('', { killed: true });
+        const unlock = await runIntoLimit(() => facet().reveal(target, { unlock: true }));
+        expect(unlock.error).toMatchObject({ code: 'timeout', message: expect.stringMatching(/dialog may still be open/) });
+        const plain = await runIntoLimit(() => facet().reveal(target));
+        expect(plain.error.message).not.toMatch(/dialog/);
     });
 
     it('fails every write on a foreign platform without starting a process', async () => {

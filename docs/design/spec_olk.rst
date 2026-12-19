@@ -499,9 +499,20 @@ Outlook Design Specifications
      resolves every recipient. A ``scope`` folder that does not exist yields ``[]``.
    * ``preview`` is read from ``Body`` and cut to 300 characters; ``body`` is read
      only in ``getMessage``.
-   * Before opening an item, ``MessageClass`` is checked; ``IPM.Note.SMIME*``
-     yields ``status: 'needsUserInteraction'`` with an empty preview in lists
-     and ``PimError('needsUserInteraction')`` in ``getMessage``.
+   * Before opening an item, ``MessageClass`` is checked; an ``IPM.Note.SMIME*``
+     item that the unlock probe does not find yields ``status: 'needsUserInteraction'``
+     with an empty preview in lists and ``PimError('needsUserInteraction')`` in
+     ``getMessage``.
+   * Unlock probe (``UnlockedIds``): once per call and before any item is read, the
+     script collects ``CurrentItem.EntryID`` of every open Outlook window
+     (``Application.Inspectors``, a failing window skipped). An ``IPM.Note.SMIME*``
+     item whose ``EntryID`` is in that set counts as unlocked, because Outlook
+     decrypts a mail only for a User who has opened it, and is read like any other
+     item; a read that then throws or finds no text ends as
+     ``needsUserInteraction``. The probe never calls ``Display``, ``GetInspector``
+     or any member that decrypts on the candidate item. Live check (open): that
+     reading ``Body`` of a window-shown item raises no dialog, and whether a
+     signed-only mail needs the probe at all; the Developer reports a difference.
    * ``getMessage`` records ``UnRead`` before opening the item and writes it back
      when it changed; no other property is written. It also returns
      ``attachments`` from the ``Attachments`` collection (``SPEC_OLK_MAILATTACHMENT``).
@@ -519,8 +530,9 @@ Outlook Design Specifications
      most ``limit`` items, in the order of ``SPEC_PIM_IMAILPROVIDER``, with at
      most 10 recipients each in ``to`` and ``cc``.
    * AC-3: ``getMessage`` leaves ``UnRead`` as before and writes no other
-     property; an S/MIME mail rejects with ``needsUserInteraction`` without being
-     opened.
+     property; an S/MIME mail that no window shows rejects with
+     ``needsUserInteraction`` without being opened, one that a window shows returns
+     its plain-text ``body``.
    * AC-4: A Message-ID containing a single quote is found, and no input value
      appears in the script text.
    * AC-5: With ``background: true`` and no running Outlook every operation
@@ -583,8 +595,8 @@ Outlook Design Specifications
      ``SenderName`` and ``SenderEmailAddress`` and dropped when it fails, so the
      input is plain text. The mail text is read only for ``preview``.
    * The merged result of the folders is cut to ``limit``. S/MIME mails are
-     reported as in ``SPEC_OLK_MAILREAD`` (status ``needsUserInteraction``, empty
-     preview, item not opened).
+     reported as in ``SPEC_OLK_MAILREAD`` (locked: status ``needsUserInteraction``,
+     empty preview, item not opened; unlocked: as any other mail).
    * Live findings: an Exchange-internal sender stores an X.500 address, so a
      DASL filter on a full SMTP address found nothing. The provider therefore uses
      DASL only to narrow a text without ``@``, re-checks every candidate as plain
@@ -597,8 +609,9 @@ Outlook Design Specifications
    **``getThread``:**
 
    1. Resolve the start item: ``ref`` as in ``SPEC_OLK_MAILREAD`` (including the
-      Sent Items folder), ``MessageClass`` checked first (``IPM.Note.SMIME*``
-      rejects with ``needsUserInteraction`` before opening); ``conversationId`` by
+      Sent Items folder), ``MessageClass`` checked first (a locked ``IPM.Note.SMIME*``
+      item, see the unlock probe of ``SPEC_OLK_MAILREAD``, rejects with
+      ``needsUserInteraction`` before opening); ``conversationId`` by
       comparing ``ConversationID`` of the newest 1500 items of each folder of the
       scope set of the account (a DASL ``Find`` on ``PR_CONVERSATION_ID`` never
       matched on live Outlook), first hit; no hit rejects with ``notFound``, so a
@@ -642,9 +655,10 @@ Outlook Design Specifications
      the Sent Items folder returns all of them oldest first and none from other
      folders; with ``limit`` below the count it returns the newest ones and
      ``truncated: true``.
-   * AC-6: ``getThread`` of an S/MIME mail rejects with ``needsUserInteraction``
-     without opening it; an S/MIME member of a thread is listed with
-     ``needsUserInteraction`` and an empty preview.
+   * AC-6: ``getThread`` of a locked S/MIME mail rejects with ``needsUserInteraction``
+     without opening it; a locked S/MIME member of a thread is listed with
+     ``needsUserInteraction`` and an empty preview; an unlocked one is handled like
+     any other mail.
    * AC-7: After ``searchMessages`` and ``getThread`` every mail touched has its
      ``UnRead``, flag and folder as before; the script contains no ``Send``,
      ``Delete``, ``Move`` or ``Display`` call.
@@ -808,8 +822,12 @@ Outlook Design Specifications
      the draft back (subject, recipients, ``ref``) and returns it. The original
      keeps its ``UnRead`` value.
    * ``reveal``: opens the item and calls ``Display()``; Outlook is started
-     when not running; an ``IPM.Note.SMIME*`` item rejects with
-     ``needsUserInteraction``.
+     when not running. A locked ``IPM.Note.SMIME*`` item (unlock probe of
+     ``SPEC_OLK_MAILREAD``) rejects with ``needsUserInteraction`` before opening
+     unless the input ``unlock`` is ``true``; then ``Display()`` runs and Outlook
+     asks the User for the unlock or PIN itself, within the call's time limit (a
+     ``timeout`` message tells that the dialog may still be open). An unlocked item
+     is displayed without ``unlock``.
    * A ``timeout`` rejects with a message that the change may have been applied.
    * The reply ``body`` and every other input travel in the request input of
      the worker (``SPEC_OLK_WORKER``) as JSON; the body is limited to 20000 characters by the tool.
@@ -833,7 +851,8 @@ Outlook Design Specifications
      quoted original and nothing in the sent items; ``packages/pim-outlook-com``
      contains no call that sends a mail and none that deletes a mail or folder.
    * AC-6: Every write operation on an S/MIME mail rejects with
-     ``needsUserInteraction`` without opening the item.
+     ``needsUserInteraction`` without opening the item; ``reveal`` does so too unless
+     ``unlock`` is ``true`` or a window already shows the mail.
    * AC-7: No input value, including the reply text, appears in the script text.
    * AC-8: On a non-Windows platform, and with ``background: true`` and no
      running Outlook, every write operation rejects with ``unavailable``.

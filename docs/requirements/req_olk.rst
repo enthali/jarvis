@@ -144,9 +144,10 @@ Outlook Requirements
      conversation support, SHALL keep only mails lying in the scope set, SHALL
      report a mail of a conversation without Outlook conversation support as a
      thread of that mail alone, and SHALL NOT open a certificate-protected mail
-     (message class ``IPM.Note.SMIME``): the mail is listed with status
+     (message class ``IPM.Note.SMIME``) that no Outlook window shows (the rule of
+     ``REQ_OLK_MAILREAD`` AC-6): the mail is listed with status
      ``needsUserInteraction`` and a ``ref`` given as input is answered with
-     ``needsUserInteraction``.
+     ``needsUserInteraction``; a mail that a window shows is read like any other.
    * AC-6: Neither operation SHALL change the unread state or any other state of a
      mail, folder or store, and SHALL contain no call that sends, moves, deletes
      or displays a mail.
@@ -291,9 +292,13 @@ Outlook Requirements
      operation of the facet SHALL change any other state of a mail, folder, or
      store.
    * AC-6: A mail whose message class starts with ``IPM.Note.SMIME`` SHALL be
-     recognized before the mail item is opened; ``listMessages`` reports it with
-     status ``needsUserInteraction`` and ``getMessage`` fails with
-     ``needsUserInteraction``, and no PIN dialog SHALL be triggered.
+     recognized before the mail item is opened. While no Outlook window of the
+     User shows it, ``listMessages`` reports it with status ``needsUserInteraction``
+     and ``getMessage`` fails with ``needsUserInteraction``. Once the User has
+     unlocked it, that is, an Outlook window currently shows it, both SHALL read it
+     like any other mail. No read operation SHALL trigger a PIN or unlock dialog,
+     and a read that fails on a mail believed to be unlocked SHALL end as
+     ``needsUserInteraction``.
    * AC-7: Senders and recipients SHALL be resolved to a display name and an
      SMTP address, including Exchange-internal addresses; timestamps SHALL be
      ISO-8601 with the local offset; a completed follow-up flag SHALL be
@@ -407,7 +412,8 @@ Outlook Requirements
      ``REQ_OLK_MAILREAD`` AC-3 and AC-4 and SHALL check the message class of
      the mail before opening it; a mail whose message class starts with
      ``IPM.Note.SMIME`` SHALL fail with ``needsUserInteraction`` without being
-     opened, so that no PIN dialog appears.
+     opened, so that no PIN dialog appears. ``reveal`` is the one exception
+     (AC-8).
    * AC-2: A property change SHALL be made on a freshly opened item of the
      mail, saved, and the item SHALL be closed discarding further changes so
      that a cached Exchange mailbox flushes the change; the provider SHALL then
@@ -438,7 +444,11 @@ Outlook Requirements
      SHALL contain no call that sends a mail and no call that deletes a mail or
      folder.
    * AC-8: ``reveal`` SHALL open the mail or draft in an Outlook window, starting
-     Outlook as in ``REQ_OLK_MAILREAD`` AC-4.
+     Outlook as in ``REQ_OLK_MAILREAD`` AC-4. For a certificate-protected mail that
+     no window shows it SHALL fail with ``needsUserInteraction`` without opening it,
+     unless ``unlock`` is ``true``: then it SHALL open the mail so that Outlook asks
+     the User for the unlock or PIN itself. No other operation SHALL open such a
+     mail, and no PIN SHALL pass through Jarvis.
    * AC-9: Every input value, including the reply text, SHALL reach the
      PowerShell script as data and SHALL NOT be concatenated into the script
      text (``REQ_OLK_MAILREAD`` AC-10); calls are made through the worker of

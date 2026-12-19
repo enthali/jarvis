@@ -56,7 +56,7 @@ The default walkthrough of open mail, neutral in language. Use it when no overla
 | `assignScope` | Move a mail into the folder of an Actor | `ref`, `scope` (Actor name, never `@Inbox` or another `@` scope) (both required) |
 | `ensureScope` | Create the folder of an Actor when missing | `scope` (required), `provider`, `account`, `dryRun` |
 | `createReplyDraft` | Prepare a reply as a saved draft | `ref`, `body` (1 to 20000 characters) (required), `replyAll` |
-| `reveal` | Show a mail or draft to the User | `ref` (required) |
+| `reveal` | Show a mail or draft to the User | `ref` (required), `unlock` (optional boolean, default false) |
 | `saveAttachment` | Save one attachment of a mail to a local file | `ref`, `attachmentId` (both required), `directory` |
 | `search` | Find mails by subject or sender, also in sent mail | at least one of `query`, `subject`, `sender`, `since`, `until`; `provider`, `account`, `scope`, `limit` |
 | `thread` | Read a whole conversation, including sent replies | `ref` or `conversationId` (exactly one), `provider`, `account` (only with `conversationId`), `limit` |
@@ -107,7 +107,7 @@ Any other `action` and any parameter that does not belong to the requested actio
 - `flag` is `none`, `open` or `complete`; only `open` is pending. `dueDate` is an ISO date or `null`.
 - `list` returns at most 10 recipients each in `to` and `cc`; `recipientsTruncated` is true when it cut one. `get` returns all recipients.
 - `preview` is plain text of at most 300 characters; only `get` returns the full plain-text `body`.
-- `status` is `ok` or `needsUserInteraction`. A certificate-protected mail has `needsUserInteraction` and no preview: tell the User that it needs their action in the mail application, and do not retry.
+- `status` is `ok` or `needsUserInteraction`. A certificate-protected mail that the User has not unlocked has `needsUserInteraction` and no preview: do not retry. Tell the User to open it in the mail application (then `get` reads it like any other mail while it stays open there), or, only when the User wants that mail opened, call `reveal` with `unlock: true` so that the mail application asks the User for the unlock or PIN, and `get` it again afterwards. Never use `unlock` otherwise; you never see or handle a PIN.
 
 ### Attachments
 
@@ -134,7 +134,7 @@ A failed request returns an `error` (or an `errors` entry) with a `code` and a s
 | `notFound` | The provider, account or attachment is unknown (for a `ref`, the `account` is unknown): run `accounts` (or `get` for attachment ids) and use an id from it. |
 | `unavailable` | The mail application is missing or not reachable: tell the User; retry once later at most. |
 | `timeout` | The mail application did not answer in time: narrow the query (`scope`, `since`, smaller `limit`) and try again once. |
-| `needsUserInteraction` | A certificate-protected mail needs the User: report it, do not retry. |
+| `needsUserInteraction` | A certificate-protected mail is locked: report it, do not retry; see Items for how the User unlocks it. |
 | `unsupported` | The provider does not offer this operation, or refuses the target (for example `@Inbox`): report it. |
 
 When no mail provider is registered, the tool says so: ask the User to install and enable a Jarvis PIM provider extension.

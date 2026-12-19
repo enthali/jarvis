@@ -25,7 +25,7 @@ const ACTION_PARAMETERS: Record<string, readonly string[]> = {
     assignScope: ['ref', 'scope'],
     ensureScope: ['scope', 'provider', 'account', 'dryRun'],
     createReplyDraft: ['ref', 'body', 'replyAll'],
-    reveal: ['ref'],
+    reveal: ['ref', 'unlock'],
     saveAttachment: ['ref', 'attachmentId', 'directory'],
     search: ['provider', 'account', 'scope', 'query', 'subject', 'sender', 'since', 'until', 'limit'],
     thread: ['ref', 'conversationId', 'provider', 'account', 'limit'],
@@ -187,9 +187,11 @@ function requireDefined<T>(value: T | undefined, key: string, action: string): T
 function parseWrite(action: string, input: Record<string, unknown>): {
     ref?: ItemRef; read?: boolean; flag?: MailFlagChange; scope?: string;
     body?: string; replyAll?: boolean; provider?: string; account?: string; dryRun?: boolean;
-    attachmentId?: string; directory?: string;
+    attachmentId?: string; directory?: string; unlock?: boolean;
 } {
     switch (action) {
+        case 'reveal':
+            return { ref: parseRef(input.ref, action), unlock: requireBoolean(input, 'unlock') };
         case 'saveAttachment':
             return {
                 ref: parseRef(input.ref, action),
@@ -339,7 +341,7 @@ async function runWrite(
             case 'createReplyDraft':
                 return { item: await mail.createReplyDraft!(params.ref!, { body: params.body!, ...(params.replyAll !== undefined && { replyAll: params.replyAll }) }) };
             case 'reveal':
-                await mail.reveal!(params.ref!);
+                await mail.reveal!(params.ref!, { unlock: params.unlock === true });
                 return { revealed: true };
             case 'saveAttachment': {
                 const saved = await mail.saveAttachment!(params.ref!, {

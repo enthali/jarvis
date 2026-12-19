@@ -115,6 +115,8 @@ export interface EnsureScopeResult {
     created: boolean;    // the call created it; always false with dryRun
 }
 export interface ReplyDraftParams { body: string; replyAll?: boolean }
+/** `unlock`: let the mail application ask the User for the unlock or PIN of a locked certificate-protected mail (default false). */
+export interface RevealParams { unlock?: boolean }
 
 export interface MailFacet {
     listMessages(query: MailQuery, options?: CallOptions): Promise<MailSummary[]>;
@@ -127,7 +129,7 @@ export interface MailFacet {
     assignScope?(ref: ItemRef, scope: string, options?: CallOptions): Promise<MailSummary>;
     ensureScope?(scope: string, params?: EnsureScopeParams, options?: CallOptions): Promise<EnsureScopeResult>;
     createReplyDraft?(ref: ItemRef, params: ReplyDraftParams, options?: CallOptions): Promise<MailSummary>;
-    reveal?(ref: ItemRef, options?: CallOptions): Promise<void>;
+    reveal?(ref: ItemRef, params?: RevealParams, options?: CallOptions): Promise<void>;
     saveAttachment?(ref: ItemRef, params: SaveAttachmentParams, options?: CallOptions): Promise<SavedAttachment>;
         // optional, read-only (SPEC_PIM_MAILDISCOVER)
         searchMessages?(query: MailSearchQuery, options?: CallOptions): Promise<MailSummary[]>;
