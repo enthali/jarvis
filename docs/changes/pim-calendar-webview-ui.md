@@ -1,6 +1,6 @@
 # Change Contract: pim-calendar-webview-ui
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -44,8 +44,8 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew1 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew1 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -64,7 +64,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ dafac46f |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ d9df02c7 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User against the prototype oracle. | User | checked @ 0cdd1947 |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 44998041 |
 
 ## Records
 
@@ -152,6 +152,7 @@ Impact query: `get_need_links.py <ID> --direction both --depth 2 --flat --no-bui
 | Quality (K146 revision) | MECE (`same-document`) & Trace (`both`, depth 2) on all 9 revision Needs (`US_PIM_CALENDARVIEW`, `REQ_PIM_CALENDARVIEW`, `SPEC_PIM_CALENDARVIEW`, `SPEC_PIM_CALENDARLAYOUT`, `REQ_PIM_CALENDAR`, `SPEC_PIM_CALENDAR`, `REQ_OLK_CALENDAR`, `SPEC_OLK_CALENDAR`, and the calendar-view journey AC); delta review (`09f8ed1b..e5c76536`); `npx vitest run src/tests/pim-calendar-layout.test.ts src/tests/pim-calendar-view.test.ts src/tests/pim-mail-read-requirements.test.ts`; `npx tsc -p packages/pim/webview --noEmit`; `npm run lint`; `python scripts/check_contract_needs.py --contract docs/changes/pim-calendar-webview-ui.md --base development` | 0 MECE findings, 0 Trace findings, 0 unresolved targets, semantic review consistent (limits: `semantic-content-review-required`, `structured-coverage-data-unavailable`); 3 test files, 53 passed; webview `tsc` clean; lint clean (0 warnings); Needs check exits 1 only for expected AC-6 (`US_PIM_CALENDARVIEW`, User Validation open). Partial: live EDH panel walkthrough not run (User Validation); T3-2 Month 500-item limit open as Architect/User decision. | e5c76536 |
 | User (K146 revision) | Live EDH validation of `US_PIM_CALENDARVIEW` against `actor-context/jarvis/Lab/Research/calendar-prototype/index.html` (`f4dd8acf`) | rejected (changes requested): prefers prototype look & feel — Detail view arrangement, Categories/Actors pulldowns missing `None` button, view selector should match prototype; route to Developer, waiting on User (e.g. target screenshot) first. | f4dd8acf |
 | Quality (UI polish) | Round 4 delta review (`137288b3..c7aa187e` / `75e18e4e`); DOM/CSP grep (`webview/calendar.ts`); `npx vitest run src/tests/pim-calendar-layout.test.ts src/tests/pim-calendar-view.test.ts`; `npx tsc -p packages/pim/webview --noEmit`; `npm run lint`; `python scripts/check_contract_needs.py --contract docs/changes/pim-calendar-webview-ui.md --base development` | `75e18e4e` touches only `webview/calendar.{ts,css}` (zero `innerHTML`/`outerHTML`/`eval`/remote URLs); 2 test files, 19 passed; webview `tsc` clean; lint clean (0 warnings); Needs check exits 1 only for expected AC-6 (`US_PIM_CALENDARVIEW`, User Validation open). | c7aa187e |
+| Project Manager | `check_contract_needs.py` (exit 0), squash-merge `feature/pim-calendar-webview-ui` into `development` (`44998041`), `contract_stats.py` (`.syspilot/stats/pim-calendar-webview-ui-stat.md`), push `origin/development`, detach `Crew1` onto `development`, release locks | Pass | 44998041 |
 
 ### Findings & Final Approval
 
