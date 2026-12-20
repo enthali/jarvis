@@ -86,6 +86,63 @@ Explorer Design Specifications
    * AC-2: A tree view added later also sets ``showCollapseAll: true``.
 
 
+.. spec:: Tree View Manual Refresh Buttons and Invariant Guard
+   :id: SPEC_EXP_TREEREFRESH
+   :status: implemented
+   :details: REQ_EXP_TREEREFRESH
+   :links: SPEC_EXP_COLLAPSEALL; SPEC_ACTOR_TREE; SPEC_AUT_HEARTBEATPROVIDER; SPEC_PIM_CATVIEW; SPEC_MSG_REMINDERSVIEW
+
+   **Description:**
+   Mirrors ``SPEC_EXP_COLLAPSEALL`` as the single cross-package convention for
+   manual refresh buttons in Jarvis tree views.
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 20 26 24 30
+
+      * - View ID
+        - Refresh command
+        - Package
+        - Status / note
+      * - ``jarvisActors``
+        - ``jarvis.rescan``
+        - ``packages/core``
+        - ``view/title`` ``navigation@2`` (present)
+      * - ``jarvisHeartbeat``
+        - ``jarvis.refreshHeartbeat``
+        - ``packages/core``
+        - ``view/title`` ``navigation@1`` (present)
+      * - ``jarvisCategories``
+        - ``jarvis.refreshCategories``
+        - ``packages/pim``
+        - Add ``view/title`` entry (``when: "view == jarvisCategories"``, ``group: "navigation"``)
+      * - ``jarvisTasks``
+        - ``jarvis.refreshTasks``
+        - ``packages/pim``
+        - Add ``view/title`` entry (``when: "view == jarvisTasks"``, ``group: "navigation"``); view itself is not declared yet (K128)
+      * - ``jarvisReminders``
+        - *(none)*
+        - ``packages/core``
+        - Live-updated via ``AhpAutomationsPort.onChanged``; no manual refresh command required
+
+   **Invariant test** (``src/tests/refresh-command-menu-invariant.test.ts``):
+   Reads every package manifest (``package.json`` and ``packages/*/package.json``)
+   and asserts that every contributed command whose name matches ``/\.refresh/i``
+   (or ``refresh*``) and has a ``commandPalette`` entry with ``when === "false"``
+   also appears in ``contributes.menus["view/title"]`` or
+   ``contributes.menus["editor/title"]`` of the same manifest.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``packages/pim/package.json`` declares ``view/title`` entries for
+     ``jarvis.refreshCategories`` (``view == jarvisCategories``) and
+     ``jarvis.refreshTasks`` (``view == jarvisTasks``), both in group
+     ``navigation``.
+   * AC-2: The invariant test scans all workspace manifests and fails if any
+     hidden ``refresh*`` command lacks a ``view/title`` or ``editor/title``
+     menu entry.
+
+
 .. spec:: Open Actor Chat on Heartbeat Click
    :id: SPEC_EXP_HEARTBEAT_OPENFILE
    :status: implemented

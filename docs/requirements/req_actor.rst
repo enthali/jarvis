@@ -130,7 +130,7 @@ Actor Requirements
    :status: implemented
    :priority: mandatory
    :implements: US_ACTOR_TREE; US_EXP_SIDEBAR
-   :links: REQ_ACTOR_SCHEMA; REQ_EXP_REACTIVECACHE; REQ_CFG_SCANINTERVAL; REQ_CFG_FOLDERPATHS
+   :links: REQ_ACTOR_SCHEMA; REQ_EXP_REACTIVECACHE; REQ_CFG_SCANINTERVAL; REQ_CFG_FOLDERPATHS; REQ_EXP_TREEREFRESH
 
    **Description:**
    A TreeView SHALL display the Actors found in direct child folders of

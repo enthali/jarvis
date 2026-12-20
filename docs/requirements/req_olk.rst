@@ -6,19 +6,23 @@ Outlook Requirements
    :status: implemented
    :priority: mandatory
    :implements: US_PIM_CATEGORIES
-   :links: REQ_PIM_PROVIDER
+   :links: REQ_PIM_PROVIDER; REQ_OLK_WORKER
 
    **Description:**
    The extension SHALL provide an ``OutlookCategoryProvider`` that reads and
-   writes Outlook categories via COM automation on Windows using PowerShell.
+   writes Outlook categories via COM automation on Windows through the shared
+   persistent PowerShell ``ComWorker`` (``REQ_OLK_WORKER``).
 
    **Acceptance Criteria:**
 
    * AC-1: The provider SHALL implement the ``categories`` facet of the Outlook
      provider registration (provider ``id: "outlook"``, the source tag of its
      categories)
-   * AC-2: COM calls SHALL be made via ``child_process.execFile`` executing
-     PowerShell scripts — no native Node.js COM binding
+   * AC-2: COM calls SHALL be executed through the shared persistent
+     ``ComWorker`` (``REQ_OLK_WORKER``) instead of one-shot
+     ``child_process.execFile('powershell')`` calls with a 10 s timeout — no
+     native Node.js COM binding; every input value SHALL be passed as JSON in
+     ``$in``, never concatenated into script text
    * AC-3: The provider SHALL be stateless — it only performs COM calls and
      does not cache results
    * AC-4: The provider SHALL only function on Windows with Outlook Classic

@@ -156,7 +156,7 @@ Automation Requirements
    :status: implemented
    :priority: optional
    :implements: US_AUT_HEARTBEAT; US_AUT_HEARTBEATTREE
-   :links: REQ_COM_AUTOMATIONS; REQ_EXP_TREEVIEW
+   :links: REQ_COM_AUTOMATIONS; REQ_EXP_TREEVIEW; REQ_EXP_TREEREFRESH
 
    **Description:**
    A top-level ``jarvisHeartbeat`` ("Heartbeat") sidebar view SHALL display all

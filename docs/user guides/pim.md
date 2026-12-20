@@ -6,7 +6,7 @@ Jarvis PIM (`enthali.jarvis-pim`) is the provider-agnostic Personal Information 
 
 ## Categories
 
-A **Categories** view in the Jarvis sidebar appears automatically whenever at least one category provider is registered through `JarvisPimApi`.
+A **Categories** view in the Jarvis sidebar appears automatically whenever at least one category provider is registered through `JarvisPimApi`. The refresh icon in the view's title bar reloads the categories from the provider.
 
 With **Jarvis PIM Outlook COM** (`enthali.jarvis-pim-outlook-com`), categories are off by default. To use them, set both `jarvis.outlook.enabled` and `jarvis.outlook.categories.enabled` to `true`. Toggling either setting registers or removes the Outlook category provider immediately without reloading the window. The former setting `jarvis.pim.showCategories` no longer exists and is not migrated; if you had it on, set `jarvis.outlook.categories.enabled` to `true`.
 

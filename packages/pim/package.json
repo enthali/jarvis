@@ -120,6 +120,18 @@
           "when": "false"
         }
       ],
+      "view/title": [
+        {
+          "command": "jarvis.refreshCategories",
+          "when": "view == jarvisCategories",
+          "group": "navigation"
+        },
+        {
+          "command": "jarvis.refreshTasks",
+          "when": "view == jarvisTasks",
+          "group": "navigation"
+        }
+      ],
       "view/item/context": [
         {
           "command": "jarvis.renameCategory",

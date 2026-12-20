@@ -5,24 +5,29 @@ Outlook Design Specifications
    :id: SPEC_OLK_COMBRIDGE
    :status: implemented
    :details: REQ_OLK_COMBRIDGE
-   :links: SPEC_PIM_IFACE
+   :links: SPEC_PIM_IFACE; SPEC_OLK_WORKER
 
    **Description:**
    File ``packages/pim-outlook-com/src/OutlookCategoryProvider.ts`` implements
-   ``ICategoryProvider`` using PowerShell COM automation.
+   ``CategoryFacet`` (``ICategoryProvider``) using the shared persistent
+   PowerShell ``ComWorker`` (``SPEC_OLK_WORKER``).
 
    **COM execution pattern:**
 
-   All COM calls use
-   ``child_process.execFile('powershell', ['-NoProfile', '-Command', script])``
-   with a timeout of 10 000 ms. The provider holds a reference to the shared
-   ``LogOutputChannel`` for error reporting.
+   ``OutlookCategoryProvider`` receives the provider's shared ``ComWorker`` and
+   ``Log`` from ``OutlookProvider.ts`` (``new OutlookCategoryProvider(log,
+   worker)``). All COM calls invoke ``worker.request(script, input)``, which
+   reuses the worker's kept ``$ol`` session, applies ``ComWorker``'s dynamic
+   timeouts (30 s attach / 60 s start / 60 s background) instead of a fixed
+   10 s one-shot process timeout, and serializes all arguments as JSON in
+   ``$in`` (no string interpolation into script text).
 
    **getCategories() PowerShell script:**
 
+   Uses ``$ol`` provided by ``WORKER_SCRIPT`` and returns compressed JSON:
+
    .. code-block:: powershell
 
-      $ol = New-Object -ComObject Outlook.Application
       $ns = $ol.GetNamespace('MAPI')
       $cats = $ns.Categories
       $result = @()
@@ -33,66 +38,62 @@ Outlook Design Specifications
               Color = [int]$c.Color
           }
       }
-      $result | ConvertTo-Json -Compress
+      if ($result.Count -eq 0) { '[]' } else { $result | ConvertTo-Json -Compress }
 
    Output is parsed as ``JSON.parse()``; each entry gets ``source: "outlook"``
-   and ``id`` (set to the COM ``CategoryID``) appended. An empty ``$result``
-   (no categories) produces ``null`` from ``ConvertTo-Json`` — the parser
-   treats ``null`` as ``[]``.
+   and ``id`` (set to the COM ``CategoryID``) appended. Empty or ``null``
+   output is treated as ``[]``.
 
    **setCategory() PowerShell script:**
 
+   Inputs arrive in ``$in`` (``{ name, color }``):
+
    .. code-block:: powershell
 
-      $ol = New-Object -ComObject Outlook.Application
       $ns = $ol.GetNamespace('MAPI')
-      $existing = $ns.Categories | Where-Object { $_.Name -eq '{{name}}' }
+      $name = [string]$in.name
+      $color = [int]$in.color
+      $existing = $ns.Categories | Where-Object { $_.Name -eq $name }
       if ($existing) {
-          $existing.Color = {{color}}
+          $existing.Color = $color
       } else {
-          $ns.Categories.Add('{{name}}', {{color}})
+          $null = $ns.Categories.Add($name, $color)
       }
-
-   Template placeholders ``{{name}}`` and ``{{color}}`` are replaced before
-   execution. The ``name`` parameter is sanitized by escaping single quotes
-   (``'`` → ``''``) to prevent PowerShell injection.
 
    **deleteCategory() PowerShell script:**
 
-   The ``nameOrId`` parameter is either a ``CategoryID`` (when ``id`` was
-   provided by the caller) or a category name (fallback). The script tries
-   ``CategoryID`` match first, then falls back to name.
+   Inputs arrive in ``$in`` (``{ nameOrId }``). Matches ``CategoryID`` first,
+   then ``Name``:
 
    .. code-block:: powershell
 
-      $ol = New-Object -ComObject Outlook.Application
       $ns = $ol.GetNamespace('MAPI')
+      $key = [string]$in.nameOrId
       $cat = $ns.Categories | Where-Object {
-          $_.CategoryID -eq '{{nameOrId}}' -or $_.Name -eq '{{nameOrId}}'
+          $_.CategoryID -eq $key -or $_.Name -eq $key
       } | Select-Object -First 1
       if ($cat) { $ns.Categories.Remove($cat.CategoryID) }
 
    **renameCategory() PowerShell script:**
 
-   The ``oldNameOrId`` parameter is either a ``CategoryID`` (when ``id`` was
-   provided by the caller) or a category name (fallback).
+   Inputs arrive in ``$in`` (``{ oldNameOrId, newName }``):
 
    .. code-block:: powershell
 
-      $ol = New-Object -ComObject Outlook.Application
       $ns = $ol.GetNamespace('MAPI')
+      $oldKey = [string]$in.oldNameOrId
+      $newName = [string]$in.newName
       $cat = $ns.Categories | Where-Object {
-          $_.CategoryID -eq '{{oldNameOrId}}' -or $_.Name -eq '{{oldNameOrId}}'
+          $_.CategoryID -eq $oldKey -or $_.Name -eq $oldKey
       } | Select-Object -First 1
       if ($cat) {
           $color = [int]$cat.Color
           $ns.Categories.Remove($cat.CategoryID)
-          $ns.Categories.Add('{{newName}}', $color)
+          $null = $ns.Categories.Add($newName, $color)
       }
 
    The implementation deletes the old category and re-creates it with the new
-   name, preserving the original colour value. Both ``{{oldNameOrId}}`` and
-   ``{{newName}}`` are sanitized by escaping single quotes (``'`` → ``''``).
+   name, preserving the original colour value.
 
    **Colour heuristic** (applied during ``setCategory`` when ``color`` is 0):
 
@@ -108,12 +109,12 @@ Outlook Design Specifications
 
    **Error handling:**
 
-   * Non-zero exit code → log error via ``log.error('[Outlook] ...')``, reject
-     Promise
-   * Timeout (10 s) → log timeout error, reject Promise
+   * Worker errors / timeout → propagated as ``PimError`` per
+     ``SPEC_OLK_WORKER`` (logged via ``log.warn`` / ``log.error``; worker kills
+     and respawns on next request)
    * Non-Windows platform (``process.platform !== 'win32'``) →
      ``getCategories()`` returns ``[]``; ``setCategory()`` / ``deleteCategory()``
-     reject with ``"Windows + Outlook Classic required"``
+     / ``renameCategory()`` reject with ``"Windows + Outlook Classic required"``
 
 
 .. spec:: Outlook Settings and Dynamic Provider Registration

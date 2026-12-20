@@ -269,7 +269,7 @@ PIM Requirements
    :status: implemented
    :priority: optional
    :implements: US_PIM_CATVIEW
-   :links: REQ_PIM_SERVICE; REQ_PIM_API; REQ_EXP_TREEVIEW
+   :links: REQ_PIM_SERVICE; REQ_PIM_API; REQ_EXP_TREEVIEW; REQ_EXP_TREEREFRESH
 
    **Description:**
    The extension SHALL provide a "Categories" tree view in the Jarvis sidebar
