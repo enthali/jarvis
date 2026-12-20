@@ -1,6 +1,6 @@
 # Change Contract: outlook-category-folder-scope-sync
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -28,8 +28,8 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew1 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew1 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -48,7 +48,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ bb24469a |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 631d4d9b |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | open |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ c26ebffa (USER REVIEW REQUIRED) |
 
 ## Records
 
@@ -107,6 +107,7 @@ Impact query: `get_need_links.py <ID> --direction both --depth 2 --flat --no-bui
 | Technical Writer | Swept pim.md, package READMEs, root README for folder/category/scope wording; `npx vitest run src/tests/extension-readiness-disclosure.test.ts`; `docs\build.ps1 -Clean` | Guide section, two settings rows, README line updated; 7 tests passed; build exit 0. | bb24469a |
 | Tester | Live `hw-outlook-com` probe of the built `OutlookMailFacet` in categories-only and both modes (marker draft, probe scopes `TESTER-CAT-PROBE*`, one real Inbox mail restored afterwards): `ensureScope` dryRun exists false/created false, real created true, repeat exists true/created false; comma and semicolon names `unsupported`; `listScopes` shows the new scope once; `assignScope` on an Inbox mail wrote exactly `Jarvis: TESTER-CAT-PROBE` (repeat idempotent), the mail then appears in `list`/`search` of that scope (DASL Keywords works) and no longer in `@Inbox`; both modes: `assignScope` of a draft set the category and moved it into the new folder, a repeat with the old ref gave `staleRef`. Master category list identical before and after cleanup (21 entries, no personal category touched); probe drafts, folder and categories removed, the real mail's Categories restored to empty; an empty `TESTER-CAT-PROBE2` folder remains in Deleted Items (Outlook refused `Delete`). `npm run build` -> FAILS: `packages/pim-outlook-com/src/OutlookScopeSync.ts(393,38): TS2339 Property 'info' does not exist on type 'Log'`. `npm run lint` clean; `npx vitest run --testTimeout=60000 --maxWorkers=2` 113 files, 1866 passed, 3 skipped; needs check only AC-4/AC-6 of the User-owned journey (expected unattended). Observations: listing 200 Inbox mails in categories mode took 13 s (folders-mode baseline not measured); `assignScope` in categories mode labels a Drafts mail although `list` never shows it. Not verified: background sync pass itself (chunking, dirty restart, 2-category mail), cached-mode save, non-default list separator, Exchange `NOT LIKE` for `@Inbox` over a large mailbox, `useFolders`-only default against a real mailbox after the change. | bb24469a |
 | Quality | MECE (`same-document`) & Trace (`both`, depth 2) on all 18 changed Needs (`US_PIM_MAILSCOPE`, `REQ_OLK_SCOPEMODE`, `REQ_OLK_SCOPESYNC`, `SPEC_OLK_SCOPEMODE`, `SPEC_OLK_SCOPESYNC`, `US_ACTOR_MAIL`, `REQ_ACTOR_MAIL`, `REQ_OLK_MAILREAD`, `REQ_OLK_MAILDISCOVER`, `REQ_OLK_MAILWRITE`, `REQ_PIM_MAILWRITE`, `SPEC_OLK_SETTINGS`, `SPEC_OLK_ACTORMAIL`, `SPEC_OLK_MAILREAD`, `SPEC_OLK_MAILDISCOVER`, `SPEC_OLK_MAILWRITE`, `SPEC_PIM_MAILWRITE`, and the new mail-scope journey AC); branch diff review (`development..4d7c5541`); `npm run build`; `npm run lint`; `npx vitest run src/tests/outlook-scope-sync.test.ts src/tests/pim-categories-default.test.ts src/tests/outlook-com-display-name-requirements.test.ts`; `python scripts/check_contract_needs.py --contract docs/changes/outlook-category-folder-scope-sync.md --base development` | 0 MECE findings, 0 Trace findings, 0 unresolved targets, semantic review consistent (limits: `semantic-content-review-required`, `structured-coverage-data-unavailable`, `no-comparable-peers-discovered` on AC); `npm run build` exit 0; lint clean (0 warnings); 3 test files, 21 passed; Needs check exits 1 only for expected unattended AC-6 (`US_ACTOR_MAIL`, `US_PIM_MAILSCOPE`). Partial: background sync pass, cached-mode save, non-default list separator, and full manual journey not run live. | 4d7c5541 |
+| Project Manager | `unattended` integration per User 2026-12-20 09:22 authorization: squash-merge `feature/outlook-category-folder-scope-sync` into `development` (`c26ebffa`), `contract_stats.py` (`.syspilot/stats/outlook-category-folder-scope-sync-stat.md`), push `origin/development`, detach `Crew1` onto `development`, release locks | Pass (`USER REVIEW REQUIRED`: User Validation open + DDR `Jarvis: <scope>` category prefix) | c26ebffa |
 
 ### Findings & Final Approval
 
