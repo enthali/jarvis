@@ -152,7 +152,9 @@ def evaluate(
     """
     if prefixes is None:
         prefixes = load_prefixes(Path(__file__).resolve().parent.parent / ONTOLOGY)
-    validated = re.fullmatch(r"checked @ [0-9a-fA-F]+", parse_goals(contract).strip()) is not None
+    goal_status = parse_goals(contract).strip()
+    waived = re.fullmatch(r"n/a(?:\s*\([^()]*[^()\s][^()]*\))?", goal_status, re.IGNORECASE) is not None
+    validated = re.fullmatch(r"checked @ [0-9a-fA-F]+", goal_status) is not None
     executed, user_named, accepted = parse_verification(contract)
     violations: list[str] = []
 
@@ -169,7 +171,7 @@ def evaluate(
                 f"{need_id}: REQ_REL_NEEDSCHECK AC-3: status '{status}' is not "
                 "approved or verified"
             )
-        if need_type == "story" and need_id not in user_named:
+        if need_type == "story" and not waived and need_id not in user_named:
             violations.append(
                 f"{need_id}: REQ_REL_NEEDSCHECK AC-4: not named in a Verification row "
                 "owned by the User"
@@ -186,7 +188,7 @@ def evaluate(
                     f"{need_id}: REQ_REL_NEEDSCHECK AC-5: status is '{status}' but the "
                     f"Contract {where}, so '{expected}' is required"
                 )
-        if need_type in ("story", "ac") and need_id in user_named:
+        if need_type in ("story", "ac") and not waived and need_id in user_named:
             if need_id not in accepted:
                 violations.append(
                     f"{need_id}: REQ_REL_NEEDSCHECK AC-6: no User-owned Verification row "

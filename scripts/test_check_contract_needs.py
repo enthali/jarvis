@@ -205,5 +205,40 @@ class ExitCode(unittest.TestCase):
         self.assertEqual(run_cli({}, {}, "## User Validation\n"), 2)
 
 
+class UserValidationWaiver(unittest.TestCase):
+    """REQ_REL_NEEDSCHECK AC-11 / SPEC_REL_NEEDSCHECK AC-5"""
+
+    def test_explicit_na_waives_ac4_and_ac6_even_with_rejected_user_row(self):
+        head = {"US_A": need("story", "implemented")}
+        for status in ("n/a", "N/A", "n/a (not requested; validated before Release)"):
+            with self.subTest(status=status):
+                self.assertEqual(check.evaluate({}, head, contract(validation=status)), [])
+                rejected = contract(validation=status, named=["US_A"]).replace("| accepted |", "| rejected |")
+                self.assertEqual(check.evaluate({}, head, rejected), [])
+        self.assertEqual(run_cli({}, head, contract(validation="n/a (not requested)")), 0)
+
+    def test_non_waiver_statuses_keep_ac4_in_force(self):
+        head = {"US_A": need("story", "implemented")}
+        for status in ("open", "rejected", "checked-later", "", "n/a-ish", "n/a later", "open / n/a", "n/a ()"):
+            with self.subTest(status=status):
+                lines = check.evaluate({}, head, contract(validation=status))
+                self.assertTrue(any("AC-4" in l for l in lines), f"{status!r}: {lines}")
+        missing = "## Goals\n\n| Goal | Owner | Status |\n|---|---|---|\n| **Implementation** | Developer | done @ abc |\n\n### Verification\n"
+        self.assertTrue(any("AC-4" in l for l in check.evaluate({}, head, missing)))
+        self.assertEqual(run_cli({}, head, contract(validation="n/a later")), 1)
+
+    def test_waiver_does_not_suppress_ac3_ac5_or_ac9(self):
+        head = {
+            "US_A": need("story", "approved"),
+            "AC_B": need("ac", "verified"),
+        }
+        lines = check.evaluate({}, head, contract(validation="n/a (local trial)", impact="REQ_MISSING"))
+        rules = {l.split(": ")[1] for l in lines}
+        self.assertTrue(any("AC-3" in r for r in rules))
+        self.assertTrue(any("AC-5" in r for r in rules))
+        self.assertTrue(any("AC-9" in r for r in rules))
+        self.assertFalse(any("AC-4" in r or "AC-6" in r for r in rules))
+
+
 if __name__ == "__main__":
     unittest.main()

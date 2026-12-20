@@ -36,9 +36,12 @@ class UserValidationGoal(unittest.TestCase):
         self.assertEqual(violations(contract("checked @ 1a2b3c4")), [])
 
     def test_other_statuses_are_reported(self):
-        for status in ("open", "done @ abc", "reopened", "n/a (reason)", "not checked", "checked-later", "checked"):
+        for status in ("open", "done @ abc", "reopened", "not checked", "checked-later", "checked", "n/a later", "open / n/a", "n/a ())", "n/a (()", "n/a ( ))", "n/a (x))"):
             with self.subTest(status=status):
                 self.assertEqual(len(violations(contract(status))), 1, status)
+
+    def test_explicit_na_waives_goal_check(self):
+        self.assertEqual(violations(contract("n/a (reason)")), [])
 
 
 class UserOutcome(unittest.TestCase):

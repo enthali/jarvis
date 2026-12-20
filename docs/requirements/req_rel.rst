@@ -775,7 +775,8 @@ Release Requirements
      ``approved`` or ``verified``: an ``ac`` is defined before it is run, so
      ``approved`` is a complete state for a criterion the Contract does not execute.
    * AC-4: Every changed ``story`` is named in a Verification row owned by the User, which
-     is the User's validation recorded in the Contract.
+     is the User's validation recorded in the Contract, unless the ``User Validation`` goal
+     is explicitly waived (AC-11).
    * AC-5: A changed ``ac`` has the status ``verified`` if it is named in any row of the
      Contract's ``### Verification`` record, and ``approved`` otherwise. Naming an ``ac``
      states that the Contract executed it; ``verified`` records that the result is on file.
@@ -783,7 +784,10 @@ Release Requirements
      User, the Outcome of that row opens with ``accepted`` and the ``User Validation`` goal
      of the Goals table has the status ``checked @ <sha>``. Any other outcome or status,
      such as ``rejected``, ``open`` or ``checked-later``, does not satisfy this criterion.
-   * AC-7: The check exits with 0 when AC-3 to AC-6 and AC-9 hold. Otherwise it exits 1 and
+     When the ``User Validation`` goal is explicitly waived (AC-11), this criterion is not
+     applied.
+   * AC-7: The check exits with 0 when AC-3 to AC-6 and AC-9 hold (AC-4 and AC-6 are
+     not applied under AC-11). Otherwise it exits 1 and
      names each violating Need ID with the violated criterion.
    * AC-8: The check reads only the repository: the built Needs data of the two commits and
      the Contract file. It starts no network access.
@@ -795,3 +799,9 @@ Release Requirements
      reference that ends in ``*``, such as ``REQ_REL_*``, is not an ID.
    * AC-10: A Contract without a ``## Goals`` table is not checked: the check exits with 2
      and says so. Contracts of the earlier format are not supported.
+   * AC-11: The ``User Validation`` goal is explicitly waived when its status cell is ``n/a``,
+     optionally followed by a reason in parentheses, such as ``n/a (not requested;
+     validated before Release)``. Only then are AC-4 and AC-6 not applied, whatever the
+     Verification rows say. Every other status, ``open``, ``rejected``, ``checked-later``,
+     an empty cell, a missing row, or any other text, leaves AC-4 and AC-6 in force. AC-3,
+     AC-5 and AC-9 apply in every case.

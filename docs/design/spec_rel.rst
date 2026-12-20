@@ -1224,11 +1224,15 @@ Release Design Specifications
       row, and separately those of rows whose ``Owner`` cell is ``User`` and whose
       ``Outcome`` cell opens with ``accepted``. Read the status cell of the ``User
       Validation`` row of the Goals table; it is satisfied when it matches
-      ``checked @ <sha>`` with a hexadecimal SHA, so ``checked-later`` does not count.
+      ``checked @ <sha>`` with a hexadecimal SHA, so ``checked-later`` does not count. It
+      is waived when the whole cell, trimmed and case-insensitive, matches ``n/a`` or
+      ``n/a (<text>)``; text such as ``n/a-ish``, ``n/a later`` or ``open / n/a`` does not.
    5. For each changed Need apply the status rule of its type. A ``story`` must be named in
       an accepted User-owned row. An ``ac`` must be ``verified`` when named in any row and
       ``approved`` otherwise. When a User-owned row names a changed ``story`` or ``ac``,
-      the status of the ``User Validation`` goal must be satisfied.
+      the status of the ``User Validation`` goal must be satisfied. When the goal is waived,
+      the User-owned-row rule for a ``story`` and the accepted-row and goal-status rule are
+      skipped; the status rules of step 5 and step 6 still apply.
    6. Collect from the ``### Impact`` section the upper-case tokens of the form
       ``PREFIX_NAME`` that do not end in ``*``. The accepted prefixes are the ``prefix``
       values of the ``[[needs.types]]`` of the head's ontology file, not the prefixes found
@@ -1247,6 +1251,10 @@ Release Design Specifications
      is not itself reported as a content change.
    * AC-3: The script contains no network call and changes no file of the repository; the
      worktree and build output live in a temporary directory that is removed on exit.
-   * AC-4: A unit test per rule of REQ_REL_NEEDSCHECK AC-3 to AC-10 feeds the script two
+   * AC-4: A unit test per rule of REQ_REL_NEEDSCHECK AC-3 to AC-11 feeds the script two
      small ``needs.json`` fixtures and a Contract fixture and asserts the exit code and the
-     named IDs.
+     named IDs, including AC-11.
+   * AC-5: A waived ``User Validation`` goal (REQ_REL_NEEDSCHECK AC-11) exits 0 for a changed
+     ``story`` without a User-owned row; ``open``, ``rejected``, ``checked-later``, an empty
+     cell, a missing row and ``n/a``-prefixed text such as ``n/a later`` still exit 1 for it;
+     the waiver does not suppress the AC-3, AC-5 or AC-9 violations.
