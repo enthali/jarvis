@@ -232,8 +232,9 @@ Automation Design Specifications
    ``AhpAutomationsPort.list({ kind: 'heartbeat' })`` filtered through
    ``isScheduledHeartbeat`` (excluding transient ``jarvis.runNow === true``
    entries) and subscribing to ``onChanged``. Each ``HeartbeatJobNode`` shows
-   ``entry.title`` as label, target Actor + schedule/nextRunAt (or
-   ``⏸ paused``) as description, icon ``$(pulse)`` or ``$(debug-pause)``,
+   ``entry.title`` as label prefixed with the next run time
+   (``SPEC_UI_NEXTTRIGGER``), target Actor + schedule (or
+   ``⏸ paused``) as description, a tooltip with the full schedule and next run, icon ``$(pulse)`` or ``$(debug-pause)``,
    ``contextValue`` ``heartbeatJob`` or ``heartbeatJobPaused``, and click
    command ``jarvis.openMessageActorChat`` (``SPEC_EXP_HEARTBEAT_OPENFILE``).
    The view's ``when`` clause in ``packages/core/package.json`` is

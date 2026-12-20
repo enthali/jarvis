@@ -146,6 +146,9 @@ Messaging User Stories
    * AC-7: Pending reminders survive VS Code restarts and are delivered once
      their scheduled time arrives
    * AC-8: Clicking a reminder opens or focuses the target Actor's chat
+   * AC-9: Each pending reminder in the "Reminders" sidebar view shows its
+     delivery time at the very start of its entry, so that the time stays
+     readable in a narrow sidebar; the exact time is available on hover
 
 
 .. story:: Messages and Reminders in the Jarvis Explorer

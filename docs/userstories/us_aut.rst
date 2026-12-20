@@ -100,3 +100,6 @@ Automation User Stories
       Clicking only navigates: the Heartbeats and the tree stay unchanged.
    * AC-3: A "Collapse All" button in the title bar of the Heartbeat view
       collapses every expanded node in one click without mutating state.
+   * AC-4: Each active Heartbeat shows its next run time at the very start of its
+     entry, so that the time stays readable in a narrow sidebar; the exact time and
+     the schedule are available on hover.

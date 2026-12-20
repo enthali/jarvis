@@ -188,3 +188,66 @@ Explorer Design Specifications
    with ``[{ destination: entry.actor }]`` so clicking a reminder focuses the
    target Actor's chat. The legacy ``jarvis.openReminderFile`` command is
    retired.
+
+
+.. spec:: Next Trigger Time Label Helper
+   :id: SPEC_UI_NEXTTRIGGER
+   :status: implemented
+   :details: REQ_AUT_HEARTBEATVIEW; REQ_MSG_REMINDERS_VIEW
+   :links: SPEC_AUT_HEARTBEATPROVIDER; SPEC_MSG_REMINDERSVIEW
+
+   **Description:**
+   ``packages/core/src/apps/session/nextTriggerLabel.ts`` exports two pure
+   functions that both tree providers share, so that they format a time in one way.
+   Only the label and tooltip change; scheduling, ``contextValue``, icons, commands
+   and descriptions other than the heartbeat next-run part stay as they are. The
+   Actor ``Automations`` node of ``ActorTreeProvider`` is not changed.
+
+   .. code-block:: typescript
+
+      // '' when iso is missing or not a valid date
+      export function nextTriggerPrefix(iso: string | undefined, now?: Date): string;
+      // full local timestamp with seconds and UTC offset, for tooltips; iso itself when invalid
+      export function formatFullTimestamp(iso: string): string;
+
+   **Rules:**
+
+   * ``nextTriggerPrefix`` compares the local calendar day of ``iso`` with that of
+     ``now`` (default ``new Date()``). Same day: ``HH:MM`` (``toLocaleTimeString``
+     with 2-digit hour and minute); otherwise ``<weekday short> <day numeric>
+     <month short> HH:MM`` (``toLocaleDateString`` with those options plus the time).
+     It returns the prefix followed by the separator "space, U+00B7, space", or ``''`` when
+     ``iso`` is empty, undefined or not a finite date.
+   * A past time of the same day is shown as such (``HH:MM``); a past time of an
+     earlier day carries the date. No "overdue" word is added to the label.
+   * ``formatFullTimestamp`` prints ``YYYY-MM-DD HH:MM:SS`` in local time and the
+     offset as ``UTC+HH:MM`` (``UTC+00:00`` for UTC).
+
+   **Heartbeat** (``heartbeatTreeProvider.ts``): label = ``prefix + heartbeatName(entry)``
+   where ``prefix = nextTriggerPrefix(entry.nextRunAt ?? entry.runAt)`` while the entry
+   is enabled, and ``''`` while paused. The description keeps ``<actor> · <schedule>``
+   and ``⏸ paused``, and drops the trailing next-run time (it moved to the label).
+   Tooltip: ``<name>``, ``Actor: <actor>``, ``Schedule: <cron or interval>``,
+   ``Next run: <formatFullTimestamp>`` or ``Paused``.
+
+   **Reminder** (``remindersTreeProvider.ts``): label =
+   ``nextTriggerPrefix(deliverAt) + truncate(text, 60) + ' — ' + session``; the
+   description stays the countdown. Tooltip: full text, ``Actor: <session>``,
+   ``Delivery: <formatFullTimestamp>``.
+
+   **Acceptance Criteria:**
+
+   * AC-1: For a time at 09:05 of the same local day ``nextTriggerPrefix`` returns
+     ``09:05`` and the separator (locale time format); for a time on another day it returns the short
+     weekday, day, short month and time before the separator.
+   * AC-2: ``nextTriggerPrefix(undefined)``, ``('')`` and ``('not a date')`` return
+     ``''`` and the labels then equal the former labels.
+   * AC-3: Around local midnight (23:59 today and 00:01 tomorrow) the prefix changes
+     from time-only to dated.
+   * AC-4: A paused Heartbeat has no prefix and its description ends in
+     ``⏸ paused``; an active one has the prefix and a description without a time.
+   * AC-5: A reminder text of 100 characters is truncated to 60 (57 plus ``...``)
+     before the prefix is added; the tooltip holds the full text.
+   * AC-6: ``formatFullTimestamp`` shows seconds and the UTC offset; an invalid
+     input is returned unchanged.
+

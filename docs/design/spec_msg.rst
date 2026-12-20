@@ -1144,7 +1144,9 @@ Message Queue Design Specifications
    **getTreeItem:**
 
    * ``ReminderNode`` → non-collapsible,
-     label = ``"${truncate(reminder.text, 60)} — ${reminder.session}"``,
+     label = ``"${nextTriggerPrefix(deliverAt)}${truncate(reminder.text, 60)} — ${reminder.session}"``
+     (``SPEC_UI_NEXTTRIGGER``; the prefix is ``HH:MM`` or a short date and time, then a separator),
+     tooltip with the full text, Actor and full delivery time,
      description = computed countdown string (see below),
      iconPath ``new vscode.ThemeIcon('bell')``,
      contextValue = ``'jarvisReminder'``,

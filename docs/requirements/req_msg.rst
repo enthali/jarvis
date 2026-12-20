@@ -746,5 +746,13 @@ Message Queue Requirements
    * AC-6: The view SHALL refresh live from ``AhpAutomationsPort.onChanged``
      and return an empty list with no error when AHP automations are
      unavailable.
+   * AC-7: The label of a reminder node SHALL start with its delivery time in
+     local time, ``HH:MM · <text> — <Actor>`` when it is today and
+     ``<short weekday> <day> <short month> HH:MM · <text> — <Actor>`` when it is on
+     another day (``SPEC_UI_NEXTTRIGGER``); the text is truncated to 60
+     characters before the prefix is added. When the time is invalid the label
+     SHALL have no prefix.
+   * AC-8: The tooltip of a reminder node SHALL show the full text, the target
+     Actor and the full delivery time (date, time with seconds and UTC offset).
 
 

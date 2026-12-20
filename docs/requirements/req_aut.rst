@@ -178,6 +178,14 @@ Automation Requirements
      ``contextValue = heartbeatJobPaused`` (inline resume, run-now, cancel).
    * AC-4: The view SHALL refresh live on ``AhpAutomationsPort.onChanged`` and
      return ``[]`` with no error when AHP automations are unavailable.
+   * AC-5: The label of an active Heartbeat node SHALL start with its next run in
+     local time, ``HH:MM · <name>`` when the run is today and
+     ``<short weekday> <day> <short month> HH:MM · <name>`` (locale formatted)
+     when it is on another day (``SPEC_UI_NEXTTRIGGER``). When no valid next run
+     exists, or the Heartbeat is paused, the label SHALL be the name alone.
+   * AC-6: The tooltip of every Heartbeat node SHALL show the name, the target
+     Actor, the schedule (cron expression or interval), and the full next run
+     (date, time with seconds and UTC offset) or ``paused``.
 
 
 .. req:: Run Single Heartbeat Now

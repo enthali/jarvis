@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { isScheduledHeartbeat, type AhpAutomationsPort } from '../../engine/ahp/automations';
 import type { JarvisAutomationEntry } from '../../engine/ahp/automations';
 import { heartbeatName } from './heartbeatRuntime';
+import { formatFullTimestamp, nextTriggerPrefix } from './nextTriggerLabel';
 
 export interface JobNode {
     kind: 'job';
@@ -34,13 +35,22 @@ export class HeartbeatTreeProvider implements vscode.TreeDataProvider<JobNode>, 
 
     getTreeItem(element: JobNode): vscode.TreeItem {
         const entry = element.entry;
-        const item = new vscode.TreeItem(heartbeatName(entry), vscode.TreeItemCollapsibleState.None);
+        const name = heartbeatName(entry);
+        const nextRunIso = entry.nextRunAt ?? entry.runAt;
+        const prefix = entry.enabled ? nextTriggerPrefix(nextRunIso) : '';
+        const item = new vscode.TreeItem(`${prefix}${name}`, vscode.TreeItemCollapsibleState.None);
         const schedule = typeof entry.meta['jarvis.schedule'] === 'string'
             ? entry.meta['jarvis.schedule'] as string
             : `${entry.meta['jarvis.intervalSec'] ?? 60}s`;
         item.description = entry.enabled
-            ? `${entry.actor} · ${schedule} · ${formatNextRun(entry.nextRunAt ?? entry.runAt)}`
+            ? `${entry.actor} · ${schedule}`
             : `${entry.actor} · ${schedule} · ⏸ paused`;
+        item.tooltip = [
+            name,
+            `Actor: ${entry.actor}`,
+            `Schedule: ${schedule}`,
+            entry.enabled ? `Next run: ${formatFullTimestamp(nextRunIso)}` : 'Paused',
+        ].join('\n');
         item.iconPath = new vscode.ThemeIcon(entry.enabled ? 'pulse' : 'debug-pause');
         item.contextValue = entry.enabled ? 'heartbeatJob' : 'heartbeatJobPaused';
         item.command = {
@@ -50,10 +60,4 @@ export class HeartbeatTreeProvider implements vscode.TreeDataProvider<JobNode>, 
         };
         return item;
     }
-}
-
-function formatNextRun(runAt: string): string {
-    const time = new Date(runAt);
-    if (!Number.isFinite(time.getTime())) { return runAt; }
-    return time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
