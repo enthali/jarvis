@@ -1,6 +1,6 @@
 # Change Contract: pim-default-actor-and-sync-findings
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -26,8 +26,8 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew1 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew1 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -46,7 +46,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ 23af40b0 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 1f4d1bb7 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 53827978 (USER REVIEW REQUIRED) |
 
 ## Records
 
@@ -110,6 +110,7 @@ Impact query: `get_need_links.py <ID> --direction both --depth 2 --flat --no-bui
 | Technical Writer | Swept pim.md, packages/pim/README.md, README.md for default Actor, settings and findings wording; `docs\build.ps1 -Clean`; `npx vitest run src/tests/extension-readiness-disclosure.test.ts` | Section, setting row and two README entries added; build exit 0; 7 tests passed. | 23af40b0 |
 | Tester | Reviewed `DefaultActor.ts`, `SyncFindings.ts`, `OutlookScopeSync.ts` audit step, `OutlookProvider.ts`, `extension.ts`, `package.json`; compared bundled `context.md` verbatim against PM idea file (`exact=True`, 5444 chars) and `memory/routing-rules.md` headings; `npm run build`; `npm run lint`; `npx vitest run --testTimeout=60000 --maxWorkers=2`; live read-only probe of `SCOPE_AUDIT_STEP_SCRIPT` on `hw-outlook-com` (released); `python scripts/check_contract_needs.py --contract docs/changes/pim-default-actor-and-sync-findings.md --base development` | Build exit 0, lint clean (0 warnings), full suite 120/120 files (2094 passed, 3 skipped), needs check exit 0. Live audit script ran cleanly in 1.1 s (valid JSON, `seenCount=0`, `findings=0`, `more=false`, zero mutations). Seed exact match; `wx` exclusive writes, core name validation, no chat/job/skills leak; findings capped at 50, metadata-only with data disclaimer, fingerprint-deduped. Not run: live EDH journey with planted conflict/orphan test mails and VSIX packaging. Minor observation (no fix required): in `SCOPE_AUDIT_STEP_BODY`, `if ($in.max)` treats `0` as falsy and falls back to 200, harmless because TS stops collecting at `AUDIT_MAX_FINDINGS`. | 1f4d1bb7 |
 | Quality | MECE (`same-document`) & Trace (`both`, depth 2) on all 13 changed Needs (`US_PIM_DEFAULTACTOR`, `REQ_PIM_DEFAULTACTOR`, `REQ_PIM_SYNCFINDINGS`, `SPEC_PIM_DEFAULTACTOR`, `SPEC_PIM_SYNCFINDINGS`, `REQ_PIM_API`, `SPEC_PIM_API`, `SPEC_MOD_PIM_PKG`, `REQ_OLK_SCOPESYNC`, `SPEC_OLK_SCOPESYNC`, `REQ_CFG_GROUPS`, `SPEC_CFG_MANIFEST`, and the new default-actor journey AC); branch diff review (`development..c2fc65e5`, `DefaultActor.ts`, `SyncFindings.ts`, `docs/user guides/pim.md`, `packages/pim/README.md`, `README.md`); `npx vitest run src/tests/pim-default-actor-and-sync-findings.test.ts src/tests/pim-provider-api.test.ts src/tests/pim-categories-default.test.ts src/tests/outlook-scope-sync.test.ts`; `npm run lint`; `python scripts/check_contract_needs.py --contract docs/changes/pim-default-actor-and-sync-findings.md --base development` | 0 MECE findings, 0 Trace findings, 0 unresolved targets, semantic review consistent (limits: `semantic-content-review-required`, `structured-coverage-data-unavailable` on MECE); 4 test files, 37 passed; lint clean (0 warnings); Needs check exit 0. Partial: live EDH journey with planted conflict/orphan mails and VSIX packaging not run. | c2fc65e5 |
+| Project Manager | `check_contract_needs.py` (exit 0 with `User Validation: n/a`), squash-merge `feature/pim-default-actor-and-sync-findings` into `development` (`53827978`), `contract_stats.py` (`.syspilot/stats/pim-default-actor-and-sync-findings-stat.md`), push `origin/development`, detach `Crew1` onto `development`, release locks | Pass (`USER REVIEW REQUIRED`: DDRs 2, 4, 7) | 53827978 |
 
 ### Findings & Final Approval
 
