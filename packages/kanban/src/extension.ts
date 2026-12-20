@@ -9,6 +9,7 @@ import { openKanbanPanel, refreshKanbanPanel } from './kanbanPanel';
 import { KanbanEditorProvider, refreshKanbanEditors, activeKanbanEditorUri } from './kanbanEditorProvider';
 import { BoardData, detailsError, filterValues, selectItems } from './boardQuery';
 import { withPathLock, writeFileAtomic } from './atomicWrite';
+import { validateToolInput } from './toolInput';
 
 // ── Board index ────────────────────────────────────────────────────────
 
@@ -84,6 +85,10 @@ function resolveBoardPath(folder: string, boardName: string | undefined): string
 // lineWidth 0: yaml would otherwise re-fold long scalars at 80 columns.
 function serializeBoard(doc: import('yaml').Document): string {
     return doc.toString({ lineWidth: 0 });
+}
+
+function errorResult(message: string): vscode.LanguageModelToolResult {
+    return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify({ error: message }))]);
 }
 
 async function lockedBoardTool(
@@ -276,6 +281,57 @@ function semanticValidate(data: {
     }
 
     return { board: boardPath, errors, warnings };
+}
+
+// ── Pre-write board guard (SPEC_KAN_SCHEMAGUARD) ───────────────────────
+
+type SchemaValidator = { (data: unknown): boolean; errors?: Array<{ instancePath: string; message?: string }> | null };
+let schemaValidator: SchemaValidator | undefined;
+
+async function compiledValidator(): Promise<SchemaValidator | undefined> {
+    if (schemaValidator) { return schemaValidator; }
+    const schema = loadSchema();
+    if ('error' in schema) { return undefined; }
+    const Ajv = (await import('ajv')).default;
+    schemaValidator = new Ajv({ allErrors: true }).compile(schema) as SchemaValidator;
+    return schemaValidator;
+}
+
+/** Schema errors plus semantic errors (warnings dropped), keyed `field | item | message`. */
+async function boardFindings(data: unknown, boardPath: string): Promise<Map<string, string>> {
+    const found = new Map<string, string>();
+    const validate = await compiledValidator();
+    if (validate && !validate(data)) {
+        for (const err of validate.errors ?? []) {
+            const field = err.instancePath || '/';
+            const message = err.message ?? 'validation error';
+            found.set(`${field} |  | ${message}`, `${field}: ${message}`);
+        }
+    }
+    const board = data as { fields?: unknown; items?: unknown } | null;
+    if (found.size === 0 && board && Array.isArray(board.fields) && Array.isArray(board.items)) {
+        for (const err of semanticValidate(data as Parameters<typeof semanticValidate>[0], boardPath).errors) {
+            found.set(`${err.field} | ${err.item ?? ''} | ${err.message}`, `${err.item ? `${err.item}: ` : ''}${err.field}: ${err.message}`);
+        }
+    }
+    return found;
+}
+
+/**
+ * Writes the changed Document unless it carries an error the board did not have before; a refusal writes nothing.
+ * Returns the error text, or `undefined` once the file is written.
+ */
+async function guardedWrite(boardPath: string, before: unknown, doc: import('yaml').Document): Promise<string | undefined> {
+    const beforeFindings = await boardFindings(before, boardPath);
+    const afterFindings = await boardFindings(doc.toJSON(), boardPath);
+    const fresh = [...afterFindings].filter(([key]) => !beforeFindings.has(key)).map(([, text]) => text);
+    if (fresh.length > 0) { return `board would be invalid, nothing written: ${fresh.join('; ')}`; }
+    try {
+        await writeFileAtomic(boardPath, serializeBoard(doc));
+    } catch (e) {
+        return `write failed: ${e}`;
+    }
+    return undefined;
 }
 
 // ── Activation ─────────────────────────────────────────────────────────
@@ -488,6 +544,8 @@ export function activate(context: vscode.ExtensionContext): void {
         'jarvis_createKanbanBoard',
         'Creates a new kanban board YAML file for an actor, project, or event.',
         async (options, token) => {
+            const invalid = validateToolInput('jarvis_createKanbanBoard', options.input);
+            if (invalid) { return errorResult(invalid); }
             const input = options.input as { boardName?: string; ownerName?: string };
             const ownerResult = await resolveOwner(input.ownerName, api, token);
             if ('error' in ownerResult) {
@@ -632,6 +690,8 @@ export function activate(context: vscode.ExtensionContext): void {
         'jarvis_updateKanbanItem',
         'Updates fields on an existing kanban board item by ID.',
         async (options, token) => {
+            const invalid = validateToolInput('jarvis_updateKanbanItem', options.input);
+            if (invalid) { return errorResult(invalid); }
             const input = options.input as { itemId: number; changes: Record<string, string | string[]>; boardName?: string; ownerName?: string };
             const ownerResult = await resolveOwner(input.ownerName, api, token);
             if ('error' in ownerResult) {
@@ -697,14 +757,9 @@ export function activate(context: vscode.ExtensionContext): void {
                 itemNode.set(key, value);
             }
 
-            // 6. Serialize round-trip representation back to file
-            try {
-                await writeFileAtomic(boardPath, serializeBoard(doc));
-            } catch (e) {
-                return new vscode.LanguageModelToolResult([
-                    new vscode.LanguageModelTextPart(JSON.stringify({ error: `failed to write file: ${e}` }))
-                ]);
-            }
+            // 6. Serialize round-trip representation back to file, unless the change breaks the board
+            const writeError = await guardedWrite(boardPath, data, doc);
+            if (writeError) { return errorResult(writeError); }
 
             log.info(`[Kanban] updated item #${input.itemId} in ${boardPath}`);
             // Trigger 3: direct panel refresh after tool write
@@ -721,6 +776,8 @@ export function activate(context: vscode.ExtensionContext): void {
         'jarvis_addKanbanItem',
         'Adds a new item to a kanban board. Auto-assigns id; validates values before writing.',
         async (options, token) => {
+            const invalid = validateToolInput('jarvis_addKanbanItem', options.input);
+            if (invalid) { return errorResult(invalid); }
             const input = options.input as {
                 id?: unknown; name: string; status?: string; labels?: string[]; notes?: string;
                 fields?: Record<string, string>; boardName?: string; ownerName?: string;
@@ -828,8 +885,8 @@ export function activate(context: vscode.ExtensionContext): void {
             // Set nextId
             doc.set('nextId', itemId + 1);
 
-            try { await writeFileAtomic(boardPath, serializeBoard(doc)); }
-            catch (e) { return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify({ error: `write failed: ${e}` }))]); }
+            const writeError = await guardedWrite(boardPath, data, doc);
+            if (writeError) { return errorResult(writeError); }
 
             log.info(`[Kanban] added item #${itemId} to ${boardPath}`);
             refreshKanbanPanel(boardPath);
@@ -845,6 +902,8 @@ export function activate(context: vscode.ExtensionContext): void {
         'jarvis_deleteKanbanItem',
         'Deletes a kanban board item by ID. Never reuses the deleted id.',
         async (options, token) => {
+            const invalid = validateToolInput('jarvis_deleteKanbanItem', options.input);
+            if (invalid) { return errorResult(invalid); }
             const input = options.input as { itemId: number; boardName?: string; ownerName?: string };
             const ownerResult = await resolveOwner(input.ownerName, api, token);
             if ('error' in ownerResult) {
@@ -886,8 +945,8 @@ export function activate(context: vscode.ExtensionContext): void {
             const itemsSeq = doc.get('items') as import('yaml').YAMLSeq;
             itemsSeq.delete(itemIndex);
 
-            try { await writeFileAtomic(boardPath, serializeBoard(doc)); }
-            catch (e) { return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify({ error: `write failed: ${e}` }))]); }
+            const writeError = await guardedWrite(boardPath, data, doc);
+            if (writeError) { return errorResult(writeError); }
 
             log.info(`[Kanban] deleted item #${input.itemId} from ${boardPath}`);
             refreshKanbanPanel(boardPath);
@@ -966,6 +1025,8 @@ export function activate(context: vscode.ExtensionContext): void {
         'jarvis_updateKanbanFields',
         'Adds or removes field definitions or options on a kanban board.',
         async (options, token) => {
+            const invalid = validateToolInput('jarvis_updateKanbanFields', options.input);
+            if (invalid) { return errorResult(invalid); }
             const input = options.input as {
                 operation: 'addField' | 'removeField' | 'addOption' | 'removeOption';
                 fieldName: string;
@@ -1101,8 +1162,8 @@ export function activate(context: vscode.ExtensionContext): void {
                     return makeError(`Unknown operation "${input.operation}".`);
             }
 
-            try { await writeFileAtomic(boardPath, serializeBoard(doc)); }
-            catch (e) { return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify({ error: `write failed: ${e}` }))]); }
+            const writeError = await guardedWrite(boardPath, data, doc);
+            if (writeError) { return makeError(writeError); }
 
             log.info(`[Kanban] ${input.operation} "${input.fieldName}" on ${boardPath}`);
             refreshKanbanPanel(boardPath);

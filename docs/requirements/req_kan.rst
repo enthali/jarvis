@@ -748,6 +748,76 @@ Kanban Requirements
      ``kanban-management-tools`` Change Document.
 
 
+.. req:: Kanban Tool Input Validation
+   :id: REQ_KAN_INPUTVALID
+   :status: implemented
+   :priority: required
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_UPDATE; REQ_KAN_ADD; REQ_KAN_FIELDS; REQ_KAN_WRITEVALID; REQ_KAN_MODULE
+
+   **Description:**
+   Each mutating Kanban tool (``jarvis_createKanbanBoard``,
+   ``jarvis_updateKanbanItem``, ``jarvis_addKanbanItem``,
+   ``jarvis_deleteKanbanItem``, ``jarvis_updateKanbanFields``) SHALL check the
+   shape of its input before it resolves the owner or touches the disk, and SHALL
+   answer a malformed call with a message that names the offending parameter.
+
+   **Acceptance Criteria:**
+
+   * AC-1: A call SHALL be refused with ``{ error }`` when a parameter the tool
+     requires is missing or ``null``; the message SHALL name the parameter.
+   * AC-2: A call SHALL be refused when a parameter has the wrong type — for
+     example a string ``itemId``, a non-object ``changes``, a non-array
+     ``options``, or a ``changes`` value that is neither a string nor an array of
+     strings; the message SHALL name the parameter, the expected type and the type
+     received.
+   * AC-3: A call SHALL be refused when it carries a top-level parameter the tool
+     does not declare; the message SHALL name that parameter and list the valid
+     ones.
+   * AC-4: ``jarvis_updateKanbanFields`` SHALL refuse an ``operation`` outside
+     its four values, and SHALL refuse a call that lacks an operand its
+     ``operation`` needs (``fieldType`` for ``addField``, ``optionName`` for
+     ``addOption`` and ``removeOption``).
+   * AC-5: A refused call SHALL neither read nor write any file and SHALL return
+     the refusal as ``{ error }`` text, never as a thrown JavaScript error.
+   * AC-6: A call that passes the check SHALL behave as before; the board rules
+     of ``REQ_KAN_WRITEVALID`` stay in force and are applied after this check.
+   * AC-7: The ``modelDescription`` of every mutating tool SHALL end with one
+     concise example call that is valid against that tool's input schema, so a
+     caller can see the expected shape without a failed attempt.
+
+
+.. req:: Kanban Pre-Write Board Guard
+   :id: REQ_KAN_SCHEMAGUARD
+   :status: implemented
+   :priority: required
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_ATOMICWRITE; REQ_KAN_VERIFY; REQ_KAN_SCHEMA; REQ_KAN_UPDATE; REQ_KAN_ADD; REQ_KAN_DELETE; REQ_KAN_FIELDS
+
+   **Description:**
+   Before a Kanban tool writes a changed board, it SHALL check the board it is
+   about to write against the schema and the semantic rules, and SHALL leave the
+   file untouched when the change would make the board invalid.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``jarvis_updateKanbanItem``, ``jarvis_addKanbanItem``,
+     ``jarvis_deleteKanbanItem`` and ``jarvis_updateKanbanFields`` SHALL validate
+     the changed board against ``schemas/kanban.schema.json`` and the semantic
+     errors of ``REQ_KAN_VERIFY`` before the write.
+   * AC-2: When the check finds an error that the board did not already have
+     before the change, the tool SHALL refuse with ``{ error }`` naming each new
+     finding and SHALL NOT write; the board file SHALL stay byte-identical.
+   * AC-3: An error the board already had before the change, and any warning,
+     SHALL NOT block the write, so a board that is already imperfect can still be
+     maintained.
+   * AC-4: The check SHALL run inside the per-board lock of
+     ``REQ_KAN_ATOMICWRITE``, so no other write can fall between the check and
+     the write.
+   * AC-5: A refusal SHALL leave no temporary file and SHALL release the lock.
+   * AC-6: A change that passes the check SHALL be written as before
+     (``REQ_KAN_ATOMICWRITE``).
+
 .. req:: Kanban Skill Asset Content
    :id: REQ_KAN_SKILLCONTENT
    :status: implemented

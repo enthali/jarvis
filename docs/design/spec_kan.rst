@@ -1619,6 +1619,167 @@ Kanban Design Specifications
    * AC-11: Registers with ``toolReferenceName: "jarvis_kanban_updateKanbanFields"``.
 
 
+.. spec:: Kanban Tool Input Validation
+   :id: SPEC_KAN_INPUTVALID
+   :status: implemented
+   :details: REQ_KAN_INPUTVALID
+   :links: SPEC_KAN_UPDATE; SPEC_KAN_ADD; SPEC_KAN_FIELDS; SPEC_KAN_WRITEVALID; SPEC_KAN_MODULE
+
+   **Description:**
+   A pure helper module ``packages/kanban/src/toolInput.ts`` (no I/O, no
+   ``vscode`` import) exports
+   ``validateToolInput(tool: string, input: unknown): string | undefined``. It
+   returns the first problem as a message, or ``undefined`` when the input is
+   well-formed. Each mutating handler in ``extension.ts`` calls it as its first
+   statement, before ``resolveOwner`` and before any file access, and returns
+   ``{ error: <message> }`` when it yields a message.
+
+   **Parameter tables:**
+
+   The helper holds one table per tool, mirroring its ``inputSchema`` in
+   ``packages/kanban/package.json``: each parameter has a type
+   (``string``, ``integer``, ``array``, ``object``) and a required flag.
+
+   .. list-table::
+      :header-rows: 1
+
+      * - Tool
+        - Required
+        - Optional
+      * - ``jarvis_createKanbanBoard``
+        - ``ownerName`` (string)
+        - ``boardName`` (string)
+      * - ``jarvis_updateKanbanItem``
+        - ``itemId`` (integer), ``changes`` (object), ``ownerName`` (string)
+        - ``boardName`` (string)
+      * - ``jarvis_addKanbanItem``
+        - ``name`` (string), ``ownerName`` (string)
+        - ``status`` (string), ``labels`` (array), ``notes`` (string), ``fields`` (object), ``boardName`` (string)
+      * - ``jarvis_deleteKanbanItem``
+        - ``itemId`` (integer), ``ownerName`` (string)
+        - ``boardName`` (string)
+      * - ``jarvis_updateKanbanFields``
+        - ``operation`` (string), ``fieldName`` (string), ``ownerName`` (string)
+        - ``fieldType`` (string), ``options`` (array), ``optionName`` (string), ``optionColor`` (string), ``boardName`` (string)
+
+   **Check order** (the first hit is returned, so the message is stable):
+
+   1. ``input`` is not a plain object → ``Tool input must be an object.``
+   2. A required key is absent or ``null`` → ``Missing required parameter "<key>".``
+   3. A key is not in the table → ``Unknown parameter "<key>". Valid parameters: <list>.``
+   4. A value has the wrong type → ``Invalid parameter "<key>": expected <type>, got <type>.``
+      An ``integer`` must satisfy ``Number.isInteger``; ``array`` excludes
+      objects; ``object`` excludes arrays and ``null``.
+   5. Nested shape: every ``changes`` value is a string or an array of strings;
+      every ``fields`` value is a string; every ``options`` entry is an object
+      with a string ``name`` (and an optional string ``color``); ``labels`` is an
+      array of strings. A violation names the path, for example
+      ``Invalid parameter "changes.priority": expected string or array of strings, got number.``
+   6. ``jarvis_updateKanbanFields`` only: ``operation`` is one of the four values,
+      else ``Invalid parameter "operation": expected one of addField, removeField, addOption, removeOption.``;
+      ``addField`` needs ``fieldType``, ``addOption`` and ``removeOption`` need
+      ``optionName``, else ``Missing required parameter "<key>" for operation "<op>".``
+
+   Operands that the chosen ``operation`` does not use are not rejected here;
+   the per-operation rules of ``SPEC_KAN_FIELDS`` keep deciding those cases.
+
+   **Relation to the board rules:** this check sees only the call, never the
+   board. ``validateItemValues`` of ``SPEC_KAN_WRITEVALID`` still validates
+   values against the board's declared fields afterwards; the top-level unknown-key
+   rule of ``SPEC_KAN_ADD`` is now answered by step 3 with the same wording
+   family and no longer needs its own copy.
+
+   **Tool descriptions with examples** (``REQ_KAN_INPUTVALID`` AC-7): the
+   ``modelDescription`` of each mutating tool in ``packages/kanban/package.json``
+   keeps its present text and appends ``Example: <tool-reference> {<json>}`` with
+   a minimal valid input, for example for ``jarvis_updateKanbanItem``
+   ``Example: {"itemId": 3, "changes": {"status": "Done"}, "ownerName": "Architect"}``.
+   A ``modelDescription`` stays at or below 400 characters
+   (``USER REVIEW REQUIRED``: the limit is a design choice; the longest present
+   description is 269).
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``validateToolInput`` returns a message naming the parameter for a
+     missing or ``null`` required parameter, for each tool of the table.
+   * AC-2: It returns a message naming the parameter, the expected type and the
+     received type for a wrong-typed top-level parameter, and a path-qualified
+     message for a wrong-typed nested value (``changes.<key>``, ``fields.<key>``,
+     ``options[<n>]``, ``labels[<n>]``).
+   * AC-3: It returns ``Unknown parameter`` listing the valid parameters for any
+     undeclared top-level key.
+   * AC-4: For ``jarvis_updateKanbanFields`` it rejects an unknown ``operation``
+     and a missing operand of the chosen operation.
+   * AC-5: It returns ``undefined`` for every input the five ``inputSchema``
+     declarations accept, and has no I/O.
+   * AC-6: Each mutating handler calls it before ``resolveOwner``; a refused call
+     reads and writes no file and returns ``{ error }``, and the call-site
+     behavior for a well-formed input is unchanged.
+   * AC-7: The five mutating ``modelDescription`` entries each end with an
+     ``Example:`` whose JSON parses and passes ``validateToolInput``, and each
+     entry is at most 400 characters.
+
+
+.. spec:: Kanban Pre-Write Board Guard
+   :id: SPEC_KAN_SCHEMAGUARD
+   :status: implemented
+   :details: REQ_KAN_SCHEMAGUARD
+   :links: SPEC_KAN_ATOMICWRITE; SPEC_KAN_VERIFY; SPEC_KAN_SCHEMA; SPEC_KAN_UPDATE; SPEC_KAN_ADD; SPEC_KAN_DELETE; SPEC_KAN_FIELDS
+
+   **Description:**
+   The change is held in the in-memory ``yaml`` ``Document`` until it is written,
+   so the guard runs on that ``Document`` and the file is never touched on
+   refusal; no rollback step exists because nothing has been written to roll
+   back. ``extension.ts`` gets one shared function
+   ``guardedWrite(boardPath, before, doc): Promise<string | undefined>``:
+
+   1. ``after = doc.toJSON()``. Compute ``afterFindings`` = Ajv errors from the
+      compiled schema (the validator of ``SPEC_KAN_VERIFY``, compiled once and
+      reused) plus the semantic **errors** of ``semanticValidate``; warnings are
+      dropped.
+   2. ``beforeFindings`` is the same computation on ``before`` (the plain data
+      parsed from the file read in the same critical section).
+   3. ``newFindings`` = ``afterFindings`` minus ``beforeFindings``, compared by
+      the key ``field | item | message`` (an Ajv error uses its ``instancePath``
+      as ``field``).
+   4. If ``newFindings`` is non-empty, return ``board would be invalid, nothing
+      written: <finding; finding; ...>``. The handler returns
+      ``{ error: <that text> }`` and does not call ``writeFileAtomic``.
+   5. Otherwise call ``writeFileAtomic(boardPath, serializeBoard(doc))`` and let
+      its existing failure handling (``SPEC_KAN_ATOMICWRITE`` AC-3) apply.
+
+   The four mutating handlers (``jarvis_updateKanbanItem``,
+   ``jarvis_addKanbanItem``, ``jarvis_deleteKanbanItem``,
+   ``jarvis_updateKanbanFields``) replace their direct ``writeFileAtomic`` call
+   with ``guardedWrite``, inside the ``withPathLock`` section they already have.
+   ``jarvis_createKanbanBoard`` and the ``jarvis.createKanbanBoard`` command write
+   the constant skeleton of ``SPEC_KAN_CREATE`` and are not guarded.
+
+   **Why compare with the state before:** a board that already carries an error
+   (for example a hand-edited unknown status) would otherwise refuse every later
+   change, including the one that repairs it. Only findings the change itself
+   introduces block it.
+
+   **Residual** (``USER REVIEW REQUIRED``): the guard cannot see an error the
+   schema and the semantic rules do not describe, and it does not prevent an
+   external editor from corrupting the file between tool calls.
+
+   **Acceptance Criteria:**
+
+   * AC-1: A mutation that makes the board schema-invalid (for example an item
+     whose ``labels`` is not an array) is refused, the error names the finding,
+     and the file is byte-identical.
+   * AC-2: A mutation that adds a semantic error (an item with an undeclared
+     status option) is refused and the file is byte-identical.
+   * AC-3: A board that already has an error is still changed by a mutation that
+     adds no new finding, and a warning never blocks.
+   * AC-4: A refusal leaves no ``.tmp`` file next to the board and the next call
+     on the same board proceeds.
+   * AC-5: The guard runs inside ``withPathLock``, after the mutation and before
+     ``writeFileAtomic``, for all four mutating tools.
+   * AC-6: A valid mutation is written exactly as before the guard existed, with
+     comments and formatting preserved (``SPEC_KAN_UPDATE``).
+
 .. spec:: Kanban Skill Asset Content
    :id: SPEC_KAN_SKILLCONTENT
    :status: implemented

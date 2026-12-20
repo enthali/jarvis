@@ -129,6 +129,14 @@ Kanban User Stories
      a tool, so hand-editing the YAML is never the only route. The one known
      exception is renaming a field or an option, which stays a hand edit
      (``REQ_KAN_FIELDS`` AC-11).
+   * AC-11: When I send a call with a missing, misspelled or wrongly typed
+     parameter, I am told which parameter is wrong and nothing is changed; I do
+     not get a technical error back.
+   * AC-12: A change that would make the board invalid is refused with the
+     reason, and the board stays exactly as it was, so a tool call can never
+     leave a board that no longer opens.
+   * AC-13: Each tool's description shows one short example call, so I can see
+     the expected shape before my first attempt.
 
 
 .. story:: Query a Board Without Reading All of It

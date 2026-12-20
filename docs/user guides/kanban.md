@@ -34,6 +34,8 @@ Supply `ownerName` explicitly for every kanban tool; it is not inferred from the
 | `jarvis_listKanbanFilterValues` | List the status values (empty columns included), the options of the other `single_select` fields and the labels, each with its card count, for building filters. |
 | `jarvis_updateKanbanFields` | Add or remove field definitions or options; a field or option still used by items is not removed. |
 
+The five write tools (`jarvis_createKanbanBoard`, `jarvis_addKanbanItem`, `jarvis_updateKanbanItem`, `jarvis_deleteKanbanItem`, and `jarvis_updateKanbanFields`) check required parameters, types, and unknown parameters before touching disk and return a clear `{ error }` naming the offending parameter. Before writing a changed board, the four board-mutating tools validate the resulting board against the Kanban schema and semantic rules; if the change would introduce a new error, the write is refused and the board file stays untouched (existing errors and warnings on an imperfect board do not block maintenance).
+
 ## Archiving finished cards
 
 No tool archives cards, and nothing defines when a board is "large". The convention the bundled skill teaches agents is to move finished cards to a second board of the same owner named `archive` (file `archive.kanban.yaml`), using the existing tools. A card is added to the archive board before it is deleted from the working board, so a failed step never loses it. It gets a new `id` on the archive board; the agent keeps the old `id` in `notes`. A new board declares only `status` and `priority`, so a declared field that the cards use must be added to the archive board first with `jarvis_updateKanbanFields`.

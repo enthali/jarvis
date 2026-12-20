@@ -126,7 +126,7 @@
         "toolReferenceName": "jarvis_kanban_createKanbanBoard",
         "icon": "$(add)",
         "canBeReferencedInPrompt": true,
-        "modelDescription": "jarvis_kanban: Creates a new kanban board YAML file for an Actor, project, or event. Returns the file path. ownerName is required.",
+        "modelDescription": "jarvis_kanban: Creates a new kanban board YAML file for an Actor, project, or event. Returns the file path. ownerName is required. Example: {\"ownerName\": \"Architect\"}",
         "inputSchema": {
           "type": "object",
           "required": ["ownerName"],
@@ -174,7 +174,7 @@
         "toolReferenceName": "jarvis_kanban_updateKanbanItem",
         "icon": "$(edit)",
         "canBeReferencedInPrompt": true,
-        "modelDescription": "jarvis_kanban: Updates fields on an existing kanban board item by ID. Merges changes into the item, validates status values. ownerName is required.",
+        "modelDescription": "jarvis_kanban: Updates fields on an existing kanban board item by ID. Merges changes into the item, validates status values. ownerName is required. Example: {\"itemId\": 3, \"changes\": {\"status\": \"Done\"}, \"ownerName\": \"Architect\"}",
         "inputSchema": {
           "type": "object",
           "required": ["itemId", "changes", "ownerName"],
@@ -192,7 +192,7 @@
         "toolReferenceName": "jarvis_kanban_addKanbanItem",
         "icon": "$(add)",
         "canBeReferencedInPrompt": true,
-        "modelDescription": "jarvis_kanban: Adds a new item to a kanban board. Auto-assigns id; validates values before writing. ownerName is required.",
+        "modelDescription": "jarvis_kanban: Adds a new item to a kanban board. Auto-assigns id; validates values before writing. ownerName is required. Example: {\"name\": \"Write spec\", \"status\": \"Todo\", \"ownerName\": \"Architect\"}",
         "inputSchema": {
           "type": "object",
           "required": ["name", "ownerName"],
@@ -213,7 +213,7 @@
         "toolReferenceName": "jarvis_kanban_deleteKanbanItem",
         "icon": "$(trash)",
         "canBeReferencedInPrompt": true,
-        "modelDescription": "jarvis_kanban: Deletes a kanban board item by ID. The deleted id is never reused. ownerName is required.",
+        "modelDescription": "jarvis_kanban: Deletes a kanban board item by ID. The deleted id is never reused. ownerName is required. Example: {\"itemId\": 3, \"ownerName\": \"Architect\"}",
         "inputSchema": {
           "type": "object",
           "required": ["itemId", "ownerName"],
@@ -266,7 +266,7 @@
         "toolReferenceName": "jarvis_kanban_updateKanbanFields",
         "icon": "$(symbol-field)",
         "canBeReferencedInPrompt": true,
-        "modelDescription": "jarvis_kanban: Adds or removes field definitions or options on a kanban board. Refuses to remove fields/options still referenced by items. ownerName is required.",
+        "modelDescription": "jarvis_kanban: Adds or removes field definitions or options on a kanban board. Refuses to remove fields/options still referenced by items. ownerName is required. Example: {\"operation\": \"addOption\", \"fieldName\": \"status\", \"optionName\": \"Blocked\", \"ownerName\": \"Architect\"}",
         "inputSchema": {
           "type": "object",
           "required": ["operation", "fieldName", "ownerName"],

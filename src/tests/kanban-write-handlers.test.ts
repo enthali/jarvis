@@ -242,11 +242,13 @@ describe('REQ_KAN_ADD and REQ_KAN_WRITEVALID: jarvis_addKanbanItem (T-1..T-6)', 
     });
 
     it('T-6c (REQ_KAN_WRITEVALID AC-7): labels must be an array of strings, on add and on update', async () => {
-        const bad = { error: 'Invalid labels: must be an array of strings.' };
-        await expectRejected('jarvis_addKanbanItem', { name: 'L', labels: 'urgent' }, bad);
-        await expectRejected('jarvis_addKanbanItem', { name: 'L', labels: ['a', 5] }, bad);
-        await expectRejected('jarvis_updateKanbanItem', { itemId: 1, changes: { labels: 'urgent' } }, bad);
-        await expectRejected('jarvis_updateKanbanItem', { itemId: 1, changes: { labels: ['a', null] } }, bad);
+        // Add is rejected by the input validator (K118); update's string-valued labels still hit the handler rule.
+        const handlerMsg = { error: 'Invalid labels: must be an array of strings.' };
+        await expectRejected('jarvis_addKanbanItem', { name: 'L', labels: 'urgent' }, { error: 'Invalid parameter "labels": expected array, got string.' });
+        await expectRejected('jarvis_addKanbanItem', { name: 'L', labels: ['a', 5] }, { error: 'Invalid parameter "labels[1]": expected string, got integer.' });
+        await expectRejected('jarvis_updateKanbanItem', { itemId: 1, changes: { labels: 'urgent' } }, handlerMsg);
+        await expectRejected('jarvis_updateKanbanItem', { itemId: 1, changes: { labels: ['a', null] } },
+            { error: 'Invalid parameter "changes.labels": expected string or array of strings, got array.' });
     });
 
     it('T-6d (REQ_KAN_UPDATE AC-11): update writes a labels array; the published schema allows string or array values', async () => {

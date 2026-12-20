@@ -32,7 +32,7 @@ not pass records.
   chats for the full journey:** :doc:`ac_actor_identity`,
   :doc:`ac_actor_memorylearning`, :doc:`ac_actor_phase1`, :doc:`ac_actor_sessionreset`, :doc:`ac_actor_worktrees`, :doc:`ac_autodelivery`,
   :doc:`ac_cross_workspace_messaging`, :doc:`ac_flow`,
-  :doc:`ac_kanban_mgmt`, :doc:`ac_kanban_skill`, :doc:`ac_kanban_update_valid`,
+  :doc:`ac_kanban_mgmt`, :doc:`ac_kanban_skill`, :doc:`ac_kanban_update_valid`, :doc:`ac_kanban_tool_validation`,
   :doc:`ac_messagelogging`, :doc:`ac_msgqueue`, :doc:`ac_reminders` and
   :doc:`ac_resources`.
   These procedures do not require a Windows-only component, but depend on

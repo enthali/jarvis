@@ -31,6 +31,12 @@ The board view is read-only. Its header offers read-only swimlanes (by another
 
 Supply `ownerName` explicitly for every Kanban tool; it is not inferred from the calling session.
 
+The five write tools validate required parameters, types, and unknown parameters
+before touching disk, and board-mutating writes validate the resulting board
+against the Kanban schema and semantic rules before saving, leaving the file
+untouched if a change would introduce a new error. See the
+[Kanban guide](https://github.com/enthali/Jarvis/blob/main/docs/user%20guides/kanban.md).
+
 ## Board Schema
 
 See `schemas/kanban.schema.json` for the full JSON Schema definition.
