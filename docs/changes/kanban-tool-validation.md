@@ -1,6 +1,6 @@
 # Change Contract: kanban-tool-validation
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -28,8 +28,8 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew2 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew2 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -48,7 +48,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ f7345a71 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 6ce5dffc |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ fa5c2b44 |
 
 ## Records
 
@@ -104,6 +104,7 @@ Impact query: `get_need_links.py` on `US_KAN_TOOLS`, `REQ_KAN_WRITEVALID`, `REQ_
 | Tester | `npm run lint`; strict `python -m sphinx -b html docs <tmp> -W --keep-going -E` with the new journey `docs/acceptance/ac_kanban_tool_validation.rst` | exit 0 | fed0f64c |
 | Tester | Re-run after the fix: `npx vitest run src/tests --testTimeout=60000` and `npm run lint` | pass: 117 files, 2065 passed, 3 skipped, no expected fail; lint exit 0 | 6ce5dffc |
 | Quality | Full independent review of `77536a40^..5a83898d`: MECE (`same-document` on `US_KAN_TOOLS`, `REQ_KAN_INPUTVALID`, `REQ_KAN_SCHEMAGUARD`, `SPEC_KAN_INPUTVALID`, `SPEC_KAN_SCHEMAGUARD`; `all-type` on `DOC_KANBAN` [8 peers] and `docs/acceptance/ac_kanban_tool_validation.rst` [63 peers]) and Trace (`--direction both --depth 1` on 7 impacted Needs, 75 edges); strict Sphinx (`-W --keep-going -E`), `npm run lint` (0), `npm run compile:packages`, targeted Vitest (5 suites, 179 passed, 1 skipped), `kanban.vsix` packaging & archive inspection (25 files), and `scripts/check_contract_needs.py --base 77536a40^` | full (pass): MECE 0 structural findings, Trace 0 unresolved targets, semantic review clean, Sphinx/lint/compile/tests/VSIX pass, `check_contract_needs.py` exit 0 | 5a83898d |
+| Project Manager | `check_contract_needs.py` (exit 0 with `User Validation: n/a`), squash-merge `feature/kanban-tool-validation` into `development` (`fa5c2b44`), `contract_stats.py` (`.syspilot/stats/kanban-tool-validation-stat.md`), push `origin/development`, detach `Crew2` onto `development`, release locks | Pass | fa5c2b44 |
 
 ### Findings & Final Approval
 
