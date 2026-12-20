@@ -1,6 +1,6 @@
 # Change Contract: ahp-session-config-and-automation-agent
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -28,8 +28,8 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew1 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew1 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -48,7 +48,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ a2b8e004 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 0736a87b |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | open |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 7b426f96 (USER REVIEW REQUIRED) |
 
 ## Records
 
@@ -108,6 +108,7 @@ Impact query: `get_need_links.py` from `REQ_COM_AUTOMATIONS`, `SPEC_COM_AUTOMATI
 | Tester | Read `git diff 9022c475 HEAD` of `automations.ts`, `client.ts`, `messagePath.ts`, `extension.ts`, `packages/core/package.json` against `SPEC_COM_SESSIONCONFIG` and `SPEC_COM_AUTOMATIONS`; compared docs (core.md, core README) with the manifest; `python scripts/check_contract_needs.py --contract docs/changes/ahp-session-config-and-automation-agent.md --base development`; `npm run lint`; `npx vitest run --testTimeout=60000 --maxWorkers=2` | Manifest, spec and docs match (boolean, default false, resource scope; off sends nothing and reverts nothing); `resolveAgent` is wired after `MessagePath` is built, so it is set whenever a message path exists; 5 new unit tests cover agent attach/absent/failing, off-state, enabled keys on create, once per session and connection, rejected change. Needs check only the expected unattended AC-4 (`US_COM_SESSIONCONFIG`); lint clean; full suite 112 files, 1855 passed, 3 skipped. Observations: `applied.add` runs before the send, so a failed apply is not retried until reconnect (spec says log and continue); each automation without an agent waits up to 3 s in `findAgent`. Not verified: the new session-config manual journey (`docs/`, acceptance journeys) on a real Agent Host (needs `hw-edh`, interactive; chat inheritance of the session value open per DDR), live `message.agent` on `automation/createRequested`. | 0736a87b |
 | Quality | MECE (`same-document`) & Trace (`both`, depth 2) on all 10 changed Needs (`US_COM_SESSIONCONFIG`, `REQ_COM_SESSIONCONFIG`, `SPEC_COM_SESSIONCONFIG`, `REQ_COM_AUTOMATIONS`, `SPEC_COM_AUTOMATIONS`, `REQ_COM_INJECT`, `SPEC_COM_INJECT`, `SPEC_COM_BINDING`, `REQ_CFG_GROUPS`, and the new session-config journey AC); branch diff review (`development..61d49880`); `npx vitest run src/tests/ahp-automations.test.ts src/tests/ahp-message-path.test.ts`; `npm run lint`; `python scripts/check_contract_needs.py --contract docs/changes/ahp-session-config-and-automation-agent.md --base development` | 0 MECE findings, 0 Trace findings, 0 unresolved targets, semantic review consistent (limits: `semantic-content-review-required`, `structured-coverage-data-unavailable`); 2 test files, 82 passed; lint clean (0 warnings); Needs check fails `REQ_REL_NEEDSCHECK AC-5` because Tester's Verification row names the unrun `approved` journey AC ID, plus expected unattended AC-4 (`US_COM_SESSIONCONFIG`). Partial: live Agent Host journey and live `message.agent` on `automation/createRequested` not run. | 61d49880 |
 | Quality | Round 2 delta review (`a87eb38b..770433af`) & `python scripts/check_contract_needs.py --contract docs/changes/ahp-session-config-and-automation-agent.md --base development` | Tester's Verification row omits the `AC_*` ID; Needs check exits 1 only for expected unattended AC-4 (`US_COM_SESSIONCONFIG`). | 770433af |
+| Project Manager | `unattended` integration per User 2026-12-20 08:58 authorization: squash-merge `feature/ahp-session-config-and-automation-agent` into `development` (`7b426f96`), `contract_stats.py` (`.syspilot/stats/ahp-session-config-and-automation-agent-stat.md`), push `origin/development`, detach `Crew1` onto `development`, release locks | Pass (`USER REVIEW REQUIRED`: User Validation open + opt-in security-relevant settings `jarvis.actors.autoApprove` and `jarvis.actors.sandboxOff`) | 7b426f96 |
 
 ### Findings & Final Approval
 
