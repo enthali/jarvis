@@ -9,6 +9,7 @@ import { ComWorker, PimError, type Log } from './ComRunner';
 import { COMMON_SCRIPT } from './ComScriptCommon';
 import { accountHandle, CalendarHandles } from './Handles';
 import { PROVIDER_ID } from './OutlookMailFacet';
+import { CATEGORY_PREFIX } from './OutlookScopeSync';
 
 /** Same value as CALENDAR_FETCH_CAP of `jarvis-pim` (external, so not importable at runtime). */
 const FETCH_CAP = 500;
@@ -43,7 +44,7 @@ function CalendarsOf($store) {
     [pscustomobject]@{ name = '@Default'; folder = $def; isDefault = $true }
     try { foreach ($f in $def.Folders) { if ([int]$f.DefaultItemType -eq 1) { [pscustomobject]@{ name = [string]$f.Name; folder = $f; isDefault = $false } } } } catch { }
 }
-# The first category 'Jarvis: X' gives the Actor scope X (list separator of the culture, and a comma)
+# The first category starting with CATEGORY_PREFIX gives the Actor scope X (list separator of the culture, and a comma)
 function ScopeOf($it) {
     $cats = ''
     try { $cats = [string]$it.Categories } catch { }
@@ -52,8 +53,8 @@ function ScopeOf($it) {
     $pattern = if ($sep -and $sep -ne ',') { [regex]::Escape($sep) + '|,' } else { ',' }
     foreach ($c in [regex]::Split($cats, $pattern)) {
         $t = $c.Trim()
-        if ($t.StartsWith('Jarvis: ', [StringComparison]::Ordinal)) {
-            $rest = $t.Substring(8).Trim()
+        if ($t.StartsWith('${CATEGORY_PREFIX.replace(/'/g, "''")}', [StringComparison]::Ordinal)) {
+            $rest = $t.Substring(${CATEGORY_PREFIX.length}).Trim()
             if ($rest) { return $rest }
         }
     }

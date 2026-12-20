@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import {
-    assertCategorySafeScope, CATEGORY_PREFIX, OutlookScopeSync, resolveScopeMode,
+    assertCategorySafeScope, CATEGORY_PREFIX, OutlookScopeSync, resolveScopeMode, SCOPE_HELPERS,
     type ScopeMode,
 } from '../../packages/pim-outlook-com/src/OutlookScopeSync';
 import { getScopeStatus, READ_SCRIPT, READ_SCRIPT_CATEGORIES } from '../../packages/pim-outlook-com/src/OutlookActorMail';
@@ -33,7 +33,9 @@ describe('SPEC_OLK_SCOPEMODE: mode resolution, validation, and manifest', () => 
         expect(() => assertCategorySafeScope('Actor,Name')).toThrow(/unsupported|comma|semicolon/i);
         expect(() => assertCategorySafeScope('Actor;Name')).toThrow(/unsupported|comma|semicolon/i);
         expect(() => assertCategorySafeScope('Actor%Name_1')).not.toThrow();
-        expect(CATEGORY_PREFIX).toBe('Jarvis: ');
+        expect(CATEGORY_PREFIX).toBe('* ');
+        expect(SCOPE_HELPERS).toContain("$CAT_PREFIX = '* '");
+        expect(SCOPE_HELPERS).not.toContain('Jarvis: ');
     });
 
     it('declares jarvis.outlook.scope.useFolders (true) and useCategories (false) in the Features group', () => {

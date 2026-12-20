@@ -38,7 +38,7 @@ export interface CalendarEvent {
     responseStatus: 'none' | 'organized' | 'tentative' | 'accepted' | 'declined' | 'notResponded';
     sensitivity: 'normal' | 'personal' | 'private' | 'confidential';
     scope?: string;         // Actor name the User assigned; omitted when none
-    categories?: string[];  // category names of the event (also 'Jarvis: X'); [] when none
+    categories?: string[];  // category names of the event (also '* X'); [] when none
     onlineMeeting?: boolean; // provider recognises an online meeting
     hasAttachments?: boolean;
     attendees?: string[];   // at most 10 display names (required and optional); [] when none

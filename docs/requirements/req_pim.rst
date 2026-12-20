@@ -1172,7 +1172,8 @@ PIM Requirements
      events without Actor), with a column per day, 08:00 to 20:00, and the timed
      events as bars coloured by category.
    * AC-7: Colour SHALL come only from the Outlook category: the event takes the
-     colour of its first category that is not an Actor tag (``Jarvis: <Actor>``)
+     colour of its first category that is not an Actor tag (starting with the
+     short Actor-scope prefix, candidate ``'* '``, matching ``REQ_OLK_SCOPEMODE``)
      and has a colour in the provider's category list, a neutral colour
      otherwise. The Actor SHALL be shown independently as an ``@<Actor>`` badge.
      Text SHALL stay legible on every colour.

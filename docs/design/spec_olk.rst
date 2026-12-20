@@ -1052,9 +1052,10 @@ Outlook Design Specifications
      Windows one shifts events by the difference.
    * ``scope``: ``Categories`` is split at the list separator of the current
      culture and at ``,``, each entry trimmed; the first entry that starts with
-     ``Jarvis: `` (case-sensitive) and has a non-empty rest gives ``scope`` = the
-     rest, trimmed. The convention is that of the Outlook category scope mapping
-     of ``jarvis-pim-outlook-com`` (``REQ_OLK_SCOPEMODE`` once integrated); the
+     ``CATEGORY_PREFIX`` (imported from ``OutlookScopeSync.ts``; case-sensitive,
+     no hardcoded literal or length) and has a non-empty rest gives ``scope`` =
+     the rest, trimmed. The convention is that of the Outlook category scope
+     mapping of ``jarvis-pim-outlook-com`` (``REQ_OLK_SCOPEMODE``); the
      calendar reads it independently of the folder and category switches of that
      mapping and never writes a category.
    * ``categories``: all entries of the split ``Categories`` string (the ``scope``
@@ -1116,8 +1117,9 @@ Outlook Design Specifications
    * AC-3: An all-day appointment yields dates with ``end`` the first day after
      it; a timed appointment yields the offset valid on its date, also across a
      daylight-saving change.
-   * AC-4: An appointment with category ``Jarvis: Test1`` yields ``scope``
-     ``Test1``; one with only ``Jarvis:`` or without such a category yields no
+   * AC-4: An appointment with category ``<prefix>Test1`` (e.g. ``* Test1``)
+     yields ``scope`` ``Test1``; one with only ``<prefix>`` (trimmed) or
+     without such a category (including legacy ``'Jarvis: Test1'``) yields no
      ``scope``; no category is written.
    * AC-5: Occurrences of one series have different ``ref`` values; ``getEvent``
      of each returns that occurrence; a ``ref`` after an extension reload rejects
@@ -1171,7 +1173,7 @@ Outlook Design Specifications
         "jarvis.outlook.scope.useCategories": {
           "type": "boolean",
           "default": false,
-          "description": "Recognise the mail of an Actor by the Outlook category 'Jarvis: <Actor name>' on mail anywhere below the Inbox, and sort existing mail in the background. Jarvis creates and changes only these categories. When both are on, the category wins over the folder. Turning it off removes nothing. Only effective when jarvis.outlook.enabled is true."
+          "description": "Recognise the mail of an Actor by the Outlook category '<prefix><Actor name>' (default '* <Actor name>') on mail anywhere below the Inbox, and sort existing mail in the background. Jarvis creates and changes only these categories. When both are on, the category wins over the folder. Turning it off removes nothing. Only effective when jarvis.outlook.enabled is true."
         }
       }
 
@@ -1182,22 +1184,39 @@ Outlook Design Specifications
    the resolver as a function (``() => ScopeMode``) so it has no ``vscode`` import
    beyond the extension entry.
 
-   **Category naming and the master list:** ``CATEGORY_PREFIX = 'Jarvis: '``. The
-   category of scope ``X`` is ``CATEGORY_PREFIX + X``. The master category list of
+   **Category naming and the master list:** ``CATEGORY_PREFIX = '* '`` (single
+   source of truth in ``OutlookScopeSync.ts``; interpolated into
+   ``SCOPE_HELPERS`` and imported by ``OutlookCalendarFacet.ts``). The category
+   of scope ``X`` is ``CATEGORY_PREFIX + X``. Legacy ``'Jarvis: '`` categories
+   are left untouched (neither renamed, deleted, nor migrated, and treated as
+   non-Jarvis categories). **Live verification gate (``hw-outlook-com``):**
+   Developer/Tester must verify ``CATEGORY_PREFIX`` live for (1)
+   ``store.Categories.Add`` validity and exact ``.Name`` round-trip, (2) mail
+   ``Categories`` assignment/read-back, (3) DASL ``Keywords LIKE`` matching
+   accuracy and wildcard safety (no false positives on personal categories or
+   unprefixed names; update ``DaslEscape`` if the prefix contains a wildcard
+   in the tested engine), and (4) sorting before plain alphabetic personal
+   categories in Outlook views. If ``'* '`` fails any check, choose the
+   shortest safe ASCII fallback passing all four checks (avoid ``@``, which is
+   reserved for ``@Inbox``/``@Sent``/``@Default``, and avoid ``_``, a SQL LIKE
+   single-character wildcard; candidate order: ``'# '``, ``'~ '``, ``'. '``),
+   and update ``CATEGORY_PREFIX`` and ``SCOPE_CATEGORY_PREFIX`` together. The
+   master category list of
    a store is ``store.Categories`` (Outlook 2007 and later); a missing category is
    added with ``Categories.Add(name, olCategoryColorNone, 0)`` (no colour, no
    shortcut), an existing one is read and never edited. No ``Remove`` is called on
    ``Categories``. The ``Categories`` string of a mail (a list separated by comma
    or semicolon depending on the Windows list separator) is split on both,
-   trimmed and, to add or remove ``Jarvis: X``, written back with every other
-   entry in its original order. **To confirm live:** the separator Outlook writes
-   and the behaviour of the cached-mode save, recorded by the Developer in the
-   Contract.
+   trimmed and, to add or remove ``CATEGORY_PREFIX + X``, written back with every
+   other entry in its original order. **To confirm live:** the separator Outlook
+   writes and the behaviour of the cached-mode save, recorded by the Developer in
+   the Contract.
 
    **Derived scope** (``REQ_OLK_SCOPEMODE`` AC-5), per mail: category first
-   (first ``Jarvis:`` entry of the ``Categories`` string), then the folder name
-   for a direct child of the Inbox when folders are on, else ``@Inbox`` for any
-   other mail of the Inbox hierarchy and ``@Sent`` for Sent Items.
+   (first ``CATEGORY_PREFIX`` entry of the ``Categories`` string), then the
+   folder name for a direct child of the Inbox when folders are on, else
+   ``@Inbox`` for any other mail of the Inbox hierarchy and ``@Sent`` for Sent
+   Items.
 
    **Folder enumeration:** with categories on, ``inboxHierarchy(store)`` walks
    ``Inbox.Folders`` depth-first, at most 10 levels and 500 folders, keeping
@@ -1210,16 +1229,17 @@ Outlook Design Specifications
    * ``listMessages(scope)`` and ``searchMessages``: per folder of the hierarchy a
      DASL ``Restrict`` as in ``SPEC_OLK_MAILDISCOVER``; for an Actor scope with
      categories on, the filter adds ``"urn:schemas-microsoft-com:office:office#Keywords"
-     LIKE '%Jarvis: X%'`` and every candidate is re-checked in the script by an
-     exact match of the split ``Categories`` entries (``LIKE`` wildcards in ``X``
-     match only themselves). For ``@Inbox`` the script excludes mails that carry a
-     ``Jarvis:`` category. Mails deeper than the direct children are reached only in
+     LIKE '%<escaped prefix + X>%'`` and every candidate is re-checked in the
+     script by an exact match of the split ``Categories`` entries (``LIKE``
+     wildcards in ``X`` or ``CATEGORY_PREFIX`` match only themselves). For
+     ``@Inbox`` the script excludes mails that carry a ``CATEGORY_PREFIX``
+     category. Mails deeper than the direct children are reached only in
      categories mode.
    * ``getThread`` and the resolution of a Message-ID use the same hierarchy plus
      Sent Items. The ``EntryID`` resolution of ``SPEC_OLK_MAILDISCOVER`` AC-2 is
      unchanged.
    * ``listScopes``: ``@Inbox``, ``@Sent`` and the union of the direct child folder
-     names (folders on) and the ``Jarvis:`` category names of ``store.Categories``
+     names (folders on) and the ``CATEGORY_PREFIX`` category names of ``store.Categories``
      (categories on), each once.
    * ``getScopeStatus(names)``: one pass per folder of the hierarchy (folders on and
      categories off: only the direct children, as today). Per folder one
@@ -1245,9 +1265,9 @@ Outlook Design Specifications
         - as ``SPEC_OLK_MAILWRITE``
         - as ``SPEC_OLK_MAILWRITE``
       * - categories only
-        - ``notFound`` when ``Jarvis: X`` is not in ``store.Categories``; else open
-          a fresh item, set ``Categories`` to the other entries plus ``Jarvis: X``
-          (other ``Jarvis:`` entries removed), ``Save()``, ``Close(olDiscard)``,
+        - ``notFound`` when ``<prefix>X`` is not in ``store.Categories``; else open
+          a fresh item, set ``Categories`` to the other entries plus ``<prefix>X``
+          (other ``<prefix>`` entries removed), ``Save()``, ``Close(olDiscard)``,
           read back; no move, ``ref`` unchanged
         - ``Categories.Add`` when missing; ``exists`` and ``created`` of the category
       * - both
@@ -1273,17 +1293,17 @@ Outlook Design Specifications
    * AC-3: A change of a setting applies to the next operation without
      ``registerProvider`` being called again.
    * AC-4: With categories on, a mail below a folder two levels under the Inbox that
-     carries ``Jarvis: X`` is returned by ``listMessages`` and ``searchMessages`` for
+     carries ``<prefix>X`` is returned by ``listMessages`` and ``searchMessages`` for
      ``X``, has the scope ``X`` and is counted by ``getScopeStatus``; a mail with no
-     ``Jarvis:`` category in the same folder has the scope ``@Inbox``; nothing in
+     ``<prefix>`` category in the same folder has the scope ``@Inbox``; nothing in
      Drafts, Deleted Items or Junk is read.
    * AC-5: A scope name with ``%`` or ``_`` matches only mails whose category equals
      it; no name reaches the script text.
    * AC-6: ``assignScope`` in categories-only mode leaves the folder, the unread
-     state, the flag and every non-``Jarvis:`` category of the mail unchanged, and
-     replaces another ``Jarvis:`` category; in both mode it ends with the category
+     state, the flag and every non-``<prefix>`` category of the mail unchanged, and
+     replaces another ``<prefix>`` category; in both mode it ends with the category
      set and the mail in the folder, and a repeated call changes nothing.
-   * AC-7: ``ensureScope`` creates a missing ``Jarvis: X`` with no colour, never
+   * AC-7: ``ensureScope`` creates a missing ``<prefix>X`` with no colour, never
      edits an existing category of any name, and reports ``exists`` and ``created``
      as in ``REQ_OLK_SCOPEMODE`` AC-9.
    * AC-8: The provider contains no call that deletes a category, a folder or a
@@ -1333,13 +1353,13 @@ Outlook Design Specifications
    work that is left is found again by restriction, so there is no cursor):
 
    * Label: ``Restrict`` the direct child folder ``X`` of the Inbox for mails
-     without the Keywords entry ``Jarvis: X`` (``NOT (... LIKE ...)`` then an exact
-     re-check); skip a mail that already carries another ``Jarvis:`` category and
+     without the Keywords entry ``<prefix>X`` (``NOT (... LIKE ...)`` then an exact
+     re-check); skip a mail that already carries another ``<prefix>`` category and
      is therefore moved by the file rule below, and skip any mail with two or more
-     ``Jarvis:`` categories. Change: add ``Jarvis: X`` as in ``SPEC_OLK_SCOPEMODE``
+     ``<prefix>`` categories. Change: add ``<prefix>X`` as in ``SPEC_OLK_SCOPEMODE``
      (``Save()``, ``Close(olDiscard)``).
    * File (only when ``folders`` is on): ``Restrict`` the Inbox itself and the other
-     direct child folders for mails whose only ``Jarvis:`` category is ``Jarvis: X``;
+     direct child folders for mails whose only ``<prefix>`` category is ``<prefix>X``;
      create the folder ``X`` when it does not exist (once per pass), then
      ``Move``. The mail's category is already set, so category-first holds.
    * Before each change the script re-reads the item, checks the message class
@@ -1353,7 +1373,7 @@ Outlook Design Specifications
    chunk limits (at most ``CHUNK_MAX_MS``, ``background: true``, no changes at all). The
    script walks the Inbox and its direct and deeper child folders, skips Drafts, Sent
    Items, Deleted Items and Junk, and returns, for each mail whose ``Categories`` hold a
-   ``Jarvis:`` entry and that either has two or more such entries (conflict, the names in
+   ``<prefix>`` entry and that either has two or more such entries (conflict, the names in
    ``candidateScopes``) or one whose name is not in ``names`` (orphan, ``orphanedScope``),
    the finding ``{ entryId, kind, scopes }``, plus ``{ seen, more }``; it never reads or
    returns subject, sender or body and never calls ``Delete``, ``Send``, ``Move`` or
@@ -1382,16 +1402,16 @@ Outlook Design Specifications
    * AC-3: A change of a scope setting during a pass stops it after the running step
      and starts a pass with the new settings; no step after the change uses the old
      settings.
-   * AC-4: A mail with ``Jarvis: A`` lying in folder ``B`` ends in folder ``A`` with
-     ``Jarvis: A`` when both modes are on, and stays in ``B`` when only categories are
+   * AC-4: A mail with ``<prefix>A`` lying in folder ``B`` ends in folder ``A`` with
+     ``<prefix>A`` when both modes are on, and stays in ``B`` when only categories are
      on; its unread state and flag are unchanged.
-   * AC-5: A mail with two ``Jarvis:`` categories, a mail in Sent Items and a mail
+   * AC-5: A mail with two ``<prefix>`` categories, a mail in Sent Items and a mail
      deeper than the direct children are never moved or relabelled.
    * AC-6: A failing mail is skipped for the rest of the pass and does not stop the
      pass; the Info line counts it.
    * AC-7: A ``timeout`` of a step ends the pass with one warning; the next tick
      starts again.
-   * AC-8: A mail with ``Jarvis: A`` and ``Jarvis: B`` and a mail with ``Jarvis: Zed``
+   * AC-8: A mail with ``<prefix>A`` and ``<prefix>B`` and a mail with ``<prefix>Zed``
      (no Actor ``Zed``) produce one report of two findings after the pass; a
      second pass with no change reports nothing; deleting the Zed mail's category
      and passing again reports the remaining set.

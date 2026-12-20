@@ -6,7 +6,7 @@ handling (read, search subject/sender, read conversations and `@Sent` items
 read-only, save attachments read-only without executing them, flag, file, reply
 and forward drafts; never send or delete) for `#jarvis_pim_mail`, plus
 read-only calendar access (`calendars`, `list` with recurring-series expansion
-and `Jarvis: <Actor>` category `scope`, `get`, `reveal`; never writes or sends)
+and `* <Actor>` category `scope`, `get`, `reveal`; never writes or sends)
 for `#jarvis_pim_calendar`.
 
 Requires the `enthali.jarvis-pim` extension. Enable the providers with
@@ -23,4 +23,4 @@ immediately without reloading the window. See the
 | `jarvis.outlook.categories.enabled` | `false` | Enable the Outlook Categories integration (category provider and Categories view). Only effective when `jarvis.outlook.enabled` is `true`. |
 | `jarvis.outlook.tasks.enabled` | `true` | Enable the Outlook Tasks integration. Only effective when `jarvis.outlook.enabled` is `true`. |
 | `jarvis.outlook.scope.useFolders` | `true` | Recognise the mail of an Actor by the mail folder with the Actor's name directly under the Inbox. At least one of `useFolders` and `useCategories` must be on; if both are off, folders are used. Only effective when `jarvis.outlook.enabled` is `true`. |
-| `jarvis.outlook.scope.useCategories` | `false` | Recognise the mail of an Actor by the Outlook category `Jarvis: <Actor name>` on mail anywhere below the Inbox, and sort existing mail in the background. Jarvis creates and changes only these categories; when both settings are on, the category wins over the folder. Turning it off removes nothing. Only effective when `jarvis.outlook.enabled` is `true`. |
+| `jarvis.outlook.scope.useCategories` | `false` | Recognise the mail of an Actor by the Outlook category `* <Actor name>` on mail anywhere below the Inbox, and sort existing mail in the background. Jarvis creates and changes only these categories (older `Jarvis: <Actor name>` categories are left untouched); when both settings are on, the category wins over the folder. Turning it off removes nothing. Only effective when `jarvis.outlook.enabled` is `true`. |

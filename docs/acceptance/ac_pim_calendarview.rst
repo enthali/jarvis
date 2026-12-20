@@ -12,7 +12,7 @@ Development Host on the testdata workspace with ``packages/core``,
 ``jarvis.outlook.enabled`` set to ``true``; Outlook Classic running with the
 test calendar described there (series ``S`` with a moved and a deleted
 occurrence, all-day ``A``, appointment ``N`` with the categories ``Customer`` and
-``Jarvis: Test1``, private ``P``, meeting ``M`` with two attendees, and the
+``* Test1``, private ``P``, meeting ``M`` with two attendees, and the
 ``Team`` calendar). In Outlook the category ``Customer`` has a colour (for
 example orange) and ``Workshop`` another (for example green); ``S`` carries
 ``Workshop``, ``M`` has an attachment and a Teams meeting link as its location,

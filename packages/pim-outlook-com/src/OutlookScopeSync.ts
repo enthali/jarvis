@@ -5,7 +5,7 @@ import { PimError, type ComWorker, type Log } from './ComRunner';
 import type { SyncFinding, SyncFindingsReport } from 'jarvis-pim';
 import { accountHandle } from './Handles';
 
-export const CATEGORY_PREFIX = 'Jarvis: ';
+export const CATEGORY_PREFIX = '* ';
 export const CHUNK_MAX_CHANGES = 10;
 export const CHUNK_MAX_MS = 5_000;
 export const AUDIT_MAX_FINDINGS = 200;
@@ -52,7 +52,7 @@ export function assertCategorySafeScope(scope: string): void {
  * so folders-only mode never touches Outlook categories (SPEC_OLK_SCOPEMODE AC-1).
  */
 export const SCOPE_HELPERS = `
-$CAT_PREFIX = 'Jarvis: '
+$CAT_PREFIX = '${CATEGORY_PREFIX.replace(/'/g, "''")}'
 function DaslEscape($t) { ([string]$t).Replace("'", "''") }
 function SplitCats($raw) {
     $text = [string]$raw
@@ -180,7 +180,7 @@ foreach ($store in @(Stores $null)) {
     foreach ($f in $inbox.Folders) {
         try { if ([int]$f.DefaultItemType -eq 0) { $directByName[[string]$f.Name] = $f } } catch { }
     }
-    # 1. Label: direct child folder X for mails missing Jarvis: X (and having no other Jarvis: category)
+    # 1. Label: direct child folder X for mails missing <prefix>X (and having no other scope category)
     foreach ($name in $names) {
         if (SyncDone) { $more = $true; break }
         if (-not $directByName.ContainsKey($name)) { continue }
@@ -199,7 +199,7 @@ foreach ($store in @(Stores $null)) {
             try { $rawCats = [string]$cand.Categories } catch { }
             if (HasExactCat $rawCats $name) { continue }
             $existing = @(JarvisCats $rawCats)
-            if ($existing.Count -ge 1) { $skipped++; continue }    # another Jarvis: category wins (or conflict -> K144)
+            if ($existing.Count -ge 1) { $skipped++; continue }    # another scope category wins (or conflict -> K144)
             try {
                 $it = Fresh $entry $store
                 if (-not (IsSyncableNote $it)) { $it.Close(1); $skipped++; continue }
@@ -217,7 +217,7 @@ foreach ($store in @(Stores $null)) {
         }
     }
     if (SyncDone) { $more = $true; break }
-    # 2. File (only when folders are on): Inbox and other direct child folders for mails whose only Jarvis: category is X
+    # 2. File (only when folders are on): Inbox and other direct child folders for mails whose only scope category is X
     if ($useFolders) {
         $searchFolders = @($inbox) + @($directByName.Values)
         foreach ($name in $names) {
@@ -277,8 +277,8 @@ export interface ScopeSyncStepResult {
 }
 
 /**
- * Read-only chunked audit step (SPEC_OLK_SCOPESYNC): finds conflict (>=2 Jarvis: categories)
- * and orphan (Jarvis: name not in `$in.names`) mails across the Inbox hierarchy.
+ * Read-only chunked audit step (SPEC_OLK_SCOPESYNC): finds conflict (>=2 scope categories)
+ * and orphan (scope name not in `$in.names`) mails across the Inbox hierarchy.
  * Never reads subject, sender, or body, and never mutates any mail, folder, or category.
  */
 export const SCOPE_AUDIT_STEP_BODY = `${SCOPE_HELPERS}

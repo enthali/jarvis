@@ -1919,7 +1919,7 @@ PIM Design Specifications
           responseStatus: 'none' | 'organized' | 'tentative' | 'accepted' | 'declined' | 'notResponded';
           sensitivity: 'normal' | 'personal' | 'private' | 'confidential';
           scope?: string;         // Actor name the User assigned; omitted when none
-          categories: string[];   // category names of the event (also 'Jarvis: X'); [] when none
+          categories: string[];   // category names of the event (also '<prefix>X'); [] when none
           onlineMeeting: boolean; // the provider recognises an online meeting
           hasAttachments: boolean;
           attendees: string[];    // at most 10 display names (required and optional); [] when none
@@ -2284,7 +2284,9 @@ PIM Design Specifications
    prototype's ten zones with IANA ids: ``Europe/Berlin``, ``UTC``,
    ``America/New_York``, ``America/Chicago``, ``America/Los_Angeles``,
    ``Asia/Tokyo``, ``Asia/Shanghai``, ``Asia/Kolkata``, ``Asia/Singapore``,
-   ``Australia/Sydney`` with label and city) and ``MAX_EXTRA_ZONES = 3``.
+   ``Australia/Sydney`` with label and city), ``MAX_EXTRA_ZONES = 3``, and
+   ``SCOPE_CATEGORY_PREFIX = '* '`` (or the verified safe short fallback
+   matching ``CATEGORY_PREFIX`` in ``pim-outlook-com``).
 
    **Range and navigation:**
 
@@ -2343,7 +2345,11 @@ PIM Design Specifications
    **Filter and search:**
 
    * ``categoriesOf(event)``: the categories of the event without Actor tags
-     (names that start with ``Jarvis: ``); ``categoryKey(name)``: the name in lower
+     (names matched by ``isScopeCategory(name)``, i.e. starting with
+     ``SCOPE_CATEGORY_PREFIX``, candidate ``'* '``, matching ``CATEGORY_PREFIX``
+     in ``pim-outlook-com`` without importing across packages);
+     ``calendar.ts`` uses ``isScopeCategory`` for all master-category filtering;
+     ``categoryKey(name)``: the name in lower
      case; an event without category has the key ``''`` (shown as
      ``Uncategorized``).
    * ``matchesFilter(event, filter)`` with ``filter = { categories: Set | null,
@@ -2415,11 +2421,13 @@ PIM Design Specifications
      Actor with only all-day events, puts events without scope in the last lane, and
      gives two overlapping bars of one cell rows 0 and 1.
    * AC-9: ``matchesFilter`` passes an event with the categories ``Customer`` and
-     ``Jarvis: Test1`` and scope ``Test1`` for the category set ``{customer}``, for the
+     ``* Test1`` (or the verified ``SCOPE_CATEGORY_PREFIX`` + ``Test1``) and
+     scope ``Test1`` for the category set ``{customer}``, for the
      actor set ``{Test1}`` and for the text ``cust``; it fails for the category set
      ``{workshop}``; an event without category passes the set ``{''}`` only; ``null``
      sets pass everything; ``quickActors`` puts pinned Actors first and cuts at six.
-   * AC-10: ``eventColor`` ignores a ``Jarvis: Test1`` category even when it has a
+   * AC-10: ``eventColor`` ignores a ``* Test1`` (``SCOPE_CATEGORY_PREFIX``)
+     category even when it has a
      colour, takes the first other category with a colour number other than 0, and
      returns the neutral entry for an event without category; every ``categoryColor``
      entry for 1 to 25 has a text colour with contrast of at least 4.5.

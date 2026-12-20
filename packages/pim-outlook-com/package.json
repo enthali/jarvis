@@ -68,7 +68,7 @@
           "jarvis.outlook.scope.useCategories": {
             "type": "boolean",
             "default": false,
-            "description": "Recognise the mail of an Actor by the Outlook category 'Jarvis: <Actor name>' on mail anywhere below the Inbox, and sort existing mail in the background. Jarvis creates and changes only these categories. When both are on, the category wins over the folder. Turning it off removes nothing. Only effective when jarvis.outlook.enabled is true."
+            "description": "Recognise the mail of an Actor by the Outlook category '* <Actor name>' on mail anywhere below the Inbox, and sort existing mail in the background. Jarvis creates and changes only these categories. When both are on, the category wins over the folder. Turning it off removes nothing. Only effective when jarvis.outlook.enabled is true."
           }
         }
       }

@@ -11,8 +11,8 @@ Development Host with ``packages/core``, ``packages/pim`` and
 ``jarvis.outlook.scope.useCategories`` set to ``true`` and the ACTORS view open.
 The Actors folder holds the Actors ``Test1`` and ``Test2`` and no Actor ``Jarvis``.
 Create, outside the repository, three test mails in the Inbox: B1 with the
-categories ``Jarvis: Test1`` and ``Jarvis: Test2``, B2 with the category
-``Jarvis: Zed`` and B3 with no category. Use test mails only.
+categories ``* Test1`` and ``* Test2``, B2 with the category
+``* Zed`` and B3 with no category. Use test mails only.
 
 .. ac:: The default Actor appears and hears about conflicts and orphans
    :id: AC_PIM_DEFAULTACTOR_JOURNEY

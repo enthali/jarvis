@@ -130,13 +130,15 @@ describe('SPEC_PIM_CALENDARLAYOUT (K146 revision)', () => {
         expect(lanes[0].byDay[0].map(b => b.row)).toEqual([0, 1]);
     });
 
-    it('AC-9: matchesFilter ignores Jarvis: categories, supports Uncategorized and quickActors', () => {
-        const tagged = ev({ categories: ['Customer', 'Jarvis: Test1'], scope: 'Test1' });
+    it('AC-9: matchesFilter ignores * scope categories (keeps legacy Jarvis:), supports Uncategorized and quickActors', () => {
+        const tagged = ev({ categories: ['Customer', '* Test1'], scope: 'Test1' });
+        const legacy = ev({ categories: ['Jarvis: Test1'], scope: undefined });
         const empty = ev({ categories: [], scope: undefined });
         expect(matchesFilter(tagged, { categories: new Set(['customer']), actors: null, text: '' })).toBe(true);
         expect(matchesFilter(tagged, { categories: null, actors: new Set(['Test1']), text: '' })).toBe(true);
         expect(matchesFilter(tagged, { categories: null, actors: null, text: 'cust' })).toBe(true);
         expect(matchesFilter(tagged, { categories: new Set(['workshop']), actors: null, text: '' })).toBe(false);
+        expect(matchesFilter(legacy, { categories: new Set(['jarvis: test1']), actors: null, text: '' })).toBe(true);
         expect(matchesFilter(empty, { categories: new Set(['']), actors: null, text: '' })).toBe(true);
         expect(matchesFilter(tagged, { categories: new Set(['']), actors: null, text: '' })).toBe(false);
 
@@ -146,10 +148,10 @@ describe('SPEC_PIM_CALENDARLAYOUT (K146 revision)', () => {
         expect(quick.slice(0, 2)).toEqual(['E', 'C']);
     });
 
-    it('AC-10: eventColor ignores Jarvis: categories and all 25 Outlook colours have WCAG >= 4.5 contrast', () => {
-        const map = new Map<string, number>([['jarvis: test1', 1], ['customer', 8]]);
-        expect(eventColor({ categories: ['Jarvis: Test1', 'Customer'] }, map)).toEqual(categoryColor(8));
-        expect(eventColor({ categories: ['Jarvis: Test1'] }, map)).toEqual(NEUTRAL_COLOR);
+    it('AC-10: eventColor ignores * scope categories and all 25 Outlook colours have WCAG >= 4.5 contrast', () => {
+        const map = new Map<string, number>([['* test1', 1], ['customer', 8]]);
+        expect(eventColor({ categories: ['* Test1', 'Customer'] }, map)).toEqual(categoryColor(8));
+        expect(eventColor({ categories: ['* Test1'] }, map)).toEqual(NEUTRAL_COLOR);
         expect(eventColor({ categories: [] }, map)).toEqual(NEUTRAL_COLOR);
         for (let c = 1; c <= 25; c++) {
             const entry = categoryColor(c);

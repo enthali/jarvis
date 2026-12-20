@@ -525,8 +525,14 @@ export function scheduleLanes<E extends LayoutEvent>(events: readonly E[], days:
     });
 }
 
+export const SCOPE_CATEGORY_PREFIX = '* ';
+
+export function isScopeCategory(name: string): boolean {
+    return name.startsWith(SCOPE_CATEGORY_PREFIX);
+}
+
 export function categoriesOf(event: Pick<LayoutEvent, 'categories'>): string[] {
-    return (event.categories ?? []).filter(c => !c.startsWith('Jarvis: '));
+    return (event.categories ?? []).filter(c => !isScopeCategory(c));
 }
 
 export function categoryKey(name: string): string {

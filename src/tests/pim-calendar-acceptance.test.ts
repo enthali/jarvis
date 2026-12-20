@@ -484,9 +484,9 @@ Emit 'listNone' (RunScript $LIST ([pscustomobject]@{ from = '2026-12-16T00:00:00
     });
 
     it.each([
-        ['Jarvis: Test1', 'Test1'], ['Blue Category, Jarvis: Test1', 'Test1'], ['Jarvis: A, Jarvis: B', 'A'], ['Red,Jarvis: Test1,Green', 'Test1'],
-        ['Jarvis:  Test 1  ', 'Test 1'], ['Jarvis:Test1', null], ['Jarvis: ', null], ['Jarvis:', null], ['NotJarvis: x', null], ['', null],
-        ['Jarvis: Ä Ö', 'Ä Ö'],
+        ['* Test1', 'Test1'], ['Blue Category, * Test1', 'Test1'], ['* A, * B', 'A'], ['Red,* Test1,Green', 'Test1'],
+        ['*  Test 1  ', 'Test 1'], ['*Test1', null], ['* ', null], ['*', null], ['Jarvis: Test1', null], ['Not* x', null], ['', null],
+        ['* Ä Ö', 'Ä Ö'],
     ])('categories "%s" give scope %j', (categories, expected) => {
         const run = runPs(`${FAKES}${scripts}
 $it = NewItem @{ EntryID = 'C1'; Subject = 'c'; Categories = ${lit(categories)} }
@@ -502,7 +502,7 @@ Emit 'cat' (RunScript $LIST ([pscustomobject]@{ from = '2026-12-16T00:00:00'; to
     it('reads the category list with the separator of the culture of the User (semicolon in de-DE)', () => {
         const run = runPs(`${FAKES}${scripts}
 [Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]::GetCultureInfo('de-DE')
-$it = NewItem @{ EntryID = 'C1'; Subject = 'c'; Categories = 'Rot; Jarvis: Test1; Gruen' }
+$it = NewItem @{ EntryID = 'C1'; Subject = 'c'; Categories = 'Rot; * Test1; Gruen' }
 $def = NewFolder 'Calendar' 1 @($it) @()
 NewWorld @((NewStore 'S1' $def))
 Emit 'de' (RunScript $LIST ([pscustomobject]@{ from = '2026-12-16T00:00:00'; to = '2026-12-17T00:00:00' }))
@@ -577,7 +577,7 @@ Emit 'rNoocc' (RunScript $REVEAL ([pscustomobject]@{ account = 'S1'; entryId = '
 
     it('never saves, displays or assigns anything in list, calendars and get', () => {
         const run = runPs(`${FAKES}${scripts}
-$it = NewItem @{ EntryID = 'X1'; Subject = 'x'; Categories = 'Jarvis: A' }
+$it = NewItem @{ EntryID = 'X1'; Subject = 'x'; Categories = '* A' }
 $def = NewFolder 'Calendar' 1 @($it) @()
 NewWorld @((NewStore 'S1' $def))
 $in = [pscustomobject]@{ from = '2026-12-16T00:00:00'; to = '2026-12-17T00:00:00'; account = 'S1'; entryId = 'X1'; start = (Local '2026-12-16T10:00:00') }

@@ -16,7 +16,7 @@ outside the repository and with invented content only. The default calendar
 holds, around a chosen week ``W``: a weekly series ``S`` that began four weeks
 before ``W`` and has no end, with one occurrence moved by two hours and one
 occurrence deleted inside ``W``; an all-day appointment ``A``; a normal
-appointment ``N`` with the category ``Jarvis: Test1``; a private appointment
+appointment ``N`` with the category ``* Test1``; a private appointment
 ``P``; a meeting ``M`` organized by someone else with two attendees; and an
 appointment outside ``W``. A second calendar folder ``Team`` below the default
 calendar holds one appointment. Note the state of every appointment. The Actor

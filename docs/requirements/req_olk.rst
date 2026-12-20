@@ -514,7 +514,9 @@ Outlook Requirements
      (``REQ_PIM_CALENDAR`` AC-2) and an appointment of another time zone at its
      local time with the correct offset for its date.
    * AC-5: ``scope`` of an event SHALL be the Actor name ``X`` of the first
-     Outlook category ``Jarvis: X`` of the appointment, and absent when it has
+     Outlook category starting with the short Actor-scope prefix
+     (candidate ``'* '``, or the verified safe short fallback recorded in
+     ``SPEC_OLK_SCOPEMODE``) of the appointment, and absent when it has
      none; the provider SHALL NOT create, change or remove a category, and
      SHALL NOT use a folder for it.
    * AC-6: ``ItemRef`` ``id`` and ``account`` SHALL be short handles that keep
@@ -559,14 +561,19 @@ Outlook Requirements
    * AC-3: A change of either setting SHALL take effect for the next operation
      without a window reload and without registering the provider again; each
      operation SHALL read the settings when it starts.
-   * AC-4: The category of the scope ``X`` SHALL be named ``Jarvis: X``. A category
-     whose name does not start with ``Jarvis:`` is not Jarvis's: the provider
-     SHALL NOT create, rename, recolour or delete it, and SHALL NOT remove it from
-     or add it to a mail. The provider SHALL NOT delete any category. It creates a
-     missing ``Jarvis: X`` in the master category list of the store of the mail
-     with no colour and leaves an existing one unchanged.
+   * AC-4: The category of the scope ``X`` SHALL be named ``<prefix>X``, where
+     ``<prefix>`` is the short grouping prefix (candidate ``'* '``, e.g.
+     ``* GenAI``; if live verification on ``hw-outlook-com`` finds ``'* '``
+     unsuitable, the shortest safe fallback recorded in ``SPEC_OLK_SCOPEMODE``).
+     A category whose name does not start with ``<prefix>`` (including legacy
+     ``'Jarvis: '`` categories, which are left alone) is not Jarvis's: the
+     provider SHALL NOT create, rename, recolour or delete it, and SHALL NOT
+     remove it from or add it to a mail. The provider SHALL NOT delete any
+     category. It creates a missing ``<prefix>X`` in the master category list
+     of the store of the mail with no colour and leaves an existing one
+     unchanged.
    * AC-5: The ``scope`` of a mail SHALL be derived in this order: (1) when
-     ``useCategories`` is ``true`` and the mail carries a ``Jarvis: X`` category,
+     ``useCategories`` is ``true`` and the mail carries a ``<prefix>X`` category,
      ``X`` (with two or more, the first in the order Outlook lists them);
      (2) when ``useFolders`` is ``true`` and the mail lies in a direct child
      folder of the Inbox, the name of that folder; (3) ``@Inbox`` for any other
@@ -582,10 +589,10 @@ Outlook Requirements
      Inbox hierarchy SHALL NOT be read.
    * AC-7: ``listScopes`` SHALL return ``@Inbox``, ``@Sent`` when it exists, the
      names of the direct child folders when ``useFolders`` is ``true`` and the
-     names of the ``Jarvis:`` categories of the store when ``useCategories`` is
+     names of the ``<prefix>`` categories of the store when ``useCategories`` is
      ``true``, each name once.
    * AC-8: ``assignScope`` SHALL, with only ``useCategories`` on, replace the
-     ``Jarvis:`` categories of the mail by the one of the scope without moving
+     ``<prefix>`` categories of the mail by the one of the scope without moving
      the mail and without changing any other category; with both on, set the
      category first and then move the mail into the folder of the scope
      (``REQ_OLK_MAILWRITE`` AC-5), so that a failed move leaves the category and
@@ -624,14 +631,14 @@ Outlook Requirements
      ``useCategories`` are ``true``, Outlook is running (it SHALL never start
      Outlook) and the provider knows Actor names. The names are those of the latest
      ``getScopeStatus`` call; without names the sync is idle.
-   * AC-2: For each known name ``X``, a pass SHALL (a) add ``Jarvis: X`` to each mail
+   * AC-2: For each known name ``X``, a pass SHALL (a) add ``<prefix>X`` to each mail
      of the direct child folder ``X`` of the Inbox that lacks it, and, only when
-     ``useFolders`` is ``true``, (b) move each mail that carries ``Jarvis: X`` and
+     ``useFolders`` is ``true``, (b) move each mail that carries ``<prefix>X`` and
      lies in the Inbox itself or in another direct child folder of the Inbox into the
      folder ``X`` (creating the folder when the name is known and the folder is
      missing). The category wins: a mail in folder ``B`` with the category of ``X``
      goes to ``X`` and is not relabelled ``B``. Mail deeper in the hierarchy, in
-     Sent Items and mail with two or more ``Jarvis:`` categories SHALL NOT be moved
+     Sent Items and mail with two or more ``<prefix>`` categories SHALL NOT be moved
      or relabelled.
    * AC-3: A change SHALL set the category first and move second, SHALL keep the
      unread state, the follow-up flag and every other property of the mail, and a
@@ -653,13 +660,13 @@ Outlook Requirements
      message to the User; the next trigger tries again.
    * AC-9: The sync SHALL NOT delete or send mail, delete a folder or a category, or
      read or change a mail outside the Inbox hierarchy, and SHALL add or remove only
-     ``Jarvis:`` categories.
+     ``<prefix>`` categories.
    * AC-10: The read of ``getScopeStatus`` SHALL stay read-only (``REQ_ACTOR_MAIL``
      AC-8); the sync is a separate activity of the provider that the read only
      informs of the names.
    * AC-11: After the last work step of a completed pass, the sync SHALL audit the
-     mail of the Inbox hierarchy for conflicts (two or more ``Jarvis:`` categories)
-     and orphans (a ``Jarvis: Z`` whose ``Z`` is not a known name) and report them
+     mail of the Inbox hierarchy for conflicts (two or more ``<prefix>`` categories)
+     and orphans (a ``<prefix>Z`` whose ``Z`` is not a known name) and report them
      through ``JarvisPimApi.reportSyncFindings`` (``REQ_PIM_SYNCFINDINGS``), at most
      once per completed pass and only when the set differs from the last reported
      one. A mail with a conflict SHALL still not be moved or relabelled. The audit

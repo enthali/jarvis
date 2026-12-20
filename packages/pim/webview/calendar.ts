@@ -4,7 +4,7 @@
 
 import {
     allDayBars, blockBox, cardLevel, categoriesOf, categoryColor, categoryKey, dayHasEvents,
-    daySegments, entryCounts, eventColor, HOUR_PX, hourRange, isRealDate, layoutColumns, marks,
+    daySegments, entryCounts, eventColor, HOUR_PX, hourRange, isRealDate, isScopeCategory, layoutColumns, marks,
     matchesFilter, MAX_EXTRA_ZONES, miniMonth, monthCells, NEUTRAL_COLOR, quickActors, rangeTitle,
     rangeToLoad, SCHEDULE_FIRST_HOUR, SCHEDULE_LAST_HOUR, scheduleLanes, step, todayLocal,
     visibleDays, WORK_FIRST_HOUR, WORK_LAST_HOUR, ZONE_CATALOG, zoneLabels, zoneOffset,
@@ -241,7 +241,7 @@ const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 function rebuildColorMap(): void {
     const map = new Map<string, number>();
     for (const c of knownCategories) {
-        if (!c.name.startsWith('Jarvis: ')) {
+        if (!isScopeCategory(c.name)) {
             map.set(categoryKey(c.name), c.color);
         }
     }
@@ -251,7 +251,7 @@ function rebuildColorMap(): void {
 function allCategoryKeys(): string[] {
     const set = new Set<string>(['']);
     for (const c of knownCategories) {
-        if (!c.name.startsWith('Jarvis: ')) { set.add(categoryKey(c.name)); }
+        if (!isScopeCategory(c.name)) { set.add(categoryKey(c.name)); }
     }
     for (const ev of currentItems) {
         for (const c of categoriesOf(ev)) { set.add(categoryKey(c)); }
@@ -1162,7 +1162,7 @@ function renderCategoriesPopover(): void {
     const entries = new Map<string, string>();
     entries.set('', 'Uncategorized');
     for (const c of knownCategories) {
-        if (!c.name.startsWith('Jarvis: ')) { entries.set(categoryKey(c.name), c.name); }
+        if (!isScopeCategory(c.name)) { entries.set(categoryKey(c.name), c.name); }
     }
     for (const ev of currentItems) {
         for (const c of categoriesOf(ev)) { entries.set(categoryKey(c), c); }
