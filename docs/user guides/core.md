@@ -187,6 +187,8 @@ Automatic cleanup needs no setting, but covers only the first workspace folder a
 | `jarvis.actors.recentFilesShowTouched` | `true` | Show all recent files touched by an Actor under **Touched**. |
 | `jarvis.actors.recentFilesShowByDate` | `true` | Show recent Actor files grouped by local calendar day. |
 | `jarvis.actors.recentFilesHideContext` | `true` | Hide files from the Actor's own context folder in recent file nodes. |
+| `jarvis.actors.autoApprove` | `false` | When on, Jarvis sets Allow All (`autoApprove`) on the chat sessions of your Actors when it creates them and, once per connection, when it opens them or delivers a message, so they run tool calls without asking you. Off changes nothing, and switching it off does not undo sessions that already have it. |
+| `jarvis.actors.sandboxOff` | `false` | When on, Jarvis turns the sandbox off (`sandboxEnabled: off`) for the chat sessions of your Actors in the same way. Off changes nothing, and switching it off does not undo sessions that already have it. |
 | `jarvis.actor.provision.kernel` | `true` | Provision `jarvis-actor.kernel.instructions.md` (Actor Kernel behavioral rules). Unchecking removes any Jarvis-managed copy. |
 | `jarvis.actor.provision.memory` | `true` | Provision `jarvis-actor.memory.instructions.md` (Actor Memory Discipline rules). Unchecking removes any Jarvis-managed copy. |
 | `jarvis.actor.provision.authoring` | `true` | Provision `jarvis-actor.authoring.instructions.md` (Actor Authoring Discipline rules). Unchecking removes any Jarvis-managed copy. |

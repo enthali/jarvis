@@ -29,6 +29,7 @@ interface FakeSession {
     chat: string;
     status?: number;
     activeClient?: { clientId: string; tools: { name: string }[] };
+    config?: { values?: Record<string, unknown> };
     queuedMessages: { id: string; kind: string; message: { text: string } }[];
     turns?: { message: { text: string } }[];
     activeTurn?: { message: { text: string } };
@@ -42,6 +43,7 @@ interface FakeAction {
     id: string;
     kind: string;
     message: { text: string; agent?: { uri: string }; origin?: { kind: string } };
+    config?: Record<string, unknown>;
     result: { success: boolean; content: { text: string }[] };
 }
 interface FakeParams {
@@ -180,7 +182,7 @@ class RichHost {
             const s = this.sessions.get(p.channel);
             const chatSession = [...this.sessions.values()].find(candidate => candidate.chat === p.channel);
             result = s
-                ? { snapshot: { resource: p.channel, state: { title: s.title, chats: [{ resource: s.chat }], defaultChat: s.chat, customizations: this.customizations() } } }
+                ? { snapshot: { resource: p.channel, state: { title: s.title, chats: [{ resource: s.chat }], defaultChat: s.chat, customizations: this.customizations(), ...(s.config ? { config: s.config } : {}) } } }
                 : chatSession
                     ? { snapshot: { resource: p.channel, state: { queuedMessages: chatSession.queuedMessages, turns: chatSession.turns ?? [], activeTurn: chatSession.activeTurn } } }
                     : { snapshot: { resource: p.channel, state: { turns: [] } } };
@@ -242,6 +244,7 @@ async function connected(host: RichHost, over: {
     agentWaitExistingMs?: number;
     ackTimeoutMs?: number;
     deliveryMode?: () => 'queued' | 'steering';
+    sessionConfig?: () => { autoApprove?: boolean; sandboxOff?: boolean };
     formatSender?: (sender: string, receiverAddress: string) => string;
     onBatchConsumed?: (ids: string[]) => void;
     lookupPendingMessages?: (actorName: string, workingFolder: string) => DeliveryMessage[];
@@ -261,6 +264,7 @@ async function connected(host: RichHost, over: {
             agentWaitExistingMs: over.agentWaitExistingMs ?? 100,
             ackTimeoutMs: over.ackTimeoutMs ?? 500,
             deliveryMode: over.deliveryMode,
+            sessionConfig: over.sessionConfig,
             formatSender: over.formatSender,
             onBatchConsumed: over.onBatchConsumed,
             lookupPendingMessages: over.lookupPendingMessages,
@@ -1377,6 +1381,66 @@ describe('SPEC_COM_CLIENTMODULE: without a connection', () => {
         await new Promise(r => setTimeout(r, 100));
         expect(host.dispatched).toHaveLength(0);
         expect(host.createParams).toHaveLength(0);
+    });
+});
+
+describe('SPEC_COM_SESSIONCONFIG: opt-in approval and sandbox settings (REQ_COM_SESSIONCONFIG)', () => {
+    it('leaves createSession config and existing sessions untouched when both settings are false', async () => {
+        const host = await new RichHost().start();
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const existing = host.addSession('Architect', WORKSPACE, '2026-10-28T10:00:00Z');
+        existing.config = { values: { autoApprove: 'default', sandboxEnabled: 'on' } };
+        const { client } = await connected(host, { sessionConfig: () => ({ autoApprove: false, sandboxOff: false }) });
+
+        await client.ensureActorChat(REQ('Developer'));
+        await client.ensureActorChat(REQ('Architect'));
+
+        expect(host.createParams[0].config).toEqual({ isolation: 'folder' });
+        expect(host.ofType('session/configChanged')).toHaveLength(0);
+    });
+
+    it('sends only enabled keys on createSession', async () => {
+        const host = await new RichHost().start();
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }, { name: 'Architect', uri: AGENT_URI('Architect') }];
+        let settings = { autoApprove: true, sandboxOff: false };
+        const { client } = await connected(host, { sessionConfig: () => settings });
+
+        await client.ensureActorChat(REQ('Developer'));
+        settings = { autoApprove: false, sandboxOff: true };
+        await client.ensureActorChat(REQ('Architect'));
+
+        expect(host.createParams[0].config).toEqual({ isolation: 'folder', autoApprove: 'autoApprove' });
+        expect(host.createParams[1].config).toEqual({ isolation: 'folder', sandboxEnabled: 'off' });
+    });
+
+    it('applies only differing keys once per session and connection, ignores already matching and off settings', async () => {
+        const host = await new RichHost().start();
+        const existing = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        existing.config = { values: { autoApprove: 'autoApprove', sandboxEnabled: 'on' } };
+        let settings = { autoApprove: true, sandboxOff: true };
+        const { client } = await connected(host, { sessionConfig: () => settings });
+
+        await client.ensureActorChat(REQ('Developer'));
+        await client.ensureActorChat(REQ('Developer'));
+        settings = { autoApprove: false, sandboxOff: false };
+        await client.ensureActorChat(REQ('Developer'));
+
+        const sent = host.ofType('session/configChanged');
+        expect(sent).toHaveLength(1);
+        expect(sent[0].channel).toBe(existing.uri);
+        expect(sent[0].action.config).toEqual({ sandboxEnabled: 'off' });
+    });
+
+    it('logs a warning naming Actor and key when session/configChanged is rejected and still succeeds', async () => {
+        const host = await new RichHost().start();
+        const existing = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        existing.config = { values: { autoApprove: 'default' } };
+        host.reject.add('session/configChanged');
+        const { client, lines } = await connected(host, { sessionConfig: () => ({ autoApprove: true }) });
+
+        const chat = await client.ensureActorChat(REQ('Developer'));
+        expect(chat).toEqual({ session: existing.uri, created: false });
+        expect(lines.some(line => line.startsWith('warn ') && line.includes('Developer') && line.includes('autoApprove'))).toBe(true);
     });
 });
 

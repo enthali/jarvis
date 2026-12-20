@@ -636,7 +636,9 @@ confirm** are assumptions that no run has checked yet.
    accepted and the model ignores the agent. When the agent of the Actor is not
    listed, the function writes the text without an agent and logs a warning that
    names the Actor and the missing ``description``. **Open:** Whether the
-   function fails instead. The User decides.
+   function fails instead. The User decides. The text of a scheduled automation
+   is a third path that does not go through ``queue()``; it attaches the same
+   address in ``SPEC_COM_AUTOMATIONS`` (``REQ_COM_INJECT`` AC-3).
 
    **Description of the agent file:** It is the summary of the Actor, and the
    Actor name when the summary is empty, because the host lists only agent
@@ -891,7 +893,9 @@ confirm** are assumptions that no run has checked yet.
 
    1. ``createSession`` with the working folder of the Actor (the workspace for
       a root Actor, the folder of the worktree for a worktree Actor),
-      ``isolation`` ``folder`` and the tools of ``SPEC_COM_TOOLS``. The call has no field for
+      ``isolation`` ``folder``, the tools of ``SPEC_COM_TOOLS`` and, for each
+      setting of ``SPEC_COM_SESSIONCONFIG`` that is ``true``, its configuration
+      key. The call has no field for
       an agent. The agent is carried by each message that is written into the
       chat (``SPEC_COM_INJECT``).
    2. The start-up instruction (``SPEC_COM_INJECT``): it tells the Actor who it
@@ -972,6 +976,77 @@ confirm** are assumptions that no run has checked yet.
      Actor's chat finds none of them.
    * AC-7: ``disposeChatSessions`` and a creation for the same canonical address
      do not overlap.
+
+.. spec:: Actor Session Approval and Sandbox Settings
+   :id: SPEC_COM_SESSIONCONFIG
+   :status: implemented
+   :details: REQ_COM_SESSIONCONFIG
+   :links: SPEC_COM_BINDING; SPEC_COM_CLIENTMODULE
+
+   **Description:**
+   The client applies two opt-in settings to Actor sessions through the session
+   configuration of the Agent Host (AHP 1.2.0).
+
+   **Setting definitions** (``contributes.configuration``, Actors group, in
+   ``packages/core/package.json``; defined here because ``SPEC_CFG_MANIFEST`` is
+   a snapshot, as ``SPEC_CFG_IGNOREMANAGER`` notes):
+
+   .. code-block:: json
+
+      {
+        "jarvis.actors.autoApprove": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "When true, Jarvis sets Allow All (autoApprove) on the sessions of your Actors, so they run tool calls without asking you. Off by default. Switching it off does not change sessions that already have it."
+        },
+        "jarvis.actors.sandboxOff": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "When true, Jarvis turns the sandbox off (sandboxEnabled: off) for the sessions of your Actors. Off by default. Switching it off does not change sessions that already have it."
+        }
+      }
+
+   **Configuration keys (read from the installed Agent Host,
+   ``agentHostMain.js`` of VS Code ``1.150``):** ``autoApprove`` is a string
+   with the values ``default``, ``assisted`` and ``autoApprove``;
+   ``sandboxEnabled`` is a string with the values ``default``, ``on`` and
+   ``off``. Both are ``sessionMutable`` and ``chatMutable``. The client sets the
+   value ``autoApprove`` and the value ``off``, and no other value.
+
+   **Where it applies (``REQ_COM_SESSIONCONFIG`` AC-2 to AC-5):**
+
+   * Creation: ``createSession`` receives ``config`` with ``isolation: 'folder'``
+     and, per setting that is ``true``, its key and value.
+   * Existing session: after the lookup of ``SPEC_COM_BINDING`` has chosen the
+     session, and before opening or delivering, the client compares the
+     ``config.values`` of the session snapshot with the wanted values and, when a
+     key differs, dispatches ``session/configChanged`` with
+     ``{ session, config: { <key>: <value> } }`` (the Host merges the keys into
+     the values). It remembers the session in a per-connection set and does not
+     send again. A session that a lookup does not choose is not touched.
+   * Settings are read at each application, so a setting switched on later
+     applies at the next open or delivery.
+   * Off: no key is sent and no session is changed, also when the setting was
+     on before.
+
+   **Failure:** A rejected or failed change is logged as a warning with the Actor
+   and the key; the open or delivery goes on (``REQ_COM_SESSIONCONFIG`` AC-6).
+
+   **Acceptance Criteria:**
+
+   * AC-1: With both settings ``false``, no ``createSession`` ``config`` key other
+     than ``isolation`` and no ``session/configChanged`` is sent by the client.
+   * AC-2: With ``jarvis.actors.autoApprove`` ``true`` a created session carries
+     ``autoApprove: 'autoApprove'`` and with ``jarvis.actors.sandboxOff`` ``true``
+     ``sandboxEnabled: 'off'``; each key only for its own setting.
+   * AC-3: With a setting ``true``, an existing Actor session whose
+     ``config.values`` differ receives one ``session/configChanged`` carrying only
+     the differing key, once per connection, and one that already has the value
+     receives none.
+   * AC-4: A rejected change logs the warning and the delivery still happens.
+   * AC-5: Switching a setting to ``false`` sends nothing.
 
 .. spec:: Opening an Actor Chat
    :id: SPEC_COM_OPEN
@@ -1070,7 +1145,7 @@ confirm** are assumptions that no run has checked yet.
    :id: SPEC_COM_AUTOMATIONS
    :status: implemented
    :details: REQ_COM_AUTOMATIONS
-   :links: SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING
+   :links: SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING; SPEC_COM_INJECT
 
    **Description:**
    ``packages/core/src/engine/ahp/automations.ts`` (zero ``vscode`` imports,
@@ -1233,6 +1308,19 @@ confirm** are assumptions that no run has checked yet.
      reads ``e.resource`` and ``e.definition`` at the action root, NOT nested
      under an ``automation`` wrapper; only inbound ``automation/set``
      broadcasts carry ``{ automation }``).
+   * ``schedule`` also resolves the agent of the Actor (``REQ_COM_AUTOMATIONS``
+     AC-7) before it dispatches. The adapter takes one more constructor
+     dependency, ``resolveAgent(session: string, actor: string):
+     Promise<string | undefined>``, which the client wires to the lookup that
+     ``queue()`` uses (``findAgent`` of ``MessagePath``: the ``customizations``
+     of the session snapshot, waiting up to three seconds for an existing
+     session; ``SPEC_COM_INJECT`` *Agent*). The adapter keeps no lookup of its
+     own. The result is written as ``definition.message.agent = { uri }`` next
+     to ``text`` and ``origin``. When the resolver returns nothing or throws, the
+     key is omitted and one warning names the Actor and the missing
+     ``description``; the automation is still created. The interface of
+     ``ScheduleAutomationRequest`` and ``JarvisAutomationTarget`` does not
+     change, so Reminders and Heartbeats need no change.
    * ``update(resourceOrId, changes)`` resolves only within workspace-owned
      entries in ``this.entries``, preserves ``_meta['vscode.scheduledChat']``
      unchanged when ``changes._meta`` is supplied, dispatches
@@ -1255,8 +1343,9 @@ confirm** are assumptions that no run has checked yet.
    * AC-2: ``schedule`` dispatches ``automation/createRequested`` with
      top-level ``resource`` and ``definition`` (never nested under
      ``automation``), ``oneTime`` trigger, ``origin.kind: 'automation'``,
-     ``_meta['vscode.scheduledChat'].conversation``, and Jarvis preamble +
-     metadata; ``update`` dispatches ``automation/updateRequested`` with
+     ``_meta['vscode.scheduledChat'].conversation``, Jarvis preamble +
+     metadata, and ``message.agent`` when the agent of the Actor is listed
+     (otherwise one warning and no key); ``update`` dispatches ``automation/updateRequested`` with
      top-level ``resource`` and ``changes``; ``remove`` dispatches
      ``automation/removed`` with top-level ``resource``.
    * AC-3: ``onCompleted`` fires at most once per ``resource`` when

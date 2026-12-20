@@ -47,6 +47,8 @@ export interface MessagePathOptions {
     ackTimeoutMs?: number;
     /** Read live so a changed workspace setting applies to the next announcement. */
     deliveryMode?: () => 'queued' | 'steering';
+    /** Read live so a setting switched on later applies at the next open or delivery (SPEC_COM_SESSIONCONFIG). */
+    sessionConfig?: () => { autoApprove?: boolean; sandboxOff?: boolean };
     /** Formats a sender for the receiving Actor's canonical address. */
     formatSender?: (sender: string, receiverAddress: string) => string;
     /** Consumes inbox IDs after the host starts the matching queued turn or accepts steering. */
@@ -153,6 +155,7 @@ export class MessagePath {
     private readonly tracked = new Map<string, Tracked>();
     private readonly chatToSession = new Map<string, string>();
     private readonly published = new Set<string>();
+    private readonly appliedConfigKeys = new Map<string, Set<string>>();
     private readonly pendingBatches = new Map<string, PendingBatch>();
     private readonly consumedBatchIds = new Set<string>();
     private readonly consumedMessageIds = new Set<string>();
@@ -186,6 +189,7 @@ export class MessagePath {
         this.tracked.clear();
         this.chatToSession.clear();
         this.published.clear();
+        this.appliedConfigKeys.clear();
         this.calls.clear();
         this.finished.clear();
         this.announcedIds.clear();
@@ -310,6 +314,7 @@ export class MessagePath {
         for (const [chat, owner] of this.chatToSession) { if (owner === session) { chats.add(chat); } }
         this.tracked.delete(session);
         this.published.delete(session);
+        this.appliedConfigKeys.delete(session);
         this.publishing.delete(session);
         this.subscribes.delete(session);
         for (const chat of chats) {
@@ -344,9 +349,49 @@ export class MessagePath {
         const existing = await this.findActorChat(req.name, req.workingFolder);
         if (existing) {
             await this.ensurePublished(existing);
+            await this.applySessionConfig(existing, req.name);
             return { session: existing, created: false };
         }
         return { session: await this.createChat(req), created: true };
+    }
+
+    /** SPEC_COM_SESSIONCONFIG: maps the two opt-in settings to their AHP configuration keys. */
+    private wantedSessionConfig(): Record<string, string> {
+        const settings = this.options.sessionConfig?.();
+        const config: Record<string, string> = {};
+        if (settings?.autoApprove === true) { config.autoApprove = 'autoApprove'; }
+        if (settings?.sandboxOff === true) { config.sandboxEnabled = 'off'; }
+        return config;
+    }
+
+    /** SPEC_COM_SESSIONCONFIG: sends differing wanted keys once per session and connection; logs and continues on failure. */
+    private async applySessionConfig(session: string, actorName: string): Promise<void> {
+        const wanted = this.wantedSessionConfig();
+        const keys = Object.keys(wanted);
+        if (keys.length === 0) { return; }
+        let applied = this.appliedConfigKeys.get(session);
+        if (!applied) {
+            applied = new Set<string>();
+            this.appliedConfigKeys.set(session, applied);
+        }
+        const pending = keys.filter(key => !applied!.has(key));
+        if (pending.length === 0) { return; }
+        for (const key of pending) { applied.add(key); }
+        let diff: Record<string, string> = {};
+        try {
+            const state = await this.snapshot(session);
+            const values = (state.config && typeof state.config === 'object'
+                ? (state.config as Record<string, unknown>).values
+                : undefined) as Record<string, unknown> | undefined;
+            diff = Object.fromEntries(
+                pending.filter(key => values?.[key] !== wanted[key]).map(key => [key, wanted[key]]),
+            );
+            if (Object.keys(diff).length === 0) { return; }
+            await this.send(session, { type: 'session/configChanged', session, config: diff });
+        } catch (err) {
+            const failedKeys = Object.keys(diff).length > 0 ? Object.keys(diff) : pending;
+            this.log('warn', `failed to apply session config (${failedKeys.join(', ')}) for Actor "${actorName}" (${session}): ${err instanceof Error ? err.message : err}`);
+        }
     }
 
     /** SPEC_COM_BINDING, Creating the chat: session, start-up instruction, then the name. */
@@ -357,7 +402,7 @@ export class MessagePath {
             channel: session,
             provider: this.options.provider ?? 'copilotcli',
             workingDirectories: [fileUri(req.workingFolder)],
-            config: { isolation: 'folder' },
+            config: { isolation: 'folder', ...this.wantedSessionConfig() },
             activeClient: this.activeClient(),
         });
         await this.track(session);
@@ -565,6 +610,11 @@ export class MessagePath {
             return typeof body?.text === 'string' && body.text.startsWith('[Jarvis Message Service]');
         });
         return byId || byPrefix;
+    }
+
+    /** Public seam for the automation adapter (SPEC_COM_AUTOMATIONS): reuses the same lookup as `queue()`. */
+    resolveAgent(session: string, actorName: string): Promise<string | undefined> {
+        return this.findAgent(session, actorName, this.options.agentWaitExistingMs ?? 3000);
     }
 
     /** The address of the agent file of the Actor, as the host lists it in the customizations of the session. */

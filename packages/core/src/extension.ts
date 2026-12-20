@@ -374,6 +374,13 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
                     workingFolder: workingFolderOf(a),
                 })),
                 deliveryMode: () => vscode.workspace.getConfiguration('jarvis').get<'queued' | 'steering'>('messages.deliveryMode', 'queued'),
+                sessionConfig: () => {
+                    const cfg = vscode.workspace.getConfiguration('jarvis.actors');
+                    return {
+                        autoApprove: cfg.get<boolean>('autoApprove', false),
+                        sandboxOff: cfg.get<boolean>('sandboxOff', false),
+                    };
+                },
                 formatSender: (sender, receiverAddress) => {
                     const receiver = actorScanner.actors.find(actor => actor.address === receiverAddress);
                     return actorScanner.relativeAddress(sender, receiver?.worktree);

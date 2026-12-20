@@ -242,7 +242,7 @@ Actor Communication Requirements
 
 .. req:: Only Jarvis Writes Into an Actor Chat
    :id: REQ_COM_INJECT
-   :status: approved
+   :status: implemented
    :priority: mandatory
    :implements: US_COM_AUTHORITY; US_COM_NAME
    :links: REQ_COM_NOTIFY
@@ -263,7 +263,8 @@ Actor Communication Requirements
      not offered as a tool, command, or setting, and no caller outside the
      client may inject arbitrary unframed text.
    * AC-3: Each text that Jarvis writes into an Actor chat runs with the agent
-     of the Actor.
+     of the Actor. This includes a text that a scheduled automation delivers
+     (``REQ_COM_AUTOMATIONS`` AC-7).
 
 .. req:: Jarvis Records Every Message
    :id: REQ_COM_RECORD
@@ -327,6 +328,39 @@ Actor Communication Requirements
    * AC-7: When more than one chat matches an Actor in one working folder,
      Jarvis SHALL log a warning that includes that working folder, while
      preserving the selection order of AC-6 and routing.
+
+.. req:: Actor Session Approval and Sandbox Settings
+   :id: REQ_COM_SESSIONCONFIG
+   :status: implemented
+   :priority: optional
+   :implements: US_COM_SESSIONCONFIG
+   :links: REQ_COM_CHATNAME; REQ_CFG_GROUPS
+
+   **Description:**
+   Jarvis SHALL offer two User settings, both off by default, that set the
+   approval of tool calls and the sandbox of the sessions of Actors through the
+   session configuration of the Agent Host.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The setting ``jarvis.actors.autoApprove`` (boolean, default
+     ``false``) sets the session configuration ``autoApprove`` to
+     ``autoApprove`` (Allow All) on Actor sessions. The setting
+     ``jarvis.actors.sandboxOff`` (boolean, default ``false``) sets
+     ``sandboxEnabled`` to ``off``. Both are in the Actors group
+     (``REQ_CFG_GROUPS`` AC-6).
+   * AC-2: While a setting is ``false``, Jarvis neither sends nor changes the
+     configuration key of that setting for any session.
+   * AC-3: When Jarvis creates the chat of an Actor and a setting is ``true``,
+     the new session is created with that configuration
+     (``REQ_COM_CHATNAME`` AC-1).
+   * AC-4: When a setting is ``true`` and Jarvis opens or delivers to an existing
+     Actor session whose configuration differs, it changes the configuration of
+     that session, once per session and connection. It changes no session of
+     another Actor and no session that has no Actor name.
+   * AC-5: Switching a setting from ``true`` to ``false`` changes no session.
+   * AC-6: A failed configuration change is logged as a warning that names the
+     Actor and the key, and does not stop the open or the delivery.
 
 .. req:: Actor State From the Agent Host
    :id: REQ_COM_STATE
@@ -506,4 +540,10 @@ Actor Communication Requirements
    * AC-6: Both Reminders and Heartbeats SHALL share this one adapter interface
      (``AhpAutomationsPort``); no second scheduling or delivery path SHALL
      exist.
+   * AC-7: ``automation/createRequested`` SHALL carry ``definition.message.agent``
+     with the address of the agent file of the Actor, found in the session of the
+     target as ``REQ_COM_INJECT`` AC-3 requires of every text. When the agent of
+     the Actor is not listed, the adapter SHALL still schedule the automation
+     without an agent and SHALL log one warning that names the Actor. The
+     update of an automation SHALL leave ``message`` unchanged.
 

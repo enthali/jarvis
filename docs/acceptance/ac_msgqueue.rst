@@ -157,3 +157,43 @@ NOT RUN, not PASS.
       **Then** the node ``TestTarget`` shows Error (red circle with a cross) after the
       failure, then Working and no activity icon when the next request has finished. If
       the failure cannot be provoked, this step is recorded NOT RUN.
+
+.. ac:: Actor sessions follow the approval and sandbox settings; scheduled texts carry the agent
+   :id: AC_ACTOR_SESSIONCONFIG_JOURNEY
+   :status: approved
+   :validates: US_COM_SESSIONCONFIG
+
+   **Given** the chat of ``TestTarget`` open and idle, ``jarvis.actors.autoApprove``
+   and ``jarvis.actors.sandboxOff`` at their default ``false``, and the agent file of
+   ``TestTarget`` with a description
+
+   1. **When** the tester looks at the approval and sandbox pickers of the
+      ``TestTarget`` chat and then queues a message for ``TestTarget``
+      **Then** the pickers show the host's own values (not Allow All, sandbox as
+      before) and the Output Channel ``Jarvis`` shows no configuration change.
+
+   2. **When** the tester sets ``jarvis.actors.autoApprove`` to ``true`` and queues
+      another message for ``TestTarget``
+      **Then** the approval picker of that chat shows Allow All; the sandbox picker
+      is unchanged.
+
+   3. **When** the tester sets ``jarvis.actors.sandboxOff`` to ``true``, deletes the
+      ``TestTarget`` chat, and opens ``TestTarget`` again
+      **Then** the new chat shows Allow All and the sandbox off.
+
+   4. **When** the tester sets both settings back to ``false`` and queues a message
+      **Then** the chat still shows Allow All and sandbox off, and the log shows no
+      configuration change.
+
+   5. **When** the tester registers a Heartbeat for ``TestTarget`` with
+      ``jarvis_registerJob`` and clicks its ``$(play)`` action
+      **Then** the delivered text runs with the agent of ``TestTarget``: the reply
+      shows what the agent file requires of every reply.
+
+   6. **When** the tester removes the description from the agent file of
+      ``TestTarget`` and fires the Heartbeat again
+      **Then** the text is still delivered and the log shows one warning naming
+      ``TestTarget`` and the missing description.
+
+   **User validation:** the approval and sandbox pickers are host UI; the User
+   confirms in step 2 and 3 that the pickers show the values.

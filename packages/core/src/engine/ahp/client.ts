@@ -74,7 +74,8 @@ export class AhpClient {
         this.automationAdapter = new AhpAutomationsAdapter(
             (s, t) => this.log(s, t),
             options.automationsWorkspace,
-            options.automationAckTimeoutMs
+            options.automationAckTimeoutMs,
+            this.path ? (session, actor) => this.path!.resolveAgent(session, actor) : undefined,
         );
         this.automations = this.automationAdapter;
     }

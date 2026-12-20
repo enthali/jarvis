@@ -162,6 +162,32 @@ Actor Communication User Stories
      can find out from the record that it did not.
 
 
+.. story:: The User Can Let Actor Sessions Run Without Approval Prompts
+   :id: US_COM_SESSIONCONFIG
+   :status: implemented
+   :tracked_by: MOD_MESSAGING
+   :priority: optional
+
+   **As a** Jarvis User,
+   **I want** to choose, with one setting each, whether Jarvis lets the sessions
+   of my Actors approve their own tool calls and run outside the sandbox,
+   **so that** my persistent Actors can work unattended when I accept that risk,
+   and keep today's behaviour when I do not.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Both choices are off by default. While they are off, Jarvis changes
+     nothing about how an Actor session approves tool calls or whether it
+     runs in the sandbox.
+   * AC-2: When the User switches a choice on, the sessions of the Actors
+     (new ones and existing ones) run with that choice the next time Jarvis
+     opens or delivers to them.
+   * AC-3: Switching a choice off again does not change sessions that already
+     have it; the User reverses it there, in the session.
+   * AC-4: A text that Jarvis schedules for an Actor (Reminder or Heartbeat)
+     runs with the agent of the Actor, as every other text Jarvis writes does.
+
+
 .. story:: An Actor's Chat Is Recognisable
    :id: US_COM_NAME
    :status: implemented

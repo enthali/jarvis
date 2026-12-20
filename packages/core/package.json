@@ -250,6 +250,18 @@
             "default": true,
             "description": "Hide files from the Actor's own context folder in recent file nodes."
           },
+          "jarvis.actors.autoApprove": {
+            "type": "boolean",
+            "default": false,
+            "scope": "resource",
+            "description": "When true, Jarvis sets Allow All (autoApprove) on the sessions of your Actors, so they run tool calls without asking you. Off by default. Switching it off does not change sessions that already have it."
+          },
+          "jarvis.actors.sandboxOff": {
+            "type": "boolean",
+            "default": false,
+            "scope": "resource",
+            "description": "When true, Jarvis turns the sandbox off (sandboxEnabled: off) for the sessions of your Actors. Off by default. Switching it off does not change sessions that already have it."
+          },
           "jarvis.actor.provision.kernel": {
             "type": "boolean",
             "default": true,
