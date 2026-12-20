@@ -1,6 +1,6 @@
 # Change Contract: pim-calendar-read-api
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -31,9 +31,9 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew2 | Project Manager | held |
-| `development` | Project Manager | not held |
-| `hw-outlook-com` | Developer / Tester (only during live Outlook COM verification) | not held |
+| Crew2 | Project Manager | released |
+| `development` | Project Manager | released |
+| `hw-outlook-com` | Developer / Tester (only during live Outlook COM verification) | released |
 
 ## Intent
 
@@ -52,7 +52,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ edbcf1e1 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ c1c1a3ce |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | open |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ f9338f9f (USER REVIEW REQUIRED) |
 
 ## Records
 
@@ -119,6 +119,7 @@ Impact query: `get_need_links.py REQ_PIM_API`, `SPEC_PIM_API`, `US_PIM_PROVIDER_
 | Quality | Full independent review of `6a010742^..08ca4ba0`: MECE (`same-document` on 12 story/req/spec/mod Needs; `all-type` on `DOC_PIM` [8 peers] and `docs/acceptance/ac_pim_calendar.rst` [61 peers]) and Trace (`--direction both --depth 1` on 14 impacted Needs, 141 edges); strict Sphinx (`-W --keep-going -E`), `npm run lint` (0), `npm run compile:packages`, targeted Vitest (103/103), VSIX packaging (`jarvis-pim` 71 files, `jarvis-pim-outlook-com` 26 files), and `scripts/check_contract_needs.py --base 6a010742^` | partial (blocked on F1): MECE 0 structural findings, Trace 0 unresolved targets, semantic review clean, Sphinx/lint/compile/tests/VSIXs pass; `check_contract_needs.py` exits 1 with `US_PIM_CALENDAR` AC-3 (`approved`) in addition to expected unattended AC-4 | 08ca4ba0 |
 | Quality | Round 2 delta review (`bdd83306..25854582`): verified `git diff 08ca4ba0..25854582 -- packages src` empty, `US_PIM_CALENDAR` `:status: implemented` at `1678c3fb`, strict Sphinx (`-W --keep-going -E`), and `scripts/check_contract_needs.py --base 6a010742^` | full (pass): strict Sphinx exit 0 (0 warnings, all 7 Needs checks passed); `check_contract_needs.py` exits 1 with only expected unattended `US_PIM_CALENDAR` AC-4 | 25854582 |
 | Quality | Re-Integration delta-check on merge `d8f717cd` (`607f26c3` + `development` `72e4cb9d`): `git diff 72e4cb9d..d8f717cd --stat`, `git show --cc d8f717cd` on all 5 conflict files, `npm run lint`, targeted Vitest (`outlook-scope-sync`, `pim-calendar-requirements`, `pim-calendar-acceptance`, `pim-provider-api`), strict Sphinx (`-W --keep-going -E`), and `scripts/check_contract_needs.py --base development` | full (pass): exact 34 K145 files vs `development`, both K127 and K145 intents preserved; lint 0, 111/111 tests passed, strict Sphinx exit 0 (0 warnings), `check_contract_needs.py --base development` reports only expected unattended `US_PIM_CALENDAR` AC-4 | d8f717cd |
+| Project Manager | `unattended` Re-Integration closure per User 2026-12-20 09:49 authorization: squash-merge `feature/pim-calendar-read-api` into `development` (`f9338f9f`), `contract_stats.py` (`.syspilot/stats/pim-calendar-read-api-stat.md`), push `origin/development`, detach `Crew2` onto `development`, release locks | Pass (`USER REVIEW REQUIRED`: User Validation open; 7d/92d/500/60s limits, no bundled skill, private subject visibility, `SPEC_OLK_CALENDAR` residuals) | f9338f9f |
 
 ### Findings & Final Approval
 
