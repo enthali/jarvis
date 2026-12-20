@@ -53,7 +53,13 @@ export function activate(context: vscode.ExtensionContext): void {
         if (key === registeredKey) { return; }
         stop();
         if (key) {
-            provider = createOutlookProvider(facets, log, { getScopeMode, isEnabled });
+            provider = createOutlookProvider(facets, log, {
+                getScopeMode,
+                isEnabled,
+                reportSyncFindings: typeof api.reportSyncFindings === 'function'
+                    ? report => api.reportSyncFindings!(report)
+                    : undefined,
+            });
             registration = api.registerProvider(provider);
         }
         registeredKey = key;

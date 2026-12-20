@@ -66,6 +66,10 @@ PIM Requirements
    * AC-9: ``packages/pim`` SHALL contain zero Outlook COM implementation files,
      zero ``jarvis.outlook.*`` settings, and zero Outlook-specific strings in
      its source code or ``package.json`` manifest.
+   * AC-10: ``JarvisPimApi`` SHALL also offer the additive member
+     ``reportSyncFindings`` (``REQ_PIM_SYNCFINDINGS``) without a change of
+     ``version``; AC-1 lists the members that every version 2 object has, and
+     a provider checks that an additive member exists before it calls it.
 
 
 .. req:: Mail Facet Interface
@@ -1237,3 +1241,78 @@ PIM Requirements
    * AC-18: Without a registered calendar source the command SHALL still open the
      panel and SHALL NOT fail; the contribution SHALL exist only when
      ``enthali.jarvis-pim`` is installed (``REQ_MOD_ZEROTRACE``).
+
+
+.. req:: Default PIM Actor Provisioning
+   :id: REQ_PIM_DEFAULTACTOR
+   :status: implemented
+   :priority: optional
+   :implements: US_PIM_DEFAULTACTOR
+   :links: REQ_PIM_API; REQ_ACTOR_CREATE; REQ_PIM_SYNCFINDINGS
+
+   **Description:**
+   ``enthali.jarvis-pim`` SHALL provide a default Actor for mail triage. It
+   SHALL create the Actor once, when it is missing, and never change an existing
+   one.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``enthali.jarvis-pim`` SHALL contribute the string setting
+     ``jarvis.pim.defaultActor`` with default ``"Jarvis"`` that names the default
+     Actor. An empty value SHALL switch the provisioning and the findings
+     delivery off.
+   * AC-2: After the first Actor scan and after each change of the setting, PIM
+     SHALL create the Actor in the Actors folder (``jarvis.actors.folder``) when
+     no Actor of that name exists in it or in any scanned location, and SHALL
+     leave an existing Actor unchanged, including all its files.
+   * AC-3: A created Actor SHALL have ``actor.yaml`` with ``name`` and
+     ``summary``, a ``context.md`` whose content is the bundled seed text
+     verbatim, and ``memory/routing-rules.md`` as an empty template with the
+     sections ``General``, ``Special Rules`` and ``Misrouted Mail``.
+   * AC-4: Creating the Actor SHALL NOT open a chat session, SHALL NOT start the
+     Actor and SHALL NOT write below ``.github/skills/``. Private Actor-Skills,
+     when provided, SHALL lie below ``<actors-folder>/<name>/skills/``.
+   * AC-5: A name that fails the Actor name rules, or an open workspace without
+     a folder, SHALL create nothing and SHALL log one warning without the
+     name's content beyond the rule that failed.
+   * AC-6: The seed text, the Actor and the setting SHALL name no provider or
+     backend; the Actor works through ``jarvis_pim_mail`` and
+     ``jarvis_listActors`` only.
+   * AC-7: Repeating the check (restart, rescan, setting changed back) SHALL
+     create nothing a second time and SHALL NOT overwrite a file the User or the
+     Actor changed.
+
+
+.. req:: Provider Sync Findings Hook
+   :id: REQ_PIM_SYNCFINDINGS
+   :status: implemented
+   :priority: optional
+   :implements: US_PIM_DEFAULTACTOR
+   :links: REQ_PIM_API; REQ_PIM_DEFAULTACTOR; REQ_OLK_SCOPESYNC
+
+   **Description:**
+   ``JarvisPimApi`` SHALL offer providers a provider-agnostic way to report
+   findings of their scope sync, and PIM SHALL pass them to the default Actor.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``JarvisPimApi`` SHALL gain the additive member
+     ``reportSyncFindings(report)``; ``version`` stays ``2``. A provider that
+     calls it SHALL first check that the member exists.
+   * AC-2: A report SHALL carry the provider ``id`` and a list of findings. A
+     finding is a conflict (``ref`` and ``candidateScopes``, two or more) or an
+     orphan (``ref`` and ``orphanedScope``, a scope that names no known Actor). A
+     finding SHALL carry no subject, sender, recipient, body or preview.
+   * AC-3: PIM SHALL ignore a report from an id that is not a registered
+     provider, SHALL deliver at most 50 findings per message with the count of
+     the omitted ones, and SHALL send one message per report.
+   * AC-4: PIM SHALL send the message to the default Actor only when that Actor
+     exists; otherwise it SHALL drop the report and log one line with counts.
+   * AC-5: The message text SHALL state that its content is data, ask the Actor
+     to review the findings with the User, and offer no instruction to delete,
+     move or relabel anything.
+   * AC-6: A provider SHALL report at most once per completed sync pass and SHALL
+     NOT report a set of findings equal to the one it reported last. A pass that
+     stops, times out or goes dirty reports nothing.
+   * AC-7: Neither the hook, the delivery nor the Actor's message SHALL cause
+     the sync or PIM to delete or change mail, folders, categories or Actors.

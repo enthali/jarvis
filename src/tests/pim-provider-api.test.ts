@@ -290,7 +290,9 @@ describe('SPEC_MOD_PIM_PKG / SPEC_MOD_PIM_OLK_PKG: extension boundary', () => {
         expect(source).not.toContain('jarvis.outlook');
         const manifest = JSON.parse(read('packages/pim/package.json'));
         expect(manifest.types).toBe('./out/api.d.ts');
-        expect(manifest.contributes.configuration).toBeUndefined();
+        expect(manifest.contributes.configuration).toHaveLength(1);
+        expect(manifest.contributes.configuration[0].title).toBe('Jarvis PIM');
+        expect(Object.keys(manifest.contributes.configuration[0].properties)).toEqual(['jarvis.pim.defaultActor']);
     });
 
     it('Outlook COM depends on PIM and registers only under the provider settings', () => {

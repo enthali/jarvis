@@ -26,7 +26,7 @@ through `JarvisPimApi`.
 
 ## Configuration
 
-Provider configuration belongs to each provider extension. For classic Outlook
+`jarvis.pim.defaultActor` (default `Jarvis`) names the default Actor that triages unassigned mail and receives mail sorting findings; PIM creates it with a bundled triage workflow when it is missing (no chat is started) and an empty value switches this off. Provider configuration belongs to each provider extension. For classic Outlook
 COM, install `enthali.jarvis-pim-outlook-com`.
 
 ## Requirements

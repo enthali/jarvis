@@ -44,6 +44,18 @@
     }
   },
   "contributes": {
+    "configuration": [
+      {
+        "title": "Jarvis PIM",
+        "properties": {
+          "jarvis.pim.defaultActor": {
+            "type": "string",
+            "default": "Jarvis",
+            "description": "Name of the default Actor that triages unassigned mail and receives mail sorting findings. Created when missing; empty switches it off."
+          }
+        }
+      }
+    ],
     "customEditors": [
       {
         "viewType": "jarvis.taskEditor",

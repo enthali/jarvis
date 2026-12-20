@@ -120,9 +120,19 @@ Run **Jarvis: Open Calendar** from the Command Palette to open a read-only Calen
 - **Detail:** hovering an event shows a tooltip with its main details; selecting it opens a read-only side panel with attendees and description (it says when either is shortened), and **Open in Outlook** shows the event in Outlook. A right click offers **Open in Outlook** and, for an event with an Actor, **Open <Actor> chat** and **Ask <Actor> - Prepare meeting**; the last one sends that Actor one message naming the event (subject, time, location, attendee names) and asking it to prepare the meeting, and the result shows as a short message in the tab. `Escape` closes a menu or popover first, then the side panel.
 - **Data:** the view reads the same cache as the calendar tool (up to 60 seconds old); Refresh reads again. A provider that fails is reported in the view without hiding the others; when every provider fails, the view shows the error with a `Retry` button. Nothing in the view creates, changes, moves, answers, or deletes an event.
 
+## Default Actor and mail sorting findings
+
+Jarvis PIM provides a default Actor for mail triage. After the first scan of the ACTORS view and whenever you change `jarvis.pim.defaultActor` (default `Jarvis`), PIM creates an Actor of that name in your Actors folder (`jarvis.actors.folder`) if none exists; an existing Actor is never changed, and a file you or the Actor edited is never overwritten. The new Actor gets an `actor.yaml`, a `context.md` with a bundled triage workflow (initial setup, how it works with `jarvis_pim_mail` and `jarvis_listActors`, and a prompt for a triage subagent), and `memory/routing-rules.md` with the headings `General`, `Special Rules`, and `Misrouted Mail`. Creating it opens no chat, starts nothing, and registers no job; the Actor sets up its own heartbeat when you first talk to it. An empty setting switches this off, and a name that is not a valid Actor name creates nothing and logs one warning.
+
+A mail provider can also report findings of its background mail sorting to this Actor: mail claimed by two or more Actors (conflict) and mail assigned to a name that no Actor has (orphan). PIM sends the default Actor one message per report with at most 50 findings, each as the mail reference and the Actor names only (no subject, sender, or text), and states that the list is data to review with you. Nothing is deleted, moved, or relabeled because of a finding. With **Jarvis PIM Outlook COM**, the check reads only, runs at most once per completed sorting pass, and does not repeat an unchanged set of findings. If the default Actor does not exist or the setting is empty, nothing is sent.
+
 ## Configuration
 
-`enthali.jarvis-pim` has no settings of its own; provider settings belong to each provider extension.
+Jarvis PIM (`enthali.jarvis-pim`) has one setting; provider settings belong to each provider extension.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `jarvis.pim.defaultActor` | `Jarvis` | Name of the default Actor that triages unassigned mail and receives mail sorting findings. Created when missing; empty switches it off. |
 
 For **Jarvis PIM Outlook COM** (`enthali.jarvis-pim-outlook-com`), settings are listed in **Settings** under **Jarvis PIM Outlook COM** and start with `jarvis.outlook`:
 

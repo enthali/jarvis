@@ -81,9 +81,12 @@ Modular Delivery Design Specifications
    ``SPEC_PIM_CALENDARVIEW``), starts ``ActorMailStatus`` (``SPEC_ACTOR_MAIL``), provisions its
    bundled skill ``jarvis-pim-mail`` (``SPEC_PIM_MAILSKILL``), and returns
    ``JarvisPimApi`` (v2, ``SPEC_PIM_API``) so separate provider extensions can
-   register one provider offering mail, task, and category facets. It contains zero Outlook COM
-   code, zero ``jarvis.outlook.*`` settings, and contributes no configuration
-   group. It registers no entity kind and no tree decorator.
+   register one provider offering mail, task, and category facets. It provisions the
+   default Actor (``SPEC_PIM_DEFAULTACTOR``) and delivers provider sync findings to it
+   (``SPEC_PIM_SYNCFINDINGS``). It contains zero Outlook COM
+   code and zero ``jarvis.outlook.*`` settings, and contributes one configuration
+   group, "Jarvis PIM", with ``jarvis.pim.defaultActor``. It registers no entity
+   kind and no tree decorator.
 
    **Acceptance Criteria:**
 

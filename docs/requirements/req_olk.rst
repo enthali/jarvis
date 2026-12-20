@@ -657,3 +657,10 @@ Outlook Requirements
    * AC-10: The read of ``getScopeStatus`` SHALL stay read-only (``REQ_ACTOR_MAIL``
      AC-8); the sync is a separate activity of the provider that the read only
      informs of the names.
+   * AC-11: After the last work step of a completed pass, the sync SHALL audit the
+     mail of the Inbox hierarchy for conflicts (two or more ``Jarvis:`` categories)
+     and orphans (a ``Jarvis: Z`` whose ``Z`` is not a known name) and report them
+     through ``JarvisPimApi.reportSyncFindings`` (``REQ_PIM_SYNCFINDINGS``), at most
+     once per completed pass and only when the set differs from the last reported
+     one. A mail with a conflict SHALL still not be moved or relabelled. The audit
+     SHALL obey AC-4 and AC-9, and SHALL NOT report subject, sender or body.

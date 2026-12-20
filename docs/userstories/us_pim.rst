@@ -544,3 +544,32 @@ PIM User Stories
    * AC-11: The tab never creates, changes, moves, deletes or answers an event.
    * AC-12: The tab follows my VS Code theme and, in layout and interaction,
      matches the approved calendar prototype, except for the writing functions.
+
+
+.. story:: Have a Default Actor That Handles Unassigned Mail
+   :id: US_PIM_DEFAULTACTOR
+   :status: implemented
+   :tracked_by: MOD_PIM
+   :priority: optional
+   :links: US_PIM_MAILSCOPE; US_ACTOR_MAIL
+
+   **As a** Jarvis User,
+   **I want** a default Actor that is there for me from the start, files my
+   unassigned mail to the right Actors, and tells me when the sorting of my mail
+   meets a conflict or a leftover,
+   **so that** my mail reaches the right Actor without my sorting it by hand and
+   I learn about sorting problems without searching for them.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The default Actor has a name that I can choose. Until I change it, the
+     name is "Jarvis".
+   * AC-2: When Jarvis starts and no Actor with that name exists, the Actor is
+     created for me with everything it needs to start its work. When it exists,
+     Jarvis changes nothing of it.
+   * AC-3: Creating the Actor does not open a chat for it.
+   * AC-4: When mail is claimed by more than one Actor, or belongs to an Actor
+     that does not exist, the default Actor is told once per completed sorting
+     run, with only the identity of the mail and the Actors involved.
+   * AC-5: Jarvis never deletes mail, Actors or categories because of such a
+     finding. I decide with the default Actor what happens.

@@ -1,10 +1,10 @@
 // Implementation: SPEC_OLK_SETTINGS, SPEC_OLK_CALENDAR
 // Requirements: REQ_OLK_ENABLE, REQ_OLK_CALENDAR
 
-import type { PimProvider, ProviderCapabilities } from 'jarvis-pim';
+import type { PimProvider, ProviderCapabilities, SyncFindingsReport } from 'jarvis-pim';
 import { OutlookCategoryProvider } from './OutlookCategoryProvider';
 import { getScopeStatus } from './OutlookActorMail';
-import { OutlookMailFacet, PROVIDER_ID, SCOPE_SYNC_STEP_SCRIPT } from './OutlookMailFacet';
+import { OutlookMailFacet, PROVIDER_ID, SCOPE_AUDIT_STEP_SCRIPT, SCOPE_SYNC_STEP_SCRIPT } from './OutlookMailFacet';
 import { OutlookCalendarFacet } from './OutlookCalendarFacet';
 import { OutlookTaskProvider } from './OutlookTaskProvider';
 import { ComWorker, type Log } from './ComRunner';
@@ -23,6 +23,7 @@ export function facetKey(enabled: EnabledFacets): string {
 export interface OutlookProviderOptions {
     getScopeMode?: () => ScopeMode;
     isEnabled?: () => boolean;
+    reportSyncFindings?: (report: SyncFindingsReport) => void;
 }
 
 /** The provider owns the one worker of the mail operations; `dispose()` stops it (SPEC_OLK_WORKER). */
@@ -40,6 +41,9 @@ export function createOutlookProvider(
         getScopeMode,
         isEnabled,
         stepScript: SCOPE_SYNC_STEP_SCRIPT,
+        auditScript: SCOPE_AUDIT_STEP_SCRIPT,
+        reportSyncFindings: options.reportSyncFindings,
+        mintHandle: entryId => mailFacet.mintEntryHandle(entryId),
         log,
         worker,
     }) : undefined;

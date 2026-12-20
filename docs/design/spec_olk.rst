@@ -1348,7 +1348,25 @@ Outlook Design Specifications
    * The script never calls ``Delete``, ``Send`` or ``Categories.Remove`` and never
      touches an item outside the Inbox hierarchy.
 
-   **Finish:** a step with ``more: false`` ends the pass; the provider sets
+   **Audit (after the last work step of a pass):** the provider sends the worker
+   request ``scopeAuditStep`` with ``{ names, seen: [EntryID], max }`` in the same
+   chunk limits (at most ``CHUNK_MAX_MS``, ``background: true``, no changes at all). The
+   script walks the Inbox and its direct and deeper child folders, skips Drafts, Sent
+   Items, Deleted Items and Junk, and returns, for each mail whose ``Categories`` hold a
+   ``Jarvis:`` entry and that either has two or more such entries (conflict, the names in
+   ``candidateScopes``) or one whose name is not in ``names`` (orphan, ``orphanedScope``),
+   the finding ``{ entryId, kind, scopes }``, plus ``{ seen, more }``; it never reads or
+   returns subject, sender or body and never calls ``Delete``, ``Send``, ``Move`` or
+   ``Categories.Remove``. The provider converts the EntryIDs to ``ItemRef`` handles,
+   accumulates the findings in memory over the steps (a cap of 200 findings, the rest
+   counted), and after ``more: false`` compares a fingerprint (sorted ``kind``, handle
+   and scopes) with the last reported one; when it differs, and only then, it calls
+   ``api.reportSyncFindings({ provider, findings })`` after checking that the member
+   exists. A pass that goes dirty, stops, times out or reaches ``unavailable`` reports
+   nothing and keeps the old fingerprint. The fingerprint is not persisted, so a
+   restart of the extension host can report an unchanged set once more.
+
+**Finish:** a step with ``more: false`` ends the pass; the provider sets
    ``lastPassAt`` and writes one Info line with the counts of labelled, moved,
    skipped and failed mails. A ``timeout`` or ``unavailable`` ends the pass with one
    Warning line and no message to the User; ``lastPassAt`` is not set, so the next
@@ -1373,3 +1391,9 @@ Outlook Design Specifications
      pass; the Info line counts it.
    * AC-7: A ``timeout`` of a step ends the pass with one warning; the next tick
      starts again.
+   * AC-8: A mail with ``Jarvis: A`` and ``Jarvis: B`` and a mail with ``Jarvis: Zed``
+     (no Actor ``Zed``) produce one report of two findings after the pass; a
+     second pass with no change reports nothing; deleting the Zed mail's category
+     and passing again reports the remaining set.
+   * AC-9: The audit changes no mail, folder or category, returns no subject, sender
+     or body, and does not run in a pass that timed out or went dirty.

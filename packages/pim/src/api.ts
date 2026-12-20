@@ -61,7 +61,18 @@ export interface PimProvider {
     readonly categories?: CategoryFacet;
 }
 
+export type SyncFinding =
+    | { kind: 'conflict'; ref: ItemRef; candidateScopes: string[] }   // two or more scopes claim the item
+    | { kind: 'orphan'; ref: ItemRef; orphanedScope: string };        // the scope names no known Actor
+
+export interface SyncFindingsReport {
+    provider: string;          // the id of a registered provider
+    findings: SyncFinding[];   // at most the provider's own cap; PIM cuts at 50
+}
+
 export interface JarvisPimApi {
     readonly version: 2;
     registerProvider(provider: PimProvider): vscode.Disposable;
+    /** Additive member (version stays 2): never throws, never rejects (SPEC_PIM_SYNCFINDINGS). */
+    reportSyncFindings?(report: SyncFindingsReport): void;
 }

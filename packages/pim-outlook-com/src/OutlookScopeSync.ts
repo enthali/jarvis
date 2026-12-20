@@ -2,10 +2,13 @@
 // Requirements: REQ_OLK_SCOPEMODE, REQ_OLK_SCOPESYNC
 
 import { PimError, type ComWorker, type Log } from './ComRunner';
+import type { SyncFinding, SyncFindingsReport } from 'jarvis-pim';
+import { accountHandle } from './Handles';
 
 export const CATEGORY_PREFIX = 'Jarvis: ';
 export const CHUNK_MAX_CHANGES = 10;
 export const CHUNK_MAX_MS = 5_000;
+export const AUDIT_MAX_FINDINGS = 200;
 export const PASS_INTERVAL_MS = 600_000;
 export const PAUSE_BETWEEN_CHUNKS_MS = 1_000;
 export const SCHEDULER_INTERVAL_MS = 30_000;
@@ -273,10 +276,81 @@ export interface ScopeSyncStepResult {
     more: boolean;
 }
 
+/**
+ * Read-only chunked audit step (SPEC_OLK_SCOPESYNC): finds conflict (>=2 Jarvis: categories)
+ * and orphan (Jarvis: name not in `$in.names`) mails across the Inbox hierarchy.
+ * Never reads subject, sender, or body, and never mutates any mail, folder, or category.
+ */
+export const SCOPE_AUDIT_STEP_BODY = `${SCOPE_HELPERS}
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$known = @{}
+foreach ($n in @($in.names)) { if ($n) { $known[[string]$n] = $true } }
+$seen = @{}
+foreach ($e in @($in.seen)) { if ($e) { $seen[[string]$e] = $true } }
+$maxFindings = if ($in.max) { [int]$in.max } else { ${AUDIT_MAX_FINDINGS} }
+$findings = @()
+$omitted = 0
+$more = $false
+$filter = '@SQL="urn:schemas-microsoft-com:office:office#Keywords" LIKE ''%' + (DaslEscape $CAT_PREFIX) + '%'''
+
+foreach ($store in @(Stores $null)) {
+    if ($clock.ElapsedMilliseconds -ge ${CHUNK_MAX_MS}) { $more = $true; break }
+    $hier = InboxHierarchy $store
+    $storeId = [string]$store.StoreID
+    foreach ($folder in @($hier.folders)) {
+        if ($clock.ElapsedMilliseconds -ge ${CHUNK_MAX_MS}) { $more = $true; break }
+        $items = @()
+        try { $items = $folder.Items.Restrict($filter) } catch { continue }
+        foreach ($it in @($items)) {
+            if ($clock.ElapsedMilliseconds -ge ${CHUNK_MAX_MS}) { $more = $true; break }
+            $eid = ''
+            try { $eid = [string]$it.EntryID } catch { continue }
+            if (-not $eid -or $seen.ContainsKey($eid)) { continue }
+            $seen[$eid] = $true
+            $rawCats = ''
+            try { $rawCats = [string]$it.Categories } catch { continue }
+            $jc = @(JarvisCats $rawCats)
+            if ($jc.Count -ge 2) {
+                if ($findings.Count -lt $maxFindings) {
+                    $findings += [pscustomobject]@{ account = $storeId; entryId = $eid; kind = 'conflict'; scopes = @($jc) }
+                } else { $omitted++ }
+            } elseif ($jc.Count -eq 1 -and -not $known.ContainsKey([string]$jc[0])) {
+                if ($findings.Count -lt $maxFindings) {
+                    $findings += [pscustomobject]@{ account = $storeId; entryId = $eid; kind = 'orphan'; scopes = @([string]$jc[0]) }
+                } else { $omitted++ }
+            }
+        }
+    }
+}
+ConvertTo-Json -InputObject ([pscustomobject]@{
+    findings = @($findings)
+    seen = @($seen.Keys)
+    omitted = $omitted
+    more = [bool]$more
+}) -Depth 4 -Compress
+`;
+
+export interface ScopeAuditFindingRaw {
+    account: string;
+    entryId: string;
+    kind: 'conflict' | 'orphan';
+    scopes: string[];
+}
+
+export interface ScopeAuditStepResult {
+    findings: ScopeAuditFindingRaw[];
+    seen: string[];
+    omitted?: number;
+    more: boolean;
+}
+
 export interface ScopeSyncOptions {
     getScopeMode: () => ScopeMode;
     isEnabled: () => boolean;
     stepScript: string;
+    auditScript?: string;
+    reportSyncFindings?: (report: SyncFindingsReport) => void;
+    mintHandle?: (entryId: string) => string;
     log: Log;
     worker: ComWorker;
     now?: () => number;
@@ -284,6 +358,17 @@ export interface ScopeSyncOptions {
     schedulerIntervalMs?: number;
     pauseBetweenChunksMs?: number;
     passIntervalMs?: number;
+}
+
+/** Deterministic fingerprint of audit findings so unchanged sets are not re-reported. */
+export function auditFingerprint(findings: readonly SyncFinding[]): string {
+    return findings
+        .map(f => {
+            const scopes = f.kind === 'conflict' ? [...f.candidateScopes].sort().join(',') : f.orphanedScope;
+            return `${f.kind}|${f.ref.account}|${f.ref.id}|${scopes}`;
+        })
+        .sort()
+        .join('\n');
 }
 
 /**
@@ -295,6 +380,7 @@ export class OutlookScopeSync {
     private dirty = false;
     private running = false;
     private lastPassAt = 0;
+    private lastAuditFingerprint: string | undefined;
     private stopped = false;
     private timer: NodeJS.Timeout | undefined;
     private readonly now: () => number;
@@ -389,6 +475,10 @@ export class OutlookScopeSync {
                     }
                 }
                 if (!step.more) {
+                    if (this.options.auditScript && this.options.reportSyncFindings) {
+                        const completed = await this.runAudit();
+                        if (!completed) { return; }
+                    }
                     this.lastPassAt = this.now();
                     this.options.log.info?.(`[Outlook] scope sync done: labelled=${labelled} moved=${moved} skipped=${skipped} failed=${failedCount}`);
                     return;
@@ -406,5 +496,59 @@ export class OutlookScopeSync {
         } finally {
             this.running = false;
         }
+    }
+
+    /**
+     * Read-only conflict & orphan audit after a clean sync pass (SPEC_OLK_SCOPESYNC).
+     * Reports only when the pass finishes cleanly and the fingerprint changed.
+     */
+    private async runAudit(): Promise<boolean> {
+        const seen = new Set<string>();
+        const findings: SyncFinding[] = [];
+        const mint = this.options.mintHandle ?? (entryId => `e:${entryId}`);
+        while (!this.stopped) {
+            if (this.dirty || !this.options.isEnabled() || !this.options.getScopeMode().categories) {
+                return false;
+            }
+            const remaining = Math.max(0, AUDIT_MAX_FINDINGS - findings.length);
+            const stdout = await this.options.worker.request(
+                this.options.auditScript!,
+                { names: [...this.names], seen: [...seen], max: remaining },
+                { background: true },
+            );
+            let step: ScopeAuditStepResult;
+            try {
+                step = JSON.parse(stdout.trim()) as ScopeAuditStepResult;
+            } catch {
+                throw new PimError('unavailable', 'scope audit returned unreadable output');
+            }
+            for (const id of Array.isArray(step.seen) ? step.seen : []) {
+                if (typeof id === 'string' && id) { seen.add(id); }
+            }
+            for (const raw of Array.isArray(step.findings) ? step.findings : []) {
+                if (findings.length >= AUDIT_MAX_FINDINGS) { break; }
+                const ref = { provider: 'outlook', account: accountHandle(raw.account), id: mint(raw.entryId) };
+                if (raw.kind === 'conflict' && Array.isArray(raw.scopes) && raw.scopes.length >= 2) {
+                    findings.push({ kind: 'conflict', ref, candidateScopes: raw.scopes });
+                } else if (raw.kind === 'orphan' && Array.isArray(raw.scopes) && raw.scopes[0]) {
+                    findings.push({ kind: 'orphan', ref, orphanedScope: raw.scopes[0] });
+                }
+            }
+            if (!step.more) {
+                if (this.dirty || this.stopped || !this.options.isEnabled() || !this.options.getScopeMode().categories) {
+                    return false;
+                }
+                const fp = auditFingerprint(findings);
+                if (fp !== this.lastAuditFingerprint) {
+                    this.lastAuditFingerprint = fp;
+                    this.options.reportSyncFindings!({ provider: 'outlook', findings });
+                }
+                return true;
+            }
+            if (this.pauseBetweenChunksMs > 0) {
+                await this.sleep(this.pauseBetweenChunksMs);
+            }
+        }
+        return false;
     }
 }

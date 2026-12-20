@@ -202,7 +202,7 @@ Configuration Requirements
    Gitignore, Updates. Each add-on SHALL contribute its own settings in its own
    ``package.json`` groups under its own extension entry: PIM Outlook COM
    ("Connection" and "Features" under "Jarvis PIM Outlook COM";
-   ``enthali.jarvis-pim`` contributes no configuration group), recorder ("Jarvis
+   ``enthali.jarvis-pim`` contributes the one group "Jarvis PIM" with ``jarvis.pim.defaultActor``), recorder ("Jarvis
    Recorder"), MCP ("Jarvis MCP"), kanban ("Jarvis Kanban").
 
    **Acceptance Criteria:**

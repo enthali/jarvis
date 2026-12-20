@@ -13,6 +13,8 @@ import { PimProviderRegistry } from './PimProviderRegistry';
 import { runMailTool } from './MailTool';
 import { runCalendarTool } from './CalendarTool';
 import { registerCalendarView } from './CalendarViewProvider';
+import { DEFAULT_ACTOR_NAME, DEFAULT_ACTOR_SETTING, DEFAULT_ACTORS_FOLDER, ensureDefaultActor } from './DefaultActor';
+import { deliverSyncFindings } from './SyncFindings';
 import type { JarvisPimApi } from './api';
 
 // --- Activation -----------------------------------------------------------------
@@ -258,6 +260,37 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         skillsSourceDir: context.asAbsolutePath('skills'),
     }).catch(err => log.warn(`[PIM] Asset provisioning failed: ${err instanceof Error ? err.message : err}`));
 
+    // --- Default Actor provisioning (SPEC_PIM_DEFAULTACTOR) ---
+    const getDefaultActorSetting = (): string => vscode.workspace.getConfiguration().get<string>(DEFAULT_ACTOR_SETTING, DEFAULT_ACTOR_NAME);
+    const getActorsFolderSetting = (): string => vscode.workspace.getConfiguration().get<string>('jarvis.actors.folder', DEFAULT_ACTORS_FOLDER);
+    const runDefaultActorCheck = (): void => {
+        try {
+            ensureDefaultActor({
+                getDefaultActorSetting,
+                getActorsFolderSetting,
+                resolveWorkspaceRoot: () => api.resolveWorkspaceRoot(),
+                listActors: () => api.listActors(),
+                seedDir: context.asAbsolutePath('resources/default-actor'),
+                log,
+            });
+        } catch (err) {
+            log.warn(`[PIM] default Actor check failed: ${err instanceof Error ? err.message : err}`);
+        }
+    };
+    let initialScanDone = false;
+    context.subscriptions.push(
+        api.onDidScanActors(() => {
+            if (initialScanDone) { return; }
+            initialScanDone = true;
+            runDefaultActorCheck();
+        }),
+        vscode.workspace.onDidChangeConfiguration(event => {
+            if (event.affectsConfiguration(DEFAULT_ACTOR_SETTING)) {
+                runDefaultActorCheck();
+            }
+        }),
+    );
+
     log.info('[PIM] activated — categories + tasks + mail + calendar (4 tools) registered');
     const registerProvider: JarvisPimApi['registerProvider'] = provider => {
         const guarded = registry.add(provider);
@@ -284,7 +317,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
             }
         });
     };
-    return { version: 2, registerProvider };
+    const reportSyncFindings: NonNullable<JarvisPimApi['reportSyncFindings']> = report => {
+        void Promise.resolve().then(() => {
+            deliverSyncFindings(report, {
+                isRegisteredProvider: id => registry.get(id) !== undefined,
+                getDefaultActorSetting,
+                listActors: () => api.listActors(),
+                sendMessage: (destination, sender, text) => api.sendMessage(destination, sender, text),
+                log,
+            });
+        });
+    };
+    return { version: 2, registerProvider, reportSyncFindings };
 }
 
 export function deactivate(): void {

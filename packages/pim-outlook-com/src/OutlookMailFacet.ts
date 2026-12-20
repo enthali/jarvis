@@ -10,8 +10,8 @@ import { ComWorker, PimError, type Log } from './ComRunner';
 import { accountHandle, EntryHandles } from './Handles';
 import { COMMON_SCRIPT } from './ComScriptCommon';
 import {
-    assertCategorySafeScope, DEFAULT_SCOPE_MODE, SCOPE_HELPERS, SCOPE_SYNC_STEP_BODY, SCOPE_WRITE_HELPERS,
-    type ScopeMode,
+    assertCategorySafeScope, DEFAULT_SCOPE_MODE, SCOPE_AUDIT_STEP_BODY, SCOPE_HELPERS, SCOPE_SYNC_STEP_BODY,
+    SCOPE_WRITE_HELPERS, type ScopeMode,
 } from './OutlookScopeSync';
 
 export const INBOX_SCOPE = '@Inbox';
@@ -721,6 +721,7 @@ ConvertTo-Json -InputObject ([pscustomobject]@{ account = [string]$store.StoreID
 `;
 
 export const SCOPE_SYNC_STEP_SCRIPT = `${PRELUDE}${WRITE_HELPERS}${SCOPE_SYNC_STEP_BODY}`;
+export const SCOPE_AUDIT_STEP_SCRIPT = `${PRELUDE}${SCOPE_AUDIT_STEP_BODY}`;
 
 const REPLY_SCRIPT = `${PRELUDE}${ITEM_FIELDS}${WRITE_HELPERS}
 $store = StoreOf $in.account
@@ -905,6 +906,10 @@ function toSummary(raw: RawMail, handles: EntryHandles): MailSummary {
 
 export class OutlookMailFacet {
     private readonly handles = new EntryHandles();
+
+    mintEntryHandle(entryId: string): string {
+        return this.handles.mint(`e:${entryId}`);
+    }
 
     constructor(
         private readonly log: Log,
