@@ -1,6 +1,6 @@
 # Change Contract: pim-mail-bulk-writes
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -26,8 +26,8 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew1 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew1 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -46,7 +46,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ ffda1f0b |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ bb15f74a |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | open |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ a42ebdc4 (USER REVIEW REQUIRED) |
 
 ## Records
 
@@ -105,6 +105,7 @@ Impact query: `get_need_links.py` (syspilot.impact-python, `--direction both --d
 | Technical Writer | Swept pim.md, packages/pim/README.md, README.md; `npx vitest run src/tests/extension-readiness-disclosure.test.ts`; `docs\build.ps1 -Clean` | Guide, README and root README updated; 7 tests passed; build exit 0. | ffda1f0b |
 | Tester | Live `hw-outlook-com` probe of the built `OutlookMailFacet` with a marker reply draft (`TESTER-BULK-PROBE`) and a probe scope: `setFlag clear` twice -> `none` both times; `assignScope` to the probe scope returned new ref `h:e5c4...`; repeating `assignScope` with the OLD ref -> `staleRef`; repeating with the NEW ref -> `succeeded` (same ref); `setRead` with the old ref -> `staleRef`. Moved mail's old ref is reported failed, as the guide says. Probe draft, folder and Deleted Items copy removed (0 left). Not verified live: the batch loop through `jarvis_pim_mail` itself (covered by 4 unit tests: invalid refs, order and isolated failure, stop after unavailable/timeout, single `ref` unchanged), `setRead` idempotency on a real mail, 50-entry timing. `python scripts/check_contract_needs.py --contract docs/changes/pim-mail-bulk-writes.md --base development` -> only the expected unattended AC-4 (`US_PIM_MAILWRITE`); `npm run lint` clean; `npx vitest run --testTimeout=60000 --maxWorkers=2` -> 1 failure in one run, second run all green (111 files; matches Developer's flaky `gitignore-manager.test.ts` note, failing file not captured in the first run). | bb15f74a |
 | Quality | MECE (`same-document`) & Trace (`both`, depth 2) on all 8 changed Needs (`US_PIM_MAILWRITE`, `REQ_PIM_MAILTOOL`, `REQ_PIM_MAILWRITE`, `REQ_PIM_MAILSKILL`, `SPEC_PIM_MAILTOOL`, `SPEC_PIM_MAILWRITE`, `SPEC_PIM_MAILSKILL`, and the mail-write journey AC); branch diff review (`development..4e128189`); `npx vitest run src/tests/pim-mail-read-requirements.test.ts src/tests/pim-mail-write-requirements.test.ts`; `npm run lint`; `python scripts/check_contract_needs.py --contract docs/changes/pim-mail-bulk-writes.md --base development` | 0 MECE findings, 0 Trace findings, 0 unresolved targets, semantic review consistent (limits: `semantic-content-review-required`, `structured-coverage-data-unavailable`, `no-comparable-peers-discovered` on AC); 2 test files, 85 passed; lint clean (0 warnings); Needs check exits 1 only for expected unattended AC-4 (`US_PIM_MAILWRITE`). Partial: live batch via tool, `setRead` live idempotency, 50-entry timing, and live journey steps 14-15 not run. | 4e128189 |
+| Project Manager | `unattended` integration per User 2026-12-20 01:07 authorization: squash-merge `feature/pim-mail-bulk-writes` into `development` (`a42ebdc4`), `contract_stats.py` (`.syspilot/stats/pim-mail-bulk-writes-stat.md`), push `origin/development`, detach `Crew1` onto `development`, release locks | Pass (`USER REVIEW REQUIRED`: User Validation open + DDR 50-entry batch limit) | a42ebdc4 |
 
 ### Findings & Final Approval
 
