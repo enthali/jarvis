@@ -51,9 +51,9 @@ The default walkthrough of open mail, neutral in language. Use it when no overla
 | `get` | Read one mail in full | `ref` (required) |
 | `accounts` | List mail accounts | `provider` |
 | `scopes` | List the scopes of an account | `provider`, `account` |
-| `setRead` | Mark a mail read or unread | `ref`, `read` (boolean) (both required) |
-| `setFlag` | Set, complete or clear the follow-up flag | `ref`, `flag` (`open`, `complete` or `clear`) (required), `dueDate` (only with `open`) |
-| `assignScope` | Move a mail into the folder of an Actor | `ref`, `scope` (Actor name, never `@Inbox` or another `@` scope) (both required) |
+| `setRead` | Mark a mail read or unread | `ref` or `refs` (batch), `read` (boolean) (required) |
+| `setFlag` | Set, complete or clear the follow-up flag | `ref` or `refs` (batch), `flag` (`open`, `complete` or `clear`) (required), `dueDate` (only with `open`) |
+| `assignScope` | Move a mail into the folder of an Actor | `ref` or `refs` (batch), `scope` (Actor name, never `@Inbox` or another `@` scope) (required) |
 | `ensureScope` | Create the folder of an Actor when missing | `scope` (required), `provider`, `account`, `dryRun` |
 | `createReplyDraft` | Prepare a reply as a saved draft | `ref`, `body` (1 to 20000 characters) (required), `replyAll`, `cc` (optional list of addresses) |
 | `createForwardDraft` | Prepare a forward as a saved draft; the original text and attachments are kept | `ref`, `to` (1 to 20 addresses) (required), `cc`, `body` (optional text placed above the forwarded mail) |
@@ -74,6 +74,7 @@ Examples:
 { "action": "setFlag", "ref": { "provider": "...", "account": "...", "id": "..." }, "flag": "open", "dueDate": "2026-12-24" }
 { "action": "ensureScope", "scope": "<Actor name>" }
 { "action": "assignScope", "ref": { "provider": "...", "account": "...", "id": "..." }, "scope": "<Actor name>" }
+{ "action": "setRead", "refs": [ { "provider": "...", "account": "...", "id": "..." }, { "provider": "...", "account": "...", "id": "..." } ], "read": true }
 { "action": "createReplyDraft", "ref": { "provider": "...", "account": "...", "id": "..." }, "body": "Thank you, I will answer by Friday.", "replyAll": false }
 { "action": "reveal", "ref": { "provider": "...", "account": "...", "id": "..." } }
 { "action": "saveAttachment", "ref": { "provider": "...", "account": "...", "id": "..." }, "attachmentId": "<id from get>" }
@@ -88,6 +89,7 @@ Any other `action` and any parameter that does not belong to the requested actio
 
 - A write action returns the mail as read back from the mail application (`{ item }`). A change that the read-back does not confirm is a failed change (`unavailable`): report it as failed, never as done.
 - After `assignScope` and `createReplyDraft`, use the `ref` of the returned `item` from then on; the old `ref` may be stale.
+- To change many mails alike, pass `refs` (1 to 50 distinct refs) instead of `ref` to `setRead`, `setFlag` or `assignScope`, with the same other parameters for all. The result is `{ succeeded: [{ ref, item }], failed: [{ ref, error }] }`: every given `ref` is in exactly one list, in the order given, and after `assignScope` the new `ref` is `item.ref`. A failure of one mail does not stop the others; after `unavailable` or `timeout` the remaining mails of that provider are listed in `failed` as not attempted. Repeating a batch is safe: mails already in the requested state succeed again, a moved mail whose old `ref` is stale reports `staleRef`.
 - To file a mail for a new Actor, call `ensureScope` first (`dryRun: true` shows what it would do), then `assignScope`. `assignScope` never creates a folder: a missing one fails with `notFound`, and `@Inbox` is refused.
 - Flag states: `open` marks the mail for follow-up (with `dueDate` it also sets the due date), `complete` marks it done, `clear` removes the flag. A flag change keeps the unread state, and `setRead` keeps the flag.
 - To forward a mail: `createForwardDraft`, then `reveal` on the returned `ref`. A forward is a draft that the User sends; an address the mail application cannot resolve is refused with `unsupported` and no draft is saved.

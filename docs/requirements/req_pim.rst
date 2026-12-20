@@ -508,7 +508,8 @@ PIM Requirements
      marked optional: ``setRead`` ``ref`` and ``read`` (boolean); ``setFlag``
      ``ref`` and ``flag`` (``"open"``, ``"complete"`` or ``"clear"``) and,
      optional and only with ``"open"``, ``dueDate`` (ISO date); ``assignScope``
-     ``ref`` and ``scope`` (an Actor name, never a name starting with ``@``); ``ensureScope``
+     ``ref`` and ``scope`` (an Actor name, never a name starting with ``@``); for
+     these three actions ``refs`` replaces ``ref`` (AC-20); ``ensureScope``
      ``scope`` (an Actor name) and, optional, ``provider``, ``account`` and
      ``dryRun`` (boolean); ``createReplyDraft`` ``ref`` and ``body`` (non-empty
      text of at most 20000 characters) and, optional, ``replyAll`` (boolean) and
@@ -565,6 +566,28 @@ PIM Requirements
      ``createForwardDraft`` or ``cc``: the result is a draft ``item`` that
      ``reveal`` shows, and the tool SHALL return ``meeting`` as the item field of
      ``REQ_PIM_MAILPROVIDER`` AC-11.
+   * AC-20: ``setRead``, ``setFlag`` and ``assignScope`` SHALL accept ``refs``
+     (an array of 1 to 50 ``ItemRef``) instead of ``ref``, exactly one of the two,
+     with the other parameters of the action unchanged and applied to every
+     mail; ``refs`` SHALL be rejected on every other action. An empty or oversized
+     ``refs``, an entry that is not an ``ItemRef`` and a mail named twice SHALL be
+     rejected with an error naming ``refs`` before any provider is called.
+   * AC-21: With ``refs`` the tool SHALL change the mails one after another in
+     the order given, each exactly as the single-mail action does, and SHALL
+     return ``{ succeeded, failed }``: ``succeeded`` holds, per mail that
+     changed, the given ``ref`` and the resulting ``item`` (for ``assignScope``
+     with the new ``ref``); ``failed`` holds, per other mail, the given ``ref``
+     and an ``error`` with ``code`` and ``message`` as in AC-7. Every given mail
+     SHALL appear in exactly one of the two lists, in the order given. The
+     failure of one mail SHALL NOT prevent the change of the others, except
+     that after ``unavailable`` or ``timeout`` the remaining mails of the same
+     provider SHALL NOT be attempted and SHALL be listed in ``failed`` with
+     ``unavailable`` and a message that states they were not attempted. The
+     single-mail form with ``ref`` SHALL keep returning ``{ item }``.
+   * AC-22: Repeating a batch with the same parameters SHALL leave every mail in
+     the same state as after the first run: a mail that already has the requested
+     read state, follow-up flag or folder SHALL be reported in ``succeeded``, and
+     a mail that can no longer be resolved in ``failed`` with ``staleRef``.
 
 
 .. req:: Bundled Mail Skill
@@ -661,6 +684,11 @@ PIM Requirements
      User sends, and the ``meeting`` field (``kind``, ``start``, ``end``,
      ``organizer``, ``responseStatus``; an invitation is answered by the User,
      never by the Actor).
+   * AC-14: The skill SHALL describe the batch form of ``setRead``, ``setFlag``
+     and ``assignScope`` (``refs``, at most 50, the same parameters for every
+     mail), the ``{ succeeded, failed }`` result, handling the failed mails
+     one by one and repeating a batch safely, that the new ``ref`` of a moved mail
+     comes from ``succeeded``, and that a batch never sends or deletes mail.
 
 
 .. req:: Mail Write Operations
@@ -677,7 +705,8 @@ PIM Requirements
    prepare a reply as a draft, and show a mail or draft to the User. Each is a
    separate capability; a provider offers any subset. The facet never offers an
    operation that sends or deletes mail, and no operation works on more than one
-   mail or folder at a time.
+   mail or folder at a time; applying one operation to several mails is the
+   task of the tool (``REQ_PIM_MAILTOOL`` AC-20).
 
    **Acceptance Criteria:**
 
@@ -741,6 +770,10 @@ PIM Requirements
      operation with ``unsupported`` naming the parameter (``to`` or ``cc``) and
      leave no draft. A forward of a meeting invitation or cancellation is a
      forward like any other.
+   * AC-11: Each operation SHALL change exactly one mail. ``setRead`` and
+     ``setFlag`` with the state the mail already has, and ``assignScope`` into the
+     folder the mail already lies in, SHALL succeed without change, so that a
+     caller may repeat any call safely.
 
 
 .. req:: Mail Attachments

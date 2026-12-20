@@ -68,3 +68,13 @@ mails only.
        example to write all summaries in one named language) and ask again
        **Then** the Actor follows that rule, and still does not send or delete
        any mail.
+   14. **When** I create two further unread mails Z1 and Z2 in the Inbox and ask
+       the Actor to mark both as read with one request, and then to file both
+       into the folder ``Test1`` with one request
+       **Then** the Actor reports for each mail that it worked, in Outlook both
+       mails are read and in ``Test1``, and repeating the first request changes
+       nothing and is reported as worked for both.
+   15. **When** I ask the Actor to mark Z1 and one mail of the sent items as
+       unread with one request
+       **Then** the Actor reports Z1 as changed and the sent mail as failed, and
+       Z1 is unread in Outlook.

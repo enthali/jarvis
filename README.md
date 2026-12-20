@@ -49,7 +49,7 @@ capability modules. Install only what you need.
 
 - **Categories & tasks** — provider-agnostic Categories view and `.jarvis-task` Task Editor via `JarvisPimApi`; install **Jarvis PIM Outlook COM** (`enthali.jarvis-pim-outlook-com`) for Windows + Outlook Classic integration
 - **Actor mail indicators** — flag and mail icons on Actor nodes supplied by registered mail providers (for example Outlook Inbox subfolders matching Actor names via **Jarvis PIM Outlook COM**)
-- **Mail tool** — `#jarvis_pim_mail` lets Actors list, read, search (subject/sender/date), and follow conversations (`thread`, `@Sent` read-only sent items) across registered providers, inspect attachment metadata and save attachments read-only (never opening or executing them), and handle mail (mark read, flag, file into Actor folders, prepare reply and forward drafts), with a bundled `jarvis-pim-mail` skill; it never sends and never deletes mail
+- **Mail tool** — `#jarvis_pim_mail` lets Actors list, read, search (subject/sender/date), and follow conversations (`thread`, `@Sent` read-only sent items) across registered providers, inspect attachment metadata and save attachments read-only (never opening or executing them), and handle mail (mark read, flag, file into Actor folders, up to 50 mails per call; prepare reply and forward drafts), with a bundled `jarvis-pim-mail` skill; it never sends and never deletes mail
 
 ### Jarvis Recorder
 

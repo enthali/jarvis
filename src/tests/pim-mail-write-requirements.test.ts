@@ -377,3 +377,60 @@ describe('REQ_OLK_MAILWRITE: Outlook facet process calls', () => {
         expect(source).not.toMatch(/\.Close\((0|2)\)/);
     });
 });
+
+describe('REQ_PIM_MAILTOOL AC-20..22 / SPEC_PIM_MAILTOOL AC-16..20: batch with refs', () => {
+    const refs = (...ids: string[]): ItemRef[] => ids.map(id => ({ provider: 'p', account: 'a', id }));
+
+    it('rejects an invalid refs naming the parameter and calls no provider', async () => {
+        const p = writer('p');
+        const registry = registryOf(p);
+        const entry = ref();
+        const bad: [string, Record<string, unknown>, RegExp][] = [
+            ['both', { ref: entry, refs: [entry] }, /ref/],
+            ['neither', {}, /ref/],
+            ['empty', { refs: [] }, /refs/],
+            ['51 entries', { refs: Array.from({ length: 51 }, (_, i) => ({ ...entry, id: `m:${i}` })) }, /refs/],
+            ['not an array', { refs: entry }, /refs/],
+            ['entry without id', { refs: [{ provider: 'p', account: 'a' }] }, /refs\[0\]/],
+            ['duplicate', { refs: [entry, { ...entry }] }, /refs/],
+        ];
+        for (const [name, extra, pattern] of bad) {
+            await expect(runMailTool(registry, { action: 'setRead', read: true, ...extra }), name).rejects.toThrow(pattern);
+        }
+        await expect(runMailTool(registry, { action: 'reveal', refs: [entry] })).rejects.toThrow(/refs/);
+        await expect(runMailTool(registry, { action: 'createReplyDraft', refs: [entry], body: 'x' })).rejects.toThrow(/refs/);
+        expect(noCalls(p)).toBe(true);
+    });
+
+    it('lists every ref once in order, continues after a failure and reports the new ref of a moved mail', async () => {
+        const p = writer('p');
+        p.calls.assignScope.mockImplementation(async (r: ItemRef) => {
+            if (r.id === 'm:2') { throw new PimError('staleRef', 'gone'); }
+            return summary({ ref: { ...r, id: `${r.id}-moved` } });
+        });
+        const result = await runMailTool(registryOf(p), { action: 'assignScope', refs: refs('m:1', 'm:2', 'm:3'), scope: 'Test1' }) as
+            { succeeded: { ref: ItemRef; item: MailSummary }[]; failed: { ref: ItemRef; error: { code: string } }[] };
+        expect(result.succeeded.map(entry => [entry.ref.id, entry.item.ref.id])).toEqual([['m:1', 'm:1-moved'], ['m:3', 'm:3-moved']]);
+        expect(result.failed.map(entry => [entry.ref.id, entry.error.code])).toEqual([['m:2', 'staleRef']]);
+        expect(p.calls.assignScope.mock.calls.map(call => (call[0] as ItemRef).id)).toEqual(['m:1', 'm:2', 'm:3']);
+    });
+
+    it('does not attempt the rest of a provider after unavailable or timeout, but goes on with another provider', async () => {
+        const p = writer('p');
+        const q = writer('q');
+        p.calls.setFlag.mockImplementation(async () => { throw new PimError('timeout', 'may have been applied'); });
+        const all = [...refs('m:1', 'm:2'), { provider: 'q', account: 'a', id: 'm:3' }, { provider: 'x', account: 'a', id: 'm:4' }];
+        const result = await runMailTool(registryOf(p, q), { action: 'setFlag', refs: all, flag: 'clear' }) as
+            { succeeded: { ref: ItemRef }[]; failed: { ref: ItemRef; error: { code: string; message: string } }[] };
+        expect(p.calls.setFlag).toHaveBeenCalledTimes(1);
+        expect(q.calls.setFlag).toHaveBeenCalledTimes(1);
+        expect(result.succeeded.map(entry => entry.ref.id)).toEqual(['m:3']);
+        expect(result.failed.map(entry => [entry.ref.id, entry.error.code])).toEqual([['m:1', 'timeout'], ['m:2', 'unavailable'], ['m:4', 'notFound']]);
+        expect(result.failed[1].error.message).toBe('not attempted after timeout');
+    });
+
+    it('returns the single-mail form unchanged for ref', async () => {
+        const result = await runMailTool(registryOf(writer('p')), { action: 'setRead', ref: ref(), read: true });
+        expect(Object.keys(result)).toEqual(['item']);
+    });
+});

@@ -396,3 +396,9 @@ PIM User Stories
      recipients and a text of mine above the original when I give them, as a
      draft that keeps the original content and its attachments; the original
      mail stays as it was.
+   * AC-16: I can mark several mails as read or unread, set, complete or clear
+     a follow-up flag on several mails, or file several mails into the mail
+     folder of an Actor, each with one request, and I am told for every mail
+     whether the change worked or why it failed; one mail that fails does not
+     stop the others, and repeating the same request leaves every mail in the
+     same state as after the first run.

@@ -328,6 +328,11 @@ PIM Design Specifications
      the address) and leaves no draft; it never sends and leaves the original
      unchanged. A mail in the sent items and a meeting invitation can be
      forwarded.
+   * Every operation takes one ``ref``; there is no batch member on the facet. The
+     tool composes batches from these calls (``SPEC_PIM_MAILTOOL``), so a provider
+     needs no change to take part. ``setRead`` and ``setFlag`` with the state the
+     mail already has succeed without change, like ``assignScope`` into the
+     folder the mail already lies in.
    * ``reveal(ref, params)``: shows the mail or draft to the User; changes no state.
      ``params.unlock`` (default ``false``) lets the provider open a locked
      certificate-protected mail so that the mail application asks the User for the
@@ -360,6 +365,8 @@ PIM Design Specifications
    * AC-8: ``createForwardDraft`` returns a draft whose ``to`` and ``cc`` equal
      the requested addresses and which has as many attachments as the original;
      a differing read-back rejects with ``unavailable``.
+   * AC-9: ``MailFacet`` has no member that takes more than one ``ref``;
+     ``setRead`` and ``setFlag`` with the current state return the mail unchanged.
 
 
 .. spec:: Mail Discovery (Search, Thread, Sent Items)
@@ -1437,7 +1444,8 @@ PIM Design Specifications
         openFlag?:  boolean,
         since?:     string,               // list, search: ISO-8601 date or date-time
         limit?:     number,               // list, search: 1..200, default 20; thread: 1..200, default 50
-        ref?:       { provider: string, account: string, id: string },  // get and every write action but ensureScope: required
+        ref?:       { provider: string, account: string, id: string },  // get and every write action but ensureScope: required; setRead, setFlag, assignScope: exactly one of ref and refs
+        refs?:      { provider: string, account: string, id: string }[], // setRead, setFlag, assignScope: 1..50 distinct refs, exactly one of ref and refs
         read?:      boolean,              // setRead: required
         flag?:      "open" | "complete" | "clear",   // setFlag: required
         dueDate?:   string,               // setFlag with "open": ISO date YYYY-MM-DD
@@ -1462,8 +1470,9 @@ PIM Design Specifications
    ``conversationId`` (exactly one), ``provider`` and ``account`` (only with
    ``conversationId``), ``limit``;
    ``get`` ``ref``; ``reveal`` ``ref``, ``unlock``; ``accounts`` ``provider``; ``scopes``
-   ``provider``, ``account``; ``setRead`` ``ref``, ``read``; ``setFlag`` ``ref``,
-   ``flag``, ``dueDate``; ``assignScope`` ``ref``, ``scope``; ``ensureScope``
+   ``provider``, ``account``; ``setRead`` ``ref`` or ``refs``, ``read``; ``setFlag``
+   ``ref`` or ``refs``, ``flag``, ``dueDate``; ``assignScope`` ``ref`` or ``refs``,
+   ``scope``; ``ensureScope``
    ``scope``, ``provider``, ``account``, ``dryRun``; ``createReplyDraft``
    ``ref``, ``body``, ``replyAll``, ``cc``; ``createForwardDraft`` ``ref``, ``to``,
    ``cc``, ``body``; ``saveAttachment`` ``ref``, ``attachmentId``,
@@ -1505,6 +1514,28 @@ PIM Design Specifications
      with the fields of ``MailSummary`` for the four operations that return a
      mail, ``{ account, scope, exists, created }`` for ``ensureScope`` and
      ``{ revealed: true }`` for ``reveal``. No call passes ``background``.
+   * Batch (``refs`` on ``setRead``, ``setFlag`` or ``assignScope``): validate
+     everything before any provider call: exactly one of ``ref`` and ``refs``;
+     ``refs`` an array of 1 to 50 entries, each with non-empty string
+     ``provider``, ``account`` and ``id``, no two equal in all three; the
+     action's other parameters as for one mail. Any violation is an error naming
+     ``refs`` (or the other parameter) and nothing is called. Then process the
+     entries sequentially in the order given, each through the same path as a
+     single ``ref`` (provider lookup with ``notFound`` for an unknown provider,
+     capability gate, facet call, read-back verification), never in parallel and
+     never with ``background``. A ``PimError`` of an entry becomes
+     ``{ ref, error: { code, message } }`` in ``failed`` and processing goes on
+     with the next entry; an entry that succeeds becomes ``{ ref, item }`` in
+     ``succeeded`` with the given ``ref`` and the ``MailSummary`` of the result
+     (the new ``ref`` of a moved mail is ``item.ref``). Exception: after an entry
+     fails with ``unavailable`` or ``timeout`` the remaining entries of that
+     provider are not called and are added to ``failed`` with
+     ``unavailable`` and the message ``not attempted after <code>``; entries of
+     other providers go on. The result is ``{ succeeded, failed }``, every
+     entry in exactly one list, each list in the order given; ``[]`` when
+     empty. No call is repeated by the tool. The single-mail form returns
+     ``{ item }`` as before. The manifest ``modelDescription`` names ``refs`` in
+     one clause and stays within 400 characters.
    * ``saveAttachment``: validate as the write actions, then run the directory
      and result checks of ``SPEC_PIM_MAILATTACHMENT``; the result is
      ``{ attachment: { path, fileName, size, contentType? } }``. No call passes
@@ -1587,6 +1618,23 @@ PIM Design Specifications
      with ``provider`` or ``account`` next to ``ref``, is rejected naming the
      parameter; ``conversationId`` without ``provider`` is routed to the only mail
      provider and rejected naming ``provider`` when several are registered.
+   * AC-16: ``setRead``, ``setFlag`` and ``assignScope`` reject, naming
+     ``refs`` and calling no provider: both ``ref`` and ``refs`` or neither,
+     an empty ``refs``, one with 51 entries, an entry without ``provider``,
+     ``account`` or ``id``, and two equal entries; every other action rejects
+     ``refs``.
+   * AC-17: A batch of mixed outcomes (changed, ``staleRef``, ``notFound``,
+     ``unsupported`` for a sent mail) returns every given ``ref`` in exactly one of
+     ``succeeded`` and ``failed`` in the order given, each failed entry with
+     ``code`` and ``message``, and the changed mails are changed.
+   * AC-18: After an entry fails with ``timeout`` or ``unavailable`` the later
+     entries of that provider are not called and appear in ``failed`` as not
+     attempted; entries of another provider are still processed; no entry is
+     called twice.
+   * AC-19: Running the same batch twice leaves the same final state: entries
+     already in the requested state are in ``succeeded`` the second time.
+   * AC-20: The batch calls only operations of ``SPEC_PIM_MAILWRITE``, one per
+     entry; a call with ``ref`` returns ``{ item }`` unchanged.
 
 
 .. spec:: Bundled jarvis-pim-mail Skill
@@ -1661,6 +1709,14 @@ PIM Design Specifications
      ``conversationId`` meaning no thread information; reading the thread,
      with what the User has already sent, before a reply draft; sent mail is
      read-only.
+   * Batches: ``refs`` (at most 50, each entry a ``ref`` exactly as received) for
+     ``setRead``, ``setFlag`` and ``assignScope`` with one
+     example; the same parameters apply to every mail; read ``succeeded`` and
+     ``failed``; the new ``ref`` of a moved mail is ``item.ref`` in ``succeeded``;
+     retry only the failed mails and react per ``code`` (``staleRef``: list
+     again; after a not-attempted ``unavailable`` or ``timeout``: check the mail
+     application and the state with ``get`` before repeating); a batch is a
+     convenience, never a way to send or delete.
    * Forward and meetings: ``createForwardDraft`` with ``to``, optional ``cc``
      and ``body``, original content and attachments kept, then ``reveal``;
      ``cc`` on ``createReplyDraft``; the ``meeting`` field and that the User, not
@@ -1688,6 +1744,8 @@ PIM Design Specifications
      mail, and names no Outlook-specific setting or tool.
    * AC-9: The body contains the forward, ``cc`` and ``meeting`` item of the
      structure above and names no Outlook-specific setting or tool.
+   * AC-10: The body contains the batch item of the structure above and names
+     no Outlook-specific setting or tool.
 
 
 .. spec:: Actor Mail Indicators

@@ -20,9 +20,9 @@ const ACTION_PARAMETERS: Record<string, readonly string[]> = {
     get: ['ref'],
     accounts: ['provider'],
     scopes: ['provider', 'account'],
-    setRead: ['ref', 'read'],
-    setFlag: ['ref', 'flag', 'dueDate'],
-    assignScope: ['ref', 'scope'],
+    setRead: ['ref', 'refs', 'read'],
+    setFlag: ['ref', 'refs', 'flag', 'dueDate'],
+    assignScope: ['ref', 'refs', 'scope'],
     ensureScope: ['scope', 'provider', 'account', 'dryRun'],
     createReplyDraft: ['ref', 'body', 'replyAll', 'cc'],
     createForwardDraft: ['ref', 'to', 'cc', 'body'],
@@ -34,6 +34,7 @@ const ACTION_PARAMETERS: Record<string, readonly string[]> = {
 const ALL_PARAMETERS = new Set(['action', ...Object.values(ACTION_PARAMETERS).flat()]);
 const MAX_BODY = 20000;
 const WRITE_ACTIONS = new Set(['setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'createForwardDraft', 'reveal', 'saveAttachment']);
+const MAX_REFS = 50;
 const MAX_ADDRESSES = 20;
 const MAX_ADDRESS = 254;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -213,9 +214,30 @@ function requireDefined<T>(value: T | undefined, key: string, action: string): T
     return value;
 }
 
+/** Exactly one of `ref` and `refs`; `refs` holds 1 to MAX_REFS distinct refs. */
+function parseTargets(input: Record<string, unknown>, action: string): { ref?: ItemRef; refs?: ItemRef[] } {
+    const hasRef = input.ref !== undefined;
+    if (hasRef === (input.refs !== undefined)) { throw new Error(`exactly one of ref and refs required for ${action}`); }
+    if (hasRef) { return { ref: parseRef(input.ref, action) }; }
+    const raw = input.refs;
+    if (!Array.isArray(raw) || raw.length < 1 || raw.length > MAX_REFS) {
+        throw new Error(`refs must be an array of 1 to ${MAX_REFS} refs`);
+    }
+    const seen = new Set<string>();
+    const refs = raw.map((entry, index) => {
+        let ref: ItemRef;
+        try { ref = parseRef(entry, action); } catch { throw new Error(`refs[${index}] must be { provider, account, id } with non-empty strings`); }
+        const key = JSON.stringify([ref.provider, ref.account, ref.id]);
+        if (seen.has(key)) { throw new Error(`refs must not name a mail twice (refs[${index}])`); }
+        seen.add(key);
+        return ref;
+    });
+    return { refs };
+}
+
 /** Validates the parameters of a write action before any provider is called; the error names the parameter. */
 function parseWrite(action: string, input: Record<string, unknown>): {
-    ref?: ItemRef; read?: boolean; flag?: MailFlagChange; scope?: string;
+    ref?: ItemRef; refs?: ItemRef[]; read?: boolean; flag?: MailFlagChange; scope?: string;
     body?: string; replyAll?: boolean; to?: string[]; cc?: string[]; provider?: string; account?: string; dryRun?: boolean;
     attachmentId?: string; directory?: string; unlock?: boolean;
 } {
@@ -229,7 +251,7 @@ function parseWrite(action: string, input: Record<string, unknown>): {
                 directory: requireString(input, 'directory'),
             };
         case 'setRead':
-            return { ref: parseRef(input.ref, action), read: requireDefined(requireBoolean(input, 'read'), 'read', action) };
+            return { read: requireDefined(requireBoolean(input, 'read'), 'read', action), ...parseTargets(input, action) };
         case 'setFlag': {
             const flag = input.flag;
             if (typeof flag !== 'string' || !(FLAGS as readonly string[]).includes(flag)) {
@@ -245,12 +267,12 @@ function parseWrite(action: string, input: Record<string, unknown>): {
             const change: MailFlagChange = flag === 'open'
                 ? { state: 'open', ...(dueDate !== undefined && { dueDate: dueDate as string }) }
                 : { state: flag as 'complete' | 'clear' };
-            return { ref: parseRef(input.ref, action), flag: change };
+            return { flag: change, ...parseTargets(input, action) };
         }
         case 'assignScope': {
             const scope = requireDefined(requireString(input, 'scope'), 'scope', action);
             if (scope.startsWith('@')) { throw new Error('scope must be an Actor name, not a reserved scope such as @Inbox or @Sent'); }
-            return { ref: parseRef(input.ref, action), scope };
+            return { scope, ...parseTargets(input, action) };
         }
         case 'ensureScope':
             return {
@@ -345,11 +367,47 @@ async function verifySavedAttachment(saved: SavedAttachment, directory: string):
     return { path: saved.path, fileName: saved.fileName, size: saved.size, ...(saved.contentType !== undefined && { contentType: saved.contentType }) };
 }
 
+/**
+ * Applies one single-mail write to each ref in the given order, never in parallel and never repeated.
+ * After `unavailable` or `timeout` the rest of that provider is not attempted.
+ */
+async function runBatch(
+    registry: PimProviderRegistry, action: string, refs: ItemRef[],
+    params: { read?: boolean; flag?: MailFlagChange; scope?: string },
+): Promise<object> {
+    const succeeded: { ref: ItemRef; item: MailSummary }[] = [];
+    const failed: { ref: ItemRef; error: { code: string; message: string } }[] = [];
+    const lost = new Map<string, string>();
+    for (const ref of refs) {
+        const after = lost.get(ref.provider);
+        if (after) {
+            failed.push({ ref, error: { code: 'unavailable', message: `not attempted after ${after}` } });
+            continue;
+        }
+        try {
+            const provider = registry.get(ref.provider);
+            if (!provider) { throw new PimError('notFound', `Unknown provider: ${ref.provider}`); }
+            const mail = provider.mail;
+            if (!mail) { throw new PimError('unsupported', `${provider.displayName} offers no mail`); }
+            const item = action === 'setRead' ? await mail.setRead!(ref, params.read!)
+                : action === 'setFlag' ? await mail.setFlag!(ref, params.flag!)
+                    : await mail.assignScope!(ref, params.scope!);
+            succeeded.push({ ref, item });
+        } catch (err) {
+            const { code, message } = failure(ref.provider, undefined, err);
+            failed.push({ ref, error: { code, message } });
+            if (code === 'unavailable' || code === 'timeout') { lost.set(ref.provider, code); }
+        }
+    }
+    return { succeeded, failed };
+}
+
 /** Runs a write action; a provider failure is returned as `{ error }`. */
 async function runWrite(
     registry: PimProviderRegistry, mailProviders: PimProvider[], action: string, input: Record<string, unknown>, env: MailToolEnv,
 ): Promise<object> {
     const params = parseWrite(action, input);
+    if (params.refs) { return runBatch(registry, action, params.refs, params); }
     let provider: PimProvider | undefined;
     let providerId: string;
     if (params.ref) {

@@ -247,7 +247,7 @@
       {
         "name": "jarvis_pim_mail",
         "displayName": "Mail",
-        "modelDescription": "jarvis_pim: Read and handle mail: list, get, accounts, scopes, search, thread, setRead, setFlag, assignScope, ensureScope, createReplyDraft, createForwardDraft, reveal, saveAttachment. Drafts only; never sends or deletes mail. Read the skill jarvis-pim-mail first. Without a mail provider, returns an informational message.",
+        "modelDescription": "jarvis_pim: Read and handle mail: list, get, accounts, scopes, search, thread, setRead, setFlag, assignScope, ensureScope, createReplyDraft, createForwardDraft, reveal, saveAttachment. setRead, setFlag, assignScope take refs (up to 50) for a batch. Drafts only; never sends or deletes mail. Read the skill jarvis-pim-mail first. Without a mail provider, returns an informational message.",
         "canBeReferencedInPrompt": true,
         "toolReferenceName": "jarvis_pim_mail",
         "icon": "$(mail)",
@@ -333,7 +333,7 @@
             },
             "ref": {
               "type": "object",
-              "description": "get, thread and every write action except ensureScope (required; thread: or conversationId): the ref of a mail, passed back unchanged; after assignScope, createReplyDraft and createForwardDraft use the returned ref; saveAttachment: the ref of the mail that carries the attachment",
+              "description": "get, thread and every write action except ensureScope (required; thread: or conversationId; setRead, setFlag, assignScope: or refs): the ref of a mail, passed back unchanged; after assignScope, createReplyDraft and createForwardDraft use the returned ref; saveAttachment: the ref of the mail that carries the attachment",
               "properties": {
                 "provider": { "type": "string" },
                 "account": { "type": "string" },
@@ -345,6 +345,26 @@
                 "id"
               ],
               "additionalProperties": false
+            },
+            "refs": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "description": "setRead, setFlag, assignScope: 1-50 distinct refs, instead of ref, with the same other parameters for all; the result lists succeeded and failed per ref",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "provider": { "type": "string" },
+                  "account": { "type": "string" },
+                  "id": { "type": "string" }
+                },
+                "required": [
+                  "provider",
+                  "account",
+                  "id"
+                ],
+                "additionalProperties": false
+              }
             },
             "read": {
               "type": "boolean",
