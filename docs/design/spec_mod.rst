@@ -77,7 +77,8 @@ Modular Delivery Design Specifications
    ``extensionDependencies: ["enthali.jarvis-core"]``. On activation it checks
    ``api.version === 2``, registers the PIM tools (``jarvis_pim_*``), the
    Categories view (gated on ``jarvis.pim.hasCategoryProviders``), and the task
-   editor, starts ``ActorMailStatus`` (``SPEC_ACTOR_MAIL``), provisions its
+   editor and the read-only Calendar view (``jarvis.openCalendar``,
+   ``SPEC_PIM_CALENDARVIEW``), starts ``ActorMailStatus`` (``SPEC_ACTOR_MAIL``), provisions its
    bundled skill ``jarvis-pim-mail`` (``SPEC_PIM_MAILSKILL``), and returns
    ``JarvisPimApi`` (v2, ``SPEC_PIM_API``) so separate provider extensions can
    register one provider offering mail, task, and category facets. It contains zero Outlook COM
@@ -88,7 +89,7 @@ Modular Delivery Design Specifications
 
    * AC-1: Manifest declares ``extensionDependencies: ["enthali.jarvis-core"]``.
    * AC-2: PIM registers its tools via ``registerTool`` and uses no other
-     engine registration, except that the Actor mail indicators use ``listActors``,
+     engine registration (the Calendar view uses none), except that the Actor mail indicators use ``listActors``,
      ``onDidScanActors`` and ``indicateActor`` (``SPEC_ACTOR_MAIL``).
    * AC-3: ``activate()`` exports ``JarvisPimApi`` (``version: 2``); ``packages/pim``
      contains zero Outlook COM code, zero ``jarvis.outlook.*`` settings, and

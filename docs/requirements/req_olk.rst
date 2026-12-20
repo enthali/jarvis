@@ -527,6 +527,12 @@ Outlook Requirements
    * AC-8: The operations SHALL leave every appointment, its categories, the
      calendar folders and the Master Category List as they were, and no
      input value SHALL appear in a script text or a log line.
+   * AC-9: An event SHALL carry the names of all its Outlook categories
+     (``categories``), whether it has attachments (``hasAttachments``), whether
+     it is an online meeting (``onlineMeeting``) and up to 10 display names of its
+     required and optional attendees (``attendees``), read without opening each
+     item's recipients or body; the provider SHALL NOT make the ``listEvents``
+     call fail when one of these cannot be read for an item.
 
 
 .. req:: Outlook Mail Scope Mapping by Folder and Category

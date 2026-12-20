@@ -1881,7 +1881,9 @@ PIM Design Specifications
    ``PimProviderRegistry`` and keeps the results in ``DomainCache<T>``
    (``SPEC_PIM_CACHE``). ``JarvisPimApi`` stays at ``version: 2``: the change adds
    an optional facet and the capabilities ``calendars``, ``list``, ``get`` and
-   ``reveal`` only. The facet has no write member by design.
+   ``reveal`` only. The facet has no write member by design. The same
+   ``CalendarService`` is read by the ``jarvis_pim_calendar`` tool and by the
+   Calendar view (``SPEC_PIM_CALENDARVIEW``).
 
    **TypeScript interfaces:**
 
@@ -1915,6 +1917,10 @@ PIM Design Specifications
           responseStatus: 'none' | 'organized' | 'tentative' | 'accepted' | 'declined' | 'notResponded';
           sensitivity: 'normal' | 'personal' | 'private' | 'confidential';
           scope?: string;         // Actor name the User assigned; omitted when none
+          categories: string[];   // category names of the event (also 'Jarvis: X'); [] when none
+          onlineMeeting: boolean; // the provider recognises an online meeting
+          hasAttachments: boolean;
+          attendees: string[];    // at most 10 display names (required and optional); [] when none
       }
 
       export interface CalendarAttendee {
@@ -1952,6 +1958,11 @@ PIM Design Specifications
      ``refresh()`` calls ``listEvents``. At most ``CALENDAR_CACHE_MAX`` windows
      are kept, the least recently used one leaves first. ``getEvent`` and
      ``revealEvent`` are never cached.
+   * The fields ``categories``, ``onlineMeeting``, ``hasAttachments`` and
+     ``attendees`` are display data for the Calendar view; they are part of the
+     cached list, never write anything and are passed through unchanged by the tool,
+     whose filters and order do not use them (`SPEC_PIM_CALENDARTOOL`).
+     `JarvisPimApi` stays at `version: 2`: the fields are additive.
    * ``invalidate()`` empties every cache; ``PimProviderRegistry`` calls it when
      a provider with a ``calendar`` facet registers or is disposed. A read in
      flight at that moment does not store its result (generation check of
@@ -1979,6 +1990,9 @@ PIM Design Specifications
      ``getEvent`` and ``revealEvent`` call the provider every time.
    * AC-7: A provider registered while a ``listEvents`` is in flight does not
      leave the older result in the cache.
+   * AC-8: Every ``CalendarEvent`` carries ``categories``, ``onlineMeeting``,
+     ``hasAttachments`` and ``attendees`` (empty or ``false`` when unknown), and a
+     provider that does not know them still satisfies the interface.
 
 
 .. spec:: jarvis_pim_calendar Tool
@@ -2076,3 +2090,340 @@ PIM Design Specifications
    the User just made may take up to a minute to show; an event the User marked
    private is returned with its subject and ``sensitivity: 'private'``, and the
    Actor must decide what to repeat.
+
+
+.. spec:: Calendar View Panel and Message Protocol
+   :id: SPEC_PIM_CALENDARVIEW
+   :status: implemented
+   :details: REQ_PIM_CALENDARVIEW
+   :links: SPEC_PIM_CALENDAR; SPEC_PIM_CALENDARTOOL; SPEC_PIM_CALENDARLAYOUT; SPEC_PIM_CACHE; SPEC_PIM_CATVIEW; SPEC_MOD_PIM_PKG; SPEC_FLOW_WEBVIEW; SPEC_ENG_API
+
+   **Description:**
+   ``packages/pim/src/CalendarViewProvider.ts`` opens and serves the panel,
+   ``packages/pim/webview/calendar.ts`` and ``calendar.css`` render it (the
+   webview source may be split into further files that ``calendar.ts`` imports),
+   and ``packages/pim/webview/calendarLayout.ts`` holds the pure helpers of
+   ``SPEC_PIM_CALENDARLAYOUT``. The webview is bundled by
+   ``packages/pim/webview-build.js`` (esbuild, as ``packages/flow``) to
+   ``out/webview/calendar.js`` and ``out/webview/calendar.css``.
+
+   **Registration (``extension.ts``):** command ``jarvis.openCalendar`` (title
+   ``Jarvis: Open Calendar``, declared in the manifest, command palette only);
+   ``vscode.window.registerWebviewPanelSerializer('jarvis.pim.calendar', ...)``;
+   activation event ``onWebviewPanel:jarvis.pim.calendar`` added to the
+   existing ``onStartupFinished``. One module variable holds the panel;
+   ``createWebviewPanel('jarvis.pim.calendar', 'Calendar', ViewColumn.Active,
+   { enableScripts: true, localResourceRoots: [out/webview] })`` is used with
+   ``retainContextWhenHidden`` ``false``. A second invocation calls
+   ``panel.reveal()``. The HTML carries a Content-Security-Policy that allows
+   only scripts with the page's nonce and styles and fonts from
+   ``webview.cspSource`` (as ``SPEC_FLOW_WEBVIEW``), and no remote source. The
+   Jarvis icon of the Ask action is an inline SVG copy of
+   ``packages/core/resources/jarvis.svg`` in the webview source (a webview cannot
+   read another extension's resources).
+
+   **Webview state:** ``vscode.setState({ view, date: 'YYYY-MM-DD', categories,
+   actors, text, pinned, zones })`` on every change, with ``view`` one of
+   ``day | workweek | week | month | schedule``, ``categories`` and ``actors`` the
+   selected keys or ``null`` for all, ``pinned`` the pinned Actor names and
+   ``zones`` the extra zone ids; a restored or new webview reads it and starts with
+   ``workweek``, today and no filter when it is empty or invalid.
+
+   **Messages, webview to host** (anything else is ignored):
+
+   .. list-table::
+      :header-rows: 1
+
+      * - ``type``
+        - Fields
+        - Host action
+      * - ``ready``
+        - none
+        - the webview posts its first ``load`` itself; ``ready`` only tells the host it listens
+      * - ``load``
+        - ``requestId: number``, ``from``, ``to`` (``YYYY-MM-DD``, ``to`` exclusive), ``force: boolean``
+        - validate, ``force`` calls ``calendarService.invalidate()``, read, answer ``events``
+      * - ``detail``
+        - ``requestId``, ``ref: ItemRef``
+        - ``getEvent`` of the provider named in ``ref``, answer ``detail``
+      * - ``reveal``
+        - ``ref: ItemRef``
+        - ``revealEvent``, answer ``actionResult``
+      * - ``openActor``
+        - ``ref: ItemRef``
+        - open the chat of the event's ``scope``, answer ``actionResult``
+      * - ``ask``
+        - ``ref: ItemRef``
+        - open the chat, queue the preparation message, answer ``actionResult``
+
+   **Messages, host to webview:**
+
+   .. list-table::
+      :header-rows: 1
+
+      * - ``type``
+        - Fields
+      * - ``events``
+        - ``requestId``, ``items: CalendarEvent[]``, ``truncated: boolean``, ``errors: { provider, account?, code, message }[]``, ``providers: number``, ``categories: { name: string, color: number }[]``, ``actors: string[]``
+      * - ``detail``
+        - ``requestId``, ``event: CalendarEventDetail`` or ``error: { code, message }``
+      * - ``actionResult``
+        - ``action: 'reveal' | 'openActor' | 'ask'``, ``ok: boolean``, ``message``
+      * - ``visible``
+        - none; sent when the panel becomes visible again
+
+   **Load:** ``from`` and ``to`` are accepted only as real calendar dates with
+   ``from`` before ``to`` and at most 42 days apart; otherwise the host answers
+   ``events`` with one ``errors`` entry of code ``invalidRequest``. Each is
+   converted to local midnight and written with ``toLocalIso`` of
+   ``SPEC_PIM_CALENDARTOOL``. The targets are every provider of the registry
+   that offers ``calendar``, read in parallel by ``CalendarService.list`` with no
+   ``account`` or ``calendar``; no call passes ``background``. The items are
+   merged with ``compareEvents``; ``truncated`` is the union of the provider
+   flags; each rejected read becomes an ``errors`` entry with the ``PimError``
+   code. ``providers`` counts the targets; ``0`` makes the webview show the
+   no-source message. ``categories`` is the union of ``getCategories()`` of
+   every provider offering ``categories`` (a failure there gives an empty list
+   and no error entry: events are then neutral); ``actors`` is the list of Actor
+   names of the core API ``listActors`` (empty when unavailable). The host keeps
+   the keys (``provider``, ``account``, ``id``) of the last delivered ``items``;
+   ``detail``, ``reveal``, ``openActor`` and ``ask`` for a key not in that set
+   answer ``notFound`` without calling a provider or Actor.
+
+   **Actor actions:** ``openActor`` and ``ask`` need ``scope`` of the delivered
+   event (otherwise ``ok: false``). ``openActor`` runs
+   ``vscode.commands.executeCommand('jarvis.openMessageActorChat', { destination:
+   scope })``. ``ask`` runs the same, then ``coreApi.sendMessage(scope,
+   'Calendar', text)`` with ``text`` of the form ``Prepare meeting: <subject>
+   (<weekday date, start - end or All day>[, <location>][, with <names>])``; the
+   subject, location and names are inserted as data after the colon and are not
+   evaluated. A failure of either step (core API missing, unknown Actor)
+   becomes ``ok: false`` with a short message; nothing is retried. The core API is
+   the one ``extension.ts`` already obtains from ``enthali.jarvis-core``
+   (``SPEC_ENG_API`` AC-8).
+
+   **Rendering** (``calendar.ts``): every string from an event goes to the DOM
+   through ``textContent`` or an attribute set by ``setAttribute``, never
+   ``innerHTML``. A request counter drops an ``events`` or ``detail`` answer whose
+   ``requestId`` is not the latest. Each ``visible`` message and each
+   toolbar, month calendar or view action that changes the range issues a ``load``
+   (``force`` only for Refresh); filtering, searching and zone changes re-render
+   from the loaded list without a load; no timer reloads data; one timer moves the
+   now line every 60 seconds. A ``ResizeObserver`` on the filter bar hides the quick
+   pills that do not fit. The slide-over panel is 380 px wide and slides in; the
+   tooltip, popovers, context menu and the message line (bottom, 3.5 s) are
+   plain elements of the page. Chrome colours come only from ``--vscode-*``
+   variables; event colours come from ``categoryColor`` of
+   ``SPEC_PIM_CALENDARLAYOUT``.
+
+   **Deviations from the prototype (all deliberate):** no new-event button, slot
+   click or day ``+`` creation; no edit, save, delete, RSVP, drag or resize (the
+   drawer fields are read-only and its footer has ``Open in Outlook`` instead of
+   Save, Cancel and Delete; the context menu has no edit, delete or RSVP rows); no
+   theme switch (the VS Code theme applies and chrome colours are theme variables
+   instead of the prototype's fixed palette); the date picker popover shows
+   marks only for days of the loaded range; Month shows five or six week rows as
+   the month needs; the primary time zone is always the local one and cannot be
+   changed; the Ask action sends a real message instead of a toast; the Actor list
+   comes from the core API instead of a fixed list; ``declined`` is shown as the
+   prototype's ``canceled``.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The manifest declares ``jarvis.openCalendar``, and ``extension.ts``
+     registers the command and the serializer; a second invocation calls
+     ``reveal`` and creates no second panel.
+   * AC-2: A ``load`` of one day answers with the events of that local day from
+     two providers merged in order, with one provider failing as one ``errors``
+     entry; ``force`` calls ``invalidate()`` before the read; a non-forced
+     repeat within 60 s calls no ``listEvents``.
+   * AC-3: A ``load`` with ``from`` equal to ``to``, a non-date, ``2026-02-30`` or
+     a range of 43 days is answered with an ``invalidRequest`` entry and no
+     provider call; a range of 42 days is read.
+   * AC-4: ``events`` carries the category list of every provider with
+     ``categories``; a provider whose ``getCategories`` rejects gives an empty
+     list and no ``errors`` entry.
+   * AC-5: ``detail``, ``reveal``, ``openActor`` and ``ask`` for a ``ref`` not in the
+     last delivered list answer ``notFound`` without a provider or Actor call.
+   * AC-6: ``ask`` for an event with scope ``Test1`` runs the chat command with
+     destination ``Test1`` and then ``sendMessage('Test1', 'Calendar', text)`` with
+     ``text`` beginning ``Prepare meeting: `` and naming subject, date and time;
+     for an event without scope it answers ``ok: false`` and calls neither;
+     ``openActor`` calls only the chat command.
+   * AC-7: With no calendar provider registered the answer has ``providers: 0``
+     and the panel shows the no-source message; the command does not throw.
+   * AC-8: The host calls no member of ``CalendarFacet`` other than
+     ``listEvents``, ``getEvent`` and ``revealEvent``, no ``setCategory``,
+     ``deleteCategory`` or ``renameCategory``, and the webview source contains no
+     ``innerHTML`` assignment and no remote URL.
+   * AC-9: An ``events`` answer of an older ``requestId`` does not change the DOM.
+   * AC-10: The webview posts ``load`` for Today, previous, next, view change, a
+     day or week chosen in the month calendar, Refresh and ``visible``, and posts
+     none for a filter, a search or a zone change; only Refresh sets ``force``.
+
+
+.. spec:: Calendar View Layout Helpers
+   :id: SPEC_PIM_CALENDARLAYOUT
+   :status: implemented
+   :details: REQ_PIM_CALENDARVIEW
+   :links: SPEC_PIM_CALENDARVIEW; SPEC_PIM_CALENDAR
+
+   **Description:**
+   ``packages/pim/webview/calendarLayout.ts`` exports pure functions without DOM
+   or ``vscode`` imports, so that Vitest can test them directly. Dates are local
+   (the time zone of the machine); an event ``start`` or ``end`` is an ISO-8601
+   date-time with offset, and for ``allDay`` a ``YYYY-MM-DD`` date with ``end``
+   exclusive (``SPEC_PIM_CALENDAR``).
+
+   **Constants:** ``HOUR_PX = 54``, ``DEFAULT_FIRST_HOUR = 7``,
+   ``DEFAULT_LAST_HOUR = 21``, ``WORK_FIRST_HOUR = 8``, ``WORK_LAST_HOUR = 18``,
+   ``SCHEDULE_FIRST_HOUR = 8``, ``SCHEDULE_LAST_HOUR = 20``, ``MIN_BLOCK_PX =
+   20``, ``MONTH_MAX_PILLS = 4``, ``QUICK_PILLS = 6``, ``ZONE_CATALOG`` (the
+   prototype's ten zones with IANA ids: ``Europe/Berlin``, ``UTC``,
+   ``America/New_York``, ``America/Chicago``, ``America/Los_Angeles``,
+   ``Asia/Tokyo``, ``Asia/Shanghai``, ``Asia/Kolkata``, ``Asia/Singapore``,
+   ``Australia/Sydney`` with label and city) and ``MAX_EXTRA_ZONES = 3``.
+
+   **Range and navigation:**
+
+   * ``visibleDays(view, selected)``: ``['YYYY-MM-DD']``; ``day`` gives the
+     selected date; ``workweek`` and ``schedule`` the Monday to Friday and ``week``
+     the Monday to Sunday of the week that contains it (a Sunday belongs to the
+     week that ended on it); ``month`` the whole weeks (35 or 42 days) from the
+     Monday on or before the first of the month to the Sunday on or after its last
+     day.
+   * ``rangeToLoad(view, selected)``: ``{ from, to }`` as dates, ``to`` exclusive,
+     the first and the day after the last of ``visibleDays``.
+   * ``step(view, selected, direction)``: one day (Day), one month to the first of
+     the month (Month) or seven days (other views) forward or back, by calendar
+     arithmetic, not by milliseconds.
+   * ``rangeTitle(view, selected, days, locale)``: ``Tuesday, December 15, 2026``
+     for Day, ``December 14 – 18, 2026`` or ``Dec 28 – Jan 1, 2027`` for weeks,
+     ``December 2026`` for Month.
+   * ``isoWeek(date)``: ``{ year, week }`` by ISO 8601; ``miniMonth(year, month)``:
+     six rows of seven ``{ date, inMonth, week }`` starting on Monday, with the
+     ISO week of each row; ``dayHasEvents(events, date)`` for the marks.
+
+   **Time grid (Day, Work Week, Week):**
+
+   * ``allDayBars(events, days)``: for each all-day event overlapping ``days`` the
+     first and last visible column (``[start, end)`` clipped to the visible days),
+     in order of start then length; lanes are assigned so that bars of the same
+     day do not overlap.
+   * ``daySegments(events, day)``: for each timed event touching ``day`` one
+     segment ``{ event, startMin, endMin }`` in minutes from local midnight,
+     clipped to ``0..1440``; a zero-length event gets ``endMin = startMin``.
+   * ``layoutColumns(segments)``: the prototype's cluster algorithm: sort by
+     ``startMin`` then longer first; a cluster extends while the next segment
+     starts before the cluster's latest end; each segment takes the first column
+     whose last end is not after its start; all segments of a cluster get
+     ``columns`` equal to the cluster's column count. Output ``{ segment, column,
+     columns }``; left is ``column / columns``, width ``1 / columns``.
+   * ``hourRange(allSegments)``: ``[first, last]`` whole hours: ``min(7, floor of
+     the earliest startMin / 60)`` and ``max(21, ceil of the latest endMin / 60)``.
+   * ``blockBox(segment, firstHour)``: ``top = (startMin / 60 - firstHour) *
+     HOUR_PX`` and ``height = max(MIN_BLOCK_PX, (endMin - startMin) / 60 *
+     HOUR_PX - 2)``; ``cardLevel(height)``: ``{ sub: height >= 36, meta: height >=
+     46 }``.
+
+   **Month and Schedule:**
+
+   * ``monthCells(events, days)``: per day ``{ date, shown, more }``: the all-day
+     events overlapping the day, then the timed events starting that day by start;
+     ``shown`` are the first ``MONTH_MAX_PILLS`` and ``more`` the number of others.
+   * ``scheduleLanes(events, days)``: one lane per Actor (``scope``) with at least
+     one timed event touching ``days`` (``''`` is the ``Unassigned`` lane, last;
+     the others by name); each lane has per day the bars ``{ event, left, width,
+     row }`` over ``SCHEDULE_FIRST_HOUR`` to ``SCHEDULE_LAST_HOUR`` in percent
+     (clipped, at least 10 percent wide); ``row`` is the first row whose last bar
+     ends before the bar starts (overlapping bars never share a row).
+
+   **Filter and search:**
+
+   * ``categoriesOf(event)``: the categories of the event without Actor tags
+     (names that start with ``Jarvis: ``); ``categoryKey(name)``: the name in lower
+     case; an event without category has the key ``''`` (shown as
+     ``Uncategorized``).
+   * ``matchesFilter(event, filter)`` with ``filter = { categories: Set | null,
+     actors: Set | null, text }``: the event passes when ``categories`` is ``null``
+     or contains the key of one of its categories (or ``''`` when it has none), and
+     ``actors`` is ``null`` or contains its ``scope`` (``''`` when none), and the
+     lower-case ``text`` (trimmed, empty matches) occurs in the lower-case join of
+     subject, location, attendee names, categories and scope.
+   * ``entryCounts(events, keyOf)``: counts per key for the popovers and pills;
+     ``quickActors(counts, pinned)``: the pinned Actors that exist, then the
+     busiest others with a count above zero, at most ``QUICK_PILLS``, ties by name.
+
+   **Colour and marks:**
+
+   * ``categoryColor(color)``: for the Outlook category colour numbers 1 to 25
+     (red, orange, peach, yellow, green, teal, olive, blue, purple, maroon, steel,
+     dark steel, gray, dark gray, black, dark red, dark orange, dark peach, dark
+     yellow, dark green, dark teal, dark olive, dark blue, dark purple, dark
+     maroon) an entry ``{ bg, text, stripe }`` with ``text`` black or white by
+     contrast of at least 4.5 to ``bg``; ``0`` and unknown numbers give the neutral
+     entry. The table is part of the module and is the only place that names
+     colour values.
+   * ``eventColor(event, colors)`` with ``colors`` a map from ``categoryKey`` to
+     number: ``categoryColor`` of the first entry of ``categoriesOf(event)`` whose
+     number is not 0; the neutral entry when there is none.
+   * ``marks(event)``: the list ``online`` (``event.onlineMeeting``), ``attachment``
+     (``event.hasAttachments``), ``lock`` (``sensitivity`` private or confidential),
+     ``recurring`` in that order, and the availability class ``busy``,
+     ``tentative``, ``free``, ``oof`` (``busyStatus`` ``workingElsewhere`` counts as
+     ``busy``) and ``declined`` (``responseStatus`` ``declined``).
+
+   **Time zones:**
+
+   * ``zoneLabels(zoneId, day, firstHour, lastHour, localZone)``: for each hour
+     label of the local gutter the hour of the same instant in ``zoneId`` (``HH:00``
+     or ``HH:30`` for half-hour zones) with ``+1d`` or ``-1d`` when the date
+     differs, computed with ``Intl.DateTimeFormat`` for that day so that daylight
+     saving is applied; ``zoneOffset(zoneId, day)``: ``UTC+1`` or ``UTC+5:30``.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``visibleDays('workweek', '2026-12-20')`` (a Sunday) is ``2026-12-14``
+     to ``2026-12-18``; ``visibleDays('week', '2026-12-16')`` is ``2026-12-14`` to
+     ``2026-12-20``; ``visibleDays('day', x)`` is ``[x]``; ``visibleDays('month',
+     '2026-12-16')`` is 35 days from ``2026-11-30`` to ``2027-01-03``, and
+     ``visibleDays('month', '2026-08-10')`` 42 days from ``2026-07-27`` to
+     ``2026-09-06``.
+   * AC-2: ``step('workweek', '2026-12-30', 1)`` is ``2027-01-06``;
+     ``step('day', '2026-12-31', 1)`` is ``2027-01-01``; ``step('month',
+     '2026-12-16', 1)`` is ``2027-01-01`` and back from it ``2026-12-01``;
+     ``rangeToLoad('workweek', '2026-12-16')`` is ``2026-12-14`` to ``2026-12-19``.
+   * AC-3: ``isoWeek('2026-12-31')`` is week 53 of 2026 and ``isoWeek('2027-01-01')``
+     too; ``isoWeek('2026-12-14')`` is week 51; ``miniMonth(2026, 11)`` has six
+     rows that start on ``2026-11-30`` with week 49.
+   * AC-4: Three events 09:00 to 10:30, 09:30 to 10:00 and 10:00 to 11:00 give two
+     columns for the first two, and the third reuses column 0 within the same
+     cluster; a fourth event at 14:00 forms its own cluster with one column.
+   * AC-5: An event from 22:00 to 02:00 gives a segment ``1320..1440`` on its first
+     day and ``0..120`` on the next; an event that does not touch the day gives
+     none.
+   * AC-6: An all-day event ``2026-12-17`` to ``2026-12-19`` (end exclusive) in the
+     week of ``2026-12-14`` spans columns 3 and 4 only; one that began the week
+     before and ends ``2026-12-16`` starts at column 0 and ends at column 1.
+   * AC-7: ``hourRange`` is ``[7, 21]`` for events between 08:00 and 18:00, and
+     ``[5, 23]`` with one event from 05:15 to 22:10; ``cardLevel(40)`` shows the sub
+     line only and ``cardLevel(50)`` both.
+   * AC-8: ``monthCells`` with six events on one day gives four in ``shown`` and
+     ``more`` 2, the all-day event first; ``scheduleLanes`` gives no lane for an
+     Actor with only all-day events, puts events without scope in the last lane, and
+     gives two overlapping bars of one cell rows 0 and 1.
+   * AC-9: ``matchesFilter`` passes an event with the categories ``Customer`` and
+     ``Jarvis: Test1`` and scope ``Test1`` for the category set ``{customer}``, for the
+     actor set ``{Test1}`` and for the text ``cust``; it fails for the category set
+     ``{workshop}``; an event without category passes the set ``{''}`` only; ``null``
+     sets pass everything; ``quickActors`` puts pinned Actors first and cuts at six.
+   * AC-10: ``eventColor`` ignores a ``Jarvis: Test1`` category even when it has a
+     colour, takes the first other category with a colour number other than 0, and
+     returns the neutral entry for an event without category; every ``categoryColor``
+     entry for 1 to 25 has a text colour with contrast of at least 4.5.
+   * AC-11: ``marks`` of a declined, tentative, private, recurring online event is
+     ``['online', 'lock', 'recurring', 'tentative', 'declined']``.
+   * AC-12: ``zoneLabels('America/New_York', '2026-12-16', ...)`` labels the local
+     (Europe/Berlin) 09:00 as ``03:00``; for ``Asia/Kolkata`` the local 09:00 is
+     ``13:30``; for ``Asia/Tokyo`` the local 20:00 is ``04:00`` with ``+1d``; a day
+     around a daylight-saving change uses the offset of that day.

@@ -59,19 +59,53 @@ function ScopeOf($it) {
     }
     return $null
 }
+function CategoriesOf($it) {
+    $cats = ''
+    try { $cats = [string]$it.Categories } catch { }
+    if (-not $cats) { return @() }
+    $sep = [Globalization.CultureInfo]::CurrentCulture.TextInfo.ListSeparator.Trim()
+    $pattern = if ($sep -and $sep -ne ',') { [regex]::Escape($sep) + '|,|;' } else { '[,;]' }
+    @([regex]::Split($cats, $pattern) | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+}
+function AttendeesOf($it) {
+    $names = New-Object System.Collections.ArrayList
+    foreach ($prop in @('RequiredAttendees', 'OptionalAttendees')) {
+        $raw = ''
+        try { $raw = [string]$it.$prop } catch { }
+        if (-not $raw) { continue }
+        foreach ($part in ($raw -split ';')) {
+            $t = $part.Trim()
+            if ($t) {
+                [void]$names.Add($t)
+                if ($names.Count -ge 10) { return @($names) }
+            }
+        }
+    }
+    @($names)
+}
+function IsOnlineLocation($loc) {
+    if (-not $loc) { return $false }
+    $text = [string]$loc
+    return ($text -match '(?i)(https?://|teams|zoom|webex|\bmeet\b|skype)')
+}
 function EventOf($it, $store, $calName) {
     $st = [datetime]$it.Start
     $en = [datetime]$it.End
     $allDay = [bool]$it.AllDayEvent
     $from = if ($allDay) { DayOf $st } else { LocalIso $st }
     $until = if ($allDay) { DayOf $en } else { LocalIso $en }
+    $cats = @(); try { $cats = @(CategoriesOf $it) } catch { }
+    $hasAtt = $false; try { $hasAtt = ($it.Attachments.Count -gt 0) } catch { }
+    $atts = @(); try { $atts = @(AttendeesOf $it) } catch { }
+    $loc = [string]$it.Location
+    $online = $false; try { $online = (IsOnlineLocation $loc) } catch { }
     [pscustomobject]@{
         entryId = [string]$it.EntryID
         account = [string]$store.StoreID
         calendar = [string]$calName
         startUtc = (UtcStamp $st)
         subject = [string]$it.Subject
-        location = [string]$it.Location
+        location = $loc
         start = $from
         end = $until
         allDay = $allDay
@@ -81,6 +115,10 @@ function EventOf($it, $store, $calName) {
         responseStatus = [int]$it.ResponseStatus
         sensitivity = [int]$it.Sensitivity
         scope = (ScopeOf $it)
+        categories = @($cats)
+        hasAttachments = [bool]$hasAtt
+        attendees = @($atts)
+        onlineMeeting = [bool]$online
     }
 }
 `;
@@ -206,6 +244,7 @@ interface RawEvent {
     entryId: string; account: string; calendar: string; startUtc: string; subject: string; location: string;
     start: string; end: string; allDay: boolean; organizer: string; recurring: boolean;
     busyStatus: number; responseStatus: number; sensitivity: number; scope?: string | null;
+    categories?: string[] | string; hasAttachments?: boolean; attendees?: string[] | string; onlineMeeting?: boolean;
 }
 interface RawAttendee { name: string; address: string; type: number; response: number }
 
@@ -271,6 +310,10 @@ export class OutlookCalendarFacet implements CalendarFacet {
             responseStatus: RESPONSE[raw.responseStatus] ?? 'none',
             sensitivity: SENSITIVITY[raw.sensitivity] ?? 'normal',
             ...(raw.scope ? { scope: raw.scope } : {}),
+            categories: asArray<string>(raw.categories).filter(c => typeof c === 'string' && c.length > 0),
+            onlineMeeting: raw.onlineMeeting === true,
+            hasAttachments: raw.hasAttachments === true,
+            attendees: asArray<string>(raw.attendees).filter(a => typeof a === 'string' && a.length > 0).slice(0, 10),
         };
     }
 

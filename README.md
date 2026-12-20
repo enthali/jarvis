@@ -51,6 +51,7 @@ capability modules. Install only what you need.
 - **Actor mail indicators** — flag and mail icons on Actor nodes supplied by registered mail providers (for example Outlook Inbox subfolders or `Jarvis: <Actor name>` categories matching Actor names via **Jarvis PIM Outlook COM**)
 - **Mail tool** — `#jarvis_pim_mail` lets Actors list, read, search (subject/sender/date), and follow conversations (`thread`, `@Sent` read-only sent items) across registered providers, inspect attachment metadata and save attachments read-only (never opening or executing them), and handle mail (mark read, flag, file into Actor folders, up to 50 mails per call; prepare reply and forward drafts), with a bundled `jarvis-pim-mail` skill; it never sends and never deletes mail
 - **Calendar tool (read-only)** — `#jarvis_pim_calendar` lets Actors list calendars and events (`calendars`, `list` with recurring-series expansion, Actor `scope`, and subject/location `query`), read full event details (`get`), and open an event on your screen (`reveal`) across registered providers; it never creates, changes, answers, or sends appointments
+- **Calendar view (read-only)** — **Jarvis: Open Calendar** shows your calendar as a Day, Work Week, Week, Month, or Schedule view in an editor tab, with events colored by Outlook category, category and Actor filters, **Open in Outlook** from the detail, and Actor actions (open its chat, ask it to prepare the meeting)
 
 ### Jarvis Recorder
 

@@ -11,6 +11,7 @@ vi.mock('vscode', async importOriginal => {
             ...original.window,
             registerTreeDataProvider: vi.fn(() => new original.Disposable(() => {})),
             registerCustomEditorProvider: vi.fn(() => new original.Disposable(() => {})),
+            registerWebviewPanelSerializer: vi.fn(() => new original.Disposable(() => {})),
         },
     };
 });

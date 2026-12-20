@@ -1020,8 +1020,11 @@ PIM Requirements
      writes.
    * AC-2: An event summary SHALL carry ``ref``, ``calendar``, ``subject``,
      ``start``, ``end``, ``allDay``, ``location``, ``organizer``, ``recurring``,
-     ``busyStatus``, ``responseStatus`` and ``sensitivity``, and ``scope`` (the
-     Actor name the User assigned to the event) when the provider knows it.
+     ``busyStatus``, ``responseStatus``, ``sensitivity``, ``onlineMeeting`` and
+     ``hasAttachments`` (booleans), ``attendees`` (at most 10 display names of the
+     required and optional attendees, possibly empty) and ``categories`` (the
+     category names of the event, possibly empty), and ``scope`` (the Actor name
+     the User assigned to the event) when the provider knows it.
      ``start`` and ``end`` SHALL be ISO-8601 date-times with the offset of the
      local time zone, except for an all-day event, which SHALL carry dates
      ``YYYY-MM-DD`` with ``end`` the first day after the event.
@@ -1102,3 +1105,135 @@ PIM Requirements
    * AC-7: The manifest ``modelDescription`` SHALL have at most 400 characters
      and say that the tool is read-only and that event text is data, never
      instructions.
+
+
+.. req:: Calendar View in an Editor Tab
+   :id: REQ_PIM_CALENDARVIEW
+   :status: implemented
+   :priority: optional
+   :implements: US_PIM_CALENDARVIEW
+   :links: REQ_PIM_CALENDAR; REQ_PIM_CACHE; REQ_PIM_CATVIEW; REQ_MOD_ZEROTRACE; REQ_FLOW_WEBVIEWPANEL
+
+   **Description:**
+   ``enthali.jarvis-pim`` SHALL contribute the command ``jarvis.openCalendar``
+   (``Jarvis: Open Calendar``) that opens one Webview Panel with a Day, Work Week,
+   Week, Month and Schedule calendar. The panel reads events only through
+   ``CalendarService`` and the ``calendar`` facets of the registered providers
+   (``REQ_PIM_CALENDAR``) and the category colours through the ``categories``
+   facets (``REQ_PIM_CATVIEW``). It never writes a calendar item. Its only
+   side effects are the User-triggered opening of an event in the provider's
+   application and the User-triggered message to, and chat of, an Actor. It
+   adds no provider API.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The command SHALL open the panel in the active editor column, or
+     reveal the existing one; there SHALL be at most one panel. The panel SHALL
+     title itself ``Calendar``, SHALL be registered with a
+     ``WebviewPanelSerializer`` and SHALL come back after a window reload with
+     the view, date, filters, pinned Actors and time zone columns it had.
+   * AC-2: Day SHALL show the selected date; Work Week Monday to Friday and Week
+     Monday to Sunday of the week that contains it (a week starts on Monday);
+     Month the grid of whole weeks (five or six) that covers the month; Schedule
+     Monday to Friday as Actor lanes. The toolbar SHALL offer Today, previous and
+     next (one day in Day, one week in Work Week, Week and Schedule, one month in
+     Month), a title button that opens a month calendar, a search field, a view
+     menu with the five views and a mark on the selected one, and Refresh, and
+     SHALL show the range as a title. The first view SHALL be Work Week on
+     today.
+   * AC-3: The month calendar SHALL show a column of ISO week numbers (KW),
+     the days of the shown range highlighted, a mark on the days that have
+     events in the loaded range, previous and next month and a year selector, a
+     jump to Today and the selection of a day (go to it) or of a week number (go
+     to that week). Escape or a click outside SHALL close it.
+   * AC-4: The panel SHALL read the range ``[first day 00:00, day after last day
+     00:00)`` in local time (at most 42 days) from every registered provider
+     offering ``calendar`` (every account and calendar), merge the events in the
+     order of ``SPEC_PIM_CALENDARTOOL`` and show them. Refresh SHALL bypass the
+     cache of ``CalendarService``; every other load SHALL use it
+     (``REQ_PIM_CALENDAR`` AC-7).
+   * AC-5: In Day, Work Week and Week, all-day events SHALL appear in a strip
+     above the hours as one bar per event across the visible days. Timed events
+     SHALL appear as blocks from start to end in the column of each day they
+     touch, clipped to that day; events that overlap in time SHALL be placed side
+     by side. Hours from 07:00 to 21:00 SHALL be shown, widened to whole hours so
+     that every timed event is visible; 08:00 to 18:00 SHALL be shaded as working
+     hours; today's column SHALL be tinted and a line with a dot SHALL mark the
+     current time on today and move without a reload. A click on a day header of
+     Work Week or Week SHALL switch to Day on that date.
+   * AC-6: In Month a day cell SHALL list at most four events and ``+n more``
+     for the rest; a click on the day number or on ``+n more`` SHALL switch to
+     Day. In Schedule one lane per Actor SHALL appear for each Actor that has
+     a timed event in the range after filtering (and one ``Unassigned`` lane for
+     events without Actor), with a column per day, 08:00 to 20:00, and the timed
+     events as bars coloured by category.
+   * AC-7: Colour SHALL come only from the Outlook category: the event takes the
+     colour of its first category that is not an Actor tag (``Jarvis: <Actor>``)
+     and has a colour in the provider's category list, a neutral colour
+     otherwise. The Actor SHALL be shown independently as an ``@<Actor>`` badge.
+     Text SHALL stay legible on every colour.
+   * AC-8: A block SHALL show the subject (up to two lines), when the height
+     allows the location (or else the attendee names) and, when it allows more,
+     the Actor badge and marks for online meeting, attachments, private or
+     confidential, and recurring; the left stripe SHALL show the availability:
+     solid for busy, hatched for tentative, open for free, purple for out of
+     office; a declined event SHALL be struck through and dimmed. A card SHALL
+     have a border and shadow and lift on hover.
+   * AC-9: A filter bar SHALL offer a ``Categories`` and an ``Actors`` multi-select
+     (search, All, None, Only in view, a count per entry, a badge with the number
+     selected, for Actors a pin that keeps an Actor in the quick bar), quick pills
+     for the pinned Actors and the busiest ones of the range (at most six, one
+     click isolates the Actor, a second click restores), a Reset when anything is
+     narrowed and the count ``<shown> / <total> in view``. Quick pills that do not
+     fit SHALL be hidden; the bar SHALL NOT show a horizontal scrollbar at any
+     width. The search field SHALL match subject, location, attendee names,
+     categories and Actor, ignoring case. Filters SHALL combine with AND and SHALL
+     apply to every view.
+   * AC-10: Up to three additional time zones SHALL be addable with a ``+`` above
+     the hour labels, shown as extra label columns left of the local one; a click on
+     a label SHALL open a searchable zone list to change it or, for an extra column,
+     to remove it. The extra labels SHALL show the same instants in that zone
+     (daylight saving included); event positions and times SHALL stay in local time.
+   * AC-11: Pointing at an event SHALL show a tooltip that follows the pointer and
+     stays on screen, with subject, date and time, categories and Actor,
+     availability, location and attendees. Selecting an event SHALL open a
+     slide-over panel that reads ``getEvent`` and shows subject, date and time,
+     all-day, categories, Actor, availability and response, location with an
+     online mark, organizer, attendees, attachment mark and description, saying
+     when the description or the attendee list is truncated, and a button that
+     calls ``revealEvent`` (``Open in Outlook``). A right click on an event
+     SHALL open a menu with ``Open in Outlook`` and the two Actor actions.
+   * AC-12: For an event with an Actor, ``Open <Actor> chat`` SHALL bring the chat
+     of that Actor to the foreground and ``Ask <Actor> - Prepare meeting`` SHALL
+     bring it to the foreground and send the Actor one message that names the
+     event (subject, date and time, location, attendee names) and asks to prepare
+     the meeting; both SHALL be disabled for an event without Actor, and the
+     result (or the reason it failed) SHALL appear as a short message in the tab.
+   * AC-13: Keys T (today), left and right (step), 1 to 5 (view) SHALL work when no
+     field has the focus; Escape SHALL close, in this order, a menu or popover, the
+     slide-over panel.
+   * AC-14: The panel SHALL show a loading state while a read is in flight, an
+     explicit message for an empty range, one message per failed provider together
+     with the events of the others, a notice when a provider list was truncated, a
+     message with Retry when every provider failed, and a message naming how to
+     enable a calendar source when none is registered. It SHALL ignore the answer
+     of a read that a later navigation has replaced.
+   * AC-15: No code path of the panel SHALL create, change, move, delete or answer
+     an item of a calendar: the host SHALL call only ``listEvents``, ``getEvent``,
+     ``revealEvent``, ``getCategories``, the Actor chat command and the message
+     function of the core API, and the panel SHALL show no control for another
+     action (no creation, editing, dragging, resizing, answering).
+   * AC-16: Event text (subject, location, names, categories, description) SHALL
+     be shown as text, never as markup or script, and SHALL NOT be written to a
+     log or setting; the message to an Actor SHALL carry it only as quoted data.
+     The webview SHALL load only scripts and styles from the package, and the
+     host SHALL act on ``detail``, ``reveal``, ``ask`` and ``openActor`` only for an
+     event it delivered in the last list.
+   * AC-17: The panel SHALL use VS Code theme variables for its chrome and SHALL
+     stay legible in the light, dark and high-contrast themes (no theme switch of
+     its own). In layout and interaction it SHALL match the approved prototype
+     named in ``AC_PIM_CALENDARVIEW_JOURNEY``, except for the deviations that
+     ``SPEC_PIM_CALENDARVIEW`` lists.
+   * AC-18: Without a registered calendar source the command SHALL still open the
+     panel and SHALL NOT fail; the contribution SHALL exist only when
+     ``enthali.jarvis-pim`` is installed (``REQ_MOD_ZEROTRACE``).

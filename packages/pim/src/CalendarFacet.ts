@@ -38,6 +38,10 @@ export interface CalendarEvent {
     responseStatus: 'none' | 'organized' | 'tentative' | 'accepted' | 'declined' | 'notResponded';
     sensitivity: 'normal' | 'personal' | 'private' | 'confidential';
     scope?: string;         // Actor name the User assigned; omitted when none
+    categories?: string[];  // category names of the event (also 'Jarvis: X'); [] when none
+    onlineMeeting?: boolean; // provider recognises an online meeting
+    hasAttachments?: boolean;
+    attendees?: string[];   // at most 10 display names (required and optional); [] when none
 }
 
 export interface CalendarAttendee {
@@ -47,7 +51,7 @@ export interface CalendarAttendee {
     response: CalendarEvent['responseStatus'];
 }
 
-export interface CalendarEventDetail extends CalendarEvent {
+export interface CalendarEventDetail extends Omit<CalendarEvent, 'attendees'> {
     body: string;           // plain text, at most 20 000 characters
     bodyTruncated: boolean;
     attendees: CalendarAttendee[];     // at most 100

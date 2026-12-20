@@ -22,6 +22,8 @@ through `JarvisPimApi`.
 - **Mail walkthrough** — the bundled `jarvis-pim-mail` skill walks you through open mail topic by topic with a recommendation and one-click decisions. Put your own rules in `.github/pim-mail/custom.md` in your workspace; Jarvis never overwrites it, so it survives updates.
 - **Calendar tool (read-only)** — `#jarvis_pim_calendar` reads your calendar across all registered calendar providers (`calendars`, `list` over a half-open `[from, to)` window defaulting to today plus 7 days and up to 92 days with recurring series expanded, `limit` 1–200 default 50, `scope` by Actor name, and `query` on subject or location, `get` for full body and attendees, and `reveal` to open an event on your screen); flat window lists are cached for up to 60 seconds, event text is treated as data never instructions, and the tool never creates, changes, answers, or sends appointments. See the [Jarvis PIM guide](https://github.com/enthali/Jarvis/blob/main/docs/user%20guides/pim.md).
 
+- **Calendar view (read-only)** — **Jarvis: Open Calendar** opens a Day, Work Week, Week, Month, or Schedule calendar in an editor tab (all-day strip, events colored by Outlook category with an `@Actor` badge, category and Actor filters, search, extra time zone columns, hover tooltip, read-only detail with **Open in Outlook**, and Actor actions to open its chat or ask it to prepare the meeting); it never changes an event. See the [Jarvis PIM guide](https://github.com/enthali/Jarvis/blob/main/docs/user%20guides/pim.md).
+
 ## Configuration
 
 Provider configuration belongs to each provider extension. For classic Outlook

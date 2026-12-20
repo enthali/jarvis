@@ -1010,6 +1010,9 @@ Outlook Design Specifications
    document. There is no setting of its own: the facet exists while
    ``jarvis.outlook.enabled`` is ``true``.
 
+   The added display fields (``categories``, ``hasAttachments``, ``attendees``,
+   ``onlineMeeting``) serve the Calendar view (``SPEC_PIM_CALENDARVIEW``).
+
    **Calendars:** per store of ``accounts()`` whose ``GetDefaultFolder(9)``
    succeeds, ``@Default`` is that folder and every direct child folder whose
    ``DefaultItemType`` is ``1`` (appointment) is a calendar named by its folder
@@ -1054,6 +1057,17 @@ Outlook Design Specifications
      of ``jarvis-pim-outlook-com`` (``REQ_OLK_SCOPEMODE`` once integrated); the
      calendar reads it independently of the folder and category switches of that
      mapping and never writes a category.
+   * ``categories``: all entries of the split ``Categories`` string (the ``scope``
+     entry included). ``hasAttachments`` is ``Attachments.Count -gt 0``.
+     ``attendees``: ``RequiredAttendees`` and ``OptionalAttendees`` (strings of
+     display names) split at ``;``, trimmed, empty entries dropped, at most 10.
+     ``onlineMeeting``: ``true`` when ``Location`` contains a join URL or one of the
+     words ``Teams``, ``Zoom``, ``Webex``, ``Meet`` or ``Skype`` (case-insensitive);
+     residual: an online meeting whose link is only in the body is not
+     recognised. Developer: if Outlook offers a cheap, reliable online-meeting flag
+     on the item, use it in addition and record it in the code header. Each of
+     the four is read in its own ``try`` so that an unreadable property gives
+     ``[]`` or ``false`` for that item only.
    * ``ref``: ``account`` is ``accountHandle(StoreID)`` of ``SPEC_OLK_MAILREAD``;
      ``id`` is ``c:`` plus the first 10 lowercase hex digits of the SHA-256 of
      ``EntryID + '|' + start`` (``start`` the occurrence start in UTC, ``Z``

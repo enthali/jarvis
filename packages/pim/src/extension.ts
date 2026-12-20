@@ -12,6 +12,7 @@ import { ActorMailStatus } from './ActorMailStatus';
 import { PimProviderRegistry } from './PimProviderRegistry';
 import { runMailTool } from './MailTool';
 import { runCalendarTool } from './CalendarTool';
+import { registerCalendarView } from './CalendarViewProvider';
 import type { JarvisPimApi } from './api';
 
 // --- Activation -----------------------------------------------------------------
@@ -50,6 +51,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
             { supportsMultipleEditorsPerDocument: false }
         )
     );
+
+    // --- Calendar webview ---
+    registerCalendarView(context, registry, log, categoryService, {
+        listActors: () => api.listActors().map(actor => actor.name),
+        sendMessage: (destination, sender, text) => api.sendMessage(destination, sender, text),
+    });
 
     // --- PIM commands ---
 

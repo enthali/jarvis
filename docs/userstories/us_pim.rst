@@ -488,3 +488,59 @@ PIM User Stories
      is reported as such, never presented as a complete result.
    * AC-9: An appointment that was moved or deleted after I listed it is
      reported as no longer available instead of showing a different one.
+
+
+.. story:: See My Calendar Like in the Outlook-Style Prototype
+   :id: US_PIM_CALENDARVIEW
+   :status: implemented
+   :tracked_by: MOD_PIM
+   :priority: optional
+   :links: US_PIM_CALENDAR; US_PIM_PROVIDER_API; US_PIM_CATVIEW
+
+   **As a** Jarvis User,
+   **I want** to open my calendar in an editor tab as a day, a work week, a
+   week, a month or a schedule of Actor lanes, coloured by my Outlook
+   categories, with the Actor each event belongs to shown on it, and to filter
+   and search it and ask that Actor about a meeting,
+   **so that** I can scan my commitments visually, find the events that matter
+   and prepare them with my Actor, without leaving VS Code or changing anything
+   in my calendar.
+
+   **Acceptance Criteria:**
+
+   * AC-1: A command opens the calendar in an editor tab; opening it again shows
+     the same tab. The tab comes back with the same view, date, filters and time
+     zone columns after VS Code restarts.
+   * AC-2: I choose Day, Work Week, Week (Monday to Sunday), Month or Schedule. I
+     move to the previous or next period, jump back to today, and jump to any day
+     or week from a month calendar that shows week numbers; the tab always says
+     which period it shows. Keys T, left, right and 1 to 5 do the same.
+   * AC-3: All-day events appear in a strip above the hours, a multi-day event as
+     one bar across its days. Timed events are blocks at their times; events at
+     the same time stand side by side; the current time is marked on today. In
+     Month, a day shows up to four events and how many more there are; in
+     Schedule, one lane per Actor that has events shows them as bars over the
+     working day.
+   * AC-4: Events of recurring series appear on every day they occur, moved
+     occurrences where they really are and removed ones not at all.
+   * AC-5: An event takes the colour of its Outlook category, shows its title,
+     place or attendees, the Actor it belongs to as an ``@Actor`` badge, and
+     whether it is online, has attachments, recurs, is private, tentative, free,
+     out of office or declined. Category colour and Actor are independent.
+   * AC-6: I narrow the calendar by categories, by Actors (also with one click on
+     the busiest Actors of the period) and by a search text, see how many events
+     are shown of how many, and reset all of it with one click.
+   * AC-7: I can show up to three more time zones next to the hours.
+   * AC-8: Pointing at an event shows a summary. Clicking it opens a side panel
+     with the time, place, organizer, my answer, the categories, the description
+     and the attendees, and a button that opens the event in Outlook. A right
+     click offers the same.
+   * AC-9: When the event has an Actor, I can ask that Actor to prepare the meeting
+     and open that Actor's chat, from the side panel or the right-click menu.
+   * AC-10: While the calendar loads, when a day has no events, when a calendar
+     source fails (the others still show) and when no calendar source is
+     installed, the tab says so; an incomplete list is never presented as
+     complete.
+   * AC-11: The tab never creates, changes, moves, deletes or answers an event.
+   * AC-12: The tab follows my VS Code theme and, in layout and interaction,
+     matches the approved calendar prototype, except for the writing functions.
