@@ -1,6 +1,6 @@
 # Change Contract: outlook-short-category-prefix
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -27,9 +27,9 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew1 | Project Manager | held |
-| `development` | Project Manager | not held |
-| `hw-outlook-com` | Developer / Tester (only during live Outlook COM verification) | not held |
+| Crew1 | Project Manager | released |
+| `development` | Project Manager | released |
+| `hw-outlook-com` | Developer / Tester (only during live Outlook COM verification) | released |
 
 ## Intent
 
@@ -48,7 +48,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ 35d148dc |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 35d148dc |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ e9f7c0e0 |
 
 ## Records
 
@@ -121,6 +121,7 @@ Impact query: `python C:\workspace\actor-context\jarvis\skills\syspilot.impact-p
 | Tester | Domain diff & grep review across `packages/pim*`, `src/tests`, `docs/design/spec_olk.rst`, `spec_pim.rst`, `docs/requirements/req_olk.rst`, `req_pim.rst`, `docs/acceptance/`, `docs/user guides/pim.md` | All active prefix sites use `CATEGORY_PREFIX` / `SCOPE_CATEGORY_PREFIX` / `isScopeCategory` / `'* '`; one stale JSDoc comment logged as T1-1. | 35d148dc |
 | Quality | `analyze_mece.py <NEED> --scope same-document` and `analyze_trace.py <NEED> --direction both --depth 2` across all 9 changed Needs (`REQ_OLK_CALENDAR`, `REQ_OLK_SCOPEMODE`, `REQ_OLK_SCOPESYNC`, `REQ_PIM_CALENDARVIEW`, `SPEC_OLK_CALENDAR`, `SPEC_OLK_SCOPEMODE`, `SPEC_OLK_SCOPESYNC`, `SPEC_PIM_CALENDAR`, `SPEC_PIM_CALENDARLAYOUT`) + semantic review of diff (`593e365a..35d148dc`) | Full for stated scope: 0 MECE findings, 0 Trace findings, 0 unresolved targets; US → REQ → SPEC → code → tests → user docs semantically consistent. | 35d148dc |
 | Quality | `python scripts/check_contract_needs.py --contract docs/changes/outlook-short-category-prefix.md --base 593e365ad2d044e35d0c1156d34fb84b8e2e5065` | Exit 1: 0 AC-3 findings; only the 3 pre-existing AC-9 false positives on uppercase code identifiers (`CATEGORY_PREFIX`, `SCOPE_CATEGORY_PREFIX`, `SCOPE_HELPERS`) in `### Impact`. | c9cb3a76 |
+| Project Manager | Squash-merge `feature/outlook-short-category-prefix` into `development` (`e9f7c0e0`), `contract_stats.py` (`.syspilot/stats/outlook-short-category-prefix-stat.md`), push `origin/development`, detach `Crew1` onto `development`, release locks | Pass (`USER REVIEW REQUIRED`: DDR-1 `'* '` + DDR-2 legacy `'Jarvis: '` left untouched; T1-1 non-blocking JSDoc note) | e9f7c0e0 |
 
 ### Findings & Final Approval
 
