@@ -1,6 +1,6 @@
 # Change Contract: pim-tree-refresh-buttons
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -27,8 +27,8 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew1 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew1 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -47,7 +47,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ 80faa4ef |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 80faa4ef |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ a3005821 |
 
 ## Records
 
@@ -116,6 +116,7 @@ Impact query: `python C:\workspace\actor-context\jarvis\skills\syspilot.impact-p
 | Tester | Domain diff & manifest walkthrough (`packages/pim/package.json`, `OutlookCategoryProvider.ts`, `OutlookProvider.ts`, `refresh-command-menu-invariant.test.ts`) | Confirmed `icon: "$(refresh)"`, `view/title` `navigation` entries for `jarvisCategories` and `jarvisTasks`, shared `ComWorker` wiring with JSON `$in` and no `execFile`/`New-Object -ComObject`. Note: `jarvisTasks` view does not exist yet (K128, DDR-1); live EDH icon rendering and live COM round-trip not run. | 80faa4ef |
 | Quality | `analyze_mece.py <NEED> --scope same-document` and `analyze_trace.py <NEED> --direction both --depth 2` across all 7 changed/linked Needs (`REQ_EXP_TREEREFRESH`, `SPEC_EXP_TREEREFRESH`, `REQ_OLK_COMBRIDGE`, `SPEC_OLK_COMBRIDGE`, `REQ_PIM_CATVIEW`, `REQ_ACTOR_TREE`, `REQ_AUT_HEARTBEATVIEW`) + semantic review of diff (`7718f4cc..80faa4ef`) | Full for stated scope: 0 MECE findings, 0 Trace findings, 0 unresolved targets; US → REQ → SPEC → code → tests → user docs semantically consistent. Minor observation: `SPEC_OLK_COMBRIDGE` script snippet uses `$in.nameOrId`/`$in.oldNameOrId`/`'[]'` while `OutlookCategoryProvider.ts` uses `$in.name`/`$in.oldName`/`null`-handled `ConvertTo-Json` (consistent internally). | 80faa4ef |
 | Quality | `python scripts/check_contract_needs.py --contract docs/changes/pim-tree-refresh-buttons.md --base 7718f4cc2ca1e1aff0d2e3f8d31ce469b2e8e2fa` | Exit 0, zero findings. | b4fccea2 |
+| Project Manager | `check_contract_needs.py` (exit 0), squash-merge `feature/pim-tree-refresh-buttons` into `development` (`a3005821`), `contract_stats.py` (`.syspilot/stats/pim-tree-refresh-buttons-stat.md`), push `origin/development`, detach `Crew1` onto `development`, release locks | Pass (`USER REVIEW REQUIRED`: DDR-1 `view/title` entry for `jarvis.refreshTasks` on undeclared `jarvisTasks` view) | a3005821 |
 
 ### Findings & Final Approval
 
