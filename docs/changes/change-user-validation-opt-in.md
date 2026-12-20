@@ -1,6 +1,6 @@
 # Change Contract: change-user-validation-opt-in
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -28,8 +28,8 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew1 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew1 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -48,7 +48,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | n/a: no user-facing guide, README or CONTRIBUTING text names User Validation or the Needs check; CONTRIBUTING.md links change.md for the schema only |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 2b295e00 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; local Jarvis trial of K141) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 9a6ce983 |
 
 ## Records
 
@@ -100,6 +100,7 @@ Impact query: `get_need_links.py <ID> --direction both --depth 2 --flat --no-bui
 
 | Tester (re-test) | Regex probe of 11 cells with the fixed pattern; `python -m unittest discover -s scripts -p "test_check_contract_needs*.py"`; `python scripts/check_contract_needs.py --contract docs/changes/change-user-validation-opt-in.md --base development`; `npm run lint` | `n/a ())`, `n/a (()`, `n/a ( ))`, `n/a (x))`, `n/a ()`, `n/a (x) y`, `n/a (a(b))` not waived; `n/a`, `n/a (reason)`, `n/a(r)`, `n/a (x; y)` waived; 33 tests OK; script exit 0; lint clean. Full suite not re-run (the fix touches only the script and its Python tests; first-round full suite 1955 passed, 3 skipped). | 2b295e00 |
 | Quality | MECE (`same-document`) & Trace (`both`, depth 2) on `REQ_REL_NEEDSCHECK` & `SPEC_REL_NEEDSCHECK`; branch diff review (`development..654c4072`); `python -m unittest discover -s scripts -p "test_check_contract_needs*.py"`; `npx vitest run docs-workflow legacy-change-generator-retired acceptance-criteria-format user-story-personas-and-acs settle-draft-specifications`; `npm run lint`; `python scripts/check_contract_needs.py --contract docs/changes/change-user-validation-opt-in.md --base development` | 0 MECE findings, 0 Trace findings, 0 unresolved targets, semantic review consistent (limits: `semantic-content-review-required`, `structured-coverage-data-unavailable` on MECE); 33 script tests OK; 5 Vitest files, 39 passed; lint clean (0 warnings); Needs check exit 0. Partial: end-to-end real Change run with the new default not run. | 654c4072 |
+| Project Manager | `check_contract_needs.py` (exit 0), squash-merge `feature/change-user-validation-opt-in` into `development` (`9a6ce983`), `contract_stats.py` (`.syspilot/stats/change-user-validation-opt-in-stat.md`), push `origin/development`, detach `Crew1` onto `development`, release locks | Pass | 9a6ce983 |
 
 ### Findings & Final Approval
 
