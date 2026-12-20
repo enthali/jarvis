@@ -1,6 +1,6 @@
 # Change Contract: core-next-trigger-time-labels
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -26,8 +26,8 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew1 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew1 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -46,7 +46,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ a26b217d |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 75dd982c |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 3adf7053 |
 
 ## Records
 
@@ -100,6 +100,7 @@ Impact query: `get_need_links.py <ID> --direction both --depth 2 --flat --no-bui
 | Technical Writer | Swept core.md, packages/core/README.md, README.md for Heartbeat/Reminders view wording; `docs\build.ps1 -Clean` | Two guide sentences updated; READMEs unaffected; build exit 0. | a26b217d |
 | Tester | Reviewed `nextTriggerLabel.ts`, `heartbeatTreeProvider.ts`, `remindersTreeProvider.ts`, and `next-trigger-label.test.ts` against the Contract intent and DDRs; `npm run build`; `npm run lint`; `npx vitest run --testTimeout=60000 --maxWorkers=2`; `python scripts/check_contract_needs.py --contract docs/changes/core-next-trigger-time-labels.md --base development` | Build exit 0, lint clean (0 warnings), full suite 121/121 files (2098 passed, 3 skipped), needs check exit 0. Same-day/other-day/invalid/paused label and tooltip formatting verified in code and tests; scheduling/execution untouched. Not run: live sidebar rendering in an EDH and VSIX packaging. | 75dd982c |
 | Quality | MECE (`same-document`) & Trace (`both`, depth 2) on all 7 changed Needs (`US_AUT_HEARTBEATTREE`, `US_MSG_REMINDERS`, `REQ_AUT_HEARTBEATVIEW`, `REQ_MSG_REMINDERS_VIEW`, `SPEC_AUT_HEARTBEATPROVIDER`, `SPEC_MSG_REMINDERSVIEW`, `SPEC_UI_NEXTTRIGGER`); branch diff review (`development..b9148517`, `nextTriggerLabel.ts`, `docs/user guides/core.md`); `npx vitest run src/tests/next-trigger-label.test.ts src/tests/heartbeat-runtime.test.ts src/tests/reminder-runtime.test.ts`; `npm run lint`; `python scripts/check_contract_needs.py --contract docs/changes/core-next-trigger-time-labels.md --base development` | 0 MECE findings, 0 Trace findings, 0 unresolved targets, semantic review consistent (limits: `semantic-content-review-required`, `structured-coverage-data-unavailable` on MECE); 3 test files, 30 passed; lint clean (0 warnings); Needs check exit 0. Partial: live sidebar rendering in EDH and VSIX packaging not run. | b9148517 |
+| Project Manager | `check_contract_needs.py` (exit 0 with `User Validation: n/a`), squash-merge `feature/core-next-trigger-time-labels` into `development` (`3adf7053`), `contract_stats.py` (`.syspilot/stats/core-next-trigger-time-labels-stat.md`), push `origin/development`, detach `Crew1` onto `development`, release locks | Pass | 3adf7053 |
 
 ### Findings & Final Approval
 
