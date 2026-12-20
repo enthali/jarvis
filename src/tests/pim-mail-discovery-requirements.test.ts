@@ -603,7 +603,7 @@ function Names($x) { ,@(@($x) | Where-Object { $_ -ne $null } | ForEach-Object {
 
 /** The helper functions, item summary and write helpers of a captured script, without the Outlook attach and the action body. */
 function helpers(script: string): string {
-    return script.slice(script.indexOf('$MSGID = '), script.indexOf('$limit = [int]$in.limit'));
+    return script.slice(script.indexOf('function Iso('), script.indexOf('$limit = [int]$in.limit'));
 }
 
 function runPs(code: string, env: Record<string, string> = {}): string[] {

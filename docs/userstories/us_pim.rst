@@ -446,3 +446,45 @@ PIM User Stories
      whether the change worked or why it failed; one mail that fails does not
      stop the others, and repeating the same request leaves every mail in the
      same state as after the first run.
+
+
+.. story:: Read My User's Calendar Through PIM
+   :id: US_PIM_CALENDAR
+   :status: implemented
+   :tracked_by: MOD_PIM
+   :priority: required
+   :links: US_PIM_PROVIDER_API; US_PIM_MAILREAD
+
+   **As an** Actor,
+   **I want** to see what is in my User's calendar for a day or a week,
+   including the appointments of recurring series and the ones my User has
+   assigned to me,
+   **so that** I know my User's commitments and free time when I plan, answer
+   or prepare, without being able to change the calendar or invite anyone.
+
+   **Acceptance Criteria:**
+
+   * AC-1: I can list the appointments of my User between two points in time, in
+     every calendar account or in one chosen account or calendar; the result is
+     in time order, limited to the number I ask for, and an empty result is
+     explicit.
+   * AC-2: An appointment of a recurring series that began before the period
+     appears in the period, and an occurrence that was moved or removed from the
+     series appears as it really is.
+   * AC-3: Every appointment tells me when it starts and ends (an all-day
+     appointment as whole days), where it takes place, who organizes it,
+     whether my User is free or busy, how my User answered an invitation and
+     whether my User marked it as private.
+   * AC-4: I can read one appointment in full, including its description and
+     its attendees.
+   * AC-5: I can ask only for the appointments my User has assigned to me, and I
+     can narrow a list by words of the subject or the location.
+   * AC-6: I can open an appointment on my User's screen.
+   * AC-7: Reading never changes the calendar: I cannot create, change, move,
+     delete, accept or decline an appointment, and I cannot send an invitation
+     or any other message.
+   * AC-8: When one account or integration fails, I still receive the results of
+     the others, together with the failure; a request that cannot finish in time
+     is reported as such, never presented as a complete result.
+   * AC-9: An appointment that was moved or deleted after I listed it is
+     reported as no longer available instead of showing a different one.

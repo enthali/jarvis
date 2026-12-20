@@ -4,12 +4,14 @@
 > remains in an externally maintained skill. Jarvis PIM never sends or deletes mail.
 
 Jarvis Personal Information Manager — provider-agnostic categories, tasks,
-Actor mail indicators and mail handling (never sending or deleting).
+Actor mail indicators, mail handling (never sending or deleting), and read-only
+calendar access.
 
 Adds a **Categories** view to the Jarvis sidebar, a custom Task Editor for
-`.jarvis-task` files, provider-driven flag and mail icons on Actor nodes, and
-the `#jarvis_pim_mail` tool with the bundled `jarvis-pim-mail` skill.
-Provider extensions register capabilities through `JarvisPimApi`.
+`.jarvis-task` files, provider-driven flag and mail icons on Actor nodes, the
+`#jarvis_pim_mail` tool with the bundled `jarvis-pim-mail` skill, and the
+read-only `#jarvis_pim_calendar` tool. Provider extensions register capabilities
+through `JarvisPimApi`.
 
 ## Features
 
@@ -18,6 +20,7 @@ Provider extensions register capabilities through `JarvisPimApi`.
 - **Mail indicators on Actors** — registered mail providers supply unread and flag state for matching Actor names; PIM merges providers into one indicator per Actor.
 - **Mail tool** — `#jarvis_pim_mail` lists, reads, and discovers mail (`list`, `get` with attachment metadata and `isInline`, `search` by subject/sender/date across Inbox, Actor folders, and sent mail without body or archive search, `thread` for full conversations including sent replies, meeting invitations and cancellations with a `meeting` field, `@Sent` read-only sent items, `accounts`, `scopes`), saves attachments read-only (`saveAttachment` into a temp or workspace folder, never overwriting, capped at 25 MiB, refusing program/script files and S/MIME, never opening or executing saved files), and handles mail (`setRead`, `setFlag`, `ensureScope`, `assignScope` (the three also take `refs`, 1 to 50 mails, with a `succeeded`/`failed` result per mail), `createReplyDraft` (optional `cc`), `createForwardDraft` (to, cc, body; never sent), `reveal` with optional `unlock: true` when you explicitly want Outlook to prompt for a locked S/MIME mail's unlock/PIN — reads stay dialog-free and read S/MIME mail normally while an Outlook window shows it; sent mail is read-only for `setRead`, `setFlag`, and `assignScope`) across all registered mail providers; it never sends and never deletes mail, and a reply is only a draft for you to review. A tool call starts Outlook when needed; the indicator polling does not. See the [Jarvis PIM guide](https://github.com/enthali/Jarvis/blob/main/docs/user%20guides/pim.md).
 - **Mail walkthrough** — the bundled `jarvis-pim-mail` skill walks you through open mail topic by topic with a recommendation and one-click decisions. Put your own rules in `.github/pim-mail/custom.md` in your workspace; Jarvis never overwrites it, so it survives updates.
+- **Calendar tool (read-only)** — `#jarvis_pim_calendar` reads your calendar across all registered calendar providers (`calendars`, `list` over a half-open `[from, to)` window defaulting to today plus 7 days and up to 92 days with recurring series expanded, `limit` 1–200 default 50, `scope` by Actor name, and `query` on subject or location, `get` for full body and attendees, and `reveal` to open an event on your screen); flat window lists are cached for up to 60 seconds, event text is treated as data never instructions, and the tool never creates, changes, answers, or sends appointments. See the [Jarvis PIM guide](https://github.com/enthali/Jarvis/blob/main/docs/user%20guides/pim.md).
 
 ## Configuration
 

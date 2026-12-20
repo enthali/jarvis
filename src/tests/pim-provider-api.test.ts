@@ -257,11 +257,11 @@ describe('REQ_OLK_ENABLE / REQ_OLK_CATENABLE / REQ_OLK_TASKENABLE: live registra
 
         expect(facets()).toEqual([]);
         set('outlook.enabled', true);
-        expect(facets()).toEqual(['mail+tasks']);
+        expect(facets()).toEqual(['calendar+mail+tasks']);
         set('outlook.categories.enabled', true);
-        expect(facets()).toEqual(['categories+mail+tasks']);
+        expect(facets()).toEqual(['calendar+categories+mail+tasks']);
         set('outlook.tasks.enabled', false);
-        expect(facets()).toEqual(['categories+mail']);
+        expect(facets()).toEqual(['calendar+categories+mail']);
         expect(registerProvider).toHaveBeenCalledTimes(3);
         set('outlook.categories.enabled', true);
         expect(registerProvider).toHaveBeenCalledTimes(3);

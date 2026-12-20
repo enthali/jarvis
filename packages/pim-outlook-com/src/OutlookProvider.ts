@@ -1,10 +1,11 @@
-// Implementation: SPEC_OLK_SETTINGS
-// Requirements: REQ_OLK_ENABLE
+// Implementation: SPEC_OLK_SETTINGS, SPEC_OLK_CALENDAR
+// Requirements: REQ_OLK_ENABLE, REQ_OLK_CALENDAR
 
 import type { PimProvider, ProviderCapabilities } from 'jarvis-pim';
 import { OutlookCategoryProvider } from './OutlookCategoryProvider';
 import { getScopeStatus } from './OutlookActorMail';
 import { OutlookMailFacet, PROVIDER_ID, SCOPE_SYNC_STEP_SCRIPT } from './OutlookMailFacet';
+import { OutlookCalendarFacet } from './OutlookCalendarFacet';
 import { OutlookTaskProvider } from './OutlookTaskProvider';
 import { ComWorker, type Log } from './ComRunner';
 import { DEFAULT_SCOPE_MODE, OutlookScopeSync, type ScopeMode } from './OutlookScopeSync';
@@ -34,6 +35,7 @@ export function createOutlookProvider(
     const isEnabled = options.isEnabled ?? (() => enabled.mail);
     const worker = new ComWorker(log);
     const mailFacet = new OutlookMailFacet(log, worker, getScopeMode);
+    const calendarFacet = new OutlookCalendarFacet(log, worker);
     const scopeSync = enabled.mail ? new OutlookScopeSync({
         getScopeMode,
         isEnabled,
@@ -49,6 +51,8 @@ export function createOutlookProvider(
             'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'createForwardDraft', 'reveal',
             'saveAttachment', 'search', 'thread',
         ] as const } : {}),
+        // The calendar has no setting of its own: it exists while the provider is enabled (SPEC_OLK_CALENDAR).
+        ...(enabled.mail ? { calendar: ['calendars', 'list', 'get', 'reveal'] as const } : {}),
         ...(enabled.tasks ? { tasks: ['read', 'create', 'update', 'delete'] as const } : {}),
         ...(enabled.categories ? { categories: ['read', 'set', 'delete', 'rename'] as const } : {}),
     };
@@ -75,6 +79,7 @@ export function createOutlookProvider(
                 getThread: (query, options) => mailFacet.getThread(query, options),
             },
         } : {}),
+        ...(enabled.mail ? { calendar: calendarFacet } : {}),
         ...(enabled.tasks ? { tasks: new OutlookTaskProvider(log as never) } : {}),
         ...(enabled.categories ? { categories: new OutlookCategoryProvider(log as never) } : {}),
         markScopeSyncDirty: () => scopeSync?.markDirty(),

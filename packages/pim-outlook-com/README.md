@@ -1,14 +1,18 @@
 # Jarvis PIM Outlook COM
 
-EXPERIMENTAL — supplies classic Outlook COM category, task, and mail
-providers to Jarvis PIM: Actor mail indicators and mail handling (read,
-search subject/sender, read conversations and `@Sent` items read-only,
-save attachments read-only without executing them, flag, file, reply drafts;
-never send or delete) for the `#jarvis_pim_mail` tool.
+EXPERIMENTAL — supplies classic Outlook COM category, task, mail, and
+read-only calendar providers to Jarvis PIM: Actor mail indicators and mail
+handling (read, search subject/sender, read conversations and `@Sent` items
+read-only, save attachments read-only without executing them, flag, file, reply
+and forward drafts; never send or delete) for `#jarvis_pim_mail`, plus
+read-only calendar access (`calendars`, `list` with recurring-series expansion
+and `Jarvis: <Actor>` category `scope`, `get`, `reveal`; never writes or sends)
+for `#jarvis_pim_calendar`.
 
 Requires the `enthali.jarvis-pim` extension. Enable the providers with
-`jarvis.outlook.enabled`; categories and tasks have independent toggles, and
-changes take effect immediately without reloading the window. See the
+`jarvis.outlook.enabled` (mail and calendar need no separate setting);
+categories and tasks have independent toggles, and changes take effect
+immediately without reloading the window. See the
 [PIM guide](https://github.com/enthali/Jarvis/blob/main/docs/user%20guides/pim.md) for full details.
 
 ## Configuration

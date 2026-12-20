@@ -5,8 +5,12 @@ import type * as vscode from 'vscode';
 import type { Category, ICategoryProvider } from './ICategoryProvider';
 import type { ITaskProvider, Task, TaskPriority, TaskStatus } from './ITaskProvider';
 import type { MailFacet } from './MailFacet';
+import type { CalendarFacet } from './CalendarFacet';
 
 export type { Category, Task, TaskPriority, TaskStatus };
+export type {
+    CalendarFacet, CalendarInfo, CalendarEventsQuery, CalendarEvent, CalendarAttendee, CalendarEventDetail, CalendarEventList,
+} from './CalendarFacet';
 export type {
     MailFacet, MailQuery, MailAddress, MailSummary, MailMessage, MailScopeInfo, ScopeStatus,
     MailFlagChange, EnsureScopeParams, EnsureScopeResult, ReplyDraftParams, ForwardDraftParams, MailMeeting, RevealParams,
@@ -41,6 +45,7 @@ export interface ProviderCapabilities {
         'list' | 'get' | 'scopes' | 'scopeStatus' |
         'setRead' | 'setFlag' | 'assignScope' | 'ensureScope' | 'createReplyDraft' | 'createForwardDraft' | 'reveal' | 'saveAttachment' |
         'search' | 'thread'>;
+    readonly calendar?: ReadonlyArray<'calendars' | 'list' | 'get' | 'reveal'>;
     readonly tasks?: ReadonlyArray<'read' | 'create' | 'update' | 'delete'>;
     readonly categories?: ReadonlyArray<'read' | 'set' | 'delete' | 'rename'>;
 }
@@ -51,6 +56,7 @@ export interface PimProvider {
     readonly capabilities: ProviderCapabilities;
     accounts(options?: CallOptions): Promise<PimAccount[]>;
     readonly mail?: MailFacet;
+    readonly calendar?: CalendarFacet;
     readonly tasks?: TaskFacet;
     readonly categories?: CategoryFacet;
 }

@@ -84,8 +84,8 @@ Modules
    Personal information management through exchangeable providers: category
    synchronisation and its tool and view, task synchronisation, mail access
    for Actors (reading, everyday changes and reply drafts, never sending or
-   deleting) with its usage guidance, the Outlook COM bridge that
-   serves as the Outlook provider, and the Outlook mail indicators on Actor
+   deleting) with its usage guidance, read-only calendar access for
+   Actors, the Outlook COM bridge that serves as the Outlook provider, and the Outlook mail indicators on Actor
    nodes.
 
 .. mod:: Recorder

@@ -704,7 +704,8 @@ Outlook Design Specifications
    **Description:**
    File ``packages/pim-outlook-com/src/ComRunner.ts`` provides one ``ComWorker``
    that replaces the per-call ``execPowershell`` for ``OutlookMailFacet``,
-   ``OutlookActorMail`` and the mail write and attachment operations. The
+   ``OutlookCalendarFacet`` (``SPEC_OLK_CALENDAR``), ``OutlookActorMail`` and the
+   mail write and attachment operations. The
    provider created in ``OutlookProvider.ts`` owns the one instance and
    disposes it with the provider. ``OutlookCategoryProvider`` and
    ``OutlookTaskProvider`` keep their own per-call PowerShell (their scripts
@@ -990,6 +991,143 @@ Outlook Design Specifications
    * AC-8: A PDF, a DOCX and an XLSX with a Content-ID or the hidden flag
      return ``isInline: false`` and can be saved; a PNG with a Content-ID
      returns ``true``; a PNG without Content-ID and hidden flag returns ``false``.
+
+
+.. spec:: Outlook Calendar Facet (COM Bridge)
+   :id: SPEC_OLK_CALENDAR
+   :status: implemented
+   :details: REQ_OLK_CALENDAR; REQ_PIM_CALENDAR
+   :links: SPEC_PIM_CALENDAR; SPEC_OLK_MAILREAD; SPEC_OLK_WORKER; SPEC_OLK_SETTINGS; SPEC_PIM_API
+
+   **Description:**
+   ``packages/pim-outlook-com/src/OutlookCalendarFacet.ts`` implements
+   ``CalendarFacet`` of ``SPEC_PIM_CALENDAR`` and ``OutlookProvider.ts`` lists
+   ``calendars``, ``list``, ``get`` and ``reveal`` in ``capabilities.calendar``
+   of provider ``outlook``. Execution, Outlook attach and start, the account
+   handle, the error mapping and the diagnostics rules are those of
+   ``SPEC_OLK_MAILREAD`` and ``SPEC_OLK_WORKER``; every call runs one fixed
+   operation script in the persistent worker with its input as one JSON
+   document. There is no setting of its own: the facet exists while
+   ``jarvis.outlook.enabled`` is ``true``.
+
+   **Calendars:** per store of ``accounts()`` whose ``GetDefaultFolder(9)``
+   succeeds, ``@Default`` is that folder and every direct child folder whose
+   ``DefaultItemType`` is ``1`` (appointment) is a calendar named by its folder
+   name. Other stores, shared calendars and deeper folders are out of scope
+   (residual). A ``calendar`` that names no folder yields an empty list.
+
+   **``listEvents``:**
+
+   * For each folder of the target: ``$items = $folder.Items``;
+     ``$items.Sort('[Start]')``; ``$items.IncludeRecurrences = $true``; then
+     ``$items.Restrict("[Start] < 'T' AND [End] > 'F'")`` with ``T`` and ``F`` the
+     window bounds formatted with the current culture's ``'g'`` pattern (the
+     short date and short time of the User's Windows setting, which Outlook
+     parses), ``F`` rounded down and ``T`` rounded up to the minute. The order
+     (sort, include, restrict) is required, or Outlook returns the series
+     master only or never ends.
+   * The collection is enumerated with ``GetFirst()`` and ``GetNext()``; the
+     script never reads ``.Count``, which is unbounded for a series without end.
+     Each item is re-checked on the exact bounds (overlap, or start inside the
+     window for a zero-length item) and dropped when it fails; enumeration stops
+     after ``CALENDAR_FETCH_CAP + 1`` accepted items, and the extra one sets
+     ``truncated``. Folders are merged, ordered by ``start`` then ``end`` and cut
+     to the cap.
+   * Fields: ``subject`` ``Subject``; ``location`` ``Location``; ``organizer``
+     ``{ name: Organizer, address: '' }`` or ``null`` for an item without
+     organizer; ``allDay`` ``AllDayEvent``; ``busyStatus`` ``BusyStatus``
+     (0 free, 1 tentative, 2 busy, 3 outOfOffice, 4 workingElsewhere);
+     ``responseStatus`` ``ResponseStatus`` (0 none, 1 organized, 2 tentative,
+     3 accepted, 4 declined, 5 notResponded); ``sensitivity`` ``Sensitivity``
+     (0 normal, 1 personal, 2 private, 3 confidential); ``recurring`` is
+     ``RecurrenceState -ne 0``.
+   * Time: ``Start`` and ``End`` are formatted ``yyyy-MM-ddTHH:mm:ss`` plus the
+     offset of ``[TimeZoneInfo]::Local`` at that instant, so a daylight-saving
+     change inside the window yields two offsets. An all-day item yields
+     ``yyyy-MM-dd`` of ``Start`` and of ``End`` (Outlook stores the next midnight
+     as ``End``). Residual: an Outlook time zone setting that differs from the
+     Windows one shifts events by the difference.
+   * ``scope``: ``Categories`` is split at the list separator of the current
+     culture and at ``,``, each entry trimmed; the first entry that starts with
+     ``Jarvis: `` (case-sensitive) and has a non-empty rest gives ``scope`` = the
+     rest, trimmed. The convention is that of the Outlook category scope mapping
+     of ``jarvis-pim-outlook-com`` (``REQ_OLK_SCOPEMODE`` once integrated); the
+     calendar reads it independently of the folder and category switches of that
+     mapping and never writes a category.
+   * ``ref``: ``account`` is ``accountHandle(StoreID)`` of ``SPEC_OLK_MAILREAD``;
+     ``id`` is ``c:`` plus the first 10 lowercase hex digits of the SHA-256 of
+     ``EntryID + '|' + start`` (``start`` the occurrence start in UTC, ``Z``
+     form), minted in ``OutlookCalendarFacet.ts`` and kept in a bounded
+     in-memory map (2 000 entries, oldest dropped) from handle to
+     ``{ EntryID, start }`` that is separate from the mail handles; a handle that
+     would collide with a different pair gets two more digits. An unknown
+     handle rejects with ``staleRef``.
+
+   **Resolving a ``ref`` (``getEvent``, ``revealEvent``):** look up the pair,
+   ``GetItemFromID(EntryID, StoreID)``; a missing item rejects with
+   ``staleRef``; an item whose ``MessageClass`` is not ``IPM.Appointment`` rejects
+   with ``notFound``. When the item is a series master (``RecurrenceState`` 1),
+   take ``GetRecurrencePattern().GetOccurrence(start)`` (local ``start``); when
+   that fails reject with ``staleRef``. Otherwise the item must have the stored
+   ``start``, else ``staleRef``. Live Outlook decides whether an occurrence of
+   the expanded collection carries the ``EntryID`` of the master or its own; the
+   Developer records the finding in the Contract and the rule above covers both.
+
+   **``getEvent``:** the summary plus ``Body`` cut to 20 000 characters
+   (``bodyTruncated``), ``organizer`` with its SMTP address resolved the way
+   ``SPEC_OLK_MAILREAD`` resolves a sender, and the first 100 entries of
+   ``Recipients``: ``Name``, SMTP address (resolved, else ``Address``), ``Type``
+   (1 required, 2 optional, 3 resource) and ``MeetingResponseStatus`` with the
+   mapping of ``responseStatus``; ``attendeesTruncated`` when more existed.
+
+   **``revealEvent``:** resolves the ``ref`` and calls ``Display()``; it starts
+   Outlook when it is not running (no ``background``), saves nothing and changes
+   nothing.
+
+   **Limits:** ``listEvents`` 60 000 ms; ``getEvent`` and ``revealEvent`` 30 000 ms
+   when Outlook runs and 60 000 ms when it has to start; ``background: true`` and
+   no running Outlook rejects with ``unavailable``. Diagnostics log operation,
+   outcome, folder and item counts and elapsed time at Debug level, never
+   subjects, locations, names or addresses.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``listCalendars`` returns ``@Default`` for a store with a calendar,
+     the direct child appointment folders by name, and nothing for a store
+     without a calendar.
+   * AC-2: A weekly series that began six weeks before the window and has no end
+     yields exactly its occurrences inside a one-week window, the script reads
+     no ``.Count``, and an occurrence moved to another day appears there while a
+     removed one is absent.
+   * AC-3: An all-day appointment yields dates with ``end`` the first day after
+     it; a timed appointment yields the offset valid on its date, also across a
+     daylight-saving change.
+   * AC-4: An appointment with category ``Jarvis: Test1`` yields ``scope``
+     ``Test1``; one with only ``Jarvis:`` or without such a category yields no
+     ``scope``; no category is written.
+   * AC-5: Occurrences of one series have different ``ref`` values; ``getEvent``
+     of each returns that occurrence; a ``ref`` after an extension reload rejects
+     with ``staleRef``; the ``ref`` of a mail rejects with ``notFound``.
+   * AC-6: ``getEvent`` returns the body cut at 20 000 characters with
+     ``bodyTruncated`` and at most 100 attendees with the roles and responses
+     mapped.
+   * AC-7: The operation scripts contain no ``Save``, ``Send``, ``Delete``,
+     ``Move``, ``Respond``, ``Copy`` or ``SaveAs`` call and no assignment to a
+     property of an item, and only the ``revealEvent`` script contains
+     ``Display``; after the operations every appointment, category and folder is
+     as before.
+   * AC-8: On a non-Windows platform, and with ``background: true`` and no running
+     Outlook, every operation rejects with ``unavailable``; a ``listEvents`` over
+     the limit rejects with ``timeout`` and the worker restarts
+     (``SPEC_OLK_WORKER``).
+   * AC-9: On a live Outlook, a running recurring event that started before the
+     window is returned for a window that lies entirely after its first
+     occurrence (``hw-outlook-com``).
+
+   **Residuals (USER REVIEW REQUIRED):** shared and other-store calendars and
+   calendars nested deeper than the direct children of the default calendar are
+   not covered; the Outlook time zone setting must equal the Windows one; a
+   category name that itself contains a comma is split.
 
 
 .. spec:: Outlook Mail Scope Mapping by Folder and Category

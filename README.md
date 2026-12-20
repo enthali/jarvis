@@ -28,7 +28,7 @@ capability modules. Install only what you need.
 | Module | Role |
 |--------|------|
 | **Jarvis Core** | The harness: actors and sessions, inter-actor messaging, reminders, heartbeat scheduler, and the engine |
-| **Jarvis PIM** | Personal Information Manager: provider-agnostic categories, tasks, Actor mail indicators, and mail handling that never sends or deletes (with **Jarvis PIM Outlook COM** for Outlook Classic) |
+| **Jarvis PIM** | Personal Information Manager: provider-agnostic categories, tasks, Actor mail indicators, mail handling that never sends or deletes, and read-only calendar access (with **Jarvis PIM Outlook COM** for Outlook Classic) |
 | **Jarvis Recorder** | Meeting recording with local speech recognition (Windows only): the transcript lands in the Actor's folder and the Actor is told |
 | **Jarvis MCP** | MCP server exposing Jarvis tools over HTTP transport |
 | **Jarvis Message Flow** | Interactive visualization and history of inter-actor message traffic |
@@ -50,6 +50,7 @@ capability modules. Install only what you need.
 - **Categories & tasks** — provider-agnostic Categories view and `.jarvis-task` Task Editor via `JarvisPimApi`; install **Jarvis PIM Outlook COM** (`enthali.jarvis-pim-outlook-com`) for Windows + Outlook Classic integration
 - **Actor mail indicators** — flag and mail icons on Actor nodes supplied by registered mail providers (for example Outlook Inbox subfolders or `Jarvis: <Actor name>` categories matching Actor names via **Jarvis PIM Outlook COM**)
 - **Mail tool** — `#jarvis_pim_mail` lets Actors list, read, search (subject/sender/date), and follow conversations (`thread`, `@Sent` read-only sent items) across registered providers, inspect attachment metadata and save attachments read-only (never opening or executing them), and handle mail (mark read, flag, file into Actor folders, up to 50 mails per call; prepare reply and forward drafts), with a bundled `jarvis-pim-mail` skill; it never sends and never deletes mail
+- **Calendar tool (read-only)** — `#jarvis_pim_calendar` lets Actors list calendars and events (`calendars`, `list` with recurring-series expansion, Actor `scope`, and subject/location `query`), read full event details (`get`), and open an event on your screen (`reveal`) across registered providers; it never creates, changes, answers, or sends appointments
 
 ### Jarvis Recorder
 

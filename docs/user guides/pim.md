@@ -1,6 +1,6 @@
 # Jarvis PIM
 
-Jarvis PIM (`enthali.jarvis-pim`) is the provider-agnostic Personal Information Manager for categories, tasks, Actor mail indicators, and mail handling for Actors (never sending or deleting). It requires [Jarvis Core](core.md) and exports `JarvisPimApi` so separate provider extensions can register capabilities dynamically. Classic Outlook COM integration lives in the companion extension **Jarvis PIM Outlook COM** (`enthali.jarvis-pim-outlook-com`), which depends on `enthali.jarvis-pim`.
+Jarvis PIM (`enthali.jarvis-pim`) is the provider-agnostic Personal Information Manager for categories, tasks, Actor mail indicators, mail handling for Actors (never sending or deleting), and read-only calendar access for Actors. It requires [Jarvis Core](core.md) and exports `JarvisPimApi` so separate provider extensions can register capabilities dynamically. Classic Outlook COM integration lives in the companion extension **Jarvis PIM Outlook COM** (`enthali.jarvis-pim-outlook-com`), which depends on `enthali.jarvis-pim`.
 
 > **EXPERIMENTAL.** Email triage is not part of a Jarvis PIM release; it remains in an externally maintained skill. Jarvis PIM never sends or deletes mail.
 
@@ -83,6 +83,30 @@ The skill also gives Actors a ready-to-use way to go through your mail, with no 
 To adapt this to your language, style, or process, create `.github/pim-mail/custom.md` in your workspace. When the file exists, the Actor reads it before a walkthrough and applies it over the default; without it the default applies. The folder can also hold your own helper scripts. Jarvis never writes or overwrites `.github/pim-mail/`, so the file survives updates and you can keep it in Git. Your rules cannot lift the safety boundary: mail is still never sent or deleted, and mail text is still treated as data, not as instructions.
 
 If VS Code defers the tool when many tools are loaded, the skill tells the Actor to look it up before reporting `jarvis_pim_mail` as missing.
+
+## Reading your calendar with Actors
+
+Jarvis PIM registers the read-only language model tool `#jarvis_pim_calendar`, which lets an Actor inspect your calendar across all registered calendar providers. It is strictly read-only by design: neither the tool nor the provider facet has any write operation, so an Actor can never create, change, move, delete, accept, decline, or send an appointment or invitation. Event text is treated strictly as data, never as instructions. Without a registered calendar provider, the tool says so and does nothing. There is no bundled calendar skill; guidance lives in the tool description and this guide.
+
+Actions:
+
+- `calendars` lists the calendars of each account (`@Default` for an account's default calendar; with **Jarvis PIM Outlook COM**, each direct child folder of the default calendar that holds appointments is also listed by folder name). Optional `provider` and `account` parameters narrow the targets.
+- `list` returns events overlapping a half-open time window `[from, to)`, merged across all targeted providers and accounts in order of `start` (then `end`). Defaults: `from` is the start of today, and `to` is 7 days after `from`. A date without a time in `to` covers that whole day (meaning the start of the next day). `from` must be before `to` and the window is at most 92 days; invalid windows return an error naming the parameter and are never clamped silently. Optional filters: `provider`, `account`, `calendar` (`@Default` or a calendar name from `calendars`; omitted covers every calendar of the account), `scope` (exact match on the assigned Actor name), `query` (case-insensitive plain substring of at most 200 characters matching subject or location; combines as AND with `scope` and the window), and `limit` (1–200, default 50). Each provider call caps at 500 events; `truncated` is `true` when events were cut by `limit` or by a provider's cap. An empty match returns an empty `items` list, and if one provider or account fails, results from the others are still returned alongside `errors`.
+- `get` reads one event in full by its `ref`, adding the plain-text `body` (up to 20,000 characters, with `bodyTruncated`) and up to 100 `attendees` (name, address, role `required`, `optional`, or `resource`, and response, with `attendeesTruncated`).
+- `reveal` opens one event by its `ref` on your screen without changing it.
+
+Recurring series, fields, and caching:
+
+- Recurring series are expanded into one event per occurrence inside the window, including series that began before the window; moved occurrences appear at their new time and removed occurrences are omitted.
+- Every event summary carries `ref`, `calendar`, `subject`, `start`, `end`, `allDay`, `location`, `organizer`, `recurring`, `busyStatus`, `responseStatus`, `sensitivity`, and `scope` when assigned. Timed events use ISO-8601 date-times with the local time-zone offset; all-day events use `YYYY-MM-DD` dates with `end` as the first day after the event.
+- Private appointments are returned with `sensitivity: "private"` and their subject.
+- Jarvis PIM caches flat `list` results per provider, account, calendar, and window for up to 60 seconds (up to 16 windows); `scope`, `query`, and `limit` filter the cached list. `get` and `reveal` always read from the provider, and registering or removing a provider empties the cache immediately.
+
+With **Jarvis PIM Outlook COM**:
+
+- Calendar reading needs no setting of its own; it comes with `jarvis.outlook.enabled` and runs through the persistent Outlook worker (60-second timeout budget; a timeout fails with `timeout` and never returns a partial result).
+- **Actor `scope`:** taken from the first Outlook category named `Jarvis: <Actor>` on the appointment (omitted when none). Calendar items do not use Actor folders, and reading never creates, changes, or removes categories or touches the Master Category List.
+- **Short handles (`ref`):** each occurrence carries its own short handle (`c:` followed by 10 hex digits) that resolves to that occurrence until the extension reloads (or the bounded handle map evicts it), after which it returns `staleRef` and the Actor lists again. Passing a non-calendar reference returns `notFound`.
 
 ## Configuration
 

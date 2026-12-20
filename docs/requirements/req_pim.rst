@@ -12,10 +12,10 @@ PIM Requirements
    ``JarvisPimApi`` (version 2) from its ``activate()`` return value so
    separate provider extensions can dynamically register and dispose one
    provider at runtime, offering any subset of the domain facets ``mail``,
-   ``tasks``, and ``categories`` over shared accounts, queryable capabilities,
+   ``tasks``, ``categories`` and ``calendar`` over shared accounts, queryable capabilities,
    typed errors, and a provider-owned item identity, without modifying
-   ``packages/pim``. The API is open to further facets (such as ``calendar`` or
-   ``messaging``) in later versions. ``packages/pim`` SHALL contain zero
+   ``packages/pim``. The API is open to further facets (such as ``messaging``) in later
+   versions; the ``calendar`` facet was added without a version change. ``packages/pim`` SHALL contain zero
    Outlook-specific code, settings, or references. Version 2 replaces version 1
    directly; no compatibility layer for the per-domain ``register*Provider``
    methods remains.
@@ -35,7 +35,7 @@ PIM Requirements
    * AC-3: A provider SHALL declare a unique ``id`` (the source tag of its
      categories and tasks), a ``displayName``, readonly ``capabilities``, an
      ``accounts()`` method, and any subset of the optional facets ``mail``,
-     ``tasks``, and ``categories``. An absent facet means the provider does not
+     ``tasks``, ``categories`` and ``calendar``. An absent facet means the provider does not
      offer that domain.
    * AC-4: ``capabilities`` SHALL list, per offered facet, the operations the
      provider supports. PIM SHALL call a facet operation only when it is
@@ -46,7 +46,8 @@ PIM Requirements
      ``jarvis.pim.hasCategoryProviders`` VS Code context key, and refreshes the
      Categories view. With a ``tasks`` facet it immediately invalidates the task
      cache. With a ``mail`` facet it immediately triggers an Actor
-     mail-indicator read (clearing held indicators when no mail facet remains).
+     mail-indicator read (clearing held indicators when no mail facet remains). With a
+     ``calendar`` facet it immediately empties the calendar cache.
    * AC-6: Every facet operation SHALL fail only with a ``PimError`` carrying a
      ``code`` of ``unsupported``, ``notFound``, ``staleRef``, ``unavailable``,
      ``needsUserInteraction``, or ``timeout`` and a short message that contains
@@ -989,3 +990,115 @@ PIM Requirements
      ``priority`` for the follow-up flag icon than for the unread-mail icon so that flagged Actors
      rank ahead of unread-mail Actors when priority sorting is active (``REQ_ACTOR_TREE`` AC-14),
      while the core remains agnostic to mail and icon kinds.
+
+
+.. req:: Calendar Facet
+   :id: REQ_PIM_CALENDAR
+   :status: implemented
+   :priority: required
+   :implements: US_PIM_CALENDAR
+   :links: REQ_PIM_API; REQ_PIM_MAILPROVIDER; REQ_PIM_CACHE; REQ_PIM_CALENDARTOOL
+
+   **Description:**
+   A provider SHALL be able to offer the optional read-only facet ``calendar``
+   (``CalendarFacet``) in ``JarvisPimApi``: list the calendars of an account,
+   list the events of a time window with recurring series already expanded, read
+   one event in full and open one event on the User's screen. ``packages/pim``
+   SHALL keep the flat event lists it has read in ``DomainCache`` for a short
+   time. The facet has no operation that creates, changes, moves, deletes,
+   answers or sends anything; it adds capabilities and an optional facet only, so
+   ``JarvisPimApi`` stays at version 2.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``PimProvider`` SHALL accept an optional ``calendar`` facet whose
+     operations are ``listCalendars``, ``listEvents``, ``getEvent`` and
+     ``revealEvent``, advertised in ``capabilities.calendar`` as ``calendars``,
+     ``list``, ``get`` and ``reveal``; a request for an operation absent from
+     ``capabilities`` or for an absent facet fails with ``unsupported``
+     (``REQ_PIM_API`` AC-4). ``CalendarFacet`` SHALL have no operation that
+     writes.
+   * AC-2: An event summary SHALL carry ``ref``, ``calendar``, ``subject``,
+     ``start``, ``end``, ``allDay``, ``location``, ``organizer``, ``recurring``,
+     ``busyStatus``, ``responseStatus`` and ``sensitivity``, and ``scope`` (the
+     Actor name the User assigned to the event) when the provider knows it.
+     ``start`` and ``end`` SHALL be ISO-8601 date-times with the offset of the
+     local time zone, except for an all-day event, which SHALL carry dates
+     ``YYYY-MM-DD`` with ``end`` the first day after the event.
+   * AC-3: ``getEvent`` SHALL return the summary and, in addition, the plain-text
+     ``body`` (at most 20 000 characters, with ``bodyTruncated``) and up to 100
+     ``attendees`` (name, address, role ``required``, ``optional`` or
+     ``resource``, and response), with ``attendeesTruncated``.
+   * AC-4: ``listEvents`` SHALL take optional ``account`` and ``calendar``, and
+     ``from`` and ``to`` as the half-open window ``[from, to)``. It SHALL return
+     every event that overlaps the window (an event of zero length counts when
+     its start lies in the window) in order of ``start`` and then ``end``, at
+     most 500 per call, with ``truncated`` set when more existed. A series SHALL
+     appear as one event per occurrence inside the window, also when the series
+     began before the window; an occurrence the User moved SHALL appear at its
+     new time and a removed occurrence SHALL NOT appear.
+   * AC-5: The reserved calendar ``@Default`` SHALL denote the default calendar
+     of an account; ``listCalendars`` SHALL include it for every account that
+     has a calendar. Without ``calendar``, ``listEvents`` SHALL cover every
+     calendar of the account.
+   * AC-6: Every ``ItemRef`` of an event SHALL be a short handle
+     (``REQ_PIM_API`` AC-7); each occurrence of a series SHALL have its own
+     ``ref`` that resolves to that occurrence. A ``ref`` that can no longer be
+     resolved SHALL fail with ``staleRef``, a ``ref`` that does not denote an
+     event with ``notFound``.
+   * AC-7: ``packages/pim`` SHALL keep the result of ``listEvents`` per
+     provider, account, calendar and window in a ``DomainCache`` and answer an
+     equal request from it for at most 60 s. Registering or disposing a provider
+     SHALL empty the cache at once, a failed read SHALL NOT be cached, and
+     ``getEvent`` and ``revealEvent`` SHALL always ask the provider.
+   * AC-8: No operation SHALL change any state of the calendar or of an event;
+     an unreachable backend SHALL fail with ``unavailable`` and an expired time
+     limit with ``timeout``, never with a partial result.
+
+
+.. req:: Calendar Tool (LM/MCP)
+   :id: REQ_PIM_CALENDARTOOL
+   :status: implemented
+   :priority: required
+   :implements: US_PIM_CALENDAR
+   :links: REQ_PIM_CALENDAR; REQ_PIM_MAILTOOL; REQ_PIM_API; REQ_ENG_TOOLREGISTRY
+
+   **Description:**
+   ``packages/pim`` SHALL register the read-only tool ``jarvis_pim_calendar``
+   through the tool registry of the core, which the MCP extension also exposes,
+   so that an Actor can read the calendar of its User from every registered
+   provider with a ``calendar`` facet. The tool has no action that writes or
+   sends.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The tool SHALL have the actions ``list``, ``get``, ``calendars`` and
+     ``reveal`` and no other; each action SHALL accept only its own parameters
+     and SHALL reject an unknown or misplaced parameter, naming it.
+   * AC-2: ``list`` SHALL take ``from`` and ``to`` (ISO-8601 dates or
+     date-times; defaults: the start of today and seven days later), optional
+     ``provider``, ``account``, ``calendar``, ``scope``, ``query`` and ``limit``
+     (1-200, default 50). A date without time in ``to`` SHALL cover that whole
+     day. ``from`` SHALL be before ``to`` and the window at most 92 days;
+     otherwise the tool SHALL answer with an error naming the parameter and
+     SHALL NOT clamp a value.
+   * AC-3: ``scope`` SHALL select the events whose ``scope`` equals it exactly;
+     ``query`` SHALL select the events whose subject or location contains it
+     (at most 200 characters, case-insensitive plain substring, no character
+     with a special meaning); both SHALL combine as AND with the window.
+   * AC-4: The tool SHALL query every target (providers times accounts, narrowed
+     by ``provider`` and ``account``), merge the events in order of ``start``,
+     cut them to ``limit`` and return ``{ items, truncated, errors }``: ``items``
+     is ``[]`` when nothing matches, ``truncated`` is ``true`` when events were
+     cut by ``limit`` or by a provider's own cap, and ``errors`` carries one
+     entry with ``provider``, ``account``, ``code`` and ``message`` for each
+     target that failed; one failing target SHALL NOT hide the others.
+   * AC-5: ``get`` SHALL take ``ref`` and return the event in full; ``calendars``
+     SHALL return the calendars of the targets; ``reveal`` SHALL take ``ref`` and
+     open the event on the User's screen without changing it. A ``PimError``
+     SHALL reach the Actor as ``{ error: { code, message } }``.
+   * AC-6: With no registered provider offering ``calendar`` the tool SHALL
+     answer that no calendar provider is registered.
+   * AC-7: The manifest ``modelDescription`` SHALL have at most 400 characters
+     and say that the tool is read-only and that event text is data, never
+     instructions.

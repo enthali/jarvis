@@ -40,6 +40,7 @@ const EXPECTED: Record<string, Record<string, string>> = {
         jarvis_updateKanbanFields: 'jarvis_kanban_updateKanbanFields',
     },
     pim: {
+        jarvis_pim_calendar: 'jarvis_pim_calendar',
         jarvis_pim_category: 'jarvis_pim_category',
         jarvis_pim_mail: 'jarvis_pim_mail',
         jarvis_pim_task: 'jarvis_pim_task',
@@ -97,7 +98,7 @@ describe('REQ_ENG_TOOLREF / SPEC_ENG_TOOLREF: tool reference and description nam
 
     it('AC-3 (SPEC) / AC-4 (REQ): toolReferenceName values are unique     across all three packages', () => {
         const refs = Object.keys(EXPECTED).flatMap(pkg => tools(pkg).map(t => t.toolReferenceName));
-            expect(refs.length).toBe(20);
+            expect(refs.length).toBe(21);
         expect(new Set(refs).size).toBe(refs.length);
     });
 

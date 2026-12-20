@@ -357,7 +357,8 @@ Outlook Requirements
    **Description:**
    The Outlook COM provider SHALL serve every ``mail`` facet call (read, write
    and attachments, ``REQ_OLK_MAILREAD``, ``REQ_OLK_MAILWRITE``,
-   ``REQ_OLK_MAILATTACHMENT``) and the Actor mail status read
+   ``REQ_OLK_MAILATTACHMENT``), every ``calendar`` facet call
+   (``REQ_OLK_CALENDAR``) and the Actor mail status read
    (``REQ_ACTOR_MAIL``) through one long-lived, restartable PowerShell worker
    instead of one PowerShell process per call, so that repeated calls avoid the
    start-up cost of PowerShell and of the Outlook COM session. The change is
@@ -480,6 +481,52 @@ Outlook Requirements
      folder. A recipient that does not resolve SHALL fail the operation without
      a saved draft. The ``cc`` of ``createReplyDraft`` SHALL be added the same
      way. The provider SHALL still contain no call that sends a mail.
+
+
+.. req:: Outlook COM Calendar Read
+   :id: REQ_OLK_CALENDAR
+   :status: implemented
+   :priority: required
+   :implements: US_PIM_CALENDAR
+   :links: REQ_PIM_CALENDAR; REQ_OLK_ENABLE; REQ_OLK_WORKER; REQ_OLK_MAILREAD
+
+   **Description:**
+   While ``jarvis.outlook.enabled`` is ``true``, the Outlook COM provider
+   SHALL offer the ``calendar`` facet of ``REQ_PIM_CALENDAR`` over the Outlook
+   calendars of every store, through the persistent worker of
+   ``REQ_OLK_WORKER``. It SHALL only read: no appointment is created, changed,
+   answered, moved, deleted or sent, and no meeting is accepted or declined.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The provider SHALL list ``calendars``, ``list``, ``get`` and
+     ``reveal`` in ``capabilities.calendar`` and SHALL offer no other calendar
+     operation. The facet SHALL appear and disappear with the provider
+     (``REQ_OLK_ENABLE``) and SHALL have no setting of its own.
+   * AC-2: A store SHALL offer ``@Default`` (its default calendar folder) and
+     each direct child folder of it that holds appointments, by folder name; a
+     store without a calendar SHALL be skipped.
+   * AC-3: ``listEvents`` SHALL return a running series whose first occurrence
+     lies before the window as the occurrences inside the window, SHALL honour
+     moved and removed occurrences, and SHALL NOT enumerate a series without
+     an end beyond the window.
+   * AC-4: An all-day appointment SHALL be returned as whole days
+     (``REQ_PIM_CALENDAR`` AC-2) and an appointment of another time zone at its
+     local time with the correct offset for its date.
+   * AC-5: ``scope`` of an event SHALL be the Actor name ``X`` of the first
+     Outlook category ``Jarvis: X`` of the appointment, and absent when it has
+     none; the provider SHALL NOT create, change or remove a category, and
+     SHALL NOT use a folder for it.
+   * AC-6: ``ItemRef`` ``id`` and ``account`` SHALL be short handles that keep
+     working for every occurrence of a series; an unknown handle (after an
+     extension reload) SHALL fail with ``staleRef`` and an item that is not an
+     appointment with ``notFound``.
+   * AC-7: ``background: true`` with no running Outlook, and a non-Windows
+     platform, SHALL fail with ``unavailable``; a ``listEvents`` that exceeds
+     60 s SHALL fail with ``timeout``.
+   * AC-8: The operations SHALL leave every appointment, its categories, the
+     calendar folders and the Master Category List as they were, and no
+     input value SHALL appear in a script text or a log line.
 
 
 .. req:: Outlook Mail Scope Mapping by Folder and Category

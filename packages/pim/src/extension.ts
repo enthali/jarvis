@@ -11,6 +11,7 @@ import { TaskEditorProvider } from './TaskEditorProvider';
 import { ActorMailStatus } from './ActorMailStatus';
 import { PimProviderRegistry } from './PimProviderRegistry';
 import { runMailTool } from './MailTool';
+import { runCalendarTool } from './CalendarTool';
 import type { JarvisPimApi } from './api';
 
 // --- Activation -----------------------------------------------------------------
@@ -225,6 +226,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         }
     ));
 
+    // Tool: jarvis_pim_calendar (read-only)
+    context.subscriptions.push(api.registerTool(
+        'jarvis_pim_calendar',
+        'Read the calendar of the User: list, get, calendars, reveal. Read-only.',
+        async (options, _token) => {
+            void _token;
+            const result = await runCalendarTool(registry, options.input);
+            return new vscode.LanguageModelToolResult([
+                new vscode.LanguageModelTextPart(typeof result === 'string' ? result : JSON.stringify(result))
+            ]);
+        }
+    ));
+
     // --- Actor mail indicators (SPEC_ACTOR_MAIL) ---
     const actorMail = new ActorMailStatus(api, log);
     context.subscriptions.push(
@@ -237,7 +251,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         skillsSourceDir: context.asAbsolutePath('skills'),
     }).catch(err => log.warn(`[PIM] Asset provisioning failed: ${err instanceof Error ? err.message : err}`));
 
-    log.info('[PIM] activated — categories + tasks + mail (3 tools) registered');
+    log.info('[PIM] activated — categories + tasks + mail + calendar (4 tools) registered');
     const registerProvider: JarvisPimApi['registerProvider'] = provider => {
         const guarded = registry.add(provider);
         const categories = guarded.categories && { source: guarded.id, ...guarded.categories };

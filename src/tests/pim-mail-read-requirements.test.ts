@@ -361,7 +361,7 @@ describe('REQ_OLK_MAILREAD: process contract of the Outlook facet', () => {
         fake('[]');
         await facet().listMessages({ limit: 1 });
         const script = ps()[0][1][2];
-        const probe = script.slice(script.indexOf('function IsUnlocked'), script.indexOf('$addrCache = @{}'));
+        const probe = script.slice(script.indexOf('function IsUnlocked'), script.indexOf('function IsMailClass'));
         expect(probe).toContain('$ol.Inspectors');
         expect(probe).toContain('CurrentItem.EntryID');
         expect(probe).not.toMatch(/\.(Display|GetInspector|Open|Body|Close)\b/);

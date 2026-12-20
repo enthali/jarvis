@@ -80,7 +80,8 @@ describe('SPEC_PIM_MAILTOOL: sent mail is read-only', () => {
 describe('SPEC_OLK_MAILDISCOVER: provider wiring', () => {
     it('never passes a missing or unset date to Iso in the summary (F1)', () => {
         const text = readFileSync(resolve(__dirname, '../../packages/pim-outlook-com/src/OutlookMailFacet.ts'), 'utf8');
-        expect(text).toMatch(/function Iso\(\$d\) \{ if \(-not \$d\) \{ return '' \}/);
+        const common = readFileSync(resolve(__dirname, '../../packages/pim-outlook-com/src/ComScriptCommon.ts'), 'utf8');
+        expect(common).toMatch(/function Iso\(\$d\) \{ if \(-not \$d\) \{ return '' \}/);
         expect(text).toMatch(/'SentOn', 'ReceivedTime', 'CreationTime', 'LastModificationTime'/);
     });
 
