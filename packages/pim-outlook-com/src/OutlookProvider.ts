@@ -4,9 +4,10 @@
 import type { PimProvider, ProviderCapabilities } from 'jarvis-pim';
 import { OutlookCategoryProvider } from './OutlookCategoryProvider';
 import { getScopeStatus } from './OutlookActorMail';
-import { OutlookMailFacet, PROVIDER_ID } from './OutlookMailFacet';
+import { OutlookMailFacet, PROVIDER_ID, SCOPE_SYNC_STEP_SCRIPT } from './OutlookMailFacet';
 import { OutlookTaskProvider } from './OutlookTaskProvider';
 import { ComWorker, type Log } from './ComRunner';
+import { DEFAULT_SCOPE_MODE, OutlookScopeSync, type ScopeMode } from './OutlookScopeSync';
 
 export const DISPLAY_NAME = 'Jarvis PIM Outlook COM';
 
@@ -18,10 +19,30 @@ export function facetKey(enabled: EnabledFacets): string {
         .filter(Boolean).join('+');
 }
 
+export interface OutlookProviderOptions {
+    getScopeMode?: () => ScopeMode;
+    isEnabled?: () => boolean;
+}
+
 /** The provider owns the one worker of the mail operations; `dispose()` stops it (SPEC_OLK_WORKER). */
-export function createOutlookProvider(enabled: EnabledFacets, log: Log): PimProvider & { dispose(): void } {
+export function createOutlookProvider(
+    enabled: EnabledFacets,
+    log: Log,
+    options: OutlookProviderOptions = {},
+): PimProvider & { dispose(): void; markScopeSyncDirty(): void } {
+    const getScopeMode = options.getScopeMode ?? (() => DEFAULT_SCOPE_MODE);
+    const isEnabled = options.isEnabled ?? (() => enabled.mail);
     const worker = new ComWorker(log);
-    const mailFacet = new OutlookMailFacet(log, worker);
+    const mailFacet = new OutlookMailFacet(log, worker, getScopeMode);
+    const scopeSync = enabled.mail ? new OutlookScopeSync({
+        getScopeMode,
+        isEnabled,
+        stepScript: SCOPE_SYNC_STEP_SCRIPT,
+        log,
+        worker,
+    }) : undefined;
+    scopeSync?.markDirty();
+    scopeSync?.start();
     const capabilities: ProviderCapabilities = {
         ...(enabled.mail ? { mail: [
             'list', 'get', 'scopes', 'scopeStatus',
@@ -41,7 +62,7 @@ export function createOutlookProvider(enabled: EnabledFacets, log: Log): PimProv
                 listMessages: (query, options) => mailFacet.listMessages(query, options),
                 getMessage: (ref, options) => mailFacet.getMessage(ref, options),
                 listScopes: (account, options) => mailFacet.listScopes(account, options),
-                getScopeStatus: (scopes, options) => getScopeStatus(scopes, options, worker),
+                getScopeStatus: (scopes, options) => getScopeStatus(scopes, options, worker, getScopeMode, names => scopeSync?.setNames(names)),
                 setRead: (ref, read, options) => mailFacet.setRead(ref, read, options),
                 setFlag: (ref, flag, options) => mailFacet.setFlag(ref, flag, options),
                 assignScope: (ref, scope, options) => mailFacet.assignScope(ref, scope, options),
@@ -56,6 +77,10 @@ export function createOutlookProvider(enabled: EnabledFacets, log: Log): PimProv
         } : {}),
         ...(enabled.tasks ? { tasks: new OutlookTaskProvider(log as never) } : {}),
         ...(enabled.categories ? { categories: new OutlookCategoryProvider(log as never) } : {}),
-        dispose: () => worker.dispose(),
+        markScopeSyncDirty: () => scopeSync?.markDirty(),
+        dispose: () => {
+            scopeSync?.stop();
+            worker.dispose();
+        },
     };
 }

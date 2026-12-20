@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import type { JarvisPimApi } from 'jarvis-pim';
 import { createOutlookProvider, DISPLAY_NAME, facetKey } from './OutlookProvider';
+import { resolveScopeMode } from './OutlookScopeSync';
 
 let provider: ReturnType<typeof createOutlookProvider> | undefined;
 
@@ -16,6 +17,24 @@ export function activate(context: vscode.ExtensionContext): void {
 
     let registration: vscode.Disposable | undefined;
     let registeredKey = '';
+    let bothOffWarned = false;
+    const getScopeMode = () => {
+        const config = vscode.workspace.getConfiguration('jarvis');
+        return resolveScopeMode(
+            {
+                useFolders: config.get<boolean>('outlook.scope.useFolders', true),
+                useCategories: config.get<boolean>('outlook.scope.useCategories', false),
+            },
+            () => {
+                if (bothOffWarned) { return; }
+                bothOffWarned = true;
+                const message = 'Both jarvis.outlook.scope.useFolders and jarvis.outlook.scope.useCategories are off; using folders until one is turned on.';
+                log.warn(`[Outlook COM] ${message}`);
+                void vscode.window.showWarningMessage(message);
+            },
+        );
+    };
+    const isEnabled = () => vscode.workspace.getConfiguration('jarvis').get<boolean>('outlook.enabled', false);
     const stop = (): void => {
         registration?.dispose();
         provider?.dispose();
@@ -34,7 +53,7 @@ export function activate(context: vscode.ExtensionContext): void {
         if (key === registeredKey) { return; }
         stop();
         if (key) {
-            provider = createOutlookProvider(facets, log);
+            provider = createOutlookProvider(facets, log, { getScopeMode, isEnabled });
             registration = api.registerProvider(provider);
         }
         registeredKey = key;
@@ -44,6 +63,9 @@ export function activate(context: vscode.ExtensionContext): void {
     context.subscriptions.push(
         vscode.workspace.onDidChangeConfiguration(event => {
             if (event.affectsConfiguration('jarvis.outlook')) { syncProvider(); }
+            if (event.affectsConfiguration('jarvis.outlook.enabled') || event.affectsConfiguration('jarvis.outlook.scope')) {
+                provider?.markScopeSyncDirty();
+            }
         }),
         new vscode.Disposable(stop),
     );

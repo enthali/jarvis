@@ -8,6 +8,10 @@ import type {
 } from 'jarvis-pim';
 import { ComWorker, PimError, type Log } from './ComRunner';
 import { accountHandle, EntryHandles } from './Handles';
+import {
+    assertCategorySafeScope, DEFAULT_SCOPE_MODE, SCOPE_HELPERS, SCOPE_SYNC_STEP_BODY, SCOPE_WRITE_HELPERS,
+    type ScopeMode,
+} from './OutlookScopeSync';
 
 export const INBOX_SCOPE = '@Inbox';
 export const PROVIDER_ID = 'outlook';
@@ -113,9 +117,9 @@ function Folders($inbox, $scope) {
     foreach ($f in $inbox.Folders) { $all += $f }
     return $all
 }
-# The folders a mail can live in for refs, search and thread: Inbox, its direct child folders and the Sent Items folder
+# The folders a mail can live in for refs, search and thread: Inbox, its direct child folders (or full hierarchy when categories are on) and the Sent Items folder
 function ScopeSet($store) {
-    $all = @(Folders (InboxOf $store) $null)
+    $all = if (-not $in.useCategories) { @(Folders (InboxOf $store) $null) } else { @((InboxHierarchy $store).folders) }
     $sent = SentOf $store
     if ($sent) { $all += $sent }
     return $all
@@ -127,6 +131,7 @@ function FoldersIn($store, $scope) {
     }
     return Folders (InboxOf $store) $scope
 }
+${SCOPE_HELPERS}
 `;
 
 const ITEM_FIELDS = `
@@ -188,7 +193,17 @@ function SummaryOf($it, $store, $withBody, $locked) {
     $parent = $null; try { $parent = $it.Parent } catch { }
     $parentId = if ($parent) { [string]$parent.EntryID } else { '' }
     $isSent = ($parentId -ne '') -and ($parentId -eq (FolderId $store 'sent'))
-    $folderScope = if ($isSent) { '@Sent' } elseif ($parentId -ne '' -and $parentId -eq (FolderId $store 'inbox')) { '@Inbox' } elseif ($parent) { [string]$parent.Name } else { '' }
+    $inboxId = FolderId $store 'inbox'
+    $isDirectChild = $false
+    if ($in.useCategories -and -not $isSent -and $parentId -ne '' -and $parentId -ne $inboxId) {
+        try { $isDirectChild = ([string]$parent.Parent.EntryID -eq $inboxId) } catch { }
+    }
+    $folderScope = if ($isSent) { '@Sent' } elseif ($parentId -ne '' -and $parentId -eq $inboxId) { '@Inbox' } elseif ($in.useCategories -and -not $isDirectChild) { '@Inbox' } elseif ($in.useCategories -and -not [bool]$in.useFolders) { '@Inbox' } elseif ($parent) { [string]$parent.Name } else { '' }
+    if ($in.useCategories) {
+        $catScope = ''
+        try { $catScope = FirstJarvisScope ([string]$it.Categories) } catch { }
+        if ($catScope) { $folderScope = $catScope }
+    }
     $when = $null
     $times = if ($isSent) { @('SentOn', 'ReceivedTime', 'CreationTime', 'LastModificationTime') } else { @('ReceivedTime', 'CreationTime', 'LastModificationTime') }
     foreach ($tn in $times) { try { $t = $it.$tn; if ($t -and $t.Year -gt 1900 -and $t.Year -lt 4000) { $when = $t; break } } catch { } }    # unset dates are null or year 4501
@@ -274,30 +289,50 @@ $flaggedOut = @()
 $work = @()
 foreach ($store in @(Stores $in.account)) {
     $inbox = InboxOf $store
-    if ($in.scope -and $in.scope -ne '@Inbox' -and $in.scope -ne '@Sent') {
-        $known = $false
-        foreach ($f in $inbox.Folders) { if ($f.Name -eq $in.scope) { $known = $true } }
-        if (-not $known) { continue }    # a scope without a folder lists nothing
+    $useCat = [bool]$in.useCategories
+    $useFld = if ($in.PSObject.Properties.Name -contains 'useFolders') { [bool]$in.useFolders } else { $true }
+    $isActorScope = [bool]($in.scope -and $in.scope -ne '@Inbox' -and $in.scope -ne '@Sent')
+    $listFolders = @()
+    if ($useCat) {
+        if ($in.scope -eq '@Sent') { $listFolders = @(FoldersIn $store '@Sent') }
+        else { $listFolders = @((InboxHierarchy $store).folders) }
+    } else {
+        if ($isActorScope) {
+            $known = $false
+            foreach ($f in $inbox.Folders) { if ($f.Name -eq $in.scope) { $known = $true } }
+            if (-not $known) { continue }    # a scope without a folder lists nothing
+        }
+        $listFolders = @(FoldersIn $store $in.scope)
     }
-    foreach ($folder in @(FoldersIn $store $in.scope)) {
+    foreach ($folder in $listFolders) {
         $seen = @{}
         $field = if ($in.scope -eq '@Sent') { 'SentOn' } else { 'ReceivedTime' }    # sent mail is ordered by the time it was sent
+        $isDirectMatch = $useFld -and $isActorScope -and ([string]$folder.Name -eq [string]$in.scope) -and ([string]$folder.Parent.EntryID -eq [string]$inbox.EntryID)
+        $catFilter = if ($useCat -and $isActorScope -and -not $isDirectMatch) { CatLike $in.scope } else { '' }
         if ($in.openFlag) {
             # Open flags are never cut by limit, so they are read through a server-side restriction without scanning the folder
             $flagged = $folder.Items.Restrict('[FlagStatus] >= 2')    # '= 2' matches nothing on some stores
             foreach ($it in $flagged) {
                 if (-not (IsMailClass $it.MessageClass)) { continue }
                 if ($since -and $it.$field -lt $since) { continue }
+                if ($useCat -and $in.scope -eq '@Inbox' -and (HasAnyJarvisCat ([string]$it.Categories))) { continue }
+                if ($useCat -and $isActorScope) {
+                    $sc = FirstJarvisScope ([string]$it.Categories)
+                    if ($sc) { if ($sc -cne [string]$in.scope) { continue } }
+                    elseif (-not $isDirectMatch) { continue }
+                }
                 $seen[(Key $it)] = $true
                 $flaggedOut += Summary $it $store $false
             }
         }
         # Restricting to mail keeps non-mail items out of the folder counts the cutoff below relies on
         $items = @(); if ($in.unread) { $items = $folder.Items.Restrict('[UnRead] = true') } elseif (-not $filtered) { $items = $folder.Items }
-        if ($items.Count -gt 0) { $items = $items.Restrict('@SQL=' + $MAILFILTER); }
+        $sqlFilter = $MAILFILTER
+        if ($catFilter) { $sqlFilter = '(' + $MAILFILTER + ' AND ' + $catFilter + ')' }
+        if ($items.Count -gt 0) { $items = $items.Restrict('@SQL=' + $sqlFilter); }
         if ($items.Count -gt 0) {
             $items.Sort('[' + $field + ']', $true)
-            $work += [pscustomobject]@{ Store = $store; Items = $items; Seen = $seen; Field = $field }
+            $work += [pscustomobject]@{ Store = $store; Items = $items; Seen = $seen; Field = $field; DirectMatch = $isDirectMatch }
         }
     }
 }
@@ -318,6 +353,14 @@ foreach ($w in $work) {
         if ($since -and $time -lt $since) { break }
         if ($cutoff -and $time -lt $cutoff) { break }
         if ($w.Seen.Count -gt 0 -and $w.Seen.ContainsKey((Key $it))) { continue }
+        if ([bool]$in.useCategories) {
+            if ($in.scope -eq '@Inbox' -and (HasAnyJarvisCat ([string]$it.Categories))) { continue }
+            if ($in.scope -and $in.scope -ne '@Inbox' -and $in.scope -ne '@Sent') {
+                $sc = FirstJarvisScope ([string]$it.Categories)
+                if ($sc) { if ($sc -cne [string]$in.scope) { continue } }
+                elseif (-not $w.DirectMatch) { continue }
+            }
+        }
         $cand += [pscustomobject]@{ Item = $it; Store = $w.Store; Time = $time }
         $kept++
     }
@@ -380,11 +423,21 @@ function Matches($it) {
 }
 $cand = @()
 foreach ($store in @(Stores $in.account)) {
-    $folders = if ($in.scope) { @(FoldersIn $store $in.scope) } else { @(ScopeSet $store) }
+    $useCat = [bool]$in.useCategories
+    $useFld = if ($in.PSObject.Properties.Name -contains 'useFolders') { [bool]$in.useFolders } else { $true }
+    $inbox = InboxOf $store
+    $isActorScope = [bool]($in.scope -and $in.scope -ne '@Inbox' -and $in.scope -ne '@Sent')
+    $folders = if ($useCat) {
+        if ($in.scope -eq '@Sent') { @(FoldersIn $store '@Sent') }
+        elseif ($in.scope) { @((InboxHierarchy $store).folders) }
+        else { @(ScopeSet $store) }
+    } elseif ($in.scope) { @(FoldersIn $store $in.scope) } else { @(ScopeSet $store) }
     $sentId = FolderId $store 'sent'
     foreach ($folder in $folders) {
         $field = if ($sentId -ne '' -and [string]$folder.EntryID -eq $sentId) { 'SentOn' } else { 'ReceivedTime' }
-        $items = $folder.Items.Restrict($filter)
+        $isDirectMatch = $useFld -and $isActorScope -and $inbox -and ([string]$folder.Name -eq [string]$in.scope) -and ([string]$folder.Parent.EntryID -eq [string]$inbox.EntryID)
+        $folderFilter = if ($useCat -and $isActorScope -and -not $isDirectMatch) { $filter + ' AND ' + (CatLike $in.scope) } else { $filter }
+        $items = $folder.Items.Restrict($folderFilter)
         $items.Sort('[' + $field + ']', $true)
         $kept = 0
         foreach ($it in $items) {
@@ -393,6 +446,14 @@ foreach ($store in @(Stores $in.account)) {
             if ($until -and $time -gt $until) { continue }
             if ($since -and $time -lt $since) { break }
             if (-not (Matches $it)) { continue }
+            if ($useCat) {
+                if ($in.scope -eq '@Inbox' -and (HasAnyJarvisCat ([string]$it.Categories))) { continue }
+                if ($isActorScope) {
+                    $sc = FirstJarvisScope ([string]$it.Categories)
+                    if ($sc) { if ($sc -cne [string]$in.scope) { continue } }
+                    elseif (-not $isDirectMatch) { continue }
+                }
+            }
             $cand += [pscustomobject]@{ Item = $it; Store = $store; Time = $time }
             $kept++
         }
@@ -470,9 +531,28 @@ const SCOPES_SCRIPT = `${PRELUDE}
 $store = StoreOf $in.account
 $inbox = InboxOf $store
 if (-not $inbox) { throw 'PIM:notFound' }
+$useCat = [bool]$in.useCategories
+$useFld = if ($in.PSObject.Properties.Name -contains 'useFolders') { [bool]$in.useFolders } else { $true }
 $names = @('@Inbox')
 if (SentOf $store) { $names += '@Sent' }
-foreach ($f in $inbox.Folders) { $names += [string]$f.Name }
+$seen = @{ '@Inbox' = $true; '@Sent' = $true }
+if ($useFld) {
+    foreach ($f in $inbox.Folders) {
+        $n = [string]$f.Name
+        if ($n -and -not $seen.ContainsKey($n)) { $seen[$n] = $true; $names += $n }
+    }
+}
+if ($useCat) {
+    try {
+        foreach ($c in $store.Categories) {
+            $cn = [string]$c.Name
+            if ($cn.StartsWith($CAT_PREFIX, [StringComparison]::Ordinal)) {
+                $n = $cn.Substring($CAT_PREFIX.Length)
+                if ($n -and -not $seen.ContainsKey($n)) { $seen[$n] = $true; $names += $n }
+            }
+        }
+    } catch { }
+}
 ConvertTo-Json -InputObject @($names) -Compress
 `;
 
@@ -598,49 +678,83 @@ $found = Locate $store $in.id
 if (IsSentItem $found $store) { throw 'PIM:unsupported' }    # sent mail is read-only
 $inbox = InboxOf $store
 if (-not $inbox) { throw 'PIM:staleRef' }
+$useCat = [bool]$in.useCategories
+$useFld = if ($in.PSObject.Properties.Name -contains 'useFolders') { [bool]$in.useFolders } else { $true }
+$catName = $CAT_PREFIX + [string]$in.scope
 $target = $null
-try { $target = $inbox.Folders.Item([string]$in.scope) } catch { }
-if (-not $target) { throw 'PIM:notFound' }
+if ($useFld) {
+    try { $target = $inbox.Folders.Item([string]$in.scope) } catch { }
+    if (-not $target) { throw 'PIM:notFound' }
+}
+if ($useCat -and -not (MasterHasCat $store $catName)) { throw 'PIM:notFound' }
 $entry = [string]$found.EntryID
 $fresh = Fresh $entry $store
-if ([string]$fresh.Parent.EntryID -eq [string]$target.EntryID) {
-    $back = $fresh
-} else {
-    $moved = $null
-    for ($try = 0; $try -lt 4; $try++) {
-        try { $moved = $fresh.Move($target); break }
-        catch {
-            if (([string]$_.Exception.Message) -notmatch 'changed' -or $try -ge 3) { throw 'PIM:unavailable' }
-            Start-Sleep -Milliseconds 500
-            $fresh = Fresh $entry $store
-        }
+if ($useCat) {
+    $wantCats = SetJarvisCat ([string]$fresh.Categories) ([string]$in.scope)
+    if ([string]$fresh.Categories -cne $wantCats) {
+        $fresh.Categories = $wantCats
+        $fresh.Save()
+        $fresh.Close(1)
+        $fresh = Fresh $entry $store
+        if (-not (HasExactCat ([string]$fresh.Categories) ([string]$in.scope))) { throw 'PIM:unavailable' }
     }
-    if (-not $moved) { throw 'PIM:unavailable' }
-    # The move changes the EntryID: the new ref comes from the moved item
-    $back = Fresh ([string]$moved.EntryID) $store
-    if ([string]$back.Parent.EntryID -ne [string]$target.EntryID) { throw 'PIM:unavailable' }
+}
+if ($useFld) {
+    if ([string]$fresh.Parent.EntryID -eq [string]$target.EntryID) {
+        $back = $fresh
+    } else {
+        $moved = $null
+        for ($try = 0; $try -lt 4; $try++) {
+            try { $moved = $fresh.Move($target); break }
+            catch {
+                if (([string]$_.Exception.Message) -notmatch 'changed' -or $try -ge 3) { throw 'PIM:unavailable' }
+                Start-Sleep -Milliseconds 500
+                $fresh = Fresh $entry $store
+            }
+        }
+        if (-not $moved) { throw 'PIM:unavailable' }
+        # The move changes the EntryID: the new ref comes from the moved item
+        $back = Fresh ([string]$moved.EntryID) $store
+        if ([string]$back.Parent.EntryID -ne [string]$target.EntryID) { throw 'PIM:unavailable' }
+    }
+} else {
+    $back = $fresh
 }
 ConvertTo-Json -InputObject (Summary $back $store $false) -Depth 6 -Compress
 `;
 
-const ENSURE_SCRIPT = `${PRELUDE}${WRITE_HELPERS}
+const ENSURE_SCRIPT = `${PRELUDE}${WRITE_HELPERS}${SCOPE_WRITE_HELPERS}
 $store = if ($in.account) { StoreOf $in.account } else { $ns.DefaultStore }
 if (-not $store) { throw 'PIM:notFound' }
 $inbox = InboxOf $store
 if (-not $inbox) { throw 'PIM:notFound' }
-$existing = $null
-try { $existing = $inbox.Folders.Item([string]$in.scope) } catch { }
-$exists = [bool]$existing
-$created = $false
-if (-not $exists -and -not [bool]$in.dryRun) {
-    $null = $inbox.Folders.Add([string]$in.scope, 6)    # olFolderInbox: a folder for mail items
-    $check = $null
-    try { $check = $inbox.Folders.Item([string]$in.scope) } catch { }
-    if (-not $check) { throw 'PIM:unavailable' }
-    $created = $true
+$useCat = [bool]$in.useCategories
+$useFld = if ($in.PSObject.Properties.Name -contains 'useFolders') { [bool]$in.useFolders } else { $true }
+$folderExists = $true; $folderCreated = $false
+if ($useFld) {
+    $existing = $null
+    try { $existing = $inbox.Folders.Item([string]$in.scope) } catch { }
+    $folderExists = [bool]$existing
+    if (-not $folderExists -and -not [bool]$in.dryRun) {
+        $null = $inbox.Folders.Add([string]$in.scope, 6)    # olFolderInbox: a folder for mail items
+        $check = $null
+        try { $check = $inbox.Folders.Item([string]$in.scope) } catch { }
+        if (-not $check) { throw 'PIM:unavailable' }
+        $folderCreated = $true
+    }
 }
+$catExists = $true; $catCreated = $false
+if ($useCat) {
+    $res = MasterEnsureCat $store ($CAT_PREFIX + [string]$in.scope) ([bool]$in.dryRun)
+    $catExists = [bool]$res.exists
+    $catCreated = [bool]$res.created
+}
+$exists = $folderExists -and $catExists
+$created = $folderCreated -or $catCreated
 ConvertTo-Json -InputObject ([pscustomobject]@{ account = [string]$store.StoreID; scope = [string]$in.scope; exists = $exists; created = $created }) -Compress
 `;
+
+export const SCOPE_SYNC_STEP_SCRIPT = `${PRELUDE}${WRITE_HELPERS}${SCOPE_SYNC_STEP_BODY}`;
 
 const REPLY_SCRIPT = `${PRELUDE}${ITEM_FIELDS}${WRITE_HELPERS}
 $store = StoreOf $in.account
@@ -826,7 +940,16 @@ function toSummary(raw: RawMail, handles: EntryHandles): MailSummary {
 export class OutlookMailFacet {
     private readonly handles = new EntryHandles();
 
-    constructor(private readonly log: Log, private readonly worker: ComWorker = new ComWorker(log)) {}
+    constructor(
+        private readonly log: Log,
+        private readonly worker: ComWorker = new ComWorker(log),
+        private readonly getScopeMode: () => ScopeMode = () => DEFAULT_SCOPE_MODE,
+    ) {}
+
+    private modeInput(): { useFolders: boolean; useCategories: boolean } {
+        const mode = this.getScopeMode();
+        return { useFolders: mode.folders, useCategories: mode.categories };
+    }
 
     private async run(script: string, input: object, options: CallOptions | undefined, minTimeout = 0): Promise<unknown> {
         const stdout = await this.worker.request(script, input, {
@@ -848,7 +971,7 @@ export class OutlookMailFacet {
     }
 
     async listMessages(query: MailQuery, options?: CallOptions): Promise<MailSummary[]> {
-        const raw = asArray<RawMail>(await this.run(LIST_SCRIPT, query, options));
+        const raw = asArray<RawMail>(await this.run(LIST_SCRIPT, { ...query, ...this.modeInput() }, options));
         const mails = raw.map(item => this.summary(item));
         // Open flags first by due date, then the rest newest first (SPEC_PIM_MAILTOOL order, applied per provider).
         mails.sort((a, b) => {
@@ -865,7 +988,7 @@ export class OutlookMailFacet {
     }
 
     async getMessage(ref: ItemRef, options?: CallOptions): Promise<MailMessage> {
-        const raw = await this.run(GET_SCRIPT, this.refInput(ref), options) as RawMail;
+        const raw = await this.run(GET_SCRIPT, { ...this.refInput(ref), ...this.modeInput() }, options) as RawMail;
         const ok = raw.status === 'ok';
         return {
             ...this.summary(raw), body: ok ? raw.body ?? '' : '',
@@ -874,7 +997,7 @@ export class OutlookMailFacet {
     }
 
     async searchMessages(query: MailSearchQuery, options?: CallOptions): Promise<MailSummary[]> {
-        const raw = asArray<RawMail>(await this.runDiscovery('search', SEARCH_SCRIPT, query, options));
+        const raw = asArray<RawMail>(await this.runDiscovery('search', SEARCH_SCRIPT, { ...query, ...this.modeInput() }, options));
         return raw.map(item => this.summary(item))
             .sort((a, b) => Date.parse(b.received) - Date.parse(a.received))
             .slice(0, query.limit);
@@ -882,8 +1005,8 @@ export class OutlookMailFacet {
 
     async getThread(query: ThreadQuery, options?: CallOptions): Promise<MailThread> {
         const input = query.ref
-            ? { ...this.refInput(query.ref), limit: query.limit }
-            : { conversationId: query.conversationId, limit: query.limit, ...(query.account !== undefined && { account: query.account }) };
+            ? { ...this.refInput(query.ref), limit: query.limit, ...this.modeInput() }
+            : { conversationId: query.conversationId, limit: query.limit, ...(query.account !== undefined && { account: query.account }), ...this.modeInput() };
         const raw = await this.runDiscovery('thread', THREAD_SCRIPT, input, options) as
             { conversationId?: string; items?: unknown; truncated?: boolean };
         return {
@@ -918,7 +1041,7 @@ export class OutlookMailFacet {
     }
 
     async listScopes(account: string, options?: CallOptions): Promise<MailScopeInfo[]> {
-        const names = asArray<string>(await this.run(SCOPES_SCRIPT, { account }, options));
+        const names = asArray<string>(await this.run(SCOPES_SCRIPT, { account, ...this.modeInput() }, options));
         return names.map(scope => ({ account, scope }));
     }
 
@@ -939,7 +1062,7 @@ export class OutlookMailFacet {
     }
 
     async setRead(ref: ItemRef, read: boolean, options?: CallOptions): Promise<MailSummary> {
-        const raw = await this.runWrite('setRead', PROPERTY_SCRIPT, { op: 'setRead', ...this.refInput(ref), read }, options);
+        const raw = await this.runWrite('setRead', PROPERTY_SCRIPT, { op: 'setRead', ...this.refInput(ref), read, ...this.modeInput() }, options);
         return this.summary(raw);
     }
 
@@ -947,13 +1070,16 @@ export class OutlookMailFacet {
         const input = {
             op: 'setFlag', ...this.refInput(ref), flag: flag.state,
             ...(flag.state === 'open' && flag.dueDate !== undefined && { dueDate: flag.dueDate }),
+            ...this.modeInput(),
         };
         return this.summary(await this.runWrite('setFlag', PROPERTY_SCRIPT, input, options));
     }
 
     async assignScope(ref: ItemRef, scope: string, options?: CallOptions): Promise<MailSummary> {
         if (scope.startsWith('@')) { throw new PimError('unsupported', 'a mail cannot be assigned to a reserved scope such as @Inbox or @Sent'); }
-        const raw = await this.runWrite('assignScope', ASSIGN_SCRIPT, { ...this.refInput(ref), scope }, options);
+        const mode = this.getScopeMode();
+        if (mode.categories) { assertCategorySafeScope(scope); }
+        const raw = await this.runWrite('assignScope', ASSIGN_SCRIPT, { ...this.refInput(ref), scope, useFolders: mode.folders, useCategories: mode.categories }, options);
         return this.summary(raw);
     }
 
@@ -961,16 +1087,18 @@ export class OutlookMailFacet {
         if (scope === '' || scope.startsWith('@') || /[\\/]/.test(scope)) {
             throw new PimError('unsupported', 'a scope name must be an Actor name without @ prefix or path separator');
         }
+        const mode = this.getScopeMode();
+        if (mode.categories) { assertCategorySafeScope(scope); }
         const raw = await this.runWrite(
             'ensureScope', ENSURE_SCRIPT,
-            { scope, ...(params?.account !== undefined && { account: params.account }), dryRun: params?.dryRun === true },
+            { scope, ...(params?.account !== undefined && { account: params.account }), dryRun: params?.dryRun === true, useFolders: mode.folders, useCategories: mode.categories },
             options,
         ) as EnsureScopeResult;
         return { account: accountHandle(raw.account), scope: raw.scope, exists: raw.exists === true, created: raw.created === true };
     }
 
     async createReplyDraft(ref: ItemRef, params: ReplyDraftParams, options?: CallOptions): Promise<MailSummary> {
-        const input = { ...this.refInput(ref), body: params.body, replyAll: params.replyAll === true, ...(params.cc !== undefined && { cc: params.cc }) };
+        const input = { ...this.refInput(ref), body: params.body, replyAll: params.replyAll === true, ...(params.cc !== undefined && { cc: params.cc }), ...this.modeInput() };
         return this.draft(await this.runWrite('createReplyDraft', REPLY_SCRIPT, input, options));
     }
 
@@ -978,6 +1106,7 @@ export class OutlookMailFacet {
         const input = {
             ...this.refInput(ref), to: params.to,
             ...(params.cc !== undefined && { cc: params.cc }), ...(params.body !== undefined && { body: params.body }),
+            ...this.modeInput(),
         };
         return this.draft(await this.runWrite('createForwardDraft', FORWARD_SCRIPT, input, options));
     }

@@ -117,7 +117,10 @@ Outlook Requirements
    ``REQ_PIM_MAILDISCOVER`` against classic Outlook through the same COM
    automation as ``REQ_OLK_MAILREAD``. The capabilities ``search`` and ``thread``
    and the scope ``@Sent`` are offered together with the facet whenever
-   ``jarvis.outlook.enabled`` is ``true``; there is no separate switch.
+   ``jarvis.outlook.enabled`` is ``true``; there is no separate switch. The
+   scope set and the derived ``scope`` of the acceptance criteria below are
+   those of the mapping by folder; ``REQ_OLK_SCOPEMODE`` AC-5 and AC-6 widen
+   them when the User assigns mail by category.
 
    **Acceptance Criteria:**
 
@@ -266,7 +269,9 @@ Outlook Requirements
    ``jarvis_pim_mail`` and the Actor mail indicators from classic Outlook via
    COM automation on Windows using PowerShell, with the provider ``id``
    ``"outlook"``. The facet is offered whenever ``jarvis.outlook.enabled`` is
-   ``true``.
+   ``true``. The scope mapping of the acceptance criteria below is the mapping
+   by folder; ``REQ_OLK_SCOPEMODE`` defines the mapping when the User also
+   assigns mail by category, and the default stays the mapping by folder.
 
    **Acceptance Criteria:**
 
@@ -412,6 +417,9 @@ Outlook Requirements
    Outlook writes inside the provider so that Actors need no scripts of their
    own. The write capabilities are offered together with the facet whenever
    ``jarvis.outlook.enabled`` is ``true``; there is no separate switch.
+   ``assignScope`` and ``ensureScope`` of the acceptance criteria below are the
+   operations by folder; ``REQ_OLK_SCOPEMODE`` AC-8 and AC-9 define them when the
+   User assigns mail by category.
 
    **Acceptance Criteria:**
 
@@ -472,3 +480,127 @@ Outlook Requirements
      folder. A recipient that does not resolve SHALL fail the operation without
      a saved draft. The ``cc`` of ``createReplyDraft`` SHALL be added the same
      way. The provider SHALL still contain no call that sends a mail.
+
+
+.. req:: Outlook Mail Scope Mapping by Folder and Category
+   :id: REQ_OLK_SCOPEMODE
+   :status: implemented
+   :priority: optional
+   :implements: US_PIM_MAILSCOPE
+   :links: REQ_OLK_MAILREAD; REQ_OLK_MAILDISCOVER; REQ_OLK_MAILWRITE; REQ_OLK_ENABLE; REQ_PIM_MAILPROVIDER; REQ_ACTOR_MAIL
+
+   **Description:**
+   The ``mail`` facet of the Outlook COM provider SHALL map the provider-agnostic
+   ``scope`` of an Actor to Outlook mail by folder, by category, or by both,
+   as two User settings choose. The API of ``enthali.jarvis-pim`` and the Actors
+   SHALL stay as they are and speak only of ``scope``.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``jarvis.outlook.scope.useFolders`` (boolean, default ``true``) and
+     ``jarvis.outlook.scope.useCategories`` (boolean, default ``false``) SHALL be
+     declared in the ``"Features"`` group of ``packages/pim-outlook-com/package.json``.
+   * AC-2: When both are ``false``, the provider SHALL act as if
+     ``useFolders`` were ``true``, SHALL write one warning to the log and SHALL
+     show one warning message per activation. It SHALL NOT change either setting.
+   * AC-3: A change of either setting SHALL take effect for the next operation
+     without a window reload and without registering the provider again; each
+     operation SHALL read the settings when it starts.
+   * AC-4: The category of the scope ``X`` SHALL be named ``Jarvis: X``. A category
+     whose name does not start with ``Jarvis:`` is not Jarvis's: the provider
+     SHALL NOT create, rename, recolour or delete it, and SHALL NOT remove it from
+     or add it to a mail. The provider SHALL NOT delete any category. It creates a
+     missing ``Jarvis: X`` in the master category list of the store of the mail
+     with no colour and leaves an existing one unchanged.
+   * AC-5: The ``scope`` of a mail SHALL be derived in this order: (1) when
+     ``useCategories`` is ``true`` and the mail carries a ``Jarvis: X`` category,
+     ``X`` (with two or more, the first in the order Outlook lists them);
+     (2) when ``useFolders`` is ``true`` and the mail lies in a direct child
+     folder of the Inbox, the name of that folder; (3) ``@Inbox`` for any other
+     mail of the Inbox hierarchy; ``@Sent`` for the Sent Items folder. With
+     ``useCategories`` ``false`` this SHALL be exactly the derivation of
+     ``REQ_OLK_MAILDISCOVER`` AC-3, and no category SHALL be read.
+   * AC-6: When ``useCategories`` is ``true``, ``listMessages``, ``searchMessages``,
+     ``getThread`` and the resolution of a Message-ID SHALL cover the Inbox, every
+     folder below it (at most ten levels and 500 folders; deeper or further folders
+     are skipped with one Debug log line) and the Sent Items folder, and
+     ``listMessages`` with a scope SHALL return the mails whose derived scope
+     (AC-5) is that scope. Drafts, Deleted Items, Junk and every folder outside the
+     Inbox hierarchy SHALL NOT be read.
+   * AC-7: ``listScopes`` SHALL return ``@Inbox``, ``@Sent`` when it exists, the
+     names of the direct child folders when ``useFolders`` is ``true`` and the
+     names of the ``Jarvis:`` categories of the store when ``useCategories`` is
+     ``true``, each name once.
+   * AC-8: ``assignScope`` SHALL, with only ``useCategories`` on, replace the
+     ``Jarvis:`` categories of the mail by the one of the scope without moving
+     the mail and without changing any other category; with both on, set the
+     category first and then move the mail into the folder of the scope
+     (``REQ_OLK_MAILWRITE`` AC-5), so that a failed move leaves the category and
+     repeating the call finishes the work. A scope whose category (when
+     ``useCategories`` is on) or folder (when ``useFolders`` is on) does not exist
+     SHALL fail with ``notFound`` without changing the mail. ``@Inbox`` and
+     ``@Sent`` and the Sent Items rule of ``REQ_OLK_MAILWRITE`` AC-11 SHALL stay.
+   * AC-9: ``ensureScope`` SHALL create what the active settings need and nothing
+     else (the folder of ``REQ_OLK_MAILWRITE`` AC-6, the category of AC-4), report
+     ``exists`` as true only when everything needed existed and ``created`` as true
+     when anything was created. With ``useCategories`` on it SHALL refuse a name
+     that contains a comma or a semicolon with ``unsupported``.
+   * AC-10: ``getScopeStatus`` SHALL count, for each requested name, the mail
+     whose derived scope (AC-5) is that name, each mail once, within the time
+     rules of ``REQ_ACTOR_MAIL`` AC-17, and SHALL change nothing.
+   * AC-11: Every category name and scope name SHALL reach the script as data and
+     SHALL NOT be concatenated into the script text (``REQ_OLK_MAILREAD`` AC-10).
+
+
+.. req:: Outlook Mail Scope Background Sync
+   :id: REQ_OLK_SCOPESYNC
+   :status: implemented
+   :priority: optional
+   :implements: US_PIM_MAILSCOPE
+   :links: REQ_OLK_SCOPEMODE; REQ_OLK_WORKER; REQ_OLK_MAILWRITE; REQ_ACTOR_MAIL
+
+   **Description:**
+   While ``jarvis.outlook.scope.useCategories`` is ``true``, the Outlook COM
+   provider SHALL bring the existing mail of the known Actors into line with the
+   chosen mapping in the background, in small idempotent steps that never hold up
+   the worker for long.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The sync SHALL run only while ``jarvis.outlook.enabled`` and
+     ``useCategories`` are ``true``, Outlook is running (it SHALL never start
+     Outlook) and the provider knows Actor names. The names are those of the latest
+     ``getScopeStatus`` call; without names the sync is idle.
+   * AC-2: For each known name ``X``, a pass SHALL (a) add ``Jarvis: X`` to each mail
+     of the direct child folder ``X`` of the Inbox that lacks it, and, only when
+     ``useFolders`` is ``true``, (b) move each mail that carries ``Jarvis: X`` and
+     lies in the Inbox itself or in another direct child folder of the Inbox into the
+     folder ``X`` (creating the folder when the name is known and the folder is
+     missing). The category wins: a mail in folder ``B`` with the category of ``X``
+     goes to ``X`` and is not relabelled ``B``. Mail deeper in the hierarchy, in
+     Sent Items and mail with two or more ``Jarvis:`` categories SHALL NOT be moved
+     or relabelled.
+   * AC-3: A change SHALL set the category first and move second, SHALL keep the
+     unread state, the follow-up flag and every other property of the mail, and a
+     repeated pass SHALL change nothing.
+   * AC-4: Each step of the sync SHALL be one worker request that changes at most 10
+     mails and ends within 5 seconds, so that it is far below the 60 second limit of
+     ``REQ_OLK_MAILREAD`` AC-11; between steps the provider SHALL let waiting tool and
+     indicator requests run first. A mail that fails SHALL be skipped for the rest of
+     the pass and counted.
+   * AC-5: A change of ``jarvis.outlook.enabled``, of either scope setting, or of the
+     known names SHALL mark the sync dirty. The sync SHALL stop after the step in
+     progress, apply no further step under the old settings, and start a new pass
+     under the new ones.
+   * AC-6: A pass SHALL start when the sync is dirty and otherwise at most once every
+     10 minutes; a pass that finds no work ends. Each finished or stopped pass SHALL
+     write one Info log line with counts only, no subject, address or name.
+   * AC-7: Turning a setting off SHALL stop the sync and undo nothing.
+   * AC-8: A ``timeout`` or ``unavailable`` SHALL end the pass with one warning and no
+     message to the User; the next trigger tries again.
+   * AC-9: The sync SHALL NOT delete or send mail, delete a folder or a category, or
+     read or change a mail outside the Inbox hierarchy, and SHALL add or remove only
+     ``Jarvis:`` categories.
+   * AC-10: The read of ``getScopeStatus`` SHALL stay read-only (``REQ_ACTOR_MAIL``
+     AC-8); the sync is a separate activity of the provider that the read only
+     informs of the names.

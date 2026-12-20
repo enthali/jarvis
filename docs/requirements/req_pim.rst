@@ -727,8 +727,10 @@ PIM Requirements
      system after the change; when the read-back does not show the requested
      state the operation SHALL fail with ``unavailable`` and never report
      success.
-   * AC-4: ``assignScope`` SHALL move the mail into the folder of the given
-     scope in the account of the mail and return the mail with its new ``ref``.
+   * AC-4: ``assignScope`` SHALL assign the mail to the given scope in the
+     account of the mail (the provider decides how: the Outlook COM provider by
+     folder, by category or by both, ``REQ_OLK_SCOPEMODE`` AC-8) and return the
+     mail with its ``ref``, which changes when the provider moves the mail.
      It SHALL refuse every scope that starts with ``@`` (``@Inbox``, ``@Sent``),
      SHALL fail with ``notFound`` when the
      scope does not exist without moving the mail and without creating the
@@ -925,10 +927,12 @@ PIM Requirements
    * AC-1: An icon SHALL be shown on the Actor whose ``name`` (``REQ_ACTOR_TREE`` AC-3)
      equals the scope ``scope`` returned by ``getScopeStatus`` of a registered mail facet (for
      the Outlook COM provider, a direct child folder of the Inbox of the default mail
-     store).
+     store, or a category of an Actor when the User assigns mail by category,
+     ``REQ_OLK_SCOPEMODE`` AC-10).
    * AC-2: The name comparison SHALL be exact and case-sensitive, as the name rule of
      ``REQ_ACTOR_SCHEMA`` AC-7. Folders nested deeper than one level below the Inbox SHALL NOT
-     be considered by the Outlook COM provider.
+     be considered by the Outlook COM provider for the mapping by folder; mail
+     below them counts only through its category (``REQ_OLK_SCOPEMODE`` AC-5).
    * AC-3: When two or more Actors carry the same name (``REQ_ACTOR_SCHEMA`` AC-7), no Actor
      with that name SHALL show an icon.
    * AC-4: The mail icon SHALL be shown while that folder holds at least one unread item and no

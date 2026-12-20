@@ -303,9 +303,10 @@ PIM Design Specifications
    * ``setRead(ref, read)`` and ``setFlag(ref, flag)``: change exactly the
      named state and return the mail read back from the backend. ``setFlag``
      keeps the unread state; ``setRead`` keeps the flag.
-   * ``assignScope(ref, scope)``: moves the mail into the folder of ``scope`` in
-     the account of ``ref`` and returns the moved mail with its new ``ref`` (an
-     old ``ref`` may become stale). A scope starting with ``@`` (``@Inbox``,
+   * ``assignScope(ref, scope)``: assigns the mail to ``scope`` in the account of
+     ``ref`` (how is the provider's decision; Outlook COM files into a folder, sets
+     a category or both, ``SPEC_OLK_SCOPEMODE``) and returns the mail with its
+     ``ref`` (an old ``ref`` may become stale when the provider moves the mail). A scope starting with ``@`` (``@Inbox``,
      ``@Sent``) is refused with ``PimError('unsupported')``; a scope that does not exist fails with
      ``notFound`` and the mail stays where it is; a mail already in that folder
      is returned unchanged.

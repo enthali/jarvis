@@ -17,7 +17,7 @@ export class PimError extends Error {
     }
 }
 
-export interface Log { warn(message: string): void; debug?(message: string): void; }
+export interface Log { info?(message: string): void; warn(message: string): void; debug?(message: string): void; }
 
 export const ATTACH_TIMEOUT_MS = 30_000;
 export const START_TIMEOUT_MS = 60_000;

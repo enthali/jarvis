@@ -175,6 +175,50 @@ PIM User Stories
    * AC-10: The mail icon and the flag icon come from PIM together with an
      active mail source: an Actor node shows them only when both PIM and an
      enabled mail source extension are installed.
+   * AC-11: When the User has chosen to assign mail by category as well
+     (``US_PIM_MAILSCOPE``), the mail that carries the Actor's category counts for
+     the icons like the mail in the Actor's folder, wherever it lies in the Inbox.
+
+
+.. story:: Choose How Outlook Mail Belongs to an Actor
+   :id: US_PIM_MAILSCOPE
+   :status: implemented
+   :tracked_by: MOD_PIM
+   :priority: optional
+   :links: US_PIM_MAILREAD; US_PIM_MAILWRITE; US_ACTOR_MAIL
+
+   **As a** Jarvis User,
+   **I want** to choose whether the mail of an Actor is recognised by the mail
+   folder with its name, by a category with its name, or by both,
+   **so that** my Actors find and handle their mail the way I already organise
+   it, and I can add categories without losing my folders.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The two choices are "use folders" and "use categories". At least one
+     is on and both may be on. Folders are on and categories are off until I
+     change it.
+   * AC-2: With only folders on, everything behaves as before: mail belongs to
+     the Actor whose folder directly under my Inbox holds it, and Jarvis reads
+     and changes no category.
+   * AC-3: With categories on, mail carrying the category of an Actor belongs to
+     that Actor wherever it lies in my Inbox or any folder below it. Actors
+     find, list, search and count that mail, and file mail to an Actor, as they
+     do for folders.
+   * AC-4: With both on, the category decides when a mail's category and folder
+     name different Actors, and Jarvis also files the mail into the folder of
+     the Actor.
+   * AC-5: Jarvis creates and changes only its own Actor categories. My other
+     categories, on any mail, are never created, renamed, recoloured, deleted or
+     removed from a mail.
+   * AC-6: Turning a choice off removes nothing: categories and folders that
+     Jarvis made stay as they are.
+   * AC-7: Jarvis brings existing mail into line in the background, in small
+     steps, so that my other Jarvis mail requests are not held up for long.
+     When I change the choices it starts again with the new choices.
+   * AC-8: Jarvis never changes Drafts, Sent Items, Deleted Items, Junk, or any
+     folder outside my Inbox, when it brings mail into line.
+   * AC-9: When I turn both choices off, Jarvis keeps using folders and tells me.
 
 
 .. story:: Pluggable PIM Provider Extensions

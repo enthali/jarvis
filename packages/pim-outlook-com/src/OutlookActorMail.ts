@@ -4,6 +4,7 @@
 import type { CallOptions, ScopeStatus } from 'jarvis-pim';
 import { PimError, type ComWorker, type Log } from './ComRunner';
 import { accountHandle } from './Handles';
+import { DEFAULT_SCOPE_MODE, SCOPE_HELPERS, type ScopeMode } from './OutlookScopeSync';
 
 export type { Log };
 
@@ -39,6 +40,71 @@ $list = @(foreach ($r in $rows) {
 ConvertTo-Json -InputObject $list -Compress
 `;
 
+/**
+ * Category-aware scope status read (SPEC_OLK_SCOPEMODE). Walks the Inbox hierarchy, restricts each folder
+ * to unread or flagged items, derives each mail's scope (category wins over folder), and counts each EntryID once.
+ */
+export const READ_SCRIPT_CATEGORIES = `
+$ErrorActionPreference = 'Stop'
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$ns = $ol.Session
+function InboxOf($store) { try { $store.GetDefaultFolder(6) } catch { $null } }
+function SentOf($store) { try { $store.GetDefaultFolder(5) } catch { $null } }
+$folderIds = @{}
+function FolderId($store, $kind) {
+    $k = $kind + [string]$store.StoreID
+    if (-not $folderIds.ContainsKey($k)) {
+        $f = if ($kind -eq 'sent') { SentOf $store } else { InboxOf $store }
+        $folderIds[$k] = if ($f) { [string]$f.EntryID } else { '' }
+    }
+    $folderIds[$k]
+}
+${SCOPE_HELPERS}
+$useFolders = [bool]$in.useFolders
+$useCategories = [bool]$in.useCategories
+$wanted = @($in.names)
+$wantedSet = @{}
+foreach ($w in $wanted) { if ($w) { $wantedSet[[string]$w] = $true } }
+$inbox = $ns.GetDefaultFolder(6)
+$store = $inbox.Store
+if (-not $store) { $store = $ns.DefaultStore }
+$account = $inbox.StoreID
+$hier = InboxHierarchy $store
+$direct = $hier.direct
+$seen = @{}
+$counts = @{}
+$flags = @{}
+$checked = @{}
+foreach ($w in $wanted) {
+    if ($w) { $counts[[string]$w] = 0; $flags[[string]$w] = $false; $checked[[string]$w] = $true }
+}
+$overBudget = $false
+foreach ($f in @($hier.folders)) {
+    if ($clock.ElapsedMilliseconds -ge ${FLAG_BUDGET_MS}) { $overBudget = $true; break }
+    $fid = [string]$f.EntryID
+    $fname = [string]$f.Name
+    $items = @()
+    try { $items = $f.Items.Restrict('[UnRead] = true OR [FlagStatus] >= 2') } catch { $overBudget = $true; continue }
+    foreach ($it in @($items)) {
+        if ($clock.ElapsedMilliseconds -ge ${FLAG_BUDGET_MS}) { $overBudget = $true; break }
+        $eid = ''
+        try { $eid = [string]$it.EntryID } catch { }
+        if ($eid -and $seen.ContainsKey($eid)) { continue }
+        if ($eid) { $seen[$eid] = $true }
+        $scope = DerivedScope $it $store $fid $fname $direct $useFolders $useCategories
+        if (-not $wantedSet.ContainsKey($scope)) { continue }
+        try { if ([bool]$it.UnRead) { $counts[$scope] = $counts[$scope] + 1 } } catch { }
+        try { if ([int]$it.FlagStatus -ge 2) { $flags[$scope] = $true } } catch { }
+    }
+}
+$list = @(foreach ($w in $wanted) {
+    if (-not $w) { continue }
+    $k = [string]$w
+    [pscustomobject]@{ account = $account; name = $k; unread = [int]$counts[$k]; flagged = [bool]$flags[$k]; checked = (-not $overBudget) }
+})
+ConvertTo-Json -InputObject $list -Compress
+`;
+
 /** Parses the read output; `undefined` when it is not a JSON array (SPEC_OLK_ACTORMAIL). */
 export function parseFolderMail(stdout: string): FolderStatus[] | undefined {
     let parsed: unknown;
@@ -67,8 +133,20 @@ export function parseFolderMail(stdout: string): FolderStatus[] | undefined {
  * Stateless read of the Inbox subfolders (SPEC_OLK_ACTORMAIL). Rejects with PimError on any failure:
  * non-Windows platform, Outlook not reachable, timeout or output that is not a JSON array.
  */
-export async function getScopeStatus(scopes: string[], options: CallOptions | undefined, worker: ComWorker): Promise<ScopeStatus[]> {
-    const stdout = await worker.request(READ_SCRIPT, { names: scopes }, { background: options?.background === true });
+export async function getScopeStatus(
+    scopes: string[],
+    options: CallOptions | undefined,
+    worker: ComWorker,
+    getScopeMode: () => ScopeMode = () => DEFAULT_SCOPE_MODE,
+    onNames?: (names: string[]) => void,
+): Promise<ScopeStatus[]> {
+    onNames?.(scopes);
+    const mode = getScopeMode();
+    const script = mode.categories ? READ_SCRIPT_CATEGORIES : READ_SCRIPT;
+    const input = mode.categories
+        ? { names: scopes, useFolders: mode.folders, useCategories: true }
+        : { names: scopes };
+    const stdout = await worker.request(script, input, { background: options?.background === true });
     const folders = parseFolderMail(stdout);
     if (!folders) { throw new PimError('unavailable', 'output is not a JSON array'); }
     const wanted = new Set(scopes);

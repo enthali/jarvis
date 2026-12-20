@@ -126,7 +126,10 @@ Outlook Design Specifications
    ``packages/pim-outlook-com/package.json`` declares two configuration groups
    under its ``"Jarvis PIM Outlook COM"`` extension entry in order:
    ``"Connection"`` (``jarvis.outlook.enabled``) and ``"Features"``
-   (``jarvis.outlook.categories.enabled``, ``jarvis.outlook.tasks.enabled``).
+   (``jarvis.outlook.categories.enabled``, ``jarvis.outlook.tasks.enabled``,
+   ``jarvis.outlook.scope.useFolders``, ``jarvis.outlook.scope.useCategories``;
+   the last two are defined in ``SPEC_OLK_SCOPEMODE`` and read per operation, so
+   they never re-register the provider).
    ``packages/pim-outlook-com/src/extension.ts`` dynamically registers and
    disposes one Outlook COM provider (``id: 'outlook'``, display name
    ``Jarvis PIM Outlook COM``) through ``JarvisPimApi`` (v2) on activation and
@@ -388,7 +391,9 @@ Outlook Design Specifications
    ``MailFacet.getScopeStatus`` (provider ``id`` ``'outlook'``) and preserves the read-only
    PowerShell COM ``READ_SCRIPT`` and ``parseFolderMail`` parser previously
    hosted in ``packages/pim/src/outlookIntegration/OutlookActorMail.ts``. The
-   other facet operations are specified in ``SPEC_OLK_MAILREAD``.
+   other facet operations are specified in ``SPEC_OLK_MAILREAD``. The read below
+   is the read by folder; with ``useCategories`` on the algorithm of
+   ``SPEC_OLK_SCOPEMODE`` replaces it, keeping the read-only rule and the budgets.
 
    **COM execution & safety rules:**
 
@@ -426,7 +431,9 @@ Outlook Design Specifications
    provider's ``accounts()`` using PowerShell COM automation through the
    persistent worker of ``SPEC_OLK_WORKER``; ``getScopeStatus``
    stays in ``OutlookActorMail.ts`` (``SPEC_OLK_ACTORMAIL``) and the write
-   operations are specified in ``SPEC_OLK_MAILWRITE``.
+   operations are specified in ``SPEC_OLK_MAILWRITE``. The scopes of this spec
+   are those of the mapping by folder; ``SPEC_OLK_SCOPEMODE`` adds the mapping
+   by category.
 
    **Execution:**
 
@@ -589,7 +596,8 @@ Outlook Design Specifications
 
    **Scope set:** per store, the default Inbox (``GetDefaultFolder(6)``), its direct
    child folders and the Sent Items folder (``GetDefaultFolder(5)``, when it
-   exists). A mail moves into the set only by living in one of these folders:
+   exists); with ``useCategories`` on, ``SPEC_OLK_SCOPEMODE`` widens it to the
+   whole Inbox hierarchy. A mail moves into the set only by living in one of these folders:
    ``ItemRef`` resolution (``SPEC_OLK_MAILREAD``), ``searchMessages`` and
    ``getThread`` use this set and no other folder. ``listMessages`` without
    ``scope`` keeps covering the Inbox and its direct child folders only.
@@ -794,7 +802,8 @@ Outlook Design Specifications
    ``capabilities.mail`` of provider ``outlook``. Execution, timeouts, Outlook
    attach and start, item references, scope mapping, the S/MIME pre-check and
    error mapping are those of ``SPEC_OLK_MAILREAD``; this spec adds what is
-   specific to writing.
+   specific to writing. ``assignScope`` and ``ensureScope`` below are the
+   operations by folder; ``SPEC_OLK_SCOPEMODE`` defines them for categories.
 
    **Write sequence (``setRead``, ``setFlag``):**
 
@@ -981,3 +990,234 @@ Outlook Design Specifications
    * AC-8: A PDF, a DOCX and an XLSX with a Content-ID or the hidden flag
      return ``isInline: false`` and can be saved; a PNG with a Content-ID
      returns ``true``; a PNG without Content-ID and hidden flag returns ``false``.
+
+
+.. spec:: Outlook Mail Scope Mapping by Folder and Category
+   :id: SPEC_OLK_SCOPEMODE
+   :status: implemented
+   :details: REQ_OLK_SCOPEMODE
+   :links: SPEC_OLK_MAILREAD; SPEC_OLK_MAILDISCOVER; SPEC_OLK_MAILWRITE; SPEC_OLK_ACTORMAIL; SPEC_OLK_SETTINGS; SPEC_OLK_WORKER; SPEC_PIM_IMAILPROVIDER; SPEC_OLK_SCOPESYNC
+
+   **Description:**
+   ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` and
+   ``OutlookActorMail.ts`` derive and assign the ``scope`` of a mail by folder, by
+   category or by both. The code that knows categories stays inside
+   ``packages/pim-outlook-com``; ``packages/pim`` and the Actors see only
+   ``scope`` (``SPEC_PIM_IMAILPROVIDER`` is unchanged).
+
+   **Setting definitions** (``"Features"`` group of
+   ``packages/pim-outlook-com/package.json``):
+
+   .. code-block:: json
+
+      {
+        "jarvis.outlook.scope.useFolders": {
+          "type": "boolean",
+          "default": true,
+          "description": "Recognise the mail of an Actor by the mail folder with the Actor's name directly under the Inbox. At least one of useFolders and useCategories must be on; if both are off, folders are used. Only effective when jarvis.outlook.enabled is true."
+        },
+        "jarvis.outlook.scope.useCategories": {
+          "type": "boolean",
+          "default": false,
+          "description": "Recognise the mail of an Actor by the Outlook category 'Jarvis: <Actor name>' on mail anywhere below the Inbox, and sort existing mail in the background. Jarvis creates and changes only these categories. When both are on, the category wins over the folder. Turning it off removes nothing. Only effective when jarvis.outlook.enabled is true."
+        }
+      }
+
+   **Mode resolution:** ``resolveScopeMode(cfg)`` returns ``{ folders, categories }``
+   from the two settings on each operation. Both ``false`` returns
+   ``{ folders: true, categories: false }`` and, once per activation, logs a
+   warning and calls ``vscode.window.showWarningMessage``. The provider receives
+   the resolver as a function (``() => ScopeMode``) so it has no ``vscode`` import
+   beyond the extension entry.
+
+   **Category naming and the master list:** ``CATEGORY_PREFIX = 'Jarvis: '``. The
+   category of scope ``X`` is ``CATEGORY_PREFIX + X``. The master category list of
+   a store is ``store.Categories`` (Outlook 2007 and later); a missing category is
+   added with ``Categories.Add(name, olCategoryColorNone, 0)`` (no colour, no
+   shortcut), an existing one is read and never edited. No ``Remove`` is called on
+   ``Categories``. The ``Categories`` string of a mail (a list separated by comma
+   or semicolon depending on the Windows list separator) is split on both,
+   trimmed and, to add or remove ``Jarvis: X``, written back with every other
+   entry in its original order. **To confirm live:** the separator Outlook writes
+   and the behaviour of the cached-mode save, recorded by the Developer in the
+   Contract.
+
+   **Derived scope** (``REQ_OLK_SCOPEMODE`` AC-5), per mail: category first
+   (first ``Jarvis:`` entry of the ``Categories`` string), then the folder name
+   for a direct child of the Inbox when folders are on, else ``@Inbox`` for any
+   other mail of the Inbox hierarchy and ``@Sent`` for Sent Items.
+
+   **Folder enumeration:** with categories on, ``inboxHierarchy(store)`` walks
+   ``Inbox.Folders`` depth-first, at most 10 levels and 500 folders, keeping
+   only folders whose ``DefaultItemType`` is ``olMailItem`` (0); it skips and logs
+   once at Debug when a limit is reached. The folders are enumerated per request
+   inside the script, never cached across requests.
+
+   **Reads:**
+
+   * ``listMessages(scope)`` and ``searchMessages``: per folder of the hierarchy a
+     DASL ``Restrict`` as in ``SPEC_OLK_MAILDISCOVER``; for an Actor scope with
+     categories on, the filter adds ``"urn:schemas-microsoft-com:office:office#Keywords"
+     LIKE '%Jarvis: X%'`` and every candidate is re-checked in the script by an
+     exact match of the split ``Categories`` entries (``LIKE`` wildcards in ``X``
+     match only themselves). For ``@Inbox`` the script excludes mails that carry a
+     ``Jarvis:`` category. Mails deeper than the direct children are reached only in
+     categories mode.
+   * ``getThread`` and the resolution of a Message-ID use the same hierarchy plus
+     Sent Items. The ``EntryID`` resolution of ``SPEC_OLK_MAILDISCOVER`` AC-2 is
+     unchanged.
+   * ``listScopes``: ``@Inbox``, ``@Sent`` and the union of the direct child folder
+     names (folders on) and the ``Jarvis:`` category names of ``store.Categories``
+     (categories on), each once.
+   * ``getScopeStatus(names)``: one pass per folder of the hierarchy (folders on and
+     categories off: only the direct children, as today). Per folder one
+     ``Restrict`` (``[UnRead] = true OR [FlagStatus] >= 2``, narrowed with the
+     Keywords ``LIKE`` over the requested names when categories are on); each
+     returned mail is assigned its derived scope, keyed by ``EntryID`` so it counts
+     once, and only mails whose derived scope is a requested name are counted. The
+     flag lookup and the 50 000 ms budget of ``SPEC_OLK_ACTORMAIL`` apply to the whole
+     pass; at the budget the unread state of the finished folders is returned and
+     the rest is ``checked: false``. The result records the requested names for
+     ``SPEC_OLK_SCOPESYNC``; nothing else is stored and nothing is written.
+
+   **Writes** (all with the S/MIME pre-check and the Sent Items refusal of
+   ``SPEC_OLK_MAILWRITE``):
+
+   .. list-table::
+      :header-rows: 1
+
+      * - Mode
+        - ``assignScope(ref, X)``
+        - ``ensureScope(X)``
+      * - folders only
+        - as ``SPEC_OLK_MAILWRITE``
+        - as ``SPEC_OLK_MAILWRITE``
+      * - categories only
+        - ``notFound`` when ``Jarvis: X`` is not in ``store.Categories``; else open
+          a fresh item, set ``Categories`` to the other entries plus ``Jarvis: X``
+          (other ``Jarvis:`` entries removed), ``Save()``, ``Close(olDiscard)``,
+          read back; no move, ``ref`` unchanged
+        - ``Categories.Add`` when missing; ``exists`` and ``created`` of the category
+      * - both
+        - ``notFound`` when the category or the folder is missing; set the category
+          as above, then ``Move`` as ``SPEC_OLK_MAILWRITE`` with its retry; a failed
+          move rejects with ``unavailable`` and leaves the category
+        - folder and category; ``exists`` when both existed, ``created`` when either was created
+
+   A name with a comma or a semicolon is refused with ``unsupported`` by
+   ``ensureScope`` and ``assignScope`` when categories are on.
+
+   **Errors and logging:** as ``SPEC_OLK_MAILREAD``. Debug lines carry operation,
+   mode, counts and elapsed time, never a subject, address, scope name or category
+   name.
+
+   **Acceptance Criteria:**
+
+   * AC-1: With ``useFolders`` ``true`` and ``useCategories`` ``false``, no script
+     reads ``Categories`` or ``store.Categories`` and every operation gives the result
+     it gave before this Change.
+   * AC-2: Both settings ``false`` resolves to folders only, logs one warning and
+     shows one warning message per activation; no setting is changed.
+   * AC-3: A change of a setting applies to the next operation without
+     ``registerProvider`` being called again.
+   * AC-4: With categories on, a mail below a folder two levels under the Inbox that
+     carries ``Jarvis: X`` is returned by ``listMessages`` and ``searchMessages`` for
+     ``X``, has the scope ``X`` and is counted by ``getScopeStatus``; a mail with no
+     ``Jarvis:`` category in the same folder has the scope ``@Inbox``; nothing in
+     Drafts, Deleted Items or Junk is read.
+   * AC-5: A scope name with ``%`` or ``_`` matches only mails whose category equals
+     it; no name reaches the script text.
+   * AC-6: ``assignScope`` in categories-only mode leaves the folder, the unread
+     state, the flag and every non-``Jarvis:`` category of the mail unchanged, and
+     replaces another ``Jarvis:`` category; in both mode it ends with the category
+     set and the mail in the folder, and a repeated call changes nothing.
+   * AC-7: ``ensureScope`` creates a missing ``Jarvis: X`` with no colour, never
+     edits an existing category of any name, and reports ``exists`` and ``created``
+     as in ``REQ_OLK_SCOPEMODE`` AC-9.
+   * AC-8: The provider contains no call that deletes a category, a folder or a
+     mail, and no call that renames or recolours an existing category.
+   * AC-9: With 600 folders below the Inbox, the hierarchy walk stops at 500 and
+     logs once; the call does not fail.
+
+
+.. spec:: Outlook Mail Scope Background Sync
+   :id: SPEC_OLK_SCOPESYNC
+   :status: implemented
+   :details: REQ_OLK_SCOPESYNC
+   :links: SPEC_OLK_SCOPEMODE; SPEC_OLK_WORKER; SPEC_OLK_MAILWRITE; SPEC_OLK_SETTINGS
+
+   **Description:**
+   ``packages/pim-outlook-com/src/OutlookScopeSync.ts`` keeps the mail of the
+   known Actors in line with the scope mapping. It lives in the provider package;
+   PIM and the Actors neither start it nor know it (``REQ_OLK_SCOPESYNC`` AC-10).
+
+   **State:** ``names: Set<string>`` (set by each ``getScopeStatus`` call, replaced
+   not merged), ``dirty: boolean``, ``running: boolean``, ``lastPassAt``,
+   ``skip: Set<string>`` (EntryIDs that failed in the current pass). Constants:
+   ``CHUNK_MAX_CHANGES = 10``, ``CHUNK_MAX_MS = 5000``, ``PASS_INTERVAL_MS = 600000``,
+   ``PAUSE_BETWEEN_CHUNKS_MS = 1000``.
+
+   **Triggers:** ``dirty`` is set when ``names`` changes, when the extension sees a
+   change of ``jarvis.outlook.enabled`` or ``jarvis.outlook.scope`` and on
+   ``registerProvider``. A scheduler checks every 30 seconds: when ``names`` is not
+   empty, ``useCategories`` and ``jarvis.outlook.enabled`` are on, no pass is running
+   and (``dirty`` or ``now - lastPassAt >= PASS_INTERVAL_MS``), it starts a pass and
+   clears ``dirty``. A stopped provider stops the scheduler.
+
+   **Pass:** repeat until a step reports no work, ``dirty`` is set again, the mode
+   turned off or a step fails:
+
+   1. Read ``ScopeMode``; if ``useCategories`` is off, end.
+   2. Send one worker request ``scopeSyncStep`` with ``{ names, folders, skip }``
+      (attach only, ``background: true``; the 30 000 ms limit applies; the worker
+      is shared, so a queued tool call runs between two steps). The script
+      searches for work and makes up to ``CHUNK_MAX_CHANGES`` changes in at most
+      ``CHUNK_MAX_MS``, then returns ``{ changed, failed: [EntryID], more: boolean }``.
+   3. Add ``failed`` to ``skip``; wait ``PAUSE_BETWEEN_CHUNKS_MS``; when ``dirty``
+      became true, end the pass without a further step; the next pass starts under the
+      new settings.
+
+   **Work queries in the script** (per name ``X``, no state kept between steps; the
+   work that is left is found again by restriction, so there is no cursor):
+
+   * Label: ``Restrict`` the direct child folder ``X`` of the Inbox for mails
+     without the Keywords entry ``Jarvis: X`` (``NOT (... LIKE ...)`` then an exact
+     re-check); skip a mail that already carries another ``Jarvis:`` category and
+     is therefore moved by the file rule below, and skip any mail with two or more
+     ``Jarvis:`` categories. Change: add ``Jarvis: X`` as in ``SPEC_OLK_SCOPEMODE``
+     (``Save()``, ``Close(olDiscard)``).
+   * File (only when ``folders`` is on): ``Restrict`` the Inbox itself and the other
+     direct child folders for mails whose only ``Jarvis:`` category is ``Jarvis: X``;
+     create the folder ``X`` when it does not exist (once per pass), then
+     ``Move``. The mail's category is already set, so category-first holds.
+   * Before each change the script re-reads the item, checks the message class
+     (``IPM.Note*``; ``IPM.Note.SMIME*`` is skipped without opening it) and keeps
+     ``UnRead``, flag and all other properties.
+   * The script never calls ``Delete``, ``Send`` or ``Categories.Remove`` and never
+     touches an item outside the Inbox hierarchy.
+
+   **Finish:** a step with ``more: false`` ends the pass; the provider sets
+   ``lastPassAt`` and writes one Info line with the counts of labelled, moved,
+   skipped and failed mails. A ``timeout`` or ``unavailable`` ends the pass with one
+   Warning line and no message to the User; ``lastPassAt`` is not set, so the next
+   scheduler tick tries again after the dirty rule or the interval.
+
+   **Acceptance Criteria:**
+
+   * AC-1: With ``useCategories`` off, no ``scopeSyncStep`` is sent and no timer
+     keeps the provider busy; with no known names the sync is idle.
+   * AC-2: A pass on 25 unlabelled mails in folder ``X`` sends three steps (10, 10,
+     5 changes), each ending within 5 seconds, and a fourth pass finds no work and
+     changes nothing.
+   * AC-3: A change of a scope setting during a pass stops it after the running step
+     and starts a pass with the new settings; no step after the change uses the old
+     settings.
+   * AC-4: A mail with ``Jarvis: A`` lying in folder ``B`` ends in folder ``A`` with
+     ``Jarvis: A`` when both modes are on, and stays in ``B`` when only categories are
+     on; its unread state and flag are unchanged.
+   * AC-5: A mail with two ``Jarvis:`` categories, a mail in Sent Items and a mail
+     deeper than the direct children are never moved or relabelled.
+   * AC-6: A failing mail is skipped for the rest of the pass and does not stop the
+     pass; the Info line counts it.
+   * AC-7: A ``timeout`` of a step ends the pass with one warning; the next tick
+     starts again.

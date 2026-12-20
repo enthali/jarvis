@@ -17,7 +17,7 @@ not pass records.
 * **Documentation and convention review (no live Extension Development Host
   required):** :doc:`ac_actor_skills`.
 * **Windows with Outlook Classic:** :doc:`ac_actor_mail`, :doc:`ac_pim_mailread`, :doc:`ac_pim_mailattachment`,
-  :doc:`ac_pim_maildiscover`, :doc:`ac_pim_smimeunlock`, :doc:`ac_pim_mailwrite` and :doc:`ac_outlookcategories`. The mail indicator procedure also uses the
+  :doc:`ac_pim_maildiscover`, :doc:`ac_pim_smimeunlock`, :doc:`ac_pim_mailwrite`, :doc:`ac_pim_mailscope` and :doc:`ac_outlookcategories`. The mail indicator procedure also uses the
   Windows-only Recorder.
 * **Windows or Linux with PowerShell in the extension host environment:**
   :doc:`ac_heartbeat` and :doc:`ac_heartbeat_pause`. The full Heartbeat
