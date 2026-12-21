@@ -1,6 +1,6 @@
 # Change Contract: kanban-pinned-horizontal-scrollbar
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -33,8 +33,8 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew2 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew2 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -53,7 +53,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | n/a (CSS-only layout fix; DOC_KANBAN already includes REQ_KAN_RENDERER and swept guides/READMEs remain accurate) |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 2b0eef54 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 4ffcfc7f |
 
 ## Records
 
@@ -101,6 +101,7 @@ Impact query: `get_need_links.py SPEC_KAN_RENDERER --flat` and `get_need_links.p
 | Quality | `npm run lint`, `python scripts/check_contract_needs.py --contract docs/changes/kanban-pinned-horizontal-scrollbar.md --base ef0dffc9`, and fresh strict Sphinx HTML/per-ID build passed. Full Vitest evidence is from Tester; no product or test changes since that run. | pass | c91d0f55 |
 | Quality | Headless Chromium walkthrough of the real bundled renderer and panel CSS with a six-column, 60-card fixture. Standard, field-lane and label-lane modes: the scroll area ended at the 357 px viewport bottom with zero outer overflow; horizontal scroll moved 80 px in all modes; vertical scroll moved 80 px within the column or lanes area as specified. | pass (partial: browser geometry; VS Code host and manual scrollbar interaction not run) | c91d0f55 |
 | Quality | `python -m sphinx -q -W --keep-going -a -E -b html -D needs_build_json_per_id=1` from `docs` to a clean output directory. Both recorded Impact queries and their roots match all 31 changed/unchanged Needs, with no duplicates or omissions. MECE used same-document scope and Trace used both directions at depth 1 on those Needs and the two explicitly named manual entries (107 distinct objects across peer sets and neighborhoods). No structural findings or unresolved edges reported. No structured coverage data; the guide and lane journey have no same-document peers. The renderer owns sizing; lanes own grouping; opening and refresh reuse the renderer; board data and tool obligations stay unchanged. | pass — architecture scope; not evidence of live validation | da55ce21 |
+| Project Manager | Zero overlap with K152+K155; squash-merge `feature/kanban-pinned-horizontal-scrollbar` into `development` (`4ffcfc7f`), `contract_stats.py` (`.syspilot/stats/kanban-pinned-horizontal-scrollbar-stat.md`), push `origin/development`, detach `Crew2` onto `development`, release locks | Pass | 4ffcfc7f |
 
 ### Findings & Final Approval
 
