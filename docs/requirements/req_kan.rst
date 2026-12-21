@@ -86,6 +86,11 @@ Kanban Requirements
      status field options when specified.
    * AC-7: The renderer SHALL use VS Code theme colors and be visually
      consistent with the existing webviews.
+   * AC-8: (``kanban-pinned-horizontal-scrollbar`` CR) The board SHALL fit the
+     height of its view, with or without lanes, so that no scrollbar of the
+     whole view appears: when the columns are wider than the view, the horizontal
+     scrollbar SHALL stay at the bottom edge of the view, and a column or lane
+     area taller than the remaining height SHALL scroll within itself.
 
 
 .. req:: Convention-Based Board Discovery

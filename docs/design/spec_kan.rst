@@ -242,6 +242,23 @@ Kanban Design Specifications
    * Grouping the filtered cards into lanes is specified by ``SPEC_KAN_LANES``; the
      text filter is applied first.
 
+   **Layout** (``kanban-pinned-horizontal-scrollbar`` CR): the page is a column
+   of fixed height, so the view never scrolls as a whole and the scrollbars belong
+   to the board areas:
+
+   * ``html`` and ``body`` fill the view; ``#kanban-root`` (``src/kanbanPanel.ts``)
+     is a flex column with ``height: 100%`` and ``overflow: hidden``.
+   * The header (title, filter, selector) keeps its natural height. The area below
+     it (the columns container, or the lanes container with lanes) takes the rest
+     with ``flex: 1``, ``min-height: 0`` and ``box-sizing: border-box``; it has no
+     height computed from a fixed header height (the former
+     ``calc(100% - 50px)``).
+   * Columns container: ``overflow-x: auto`` and ``overflow-y: hidden``; each
+     column scrolls vertically on its own, so the horizontal scrollbar lies at the
+     bottom edge of the area.
+   * Lanes container: ``overflow: auto``; the lanes scroll vertically and horizontally
+     as one grid, with the status header row.
+
    **File watching:**
 
    * The extension registers a ``vscode.workspace.onDidSaveTextDocument``
@@ -268,6 +285,11 @@ Kanban Design Specifications
    * AC-7: Notes field is truncated to max 30 characters in card display,
      with "…" appended if longer. Full text shown as native browser tooltip
      (HTML ``title`` attribute). Underlying data is not modified.
+   * AC-8: (``kanban-pinned-horizontal-scrollbar`` CR) The page has no vertical
+     scrollbar of its own, in the standard and the lanes layout. With columns wider
+     than the view, the horizontal scrollbar is at the bottom edge of the view and
+     a column taller than the view scrolls inside itself; in the lanes layout the
+     lanes area scrolls and the page does not.
 
 
 .. spec:: Convention-Based Board Discovery
