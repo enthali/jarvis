@@ -312,7 +312,8 @@ Outlook Requirements
      unlocked it, that is, an Outlook window currently shows it, both SHALL read it
      like any other mail. No read operation SHALL trigger a PIN or unlock dialog,
      and a read that fails on a mail believed to be unlocked SHALL end as
-     ``needsUserInteraction``.
+     ``needsUserInteraction``. The recognition of the shown mail SHALL NOT depend
+     on one identifier alone (AC-16).
    * AC-7: Senders and recipients SHALL be resolved to a display name and an
      SMTP address, including Exchange-internal addresses; timestamps SHALL be
      ISO-8601 with the local offset; a completed follow-up flag SHALL be
@@ -354,6 +355,13 @@ Outlook Requirements
      appointment, read without adding the meeting to the calendar and without
      changing the unread state (``REQ_PIM_MAILPROVIDER`` AC-11); an appointment
      that Outlook does not return gives ``null`` fields.
+   * AC-16: A certificate-protected mail that an Outlook window shows SHALL be
+     recognized as unlocked when its ``EntryID`` or its ``PR_INTERNET_MESSAGE_ID``
+     equals that of the item in that window, so that a mail the User has unlocked by ``reveal`` with
+     ``unlock`` and the PIN reads in ``getMessage``, ``searchMessages`` and
+     ``listMessages`` instead of staying ``needsUserInteraction``. A mail that no
+     window shows, and a mail with neither identifier, SHALL stay locked
+     (``needsUserInteraction``).
 
 
 .. req:: Outlook COM Persistent Worker
@@ -619,6 +627,10 @@ Outlook Requirements
      rules of ``REQ_ACTOR_MAIL`` AC-17, and SHALL change nothing.
    * AC-11: Every category name and scope name SHALL reach the script as data and
      SHALL NOT be concatenated into the script text (``REQ_OLK_MAILREAD`` AC-10).
+   * AC-12: With ``useFolders`` ``true``, ``listMessages`` (every filter) and
+     ``searchMessages`` with the scope ``@Inbox`` SHALL NOT return a mail that lies
+     in a direct child folder of the Inbox, with or without a ``<prefix>``
+     category; the scope of every returned mail SHALL be ``@Inbox``.
 
 
 .. req:: Outlook Mail Scope Background Sync

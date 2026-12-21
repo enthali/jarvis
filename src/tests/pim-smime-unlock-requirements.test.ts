@@ -283,6 +283,110 @@ $null = NewWorld @((Win $a), (Win $nonmail)) $false
     }, 90000);
 });
 
+describe.skipIf(!win)('REQ_OLK_MAILREAD AC-6 (K160): the unlock probe matches a window item by EntryID or Message-ID only', () => {
+    it('matches by Message-ID when EntryID differs, and a mail with neither identifier stays locked', async () => {
+        const listScript = await body(() => facet().listMessages({ limit: 5 }));
+        const helpers = listScript.slice(0, listScript.indexOf('$limit = [int]$in.limit'));
+        const lines = runPs(`${FAKES}
+${helpers}
+function WithMid($item, $mid) {
+    $pa = [pscustomobject]@{}
+    $pa | Add-Member -MemberType ScriptMethod -Name GetProperty -Value ([scriptblock]::Create('param($p) ''' + $mid + ''''))
+    $item.PropertyAccessor = $pa
+    $item
+}
+$winItem = WithMid (NewItem @{ EntryID = 'WIN-NEW'; MessageClass = 'IPM.Note.SMIME'; Subject = 'one'; Body = 'text' }) '<m1@x>'
+$sameMid = WithMid (NewItem @{ EntryID = 'OLD'; MessageClass = 'IPM.Note.SMIME'; Subject = 'other'; Body = 'by mid' }) '<m1@x>'
+$otherMid = WithMid (NewItem @{ EntryID = 'OTHER'; MessageClass = 'IPM.Note.SMIME'; Subject = 'one'; Body = 'same key, other ids' }) '<m2@x>'
+$noIds = NewItem @{ EntryID = ''; MessageClass = 'IPM.Note.SMIME'; Subject = 'one'; Body = 'by key' }
+$noIdsOther = NewItem @{ EntryID = ''; MessageClass = 'IPM.Note.SMIME'; Subject = 'different'; Body = 'no match' }
+$store = NewWorld @((Win $winItem)) $false
+foreach ($it in $sameMid, $otherMid, $noIds, $noIdsOther) { ([string]$it.Subject) + '/' + ([string]$it.EntryID) + '=' + (Summary $it $store $false).status }`);
+        expect(lines).toEqual([
+            'other/OLD=ok',
+            'one/OTHER=needsUserInteraction',
+            'one/=needsUserInteraction',
+            'different/=needsUserInteraction',
+        ]);
+    }, 90000);
+
+    it('matches by EntryID even when Message-ID differs, and survives throwing PropertyAccessor; the subject and time never match', async () => {
+        const listScript = await body(() => facet().listMessages({ limit: 5 }));
+        const helpers = listScript.slice(0, listScript.indexOf('$limit = [int]$in.limit'));
+        const lines = runPs(`${FAKES}
+${helpers}
+function WithMid($item, $mid) {
+    $pa = [pscustomobject]@{}
+    $pa | Add-Member -MemberType ScriptMethod -Name GetProperty -Value ([scriptblock]::Create('param($p) ''' + $mid + ''''))
+    $item.PropertyAccessor = $pa
+    $item
+}
+function WithThrowPa($item) {
+    $pa = [pscustomobject]@{}
+    $pa | Add-Member -MemberType ScriptMethod -Name GetProperty -Value { throw 'no prop' }
+    $item.PropertyAccessor = $pa
+    $item
+}
+$winItem = WithMid (NewItem @{ EntryID = 'WIN-1'; MessageClass = 'IPM.Note.SMIME'; Subject = 's'; ReceivedTime = [datetime]'2026-01-01T10:00:00'; Body = 't' }) '<win@x>'
+$winThrow = WithThrowPa (NewItem @{ EntryID = ''; MessageClass = 'IPM.Note.SMIME'; Subject = 'throwwin'; ReceivedTime = [datetime]'2026-01-01T11:00:00'; Body = 't' })
+$sameEidOtherMid = WithMid (NewItem @{ EntryID = 'WIN-1'; MessageClass = 'IPM.Note.SMIME'; Subject = 'x'; ReceivedTime = [datetime]'2026-01-01T12:00:00'; Body = 'by eid' }) '<other@x>'
+$candThrowPa = WithThrowPa (NewItem @{ EntryID = 'WIN-1'; MessageClass = 'IPM.Note.SMIME'; Subject = 'x'; ReceivedTime = [datetime]'2026-01-01T12:00:00'; Body = 'by eid throw' })
+$candMatchesThrowWin = WithThrowPa (NewItem @{ EntryID = ''; MessageClass = 'IPM.Note.SMIME'; Subject = 'throwwin'; ReceivedTime = [datetime]'2026-01-01T11:00:00'; Body = 'by key throw' })
+$diffTime = NewItem @{ EntryID = ''; MessageClass = 'IPM.Note.SMIME'; Subject = 's'; ReceivedTime = [datetime]'2026-01-01T10:05:00'; Body = 'wrong time' }
+$badBody = WithMid (NewItem @{ EntryID = 'WIN-BAD'; MessageClass = 'IPM.Note.SMIME'; Subject = 'bad'; Body = '' }) '<bad@x>'
+$badBody | Add-Member -MemberType ScriptProperty -Name Body -Value { throw 'still locked' } -Force
+$store = NewWorld @((Win $winItem), (Win $winThrow), (Win $badBody)) $false
+foreach ($it in $sameEidOtherMid, $candThrowPa, $candMatchesThrowWin, $diffTime, $badBody) {
+    ([string]$it.Subject) + '/' + ([string]$it.EntryID) + '=' + (Summary $it $store $false).status
+}`);
+        expect(lines).toEqual([
+            'x/WIN-1=ok',
+            'x/WIN-1=ok',
+            'throwwin/=needsUserInteraction',
+            's/=needsUserInteraction',
+            'bad/WIN-BAD=needsUserInteraction',
+        ]);
+    }, 90000);
+});
+describe.skipIf(!win)('REQ_OLK_SCOPEMODE (K159): with folders on, @Inbox skips the direct child folders of the Inbox in list and search', () => {
+    const hierarchy = `
+function Fld($id, $name, $subs) { [pscustomobject]@{ EntryID = $id; Name = $name; DefaultItemType = 0; Folders = @($subs) } }
+$store = NewWorld @() $false
+$store.Inbox.Folders = @((Fld 'A' 'Alpha' @((Fld 'A1' 'Deep' @()))), (Fld 'B' 'Beta' @()))
+function Names($scope, $useFld) { ((HierarchyFor $store $scope $useFld) | ForEach-Object { $_.Name }) -join ',' }
+'INBOX_ON=' + (Names '@Inbox' $true)
+'INBOX_OFF=' + (Names '@Inbox' $false)
+'ACTOR_ON=' + (Names 'Alpha' $true)`;
+
+    it.each([
+        ['list', () => facet().listMessages({ limit: 5 }), '$limit = [int]$in.limit'],
+        ['search', () => facet().searchMessages({ query: 'x', limit: 5 }), '$cand = @()'],
+    ])('%s: HierarchyFor drops the direct children but keeps deeper folders, and only with folders on', async (_n, call, cut) => {
+        const script = await body(call);
+        expect(script).toContain('HierarchyFor $store $in.scope $useFld');
+        const helpers = script.slice(0, script.indexOf(cut));
+        const lines = runPs(`${FAKES}\n${helpers}\n${hierarchy}`);
+        expect(lines).toEqual(['INBOX_ON=Inbox,Deep', 'INBOX_OFF=Inbox,Beta,Alpha,Deep', 'ACTOR_ON=Inbox,Beta,Alpha,Deep']);
+    }, 90000);
+
+    it('list uses $listFolders (from HierarchyFor) for all three filter paths and skips only direct children in a 3-level tree', async () => {
+        const listScript = await body(() => facet().listMessages({ limit: 5 }));
+        expect(listScript).toContain('$listFolders = @(HierarchyFor $store $in.scope $useFld)');
+        expect(listScript).toContain('foreach ($folder in $listFolders)');
+        expect(listScript).toContain('if ($in.openFlag)');
+        expect(listScript).toContain('if ($in.unread)');
+
+        const helpers = listScript.slice(0, listScript.indexOf('$limit = [int]$in.limit'));
+        const lines = runPs(`${FAKES}
+${helpers}
+function Fld($id, $name, $subs) { [pscustomobject]@{ EntryID = $id; Name = $name; DefaultItemType = 0; Folders = @($subs) } }
+$store = NewWorld @() $false
+$store.Inbox.Folders = @((Fld 'A' 'Alpha' @((Fld 'A1' 'Deep' @((Fld 'A1a' 'Deeper' @()))))), (Fld 'B' 'Beta' @()))
+'INBOX_ON=' + (((HierarchyFor $store '@Inbox' $true) | ForEach-Object { $_.Name }) -join ',')
+'INBOX_OFF=' + (((HierarchyFor $store '@Inbox' $false) | ForEach-Object { $_.Name }) -join ',')`);
+        expect(lines).toEqual(['INBOX_ON=Inbox,Deep,Deeper', 'INBOX_OFF=Inbox,Beta,Alpha,Deep,Deeper']);
+    }, 90000);
+});
 describe.skipIf(!win)('REQ_OLK_MAILREAD AC-6: list summaries of locked and unlocked S/MIME mail', () => {
     it('a locked mail lists as needsUserInteraction with an empty preview and is not read; an unlocked one lists like any other', async () => {
         const listScript = await body(() => facet().listMessages({ limit: 5 }));
@@ -302,7 +406,7 @@ foreach ($it in $locked, $unl, $noid) {
         expect(lines).toEqual([
             'LOCKED|needsUserInteraction||e:',
             'UNL|ok|decrypted preview|e:',
-            '|needsUserInteraction||s:',
+            '|needsUserInteraction||s:',    // K160: no EntryID and no Message-ID stays locked
             'LOG=',
         ]);
     }, 90000);

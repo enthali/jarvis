@@ -527,12 +527,25 @@ Outlook Design Specifications
      with an empty preview in lists and ``PimError('needsUserInteraction')`` in
      ``getMessage``.
    * Unlock probe (``UnlockedIds``): once per call and before any item is read, the
-     script collects ``CurrentItem.EntryID`` of every open Outlook window
-     (``Application.Inspectors``, a failing window skipped). An ``IPM.Note.SMIME*``
-     item whose ``EntryID`` is in that set counts as unlocked, because Outlook
-     decrypts a mail only for a User who has opened it, and is read like any other
-     item; a read that then throws or finds no text ends as
-     ``needsUserInteraction``. The probe never calls ``Display``, ``GetInspector``
+     script collects, for every open Outlook window (``Application.Inspectors``, a
+     failing window or property skipped), two signals of ``CurrentItem``: the
+     ``EntryID`` and the ``PR_INTERNET_MESSAGE_ID`` (``PropertyAccessor``). An
+     ``IPM.Note.SMIME*`` item counts as unlocked when its non-empty ``EntryID`` or
+     non-empty Message-ID is in the set, because Outlook decrypts a mail only for a
+     User who has opened it, and a window item can differ from the listed item in
+     one of the two (empty or changed after decryption). An item with neither
+     identifier stays ``needsUserInteraction``: its only reference (``s:``) is
+     rejected by ``getMessage`` before the probe, so no read could use a match, and
+     there is no key (subject and time are not unique) that is safe to compare. An
+     unlocked item is read like any other item; a read that then throws or finds no text
+     ends as ``needsUserInteraction``, so a wrong match never exposes ciphertext.
+     **Live check (open, K160):** the Developer reproduces on ``hw-outlook-com``
+     (``jarvis_acquireResource`` only for that run) a mail after ``reveal`` with
+     ``unlock`` and the PIN, records which of the two signals of the window item
+     equals the listed item and the ``MessageClass`` after unlocking, and amends the
+     signal set when none matches; without a mail certificate the gap is recorded
+     in the Contract and the matching is proven by tests on a fake worker. Closing
+     the window locks the mail again. The probe never calls ``Display``, ``GetInspector``
      or any member that decrypts on the candidate item. Live check (open): that
      reading ``Body`` of a window-shown item raises no dialog, and whether a
      signed-only mail needs the probe at all; the Developer reports a difference.
@@ -566,7 +579,10 @@ Outlook Design Specifications
    * AC-3: ``getMessage`` leaves ``UnRead`` as before and writes no other
      property; an S/MIME mail that no window shows rejects with
      ``needsUserInteraction`` without being opened, one that a window shows returns
-     its plain-text ``body``.
+     its plain-text ``body``, also when the window item differs from the listed one in
+     ``EntryID`` (empty or other) and matches by Message-ID; an S/MIME mail with
+     neither identifier rejects with ``needsUserInteraction`` even when a window
+     shows a mail of the same subject and time.
    * AC-4: A Message-ID containing a single quote is found, and no input value
      appears in the script text.
    * AC-5: With ``background: true`` and no running Outlook every operation
@@ -1249,8 +1265,12 @@ Outlook Design Specifications
      script by an exact match of the split ``Categories`` entries (``LIKE``
      wildcards in ``X`` or ``CATEGORY_PREFIX`` match only themselves). For
      ``@Inbox`` the script excludes mails that carry a ``CATEGORY_PREFIX``
-     category. Mails deeper than the direct children are reached only in
-     categories mode.
+     category and, with folders on, does not read the direct child folders of the
+     Inbox at all (``InboxHierarchy().direct``): an uncategorized mail there has
+     the derived scope of its folder, never ``@Inbox``. This holds for ``listMessages``
+     (open-flag, unread and unfiltered paths alike) and for ``searchMessages``; mails in
+     deeper folders without a category keep the scope ``@Inbox``. Mails deeper than
+     the direct children are reached only in categories mode.
    * ``getThread`` and the resolution of a Message-ID use the same hierarchy plus
      Sent Items. The ``EntryID`` resolution of ``SPEC_OLK_MAILDISCOVER`` AC-2 is
      unchanged.
@@ -1326,6 +1346,12 @@ Outlook Design Specifications
      mail, and no call that renames or recolours an existing category.
    * AC-9: With 600 folders below the Inbox, the hierarchy walk stops at 500 and
      logs once; the call does not fail.
+   * AC-10: With both settings on, an uncategorized mail in a direct child folder
+     of the Inbox is not returned by ``listMessages`` or ``searchMessages`` with the
+     scope ``@Inbox`` (open-flag, unread and unfiltered), but is by the scope of its
+     folder; an uncategorized mail in a deeper folder and a mail in the Inbox itself
+     are returned for ``@Inbox``; with folders off, direct child folders are read
+     for ``@Inbox`` as before.
 
 
 .. spec:: Outlook Mail Scope Background Sync

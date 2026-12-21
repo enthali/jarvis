@@ -363,7 +363,8 @@ describe('REQ_OLK_MAILREAD: process contract of the Outlook facet', () => {
         const script = ps()[0][1][2];
         const probe = script.slice(script.indexOf('function IsUnlocked'), script.indexOf('function IsMailClass'));
         expect(probe).toContain('$ol.Inspectors');
-        expect(probe).toContain('CurrentItem.EntryID');
+        expect(probe).toContain('$c.EntryID');
+        expect(probe).toContain('$c.PropertyAccessor.GetProperty($MSGID)');
         expect(probe).not.toMatch(/\.(Display|GetInspector|Open|Body|Close)\b/);
         // a locked mail is never read; an unlocked one that fails or has no text ends as locked
         const wrapper = script.slice(script.indexOf('function Summary('), script.indexOf('function SummaryOf'));

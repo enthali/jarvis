@@ -56,4 +56,6 @@ order.
       unread.
 
    **Observe** in step 4 that the PIN is typed only into Outlook; Jarvis, the
-   Actor chat and the tool log never contain it.
+   Actor chat and the tool log never contain it. In step 2, note whether the
+   unlocked ``P`` matches the listed item by ``EntryID``
+   or ``PR_INTERNET_MESSAGE_ID`` (``REQ_OLK_MAILREAD`` AC-16) and whether its ``MessageClass`` changes after entering the PIN.

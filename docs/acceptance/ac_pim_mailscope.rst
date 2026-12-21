@@ -28,7 +28,11 @@ Use test mails only.
       ``* Test1`` exists in the Outlook category list.
    2. **When** I set ``useCategories`` to ``true`` and wait up to 2 minutes
       **Then** A1 carries the category ``* Test1`` and stays in ``Test1``; A2
-      to A5 are unchanged; the category ``Private`` on A4 is unchanged.
+      to A5 are unchanged; the category ``Private`` on A4 is unchanged. Listing
+      (open-flag, unread or unfiltered) or searching scope ``@Inbox`` never
+      returns A1 from direct child folder ``Test1`` (even without a category),
+      while A2, A4, A5 and uncategorized mail in ``Archive/Old`` remain visible
+      in ``@Inbox`` (``REQ_OLK_SCOPEMODE`` AC-12).
    3. **When** I add the category ``* Test1`` to A3 (in ``Archive/Old``) by
       hand and ask ``Test1`` to list its unread mail
       **Then** it lists A1 and A3, and A3 reports the scope ``Test1``; after the

@@ -36,17 +36,27 @@ $MSGID = 'http://schemas.microsoft.com/mapi/proptag/0x1035001F'
 function Key($it) { if ($it.EntryID) { [string]$it.EntryID } else { [string]$it.Subject + "|" + (Iso $it.ReceivedTime) } }    # S/MIME items can have an empty EntryID
 # SPEC_OLK_MAILREAD unlock probe: a protected mail that an Outlook window shows is unlocked. The windows are listed once per call and only
 # on the first protected mail; the probe never displays or opens the candidate.
-$unlockCache = @{ ready = $false; ids = @{} }
+$unlockCache = @{ ready = $false; ids = @{}; mids = @{} }
 function IsProtectedClass($it) { $c = [string]$it.MessageClass; $c -like 'IPM.Note.SMIME*' -or $c -like 'IPM.Note.Secure*' }
+# A window item can differ from the listed one in EntryID (empty or changed after decryption) or Message-ID, so both are kept; a mail with neither stays locked
 function IsUnlocked($it) {
     $id = ''
     try { $id = [string]$it.EntryID } catch { }
-    if (-not $id) { return $false }
+    $mid = ''
+    try { $mid = [string]$it.PropertyAccessor.GetProperty($MSGID) } catch { }
     if (-not $unlockCache.ready) {
         $unlockCache.ready = $true
-        try { foreach ($w in @($ol.Inspectors)) { try { $e = [string]$w.CurrentItem.EntryID; if ($e) { $unlockCache.ids[$e] = $true } } catch { } } } catch { }
+        try {
+            foreach ($w in @($ol.Inspectors)) {
+                try {
+                    $c = $w.CurrentItem
+                    try { $e = [string]$c.EntryID; if ($e) { $unlockCache.ids[$e] = $true } } catch { }
+                    try { $m = [string]$c.PropertyAccessor.GetProperty($MSGID); if ($m) { $unlockCache.mids[$m] = $true } } catch { }
+                } catch { }
+            }
+        } catch { }
     }
-    $unlockCache.ids.ContainsKey($id)
+    return (($id -ne '') -and $unlockCache.ids.ContainsKey($id)) -or (($mid -ne '') -and $unlockCache.mids.ContainsKey($mid))
 }
 # Mail and meeting invitations or cancellations (SPEC_OLK_MAILREAD); meeting responses and reports stay out
 function IsMailClass($c) { $c = [string]$c; ($c -like 'IPM.Note*') -or ($c -like 'IPM.Schedule.Meeting.Request*') -or ($c -like 'IPM.Schedule.Meeting.Canceled*') }
@@ -89,6 +99,12 @@ function ScopeSet($store) {
     $sent = SentOf $store
     if ($sent) { $all += $sent }
     return $all
+}
+# SPEC_OLK_SCOPEMODE: with folders on, @Inbox never reads the direct child folders of the Inbox; their uncategorized mail has the scope of its folder
+function HierarchyFor($store, $scope, $useFld) {
+    $h = InboxHierarchy $store
+    if ($scope -eq '@Inbox' -and $useFld) { return @($h.folders | Where-Object { -not $h.direct.ContainsKey([string]$_.EntryID) }) }
+    return @($h.folders)
 }
 function FoldersIn($store, $scope) {
     if ($scope -eq '@Sent') {
@@ -261,7 +277,7 @@ foreach ($store in @(Stores $in.account)) {
     $listFolders = @()
     if ($useCat) {
         if ($in.scope -eq '@Sent') { $listFolders = @(FoldersIn $store '@Sent') }
-        else { $listFolders = @((InboxHierarchy $store).folders) }
+        else { $listFolders = @(HierarchyFor $store $in.scope $useFld) }
     } else {
         if ($isActorScope) {
             $known = $false
@@ -395,7 +411,7 @@ foreach ($store in @(Stores $in.account)) {
     $isActorScope = [bool]($in.scope -and $in.scope -ne '@Inbox' -and $in.scope -ne '@Sent')
     $folders = if ($useCat) {
         if ($in.scope -eq '@Sent') { @(FoldersIn $store '@Sent') }
-        elseif ($in.scope) { @((InboxHierarchy $store).folders) }
+        elseif ($in.scope) { @(HierarchyFor $store $in.scope $useFld) }
         else { @(ScopeSet $store) }
     } elseif ($in.scope) { @(FoldersIn $store $in.scope) } else { @(ScopeSet $store) }
     $sentId = FolderId $store 'sent'
