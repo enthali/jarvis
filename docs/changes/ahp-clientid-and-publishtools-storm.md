@@ -1,9 +1,9 @@
 # Change Contract: ahp-clientid-and-publishtools-storm
 
-**Status:** open<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-21<br>
 **Assigned crew:** Crew1<br>
@@ -22,6 +22,7 @@
 | 2026-12-21 15:20 | Quality | Tester | Acceptance Testing is still open; handing over to Tester@Crew1 for Acceptance Testing (domain checks, adversarial walkthroughs, full Vitest suite gate) before Quality Review. |
 | 2026-12-21 15:24 | Tester | Quality | Acceptance Testing done @ 1880b7f2 (code da0de308): build, lint (0 warnings), `check_contract_needs.py` (exit 0), adversarial code/protocol walkthrough, and full Vitest gate (127/127 files, 2141 passed, 3 skipped; zero flakes). Live Agent Host 1.150.0 30 s idle test not run by Tester. Next: Quality Review. |
 | 2026-12-21 15:28 | Quality | Project Manager | Quality Review `proceed` (`USER REVIEW REQUIRED` for DDR-1). Active Quality-owned Goals checked (`User Documentation` `n/a`); MECE/Trace (3 Needs, 0 findings, 0 unresolved) and semantic review passed; `check_contract_needs.py` exit 0. Next: Integration & Closure. |
+| 2026-12-21 15:29 | Project Manager | — | Closed: squash `44b064df` on `development`, statistics recorded, pushed to `origin/development`. |
 
 ## Resources
 
@@ -47,7 +48,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | n/a: internal AHP transport change, no setting/command/user-visible behavior; guides searched, no hit |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 1880b7f2 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 44b064df |
 
 ## Records
 
