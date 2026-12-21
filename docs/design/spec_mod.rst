@@ -89,8 +89,10 @@ Modular Delivery Design Specifications
    ``jarvis.pim.calendar.visible``,
    ``jarvis.pim.tasks.autoSaveDelaySeconds``,
    ``jarvis.pim.tasks.visible``,
-   ``jarvis.pim.mail.quickSendUnreadText``, and
-   ``jarvis.pim.mail.quickSendFlaggedText``. It registers no entity
+   ``jarvis.pim.mail.quickSendUnreadText``,
+   ``jarvis.pim.mail.quickSendFlaggedText``,
+   ``jarvis.pim.tasks.quickSendUrgentText``, and
+   ``jarvis.pim.tasks.quickSendSoonText``. It registers no entity
    kind and no tree decorator.
 
    **Acceptance Criteria:**

@@ -17,8 +17,10 @@ Configuration Design Specifications
    ``jarvis.pim.calendar.visible``,
    ``jarvis.pim.tasks.autoSaveDelaySeconds``,
    ``jarvis.pim.tasks.visible``,
-   ``jarvis.pim.mail.quickSendUnreadText``, and
-   ``jarvis.pim.mail.quickSendFlaggedText``), recorder ("Jarvis Recorder"), MCP
+   ``jarvis.pim.mail.quickSendUnreadText``,
+   ``jarvis.pim.mail.quickSendFlaggedText``,
+   ``jarvis.pim.tasks.quickSendUrgentText``, and
+   ``jarvis.pim.tasks.quickSendSoonText``), recorder ("Jarvis Recorder"), MCP
    ("Jarvis MCP"), kanban ("Jarvis Kanban").
 
    .. code-block:: json

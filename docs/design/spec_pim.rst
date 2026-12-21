@@ -1963,6 +1963,50 @@ PIM Design Specifications
      ``api.sendMessage(actor.address || actor.name, 'Mail', text)``. Errors
      show a short message and are never retried.
 
+   **Inline task quick-send action (K166):**
+   Mirrors ``ActorMailQuickSend`` inside ``packages/pim`` only (no
+   ``packages/core`` changes; reuses ``api.tagActorContext`` from K161,
+   ``SPEC_ENG_ACTORCONTEXTTAG``). ``ActorTaskStatus`` exposes an optional
+   callback ``onStateChanged?: (states: ReadonlyMap<string, 'urgent' | 'soon'>)
+   => void`` invoked after ``_reconcile`` with the desired tier per Actor
+   (priority ``3`` → ``'urgent'``, priority ``1`` → ``'soon'``; completed
+   tasks, ``isComplete: true`` or ``status === 'completed'``, tasks without
+   ``dueDate``, and tasks due > 3 days ahead are excluded and never enter the
+   map). Sibling ``ActorTaskQuickSend``
+   (``packages/pim/src/ActorTaskQuickSend.ts``) consumes that map and manages
+   ``api.tagActorContext`` handles: ``'urgent'`` → ``taskUrgent``, ``'soon'`` →
+   ``taskSoon``, none → disposed. When Core lacks ``tagActorContext``, it logs
+   one ``warn`` line and skips tagging.
+
+   * Settings in ``packages/pim/package.json`` under ``"Jarvis PIM"``
+     (``scope: "resource"``, ``type: "string"``):
+     ``jarvis.pim.tasks.quickSendUrgentText`` (default
+     ``"please check overdue or due tasks"``) and
+     ``jarvis.pim.tasks.quickSendSoonText`` (default
+     ``"please check upcoming tasks"``).
+   * Commands & inline menus in ``packages/pim/package.json`` (both hidden from
+     ``commandPalette`` via ``"when": "false"``):
+     ``jarvis.sendActorTaskUrgent`` (``icon: "$(checklist)"``,
+     ``group: "inline@2"``,
+     ``when: "view == jarvisActors && viewItem =~ /^jarvisActor(:|$)/ && viewItem =~ /:taskUrgent(:|$)/"``)
+     and ``jarvis.sendActorTaskSoon`` (``icon: "$(checklist)"``,
+     ``group: "inline@2"``,
+     ``when: "view == jarvisActors && viewItem =~ /^jarvisActor(:|$)/ && viewItem =~ /:taskSoon(:|$)/"``).
+     Because ``tagActorContext`` emits colon-delimited sorted unique tags,
+     ``taskUrgent`` / ``taskSoon`` coexist cleanly with ``mailUnread`` /
+     ``mailFlagged``.
+   * Handler (``focus_and_send``): resolves ``actor`` from
+     ``api.listActors().find(a => a.id === node.id)``, reads and trims the
+     matching setting (empty → warning, send nothing), invokes
+     ``vscode.commands.executeCommand('jarvis.openActorSession', { kind: 'actor',
+     id: actor.id })``, and calls
+     ``api.sendMessage(actor.address || actor.name, 'Tasks', text)``. Errors
+     show a short message and are never retried.
+   * Completed-task regression invariant: an Actor whose only tasks are
+     completed (``isComplete: true`` or ``status === 'completed'``) receives
+     neither a ``checklist`` indicator nor a ``taskUrgent``/``taskSoon``
+     context tag.
+
    **Acceptance Criteria:**
 
    * AC-1: For an Actor whose name is unique in ``listActors()`` and matches a

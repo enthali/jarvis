@@ -47,6 +47,8 @@ export function computeTaskIndicatorPriority(tasks: readonly Task[], today: stri
  * Sibling of ActorMailStatus: contributes `ThemeIcon('checklist')` indicators to Actors
  * using the 4-tier priority ranking (`flag: 4 > task overdue/today: 3 > mail unread: 2 > task due<=3d: 1`).
  */
+export type TaskStateKind = 'urgent' | 'soon';
+
 export class ActorTaskStatus implements vscode.Disposable {
     private readonly _held = new Map<string, { priority: number; indicator: vscode.Disposable }>();
     private readonly _subscriptions: vscode.Disposable[] = [];
@@ -59,6 +61,7 @@ export class ActorTaskStatus implements vscode.Disposable {
         private readonly _taskService: TaskService,
         private readonly _log: TaskStatusLog,
         private readonly _now: () => Date = () => new Date(),
+        private readonly _onStateChanged?: (states: ReadonlyMap<string, TaskStateKind>) => void,
     ) {
         if (typeof _api.indicateActor !== 'function') {
             this._log.warn('[Tasks] Jarvis core lacks indicateActor; task indicators are off');
@@ -126,6 +129,13 @@ export class ActorTaskStatus implements vscode.Disposable {
             if (this._held.has(id)) { continue; }
             const indicator = this._api.indicateActor(id, new vscode.ThemeIcon('checklist'), priority);
             this._held.set(id, { priority, indicator });
+        }
+        if (this._onStateChanged) {
+            const states = new Map<string, TaskStateKind>();
+            for (const [id, priority] of desired) {
+                states.set(id, priority === TASK_URGENT_PRIORITY ? 'urgent' : 'soon');
+            }
+            try { this._onStateChanged(states); } catch { /* listener errors must not break indicator reconciliation */ }
         }
     }
 

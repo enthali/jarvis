@@ -1092,6 +1092,19 @@ PIM Requirements
      ``jarvis.pim.mail.quickSendFlaggedText``, default
      ``"new emails with Flags"``). If the configured text is empty, nothing
      SHALL be sent and a short warning SHALL be shown.
+   * AC-22: On Actor rows with an overdue or due-today incomplete task, PIM
+     SHALL offer an inline ``$(checklist)`` quick-send button sending
+     ``jarvis.pim.tasks.quickSendUrgentText`` (default
+     ``"please check overdue or due tasks"``); on rows with only upcoming
+     (due in 1–3 days) incomplete tasks, an inline ``$(checklist)`` button
+     sending ``jarvis.pim.tasks.quickSendSoonText`` (default
+     ``"please check upcoming tasks"``); on rows with neither — **including
+     Actors whose only tasks are completed (``isComplete: true`` or
+     ``status === 'completed'``)** — neither a task indicator nor a task
+     quick-send button SHALL be shown. Task and mail inline buttons SHALL
+     coexist cleanly when both apply on the same Actor row; existing row
+     indicators (AC-6) SHALL remain unchanged. If the configured text is empty,
+     nothing SHALL be sent and a short warning SHALL be shown.
 
 
 .. req:: Calendar Facet

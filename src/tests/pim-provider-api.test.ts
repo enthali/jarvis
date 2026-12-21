@@ -299,6 +299,8 @@ describe('SPEC_MOD_PIM_PKG / SPEC_MOD_PIM_OLK_PKG: extension boundary', () => {
             'jarvis.pim.tasks.visible',
             'jarvis.pim.mail.quickSendUnreadText',
             'jarvis.pim.mail.quickSendFlaggedText',
+            'jarvis.pim.tasks.quickSendUrgentText',
+            'jarvis.pim.tasks.quickSendSoonText',
         ]);
         expect(manifest.contributes.configuration[0].properties['jarvis.pim.calendar.visible'].scope).toBe('resource');
         expect(manifest.contributes.configuration[0].properties['jarvis.pim.tasks.autoSaveDelaySeconds']).toMatchObject({
@@ -313,6 +315,12 @@ describe('SPEC_MOD_PIM_PKG / SPEC_MOD_PIM_OLK_PKG: extension boundary', () => {
         });
         expect(manifest.contributes.configuration[0].properties['jarvis.pim.mail.quickSendFlaggedText']).toMatchObject({
             type: 'string', default: 'new emails with Flags', scope: 'resource',
+        });
+        expect(manifest.contributes.configuration[0].properties['jarvis.pim.tasks.quickSendUrgentText']).toMatchObject({
+            type: 'string', default: 'please check overdue or due tasks', scope: 'resource',
+        });
+        expect(manifest.contributes.configuration[0].properties['jarvis.pim.tasks.quickSendSoonText']).toMatchObject({
+            type: 'string', default: 'please check upcoming tasks', scope: 'resource',
         });
     });
 

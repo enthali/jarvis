@@ -15,7 +15,11 @@ import {
     focusAndSendActorMail, QUICK_SEND_FLAGGED_SETTING, QUICK_SEND_UNREAD_SETTING,
     type MailQuickSendKind,
 } from './ActorMailQuickSend';
-import { ActorTaskStatus } from './ActorTaskStatus';
+import { ActorTaskStatus, type TaskStateKind } from './ActorTaskStatus';
+import {
+    ActorTaskQuickSend, DEFAULT_QUICK_SEND_TASK_SOON_TEXT, DEFAULT_QUICK_SEND_TASK_URGENT_TEXT,
+    focusAndSendActorTask, QUICK_SEND_TASK_SOON_SETTING, QUICK_SEND_TASK_URGENT_SETTING,
+} from './ActorTaskQuickSend';
 import { PimProviderRegistry } from './PimProviderRegistry';
 import { runMailTool } from './MailTool';
 import { runCalendarTool } from './CalendarTool';
@@ -310,7 +314,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
     // --- Actor mail indicators (SPEC_ACTOR_MAIL) & inline quick-send ---
     const actorMailQuickSend = new ActorMailQuickSend(api, log);
     const actorMail = new ActorMailStatus(api, log, true, desired => actorMailQuickSend.update(desired));
-    const actorTasks = new ActorTaskStatus(api, taskService, log);
+    const actorTaskQuickSend = new ActorTaskQuickSend(api, log);
+    const actorTasks = new ActorTaskStatus(api, taskService, log, () => new Date(), states => actorTaskQuickSend.update(states));
     const quickSendDeps = {
         api,
         getText: (k: MailQuickSendKind) => {
@@ -325,15 +330,36 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         warn: (msg: string) => { void vscode.window.showWarningMessage(msg); },
         error: (msg: string) => { void vscode.window.showErrorMessage(msg); },
     };
+    const taskQuickSendDeps = {
+        api,
+        getText: (k: TaskStateKind) => {
+            const cfg = vscode.workspace.getConfiguration();
+            return k === 'urgent'
+                ? cfg.get<string>(QUICK_SEND_TASK_URGENT_SETTING, DEFAULT_QUICK_SEND_TASK_URGENT_TEXT)
+                : cfg.get<string>(QUICK_SEND_TASK_SOON_SETTING, DEFAULT_QUICK_SEND_TASK_SOON_TEXT);
+        },
+        openSession: async (actorId: string) => {
+            await vscode.commands.executeCommand('jarvis.openActorSession', { kind: 'actor', id: actorId });
+        },
+        warn: (msg: string) => { void vscode.window.showWarningMessage(msg); },
+        error: (msg: string) => { void vscode.window.showErrorMessage(msg); },
+    };
     context.subscriptions.push(
         actorMail,
         actorMailQuickSend,
         actorTasks,
+        actorTaskQuickSend,
         vscode.commands.registerCommand('jarvis.sendActorMailUnread', async (node?: { id?: string }) => {
             await focusAndSendActorMail('mail', node, quickSendDeps);
         }),
         vscode.commands.registerCommand('jarvis.sendActorMailFlagged', async (node?: { id?: string }) => {
             await focusAndSendActorMail('flag', node, quickSendDeps);
+        }),
+        vscode.commands.registerCommand('jarvis.sendActorTaskUrgent', async (node?: { id?: string }) => {
+            await focusAndSendActorTask('urgent', node, taskQuickSendDeps);
+        }),
+        vscode.commands.registerCommand('jarvis.sendActorTaskSoon', async (node?: { id?: string }) => {
+            await focusAndSendActorTask('soon', node, taskQuickSendDeps);
         }),
     );
 

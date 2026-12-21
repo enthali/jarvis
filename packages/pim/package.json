@@ -89,6 +89,18 @@
             "default": "new emails with Flags",
             "scope": "resource",
             "description": "Message sent when clicking the inline flag button on an Actor row with an open follow-up flag. Empty disables sending with a warning."
+          },
+          "jarvis.pim.tasks.quickSendUrgentText": {
+            "type": "string",
+            "default": "please check overdue or due tasks",
+            "scope": "resource",
+            "description": "Message sent when clicking the inline checklist button on an Actor row with overdue or due-today tasks. Empty disables sending with a warning."
+          },
+          "jarvis.pim.tasks.quickSendSoonText": {
+            "type": "string",
+            "default": "please check upcoming tasks",
+            "scope": "resource",
+            "description": "Message sent when clicking the inline checklist button on an Actor row with upcoming tasks (due within 3 days). Empty disables sending with a warning."
           }
         }
       }
@@ -162,6 +174,16 @@
         "command": "jarvis.sendActorMailFlagged",
         "title": "Jarvis: Notify Actor of Flagged Mail",
         "icon": "$(flag)"
+      },
+      {
+        "command": "jarvis.sendActorTaskUrgent",
+        "title": "Jarvis: Notify Actor of Urgent Tasks",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "jarvis.sendActorTaskSoon",
+        "title": "Jarvis: Notify Actor of Upcoming Tasks",
+        "icon": "$(checklist)"
       }
     ],
     "menus": {
@@ -188,6 +210,14 @@
         },
         {
           "command": "jarvis.sendActorMailFlagged",
+          "when": "false"
+        },
+        {
+          "command": "jarvis.sendActorTaskUrgent",
+          "when": "false"
+        },
+        {
+          "command": "jarvis.sendActorTaskSoon",
           "when": "false"
         }
       ],
@@ -227,6 +257,16 @@
           "command": "jarvis.sendActorMailFlagged",
           "when": "view == jarvisActors && viewItem =~ /:mailFlagged(:|$)/",
           "group": "inline@1"
+        },
+        {
+          "command": "jarvis.sendActorTaskUrgent",
+          "when": "view == jarvisActors && viewItem =~ /^jarvisActor(:|$)/ && viewItem =~ /:taskUrgent(:|$)/",
+          "group": "inline@2"
+        },
+        {
+          "command": "jarvis.sendActorTaskSoon",
+          "when": "view == jarvisActors && viewItem =~ /^jarvisActor(:|$)/ && viewItem =~ /:taskSoon(:|$)/",
+          "group": "inline@2"
         }
       ]
     },
