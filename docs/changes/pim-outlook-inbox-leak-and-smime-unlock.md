@@ -1,10 +1,10 @@
 # Change Contract: pim-outlook-inbox-leak-and-smime-unlock
 
-**Status:** open<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
-**Current blocker:** K160 has a protected test mail but no observed live Outlook PIN-to-read result; decide whether to schedule the check or defer K160 and proceed with K159.<br>
+**Current responsibility:** —<br>
+**Current blocker:** none<br>
 **Created:** 2026-12-21<br>
 **Assigned crew:** Crew2<br>
 **Branch:** feature/pim-outlook-inbox-leak-and-smime-unlock<br>
@@ -27,6 +27,7 @@
 | 2026-12-21T15:45Z | Developer | Tester | Round 2 at 28146d5d: probe narrowed to EntryID or Message-ID (subject/received key removed); a mail with neither id stays `needsUserInteraction`; K160 tests narrowed (incl. Tester's second test); `REQ/SPEC_OLK_MAILREAD` back to `implemented`. K160 live PIN check still open. |
 | 2026-12-21T15:49Z | Tester | Quality | Round 2 Acceptance Testing done @ 28146d5d: verified narrowed K160 probe tests (no-id stays `needsUserInteraction`, `EntryID`/`Message-ID` only) and `docs/acceptance/ac_pim_smimeunlock.rst` (aligned at 68eaf196); `pim-smime-unlock-requirements.test.ts` (44 passed), lint 0, build 0, strict Sphinx 0, full Vitest 126 files / 2140 passed, 3 skipped (150.04s). Live User PIN check remains unrun (unattended). All owner rows done or n/a; returning to Quality. |
 | 2026-12-21T14:53Z | Quality | Project Manager | Round-two findings resolved. USER REVIEW REQUIRED: the combined change is not cleared for integration; the authorized live Outlook check is unrun despite a protected test mail being available. Schedule that check or defer K160 and proceed with K159 separately. |
+| 2026-12-21T15:04Z | Project Manager | — | Closed per User decision (`merge_now_verify_in_pantheon`): squash `dd925378` on `development` (K159 fixed; K160 safely fail-closed on `EntryID`/`Message-ID`, live PIN-to-read check to follow after VSIX install in Pantheon), statistics recorded, pushed to `origin/development`. |
 
 ## Resources
 
@@ -52,7 +53,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | n/a (Outlook COM bug fixes matching existing documented behavior; swept PIM guides/READMEs remain accurate) |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | done @ 28146d5d |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ dd925378 |
 
 ## Records
 
