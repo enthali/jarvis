@@ -331,9 +331,16 @@ PIM Requirements
      ``priority`` (enum of 3 values), ``isComplete`` (boolean), ``completedDate?``
      (read-only string), ``body?`` (optional string, on-demand only),
      ``categories`` (string[]), ``scope?`` (Actor name the User assigned,
-     omitted when none), and ``source`` (string)
+     omitted when none), ``account?`` (short provider account handle),
+     ``list?`` (task list/folder name, ``@Default`` for default list), and
+     ``source`` (string)
    * AC-7: ``completedDate`` SHALL be read-only — it is a side-effect of
      setting ``isComplete: true``; providers MUST NOT accept direct writes to it
+   * AC-8: A provider MAY optionally implement ``listTaskLists()`` (returning
+     ``{ account, list, isDefault }`` entries for default, custom, and shared
+     task lists) and accept optional list/account targeting on ``getTasks`` and
+     ``setTask`` so disabled lists can be skipped at the provider call; providers
+     without ``listTaskLists`` continue working as a single ``@Default`` list.
 
 
 .. req:: Task Service + Domain Cache
@@ -371,6 +378,14 @@ PIM Requirements
      firing once after tasks are refreshed, created, modified, deleted, or when
      providers change, so the Task View, Actor Tree ``Tasks`` subfolder, and
      task indicators stay in sync.
+   * AC-7: Setting ``jarvis.pim.tasks.visible`` (workspace setting,
+     ``scope: "resource"``, string array of ``<provider>:<account>:<list>``
+     keys, **no manifest default**) SHALL be the single visible-lists allowlist
+     shared by the Task View and ``jarvis_pim_task``. When unset
+     (``undefined``), **all discovered task lists SHALL be active**; when set
+     to an explicit non-empty array, only matching lists load; when set to
+     explicit ``[]``, zero task lists load. Disabled lists SHALL be skipped at
+     the provider call when no explicit ``list`` filter is supplied.
 
 
 .. req:: Task View and Editor Panel
@@ -433,6 +448,18 @@ PIM Requirements
      auto-save (saving remains manual via ``Save Changes`` / ``Ctrl+S`` and on
      row switch), and ``1``–``300`` saves dirty edits automatically that many
      seconds after the last change without requiring a window reload.
+   * AC-9: The Task View Hybrid Filter Bar SHALL offer a ``Lists`` multi-select
+     popover (leftmost, single row, no horizontal scrollbar) reading and writing
+     workspace setting ``jarvis.pim.tasks.visible`` (default lists first,
+     custom/shared alphabetically below; unset = all active, explicit ``[]`` =
+     none).
+   * AC-10: Unassigned (personal, no ``scope``) tasks SHALL have two direct
+     entrypoints with no fake ``"Unassigned"`` Actor: (a) a ``$(checklist)``
+     button in the ``ACTORS`` view header opening ``Jarvis: Open Tasks``; and
+     (b) a ``TASKS`` sidebar view (``jarvisTasks``, visible while at least one
+     task provider is registered) listing personal/unassigned tasks (click opens
+     the Task View focused on that task) with a working ``jarvis.refreshTasks``
+     title-bar icon.
 
 
 .. req:: Task Management Tool (LM/MCP)
@@ -448,20 +475,28 @@ PIM Requirements
 
    **Acceptance Criteria:**
 
-   * AC-1: The tool SHALL accept ``action: "get" | "set" | "modify" | "delete" | "open"``
+   * AC-1: The tool SHALL accept ``action: "get" | "set" | "modify" | "delete" | "open" | "lists" | "setVisible"``
    * AC-2: ``get`` SHALL accept optional ``category`` (string), ``scope``
-     (exact Actor name), ``status`` (string), ``dueBefore`` (ISO date), and
-     ``includeBody`` (boolean, default ``false``) parameters
+     (exact Actor name), ``status`` (string), ``dueBefore`` (ISO date),
+     ``account`` (short handle), ``list`` (explicit list name, bypassing
+     ``jarvis.pim.tasks.visible``), and ``includeBody`` (boolean, default
+     ``false``) parameters. When ``list`` is omitted, ``get`` SHALL apply
+     ``jarvis.pim.tasks.visible``.
    * AC-3: ``set`` SHALL accept ``subject``, ``body``, ``dueDate``, ``priority``,
-     ``isComplete``, ``categories``, ``scope``, and optional ``provider`` parameters;
-     clearing ``dueDate`` via empty string is allowed
+     ``isComplete``, ``categories``, ``scope``, ``account``, ``list``, and
+     optional ``provider`` parameters; clearing ``dueDate`` via empty string is
+     allowed.
    * AC-4: ``modify`` SHALL accept ``id`` (required) plus any subset of the
      writable ``Task`` fields (including ``scope``); ``completedDate`` SHALL be
      rejected if supplied
    * AC-5: ``delete`` SHALL accept ``id`` (required); ``open`` SHALL accept
      ``id`` (optional: when supplied, opens the Task View focused on that task
      with ``List Context`` collapsed; when omitted, opens globally with ``List
-     Context`` expanded)
+     Context`` expanded); ``lists`` SHALL return discovered task lists with
+     ``visible: boolean``; ``setVisible`` SHALL take ``lists`` (array of
+     ``<provider>:<account>:<list>`` strings; explicit ``[]`` hides all lists),
+     validate each entry, and write workspace setting
+     ``jarvis.pim.tasks.visible``.
    * AC-6: Without ``provider`` the operation targets the **first registered provider**
      (single-provider by design in v1); multi-provider fan-out is deferred
    * AC-7: The tool SHALL be registered once through the engine's tool registry

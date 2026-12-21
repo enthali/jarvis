@@ -22,6 +22,15 @@ interface CategoryInfo {
     color: number;
 }
 
+interface TaskListEntry {
+    key: string;
+    provider: string;
+    account: string;
+    list: string;
+    isDefault: boolean;
+    visible: boolean;
+}
+
 interface TaskWebviewState {
     selectedId?: string;
     listCollapsed: boolean;
@@ -39,6 +48,7 @@ type HostMessage =
         items: LayoutTask[];
         categories: CategoryInfo[];
         actors: string[];
+        lists?: TaskListEntry[];
         providers: number;
         error?: string;
     }
@@ -134,13 +144,14 @@ let allTasks: LayoutTask[] = [];
 let knownCategories: CategoryInfo[] = [];
 let categoryColorMap = new Map<string, number>();
 let knownActors: string[] = [];
+let knownLists: TaskListEntry[] = [];
 let providerCount = -1;
 let loading = true;
 let loadError: string | undefined;
 let draft: LayoutTask | undefined;
 let draftIsNew = false;
 let dirty = false;
-let openPopover: 'cats' | 'actors' | undefined;
+let openPopover: 'lists' | 'cats' | 'actors' | undefined;
 let popSearch = '';
 const collapsedGroups = new Set<string>();
 let toastTimer: number | undefined;
@@ -234,6 +245,8 @@ btnNewTask.setAttribute('type', 'button');
 toolbar.append(titleWrap, spacer, btnListToggle, btnNewTask);
 
 const filterBar = el('div', 'task-filterbar');
+const btnLists = el('button', 'task-filter-trigger');
+btnLists.setAttribute('type', 'button');
 const btnCats = el('button', 'task-filter-trigger');
 btnCats.setAttribute('type', 'button');
 const btnActors = el('button', 'task-filter-trigger');
@@ -243,7 +256,7 @@ const quickPillsEl = el('div', 'task-quick-pills');
 const btnReset = el('button', 'task-filter-reset', 'Reset');
 btnReset.setAttribute('type', 'button');
 const statsEl = el('span', 'task-filter-stats');
-filterBar.append(btnCats, btnActors, filterSep, quickPillsEl, btnReset, statsEl);
+filterBar.append(btnLists, btnCats, btnActors, filterSep, quickPillsEl, btnReset, statsEl);
 
 const bannerEl = el('div', 'task-banners');
 const workspaceEl = el('div', 'task-workspace');
@@ -348,6 +361,8 @@ function renderFilterBar(): void {
     const today = todayLocalDate();
     const catKeys = allCategoryKeys();
     const actKeys = allActorKeys();
+    const visibleListCount = knownLists.filter(l => l.visible).length;
+    updateTrigger(btnLists, 'Lists', knownLists.length > 0 && visibleListCount < knownLists.length ? visibleListCount : null, knownLists.length);
     updateTrigger(btnCats, 'Categories', state.categories === null ? null : state.categories.length, catKeys.length);
     updateTrigger(btnActors, 'Actors', state.actors === null ? null : state.actors.length, actKeys.length);
     btnReset.classList.toggle('task-hidden', !hasActiveFilter());
@@ -770,6 +785,69 @@ function renderEditor(): void {
     editorScroll.append(card);
 }
 
+function listDisplayLabel(entry: TaskListEntry, multiAccount: boolean): string {
+    const base = entry.isDefault ? 'Default' : entry.list;
+    return multiAccount ? `${base} (${entry.account})` : base;
+}
+
+function renderListsPopover(): void {
+    clear(popoverEl);
+    const sorted = [...knownLists].sort((a, b) =>
+        Number(b.isDefault) - Number(a.isDefault)
+        || a.list.localeCompare(b.list)
+        || a.account.localeCompare(b.account)
+        || a.provider.localeCompare(b.provider),
+    );
+    const multiAccount = new Set(sorted.map(l => l.account)).size > 1;
+
+    const head = el('div', 'task-pop-head');
+    head.append(el('span', 'task-pop-title', 'Lists'));
+    const btns = el('div', 'task-pop-btns');
+    const allBtn = el('button', 'task-btn sm', 'All');
+    allBtn.setAttribute('type', 'button');
+    allBtn.addEventListener('click', () => {
+        knownLists = knownLists.map(l => ({ ...l, visible: true }));
+        renderFilterBar();
+        renderListsPopover();
+        vscode.postMessage({ type: 'setLists', keys: null });
+    });
+    const noneBtn = el('button', 'task-btn sm', 'None');
+    noneBtn.setAttribute('type', 'button');
+    noneBtn.addEventListener('click', () => {
+        knownLists = knownLists.map(l => ({ ...l, visible: false }));
+        renderFilterBar();
+        renderListsPopover();
+        vscode.postMessage({ type: 'setLists', keys: [] });
+    });
+    btns.append(allBtn, noneBtn);
+    head.append(btns);
+    popoverEl.append(head);
+
+    const list = el('div', 'task-pop-list');
+    if (sorted.length === 0) {
+        list.append(el('div', 'task-pop-cnt', 'No task lists discovered yet.'));
+    } else {
+        for (const entry of sorted) {
+            const row = el('label', 'task-pop-row');
+            const cb = el('input');
+            cb.setAttribute('type', 'checkbox');
+            cb.checked = entry.visible;
+            cb.addEventListener('change', () => {
+                const nextSet = new Set(knownLists.filter(l => l.visible).map(l => l.key));
+                if (cb.checked) { nextSet.add(entry.key); }
+                else { nextSet.delete(entry.key); }
+                const keys = [...nextSet];
+                knownLists = knownLists.map(l => ({ ...l, visible: nextSet.has(l.key) }));
+                renderFilterBar();
+                vscode.postMessage({ type: 'setLists', keys: keys.length === knownLists.length ? null : keys });
+            });
+            row.append(cb, el('span', 'task-pop-label', listDisplayLabel(entry, multiAccount)));
+            list.append(row);
+        }
+    }
+    popoverEl.append(list);
+}
+
 function renderFilterPopover(kind: 'cats' | 'actors'): void {
     clear(popoverEl);
     const head = el('div', 'task-pop-head');
@@ -909,6 +987,14 @@ btnGroup.addEventListener('click', () => {
     persistState();
     renderList();
 });
+btnLists.addEventListener('click', e => {
+    e.stopPropagation();
+    if (openPopover === 'lists') { closePopover(); return; }
+    openPopover = 'lists';
+    renderListsPopover();
+    popoverEl.classList.remove('task-hidden');
+    positionPopup(btnLists);
+});
 btnCats.addEventListener('click', e => {
     e.stopPropagation();
     if (openPopover === 'cats') { closePopover(); return; }
@@ -986,6 +1072,9 @@ window.addEventListener('message', event => {
         knownCategories = msg.categories;
         rebuildColorMap();
         knownActors = msg.actors;
+        if (Array.isArray(msg.lists)) {
+            knownLists = msg.lists;
+        }
         providerCount = msg.providers;
         if (!draftIsNew) {
             if (state.selectedId) {

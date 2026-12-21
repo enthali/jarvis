@@ -119,7 +119,7 @@ Explorer Design Specifications
       * - ``jarvisTasks``
         - ``jarvis.refreshTasks``
         - ``packages/pim``
-        - Add ``view/title`` entry (``when: "view == jarvisTasks"``, ``group: "navigation"``); view itself is not declared yet (K128)
+        - ``view/title`` entry active (view declared by K157, ``when: "jarvis.pim.hasTaskProviders"``)
       * - ``jarvisReminders``
         - *(none)*
         - ``packages/core``

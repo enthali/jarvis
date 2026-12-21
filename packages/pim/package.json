@@ -21,6 +21,7 @@
   "activationEvents": [
     "onStartupFinished",
     "onView:jarvisCategories",
+    "onView:jarvisTasks",
     "onWebviewPanel:jarvis.pim.calendar",
     "onWebviewPanel:jarvis.pim.tasks"
   ],
@@ -69,6 +70,14 @@
             "default": 0,
             "description": "Delay in seconds before unsaved Task View edits auto-save after the last change. Set to 0 to disable timed auto-save."
           },
+          "jarvis.pim.tasks.visible": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "scope": "resource",
+            "description": "Allowlist of visible task lists formatted as <provider>:<account>:<list> using short provider account handles. When unset, all discovered task lists are shown; an empty array [] shows no lists."
+          },
           "jarvis.pim.mail.quickSendUnreadText": {
             "type": "string",
             "default": "new emails",
@@ -102,6 +111,11 @@
           "id": "jarvisCategories",
           "name": "Categories",
           "when": "jarvis.pim.hasCategoryProviders"
+        },
+        {
+          "id": "jarvisTasks",
+          "name": "Tasks",
+          "when": "jarvis.pim.hasTaskProviders"
         }
       ]
     },
@@ -112,7 +126,8 @@
       },
       {
         "command": "jarvis.openTasks",
-        "title": "Jarvis: Open Tasks"
+        "title": "Jarvis: Open Tasks",
+        "icon": "$(checklist)"
       },
       {
         "command": "jarvis.refreshCategories",
@@ -171,6 +186,11 @@
         }
       ],
       "view/title": [
+        {
+          "command": "jarvis.openTasks",
+          "when": "view == jarvisActors && jarvis.pim.hasTaskProviders",
+          "group": "navigation@4"
+        },
         {
           "command": "jarvis.refreshCategories",
           "when": "view == jarvisCategories",
@@ -254,7 +274,7 @@
       {
         "name": "jarvis_pim_task",
         "displayName": "Manage Tasks",
-        "modelDescription": "jarvis_pim: Manage tasks linked to Jarvis Actors and categories. Actions: get (list/filter tasks), set (create), modify (update), delete (remove), open (show Task View, optionally focused on id). completedDate is read-only. When no providers are configured, returns an error.",
+        "modelDescription": "jarvis_pim: Manage tasks linked to Actors and categories. Actions: get (list/filter; list bypasses allowlist), set (create), modify (update), delete, open (show Task View), lists (discover task lists with visible), setVisible (update visible lists setting). completedDate is read-only. Without providers, returns an error.",
         "canBeReferencedInPrompt": true,
         "toolReferenceName": "jarvis_pim_task",
         "icon": "$(checklist)",
@@ -268,7 +288,9 @@
                 "set",
                 "modify",
                 "delete",
-                "open"
+                "open",
+                "lists",
+                "setVisible"
               ],
               "description": "The action to perform"
             },
@@ -279,6 +301,19 @@
             "scope": {
               "type": "string",
               "description": "Actor name scope (exact match filter for get; writable on set/modify; empty string clears on modify)"
+            },
+            "account": {
+              "type": "string",
+              "description": "Short provider account handle (optional filter for get / target for set)"
+            },
+            "list": {
+              "type": "string",
+              "description": "Task list/folder name ('@Default' for default list; bypasses allowlist on get, targets list on set)"
+            },
+            "lists": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "setVisible (required): allowlist of <provider>:<account>:<list> entries; [] hides all lists"
             },
             "status": {
               "type": "string",

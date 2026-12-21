@@ -82,7 +82,8 @@ export function guardProvider(provider: PimProvider, log?: ProviderLog): PimProv
                 getThread: gate(provider, 'mail', 'thread', log, (q, o) => implemented(provider, mail.getThread?.bind(mail))(q, o)),
     };
     const guardedTasks: TaskFacet | undefined = tasks && {
-        getTasks: gate(provider, 'tasks', 'read', log, () => tasks.getTasks()),
+        ...(tasks.listTaskLists ? { listTaskLists: gate(provider, 'tasks', 'read', log, () => tasks.listTaskLists!()) } : {}),
+        getTasks: gate(provider, 'tasks', 'read', log, query => tasks.getTasks(query)),
         setTask: gate(provider, 'tasks', 'create', log, t => tasks.setTask(t)),
         modifyTask: gate(provider, 'tasks', 'update', log, (id, c) => tasks.modifyTask(id, c)),
         deleteTask: gate(provider, 'tasks', 'delete', log, id => tasks.deleteTask(id)),

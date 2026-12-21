@@ -1,8 +1,9 @@
 // Implementation: SPEC_OLK_TASKPROVIDER
 // Requirements: REQ_OLK_TASKPROVIDER
 
-import type { Task, TaskFacet, TaskPriority, TaskStatus } from 'jarvis-pim';
+import type { Task, TaskFacet, TaskListInfo, TaskPriority, TaskQuery, TaskStatus } from 'jarvis-pim';
 import type { ComWorker, Log } from './ComRunner';
+import { accountHandle } from './Handles';
 import { CATEGORY_PREFIX } from './OutlookScopeSync';
 
 function mapStatus(outlookStatus: number): TaskStatus {
@@ -89,33 +90,110 @@ function ApplyTaskPatch($task, $patch) {
 }
 `;
 
-export const GET_TASKS_SCRIPT = `
+const TASK_FOLDERS_HELPERS = `
+function TaskFoldersOf($store) {
+    $def = $null
+    try { $def = $store.GetDefaultFolder(13) } catch { return @() }
+    if (-not $def) { return @() }
+    $out = New-Object System.Collections.ArrayList
+    [void]$out.Add([pscustomobject]@{ list = '@Default'; folder = $def; isDefault = $true })
+    try {
+        foreach ($f in $def.Folders) {
+            try {
+                if ([int]$f.DefaultItemType -eq 3) {
+                    [void]$out.Add([pscustomobject]@{ list = [string]$f.Name; folder = $f; isDefault = $false })
+                }
+            } catch { }
+        }
+    } catch { }
+    @($out)
+}
+`;
+
+export const LIST_TASK_LISTS_SCRIPT = `${TASK_FOLDERS_HELPERS}
 $ns = $ol.GetNamespace('MAPI')
-$tasks = $ns.GetDefaultFolder(13).Items
-$result = @()
-foreach ($t in $tasks) {
-    $due = if ($t.DueDate -and $t.DueDate.Year -ne 4501) {
-        $t.DueDate.ToString('yyyy-MM-dd')
-    } else { $null }
-    $completed = if ($t.DateCompleted -and $t.Complete) {
-        $t.DateCompleted.ToString('yyyy-MM-dd')
-    } else { $null }
-    $result += [PSCustomObject]@{
-        Id            = $t.EntryID
-        Subject       = $t.Subject
-        DueDate       = $due
-        Status        = [int]$t.Status
-        Priority      = [int]$t.Importance
-        IsComplete    = [bool]$t.Complete
-        CompletedDate = $completed
-        Categories    = $t.Categories
-        Body          = $t.Body
+$result = New-Object System.Collections.ArrayList
+foreach ($s in $ns.Stores) {
+    $storeId = ''
+    try { $storeId = [string]$s.StoreID } catch { continue }
+    if (-not $storeId) { continue }
+    foreach ($tf in @(TaskFoldersOf $s)) {
+        [void]$result.Add([pscustomobject]@{
+            storeId   = $storeId
+            list      = [string]$tf.list
+            isDefault = [bool]$tf.isDefault
+        })
     }
 }
 ConvertTo-Json -InputObject @($result) -Compress`;
 
-export const SET_TASK_SCRIPT = `${PATCH_TASK_HELPERS}
-$task = $ol.CreateItem(3)
+export const GET_TASKS_SCRIPT = `${TASK_FOLDERS_HELPERS}
+$ns = $ol.GetNamespace('MAPI')
+$filterAccount = if ($in -and $in.account) { [string]$in.account } else { '' }
+$filterList = if ($in -and $in.list) { [string]$in.list } else { '' }
+$storeMap = if ($in -and $in.storeHandles) { $in.storeHandles } else { $null }
+$allowed = if ($in -and $null -ne $in.allowedPairs) { @($in.allowedPairs) } else { $null }
+$result = New-Object System.Collections.ArrayList
+foreach ($s in $ns.Stores) {
+    $storeId = ''
+    try { $storeId = [string]$s.StoreID } catch { continue }
+    if (-not $storeId) { continue }
+    $acct = if ($storeMap -and $storeMap.PSObject.Properties[$storeId]) { [string]$storeMap.$storeId } else { '' }
+    if ($filterAccount -and $acct -ne $filterAccount) { continue }
+    foreach ($tf in @(TaskFoldersOf $s)) {
+        $listName = [string]$tf.list
+        if ($filterList -and $listName -ne $filterList) { continue }
+        if ($null -ne $allowed) {
+            $pair = $acct + ':' + $listName
+            if ($allowed -notcontains $pair) { continue }
+        }
+        $items = $null
+        try { $items = $tf.folder.Items } catch { continue }
+        foreach ($t in $items) {
+            try {
+                $due = if ($t.DueDate -and $t.DueDate.Year -ne 4501) {
+                    $t.DueDate.ToString('yyyy-MM-dd')
+                } else { $null }
+                $completed = if ($t.DateCompleted -and $t.Complete) {
+                    $t.DateCompleted.ToString('yyyy-MM-dd')
+                } else { $null }
+                [void]$result.Add([pscustomobject]@{
+                    Id            = $t.EntryID
+                    Subject       = $t.Subject
+                    DueDate       = $due
+                    Status        = [int]$t.Status
+                    Priority      = [int]$t.Importance
+                    IsComplete    = [bool]$t.Complete
+                    CompletedDate = $completed
+                    Categories    = $t.Categories
+                    Body          = $t.Body
+                    StoreId       = $storeId
+                    List          = $listName
+                })
+            } catch { }
+        }
+    }
+}
+ConvertTo-Json -InputObject @($result) -Compress`;
+
+export const SET_TASK_SCRIPT = `${TASK_FOLDERS_HELPERS}${PATCH_TASK_HELPERS}
+$ns = $ol.GetNamespace('MAPI')
+$targetFolder = $null
+$wantStore = if ($in -and $in.storeId) { [string]$in.storeId } else { '' }
+$wantList = if ($in -and $in.list) { [string]$in.list } else { '' }
+if ($wantStore -or $wantList) {
+    foreach ($s in $ns.Stores) {
+        $sid = ''
+        try { $sid = [string]$s.StoreID } catch { continue }
+        if ($wantStore -and $sid -ne $wantStore) { continue }
+        foreach ($tf in @(TaskFoldersOf $s)) {
+            if (-not $wantList -and [bool]$tf.isDefault) { $targetFolder = $tf.folder; break }
+            if ($wantList -and [string]$tf.list -eq $wantList) { $targetFolder = $tf.folder; break }
+        }
+        if ($targetFolder) { break }
+    }
+}
+$task = if ($targetFolder) { $targetFolder.Items.Add('IPM.Task') } else { $ol.CreateItem(3) }
 ApplyTaskPatch $task $in
 [string]$task.EntryID`;
 
@@ -160,14 +238,57 @@ function buildPatchPayload(changes: Partial<Task>): Record<string, unknown> {
 
 export class OutlookTaskProvider implements TaskFacet {
     readonly source = 'outlook';
+    private readonly _storeIdByAccount = new Map<string, string>();
 
     constructor(private _log: Log, private _worker: ComWorker) {}
 
-    async getTasks(): Promise<Task[]> {
+    async listTaskLists(): Promise<TaskListInfo[]> {
         if (process.platform !== 'win32') {
             return [];
         }
-        const output = await this._worker.request(GET_TASKS_SCRIPT, {});
+        const output = await this._worker.request(LIST_TASK_LISTS_SCRIPT, {});
+        const trimmed = output.trim();
+        if (!trimmed || trimmed === 'null') {
+            return [];
+        }
+        const raw = JSON.parse(trimmed);
+        const items: Array<{ storeId?: unknown; account?: unknown; list: unknown; isDefault: unknown }> =
+            Array.isArray(raw) ? raw : [raw];
+        return items.map(item => {
+            let account: string;
+            if (typeof item.storeId === 'string' && item.storeId) {
+                account = accountHandle(item.storeId);
+                this._storeIdByAccount.set(account, item.storeId);
+            } else {
+                account = String(item.account ?? '');
+            }
+            return {
+                account,
+                list: String(item.list ?? '@Default'),
+                isDefault: Boolean(item.isDefault),
+            };
+        });
+    }
+
+    async getTasks(query?: TaskQuery): Promise<Task[]> {
+        if (process.platform !== 'win32') {
+            return [];
+        }
+        const input: Record<string, unknown> = {};
+        if (query?.account) { input.account = query.account; }
+        if (query?.list) { input.list = query.list; }
+        if (query?.listKeys) {
+            const prefix = `${this.source}:`;
+            input.allowedPairs = query.listKeys
+                .filter(k => k.startsWith(prefix))
+                .map(k => k.slice(prefix.length));
+        }
+        if (this._storeIdByAccount.size > 0) {
+            const storeHandles: Record<string, string> = {};
+            for (const [acct, sid] of this._storeIdByAccount) { storeHandles[sid] = acct; }
+            input.storeHandles = storeHandles;
+        }
+        const output = await this._worker.request(GET_TASKS_SCRIPT, input);
         const trimmed = output.trim();
         if (!trimmed || trimmed === 'null') {
             return [];
@@ -180,11 +301,18 @@ export class OutlookTaskProvider implements TaskFacet {
             Id: unknown; Subject: unknown; DueDate: unknown;
             Status: unknown; Priority: unknown; IsComplete: unknown;
             CompletedDate: unknown; Categories: unknown; Body: unknown;
+            StoreId?: unknown; List?: unknown;
         }> = Array.isArray(raw) ? raw : [raw];
 
         const tasks = items.map(item => {
             const categories = splitCategories(item.Categories);
             const scope = extractTaskScope(categories);
+            let account: string | undefined;
+            if (typeof item.StoreId === 'string' && item.StoreId) {
+                account = accountHandle(item.StoreId);
+                this._storeIdByAccount.set(account, item.StoreId);
+            }
+            const list = typeof item.List === 'string' && item.List ? item.List : undefined;
             return {
                 id: String(item.Id),
                 subject: String(item.Subject ?? ''),
@@ -195,6 +323,8 @@ export class OutlookTaskProvider implements TaskFacet {
                 completedDate: item.CompletedDate ? String(item.CompletedDate) : undefined,
                 categories,
                 ...(scope !== undefined ? { scope } : {}),
+                ...(account !== undefined ? { account } : {}),
+                ...(list !== undefined ? { list } : {}),
                 source: this.source,
                 body: item.Body ? String(item.Body) : '',
             };
@@ -210,6 +340,11 @@ export class OutlookTaskProvider implements TaskFacet {
         const baseCats = task.categories ?? [];
         const finalCats = task.scope !== undefined ? applyTaskScope(baseCats, task.scope) : [...baseCats];
         const patch = buildPatchPayload({ ...task, categories: finalCats });
+        if (task.account) {
+            const storeId = this._storeIdByAccount.get(task.account);
+            if (storeId) { patch.storeId = storeId; }
+        }
+        if (task.list) { patch.list = task.list; }
         const output = await this._worker.request(SET_TASK_SCRIPT, patch);
         const id = output.trim();
         const scope = extractTaskScope(finalCats);
@@ -222,6 +357,8 @@ export class OutlookTaskProvider implements TaskFacet {
             isComplete: task.isComplete ?? false,
             categories: finalCats,
             ...(scope !== undefined ? { scope } : {}),
+            ...(task.account !== undefined ? { account: task.account } : {}),
+            ...(task.list !== undefined ? { list: task.list } : {}),
             source: this.source,
         };
     }

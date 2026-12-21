@@ -1121,12 +1121,19 @@ PIM Design Specifications
           body?: string;            // optional, loaded on-demand only
           categories: string[];     // personal/other category names (and provider scope tag)
           scope?: string;           // Actor name the User assigned; omitted when none
+          account?: string;         // short provider account handle
+          list?: string;            // task list/folder name ('@Default' for default list)
           source: string;           // provider identifier (e.g. "outlook")
       }
 
+      export const DEFAULT_TASK_LIST = '@Default';
+      export interface TaskListInfo { account: string; list: string; isDefault: boolean }
+      export interface TaskQuery { listKeys?: string[]; account?: string; list?: string }
+
       export interface ITaskProvider {
           readonly source: string;
-          getTasks(): Promise<Task[]>;
+          listTaskLists?(): Promise<TaskListInfo[]>;
+          getTasks(query?: TaskQuery): Promise<Task[]>;
           setTask(task: Partial<Task>): Promise<Task>;
           modifyTask(id: string, changes: Partial<Task>): Promise<void>;
           deleteTask(id: string): Promise<void>;
@@ -1165,7 +1172,17 @@ PIM Design Specifications
           status?: string;
           dueBefore?: string;   // ISO date string
           scope?: string;       // exact Actor name match
+          account?: string;     // short provider account handle
+          list?: string;        // explicit list name (bypasses jarvis.pim.tasks.visible)
+          unassignedOnly?: boolean;  // true => only tasks with !scope
       }
+
+      // jarvis.pim.tasks.visible allowlist helper (undefined => ALL active; [] => none)
+      export function isTaskListVisible(
+          allowlist: readonly string[] | undefined,
+          provider: string, account: string, list: string,
+      ): boolean;
+      export function parseVisibleTaskListKey(key: string): { provider: string; account: string; list: string } | undefined;
 
       export class TaskService {
           private _providers: ITaskProvider[] = [];
@@ -1406,6 +1423,17 @@ PIM Design Specifications
      with ``N`` in ``1..300`` a dirty draft auto-saves once ``N`` s after the
      last edit, and manual save, revert, delete, row switch, or changing the
      setting cancels the pending timer.
+   * AC-7: ``Lists`` popover sits leftmost in the single-row Hybrid Filter Bar
+     (no horizontal scrollbar), reads/writes workspace setting
+     ``jarvis.pim.tasks.visible`` (unset = all active, explicit ``[]`` = none),
+     shows default lists first (``Default``, account suffix only when multiple
+     accounts exist) and custom/shared lists alphabetically below.
+   * AC-8: ``ACTORS`` view header shows ``$(checklist)`` bound to
+     ``jarvis.openTasks`` (group ``navigation@4``); ``TASKS`` sidebar view
+     ``jarvisTasks`` (``when: "jarvis.pim.hasTaskProviders"``) lists only
+     unassigned tasks (``!task.scope``, no fake ``"Unassigned"`` Actor), opens
+     the focused Task View on click, and enables K154's ``jarvis.refreshTasks``
+     title-bar icon.
 
 
 .. spec:: jarvis_pim_task Tool
@@ -1425,12 +1453,14 @@ PIM Design Specifications
    .. code-block:: typescript
 
       {
-        action:       "get" | "set" | "modify" | "delete" | "open",
+        action:       "get" | "set" | "modify" | "delete" | "open" | "lists" | "setVisible",
         // get filters
         category?:    string,
         scope?:       string,   // exact Actor name (also writable on set/modify)
         status?:      string,
         dueBefore?:   string,   // ISO date
+        account?:     string,   // get/set: short provider account handle
+        list?:        string,   // get: explicit list name (bypasses allowlist); set: target list
         includeBody?: boolean,  // default false
         // set / modify / delete / open fields
         id?:          string,   // required for modify/delete; optional for open (focuses task with List Context collapsed)
@@ -1441,6 +1471,7 @@ PIM Design Specifications
         isComplete?:  boolean,
         categories?:  string[],
         provider?:    string,   // optional; broadcast if omitted
+        lists?:       string[], // setVisible: "<provider>:<account>:<list>" keys (explicit [] hides all)
       }
 
    **Handler logic:**
@@ -1460,6 +1491,11 @@ PIM Design Specifications
    * ``open``: opens ``TaskViewProvider``; with ``id`` focuses that task with
      ``List Context`` collapsed, without ``id`` opens globally with
      ``List Context`` expanded
+   * ``lists``: returns ``{ lists: [{ key, provider, account, list, isDefault, visible }], errors }``
+     with ``visible`` derived from ``jarvis.pim.tasks.visible``
+   * ``setVisible``: validates each key with ``parseVisibleTaskListKey``
+     (explicit ``[]`` hides all lists), writes workspace setting
+     ``jarvis.pim.tasks.visible``, and returns ``{ visible }``
 
 
 .. spec:: jarvis_pim_mail Tool

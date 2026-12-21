@@ -256,6 +256,21 @@ Outlook Design Specifications
    removed when ``scope === ''``) while preserving all personal categories in
    order.
 
+   **Task list discovery and targeting (K157):**
+
+   * Enumerates ``$ns.Stores``: for each store, emits ``@Default``
+     (``GetDefaultFolder(13)``) and direct child folders of it whose
+     ``DefaultItemType -eq 3`` (``olTaskItem``), using ``accountHandle(StoreID)``
+     (reusing ``Handles.ts`` from K140). Inaccessible stores or shared folders
+     are skipped with a per-folder ``try/catch`` (never failing discovery).
+   * ``getTasks(query?)`` skips folders excluded by ``query.listKeys`` /
+     ``query.account`` / ``query.list`` at the COM call and populates
+     ``account`` and ``list`` on every returned ``Task``.
+   * ``setTask(task)`` targets the specified ``account``/``list`` folder when
+     provided (falling back to the default tasks folder when omitted).
+   * ``modifyTask`` and ``deleteTask`` continue resolving by ``EntryID``
+     (``GetItemFromID``).
+
    **getTasks() PowerShell script:**
 
    .. code-block:: powershell

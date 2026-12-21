@@ -201,7 +201,14 @@ Outlook Requirements
      ``DateCompleted`` → ``completedDate``, ``Body`` → ``body`` (loaded only
      when requested), ``Categories`` → ``categories`` (split on comma/semicolon),
      and ``scope`` from the first category starting with ``CATEGORY_PREFIX``
-     (``'* '`` from K153; legacy ``'Jarvis: '`` ignored)
+     (``'* '`` from K153; legacy ``'Jarvis: '`` ignored), plus ``account``
+     (short store handle) and ``list`` (``@Default`` for default tasks folder,
+     or folder name for custom/shared task folders)
+   * AC-7: ``listTaskLists`` SHALL discover each store's default tasks folder
+     (``@Default``) and accessible custom/shared task folders (``DefaultItemType
+     == 3``), skipping inaccessible folders without failing the whole call;
+     ``getTasks`` SHALL read only requested/allowed folders when filtered, and
+     ``setTask`` SHALL create in the targeted folder when specified.
 
 
 .. req:: Tasks Feature Sub-Toggle

@@ -3,7 +3,8 @@
 
 import * as vscode from 'vscode';
 import type { JarvisCoreApi } from 'jarvis-core';
-import { TaskService } from './TaskService';
+import { TaskService, parseVisibleTaskListKey } from './TaskService';
+import { TaskTreeProvider } from './TaskTreeProvider';
 import type { Task } from './ITaskProvider';
 import { CategoryService } from './CategoryService';
 import { CategoryTreeProvider } from './CategoryTreeProvider';
@@ -21,7 +22,9 @@ import { runCalendarTool } from './CalendarTool';
 import {
     readVisibleCalendarsConfig, registerCalendarView, writeVisibleCalendarsConfig,
 } from './CalendarViewProvider';
-import { registerTaskView } from './TaskViewProvider';
+import {
+    readVisibleTaskListsConfig, registerTaskView, writeVisibleTaskListsConfig,
+} from './TaskViewProvider';
 import { DEFAULT_ACTOR_NAME, DEFAULT_ACTOR_SETTING, DEFAULT_ACTORS_FOLDER, ensureDefaultActor } from './DefaultActor';
 import { deliverSyncFindings } from './SyncFindings';
 import type { JarvisPimApi } from './api';
@@ -43,15 +46,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
 
     // --- Provider-agnostic PIM services ---
     const taskService = new TaskService();
+    taskService.setVisibleListsReader(readVisibleTaskListsConfig);
+    const taskTreeProvider = new TaskTreeProvider(taskService);
     const registry = new PimProviderRegistry(log);
     const categoryService = new CategoryService(log);
     const categoryTreeProvider = new CategoryTreeProvider(categoryService);
 
     await vscode.commands.executeCommand('setContext', 'jarvis.pim.hasCategoryProviders', false);
+    await vscode.commands.executeCommand('setContext', 'jarvis.pim.hasTaskProviders', false);
 
-    // --- Categories tree view (PIM-owned, NOT engine-driven) ---
+    // --- Categories & Tasks tree views (PIM-owned, NOT engine-driven) ---
     context.subscriptions.push(
-        vscode.window.registerTreeDataProvider('jarvisCategories', categoryTreeProvider)
+        taskTreeProvider,
+        vscode.window.registerTreeDataProvider('jarvisCategories', categoryTreeProvider),
+        vscode.window.registerTreeDataProvider('jarvisTasks', taskTreeProvider),
     );
 
     // --- Task editor ---
@@ -173,7 +181,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         async (options, _token) => {
             void _token;
             const input = options.input as {
-                action: string; category?: string; scope?: string; status?: Task['status']; dueBefore?: string;
+                action: string; category?: string; scope?: string; account?: string; list?: string; lists?: unknown;
+                status?: Task['status']; dueBefore?: string;
                 includeBody?: boolean; id?: string; subject?: string; body?: string;
                 dueDate?: string; priority?: Task['priority']; isComplete?: boolean; categories?: string[];
                 provider?: string; completedDate?: string;
@@ -182,6 +191,27 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
                 taskView.openTasks({ taskId: input.id, listCollapsed: Boolean(input.id) });
                 return new vscode.LanguageModelToolResult([
                     new vscode.LanguageModelTextPart(JSON.stringify({ opened: true, ...(input.id ? { id: input.id } : {}) }))
+                ]);
+            }
+            if (input.action === 'setVisible') {
+                if (!Array.isArray(input.lists)) {
+                    throw new Error('lists must be an array of <provider>:<account>:<list> strings');
+                }
+                const keys: string[] = [];
+                const seen = new Set<string>();
+                for (const item of input.lists) {
+                    if (!parseVisibleTaskListKey(item)) {
+                        throw new Error(`Invalid task list key: ${String(item)} (expected <provider>:<account>:<list>)`);
+                    }
+                    if (!seen.has(item as string)) {
+                        seen.add(item as string);
+                        keys.push(item as string);
+                    }
+                }
+                await writeVisibleTaskListsConfig(keys);
+                taskService.invalidate();
+                return new vscode.LanguageModelToolResult([
+                    new vscode.LanguageModelTextPart(JSON.stringify({ visible: keys }))
                 ]);
             }
             if (!taskService.hasProviders()) {
@@ -196,9 +226,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
             }
             let result: object;
             switch (input.action) {
+                case 'lists': {
+                    result = await taskService.listTaskLists();
+                    break;
+                }
                 case 'get': {
                     const tasks = await taskService.getTasks({
-                        category: input.category, scope: input.scope, status: input.status, dueBefore: input.dueBefore
+                        category: input.category, scope: input.scope, account: input.account, list: input.list,
+                        status: input.status, dueBefore: input.dueBefore,
                     });
                     const mapped = input.includeBody ? tasks : tasks.map(({ body, ...t }) => {
                         void body;
@@ -384,13 +419,21 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
             void vscode.commands.executeCommand('setContext', 'jarvis.pim.hasCategoryProviders', categoryService.hasProviders());
             void categoryTreeProvider.refresh();
         };
+        const syncTasks = (): void => {
+            void vscode.commands.executeCommand('setContext', 'jarvis.pim.hasTaskProviders', taskService.hasProviders());
+            taskTreeProvider.refresh();
+        };
         if (categories) { syncCategories(); }
+        if (tasks) { syncTasks(); }
         let disposed = false;
         return new vscode.Disposable(() => {
             if (disposed) { return; }
             disposed = true;
             registry.remove(guarded);
-            if (tasks) { taskService.removeProvider(tasks); }
+            if (tasks) {
+                taskService.removeProvider(tasks);
+                syncTasks();
+            }
             if (guarded.mail) { actorMail.removeProvider(guarded); }
             if (categories) {
                 categoryService.removeProvider(categories);

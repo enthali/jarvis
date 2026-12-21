@@ -3,11 +3,12 @@
 
 import type * as vscode from 'vscode';
 import type { Category, ICategoryProvider } from './ICategoryProvider';
-import type { ITaskProvider, Task, TaskPriority, TaskStatus } from './ITaskProvider';
+import { DEFAULT_TASK_LIST, type ITaskProvider, type Task, type TaskListInfo, type TaskPriority, type TaskQuery, type TaskStatus } from './ITaskProvider';
 import type { MailFacet } from './MailFacet';
 import type { CalendarFacet } from './CalendarFacet';
 
-export type { Category, Task, TaskPriority, TaskStatus };
+export { DEFAULT_TASK_LIST };
+export type { Category, Task, TaskListInfo, TaskPriority, TaskQuery, TaskStatus };
 export type {
     CalendarFacet, CalendarInfo, CalendarEventsQuery, CalendarEvent, CalendarAttendee, CalendarEventDetail, CalendarEventList,
 } from './CalendarFacet';

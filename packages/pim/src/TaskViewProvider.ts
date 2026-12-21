@@ -4,7 +4,10 @@
 import * as vscode from 'vscode';
 import { randomBytes } from 'crypto';
 import type { Task } from './ITaskProvider';
-import type { TaskService } from './TaskService';
+import {
+    parseVisibleTaskListKey, TASKS_VISIBLE_SETTING,
+    type DiscoveredTaskList, type TaskService,
+} from './TaskService';
 import type { CategoryService } from './CategoryService';
 
 export const TASKS_VIEW_TYPE = 'jarvis.pim.tasks';
@@ -24,6 +27,17 @@ export function readAutoSaveDelaySeconds(): number {
     return normalizeAutoSaveDelaySeconds(raw);
 }
 
+export function readVisibleTaskListsConfig(): readonly string[] | undefined {
+    const raw = vscode.workspace.getConfiguration('jarvis.pim.tasks').get<unknown>('visible');
+    if (raw === undefined) { return undefined; }
+    if (!Array.isArray(raw)) { return undefined; }
+    return raw.filter((v): v is string => typeof v === 'string');
+}
+
+export async function writeVisibleTaskListsConfig(keys: string[] | undefined): Promise<void> {
+    await vscode.workspace.getConfiguration('jarvis.pim.tasks').update('visible', keys, vscode.ConfigurationTarget.Workspace);
+}
+
 export interface TaskHostDeps {
     getCategories?: () => Promise<{ name: string; color: number }[]>;
     listActors?: () => string[];
@@ -31,6 +45,7 @@ export interface TaskHostDeps {
     sendMessage?: (destination: string, sender: string, text: string) => void;
     confirmDiscard?: (subject: string) => Promise<boolean>;
     getAutoSaveDelaySeconds?: () => number;
+    setVisibleTaskLists?: (keys: string[] | undefined) => Promise<void>;
 }
 
 export type TaskHostMessage =
@@ -39,6 +54,7 @@ export type TaskHostMessage =
         items: Task[];
         categories: { name: string; color: number }[];
         actors: string[];
+        lists: DiscoveredTaskList[];
         providers: number;
         error?: string;
     }
@@ -200,6 +216,27 @@ export async function handleTaskMessage(
         return;
     }
 
+    if (msg.type === 'setLists') {
+        if (msg.keys === null || msg.keys === undefined) {
+            if (deps.setVisibleTaskLists) { await deps.setVisibleTaskLists(undefined); }
+            return;
+        }
+        if (!Array.isArray(msg.keys)) { return; }
+        const valid: string[] = [];
+        const seen = new Set<string>();
+        for (const rawKey of msg.keys) {
+            if (!parseVisibleTaskListKey(rawKey)) { return; }
+            if (!seen.has(rawKey as string)) {
+                seen.add(rawKey as string);
+                valid.push(rawKey as string);
+            }
+        }
+        if (deps.setVisibleTaskLists) {
+            await deps.setVisibleTaskLists(valid);
+        }
+        return;
+    }
+
     if (msg.type === 'ask') {
         const id = typeof msg.id === 'string' ? msg.id : '';
         const scope = typeof msg.scope === 'string' ? msg.scope : '';
@@ -234,15 +271,17 @@ export async function pushTasks(
 ): Promise<void> {
     const hasProviders = taskService.hasProviders();
     try {
-        const [items, categories] = await Promise.all([
+        const [items, categories, discovered] = await Promise.all([
             hasProviders ? taskService.getTasks() : Promise.resolve([]),
             readCategoriesSafe(deps),
+            hasProviders ? taskService.listTaskLists() : Promise.resolve({ lists: [], errors: [] }),
         ]);
         post({
             type: 'tasks',
             items,
             categories,
             actors: readActorsSafe(deps),
+            lists: discovered.lists,
             providers: hasProviders ? 1 : 0,
         });
     } catch (err) {
@@ -251,6 +290,7 @@ export async function pushTasks(
             items: [],
             categories: await readCategoriesSafe(deps),
             actors: readActorsSafe(deps),
+            lists: [],
             providers: hasProviders ? 1 : 0,
             error: err instanceof Error ? err.message : 'Failed to load tasks.',
         });
@@ -285,6 +325,7 @@ export function registerTaskView(
             return pick === 'Delete';
         },
         getAutoSaveDelaySeconds: readAutoSaveDelaySeconds,
+        setVisibleTaskLists: writeVisibleTaskListsConfig,
     };
 
     let pendingFocus: { taskId?: string; listCollapsed: boolean } | undefined;
@@ -317,6 +358,12 @@ export function registerTaskView(
         const cfgDisp = vscode.workspace.onDidChangeConfiguration(event => {
             if (event.affectsConfiguration(TASKS_AUTOSAVE_SETTING)) {
                 post({ type: 'config', autoSaveDelaySeconds: readAutoSaveDelaySeconds() });
+            }
+            if (event.affectsConfiguration(TASKS_VISIBLE_SETTING)) {
+                taskService.invalidate();
+                if (panel.visible) {
+                    void pushTasks(taskService, post, deps);
+                }
             }
         });
         panel.onDidDispose(() => {

@@ -88,6 +88,7 @@ Modular Delivery Design Specifications
    group, "Jarvis PIM", with ``jarvis.pim.defaultActor``,
    ``jarvis.pim.calendar.visible``,
    ``jarvis.pim.tasks.autoSaveDelaySeconds``,
+   ``jarvis.pim.tasks.visible``,
    ``jarvis.pim.mail.quickSendUnreadText``, and
    ``jarvis.pim.mail.quickSendFlaggedText``. It registers no entity
    kind and no tree decorator.
