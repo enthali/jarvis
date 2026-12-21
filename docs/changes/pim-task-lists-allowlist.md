@@ -1,9 +1,9 @@
 # Change Contract: pim-task-lists-allowlist
 
-**Status:** open<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-21<br>
 **Assigned crew:** Crew1<br>
@@ -24,6 +24,7 @@
 | 2026-12-21 16:27 | Developer | Tester | Fixed Blocker T1-1 @ 4d9ae75e: replaced `$pair = "$acct:$listName"` with `$pair = $acct + ':' + $listName` in `GET_TASKS_SCRIPT` and added a real PowerShell 5.1 `Parser::ParseInput` test covering all 5 `OutlookTaskProvider` scripts in `src/tests/pim-task-lists.test.ts`. `tsc`, `lint`, and `pim-task-lists` (6/6) green. Next: re-test. |
 | 2026-12-21 16:31 | Tester | Quality | Acceptance Testing done @ 4d9ae75e (docs 6115d192): T1-1 verified fixed — all 5 `OutlookTaskProvider` scripts parse `OK` in real PS 5.1; build, lint (0 warnings), `check_contract_needs.py` (exit 0), UI/doc wording check (`pim.md` matches `tasks.ts` & `TaskTreeProvider.ts`), and full Vitest gate (129/129 files, 2152 passed, 3 skipped; zero flakes) green. Live EDH walkthrough not run by Tester. Next: Quality Review. |
 | 2026-12-21 16:35 | Quality | Project Manager | Quality Review `proceed` (`USER REVIEW REQUIRED` for DDR-1). All 5 Quality-owned Goals checked (T1-1 Blocker verified fixed @ `4d9ae75e`); MECE/Trace (13 Needs, 0 findings, 0 unresolved) and semantic review passed; `check_contract_needs.py` exit 0. Next: Integration & Closure. |
+| 2026-12-21 16:36 | Project Manager | — | Closed: squash `cd898fb6` on `development`, statistics recorded, pushed to `origin/development`. |
 
 ## Resources
 
@@ -49,7 +50,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ 6115d192 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 4d9ae75e |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ cd898fb6 |
 
 ## Records
 
