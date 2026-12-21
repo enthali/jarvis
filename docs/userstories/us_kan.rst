@@ -258,3 +258,31 @@ Kanban User Stories
      fields validate or render — existing boards behave exactly as before.
    * AC-5: The built-in ``notes`` property continues to work unchanged, so no
      existing board needs editing.
+
+
+.. story:: Turn Kanban Off for a Workspace
+   :id: US_KAN_ENABLE
+   :status: implemented
+   :tracked_by: MOD_KANBAN
+   :priority: required
+   :links: US_KAN_BOARD; US_KAN_TOOLS
+
+   **As a** Jarvis User,
+   **I want** to turn Kanban off completely for one workspace while Kanban stays
+   installed,
+   **so that** a workspace that tracks its work some other way, for example with
+   Tasks, shows no Kanban and carries nothing of it.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Kanban is on until I turn it off, and turning it off in one workspace
+     leaves every other workspace as it was.
+   * AC-2: While Kanban is off, I see no Kanban command or menu entry in that
+     workspace.
+   * AC-3: While Kanban is off, an Actor in that workspace has no Kanban tool.
+   * AC-4: While Kanban is off, the workspace holds no Kanban instruction or skill
+     that Jarvis put there; a file I wrote myself is never removed.
+   * AC-5: Turning Kanban off or on takes effect at once, without reloading the
+     window.
+   * AC-6: While Kanban is off, a board file opens as plain text.
+   * AC-7: Turning Kanban off never changes or deletes a board file.

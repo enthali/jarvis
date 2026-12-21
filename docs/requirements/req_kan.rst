@@ -958,3 +958,47 @@ Kanban Requirements
      path whenever removal fails for any reason other than ``ENOENT``.
    * AC-4: Concurrent writes to different physical board files SHALL NOT block
      each other.
+
+
+.. req:: Kanban Workspace Toggle
+   :id: REQ_KAN_ENABLE
+   :status: implemented
+   :priority: required
+   :implements: US_KAN_ENABLE
+   :links: REQ_KAN_MODULE; REQ_MOD_SKILL_OPTOUT; REQ_KAN_UX
+
+   **Description:**
+   The ``enthali.jarvis-kanban`` extension SHALL provide the boolean setting
+   ``jarvis.kanban.enabled`` as the master switch of Kanban in a workspace, like
+   the other ``jarvis.<module>.enabled`` toggles (``REQ_CFG_TOGGLES``,
+   ``REQ_OLK_ENABLE``). It replaces the former hidden
+   ``jarvis.kanban.autoProvision`` opt-out.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``jarvis.kanban.enabled`` SHALL be a boolean with default ``true``,
+     declared in ``packages/kanban/package.json`` in the ``Jarvis Kanban``
+     settings group, and SHALL be set per workspace like every ``jarvis.*``
+     setting. Unset, Kanban behaves as before this requirement.
+   * AC-2: When ``false``, none of the nine ``jarvis_*Kanban*`` language-model
+     tools (``REQ_KAN_MODULE`` AC-8) SHALL be registered, and their manifest
+     entries SHALL be hidden through a ``when`` clause on the setting.
+   * AC-3: When ``false``, every command and menu entry of the package
+     (Command Palette, Actor tree context menu, editor title bar) SHALL be
+     hidden through a ``when`` clause on the setting, and the commands SHALL not
+     be registered.
+   * AC-4: When ``false``, ``provisionModuleAssets`` SHALL receive
+     ``enabled: false`` for the namespace ``jarvis-kanban``, so that every
+     manifest-owned Kanban asset is removed from the workspace root and every
+     worktree (``REQ_MOD_SKILL_OPTOUT`` AC-2) and a file the user wrote is never
+     touched. When it returns to ``true``, provisioning SHALL resume under the
+     per-asset ``provision.*`` settings (``REQ_MOD_SKILL_OPTOUT`` AC-3, AC-9).
+   * AC-5: A change of the setting SHALL take effect without a window reload, in
+     both directions.
+   * AC-6: When ``false``, a ``kanban.yaml`` or ``*.kanban.yaml`` file SHALL open
+     in the text editor, not in the board view, and no board webview SHALL be
+     opened by the package.
+   * AC-7: Turning the setting off SHALL NOT read, change or delete any board
+     file, and SHALL NOT close an editor tab that is already open.
+   * AC-8: The package SHALL NOT read ``jarvis.kanban.autoProvision`` any more;
+     an existing value of it has no effect.

@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../packages/kanban/package.json'), 'utf8'));
-const WHEN = 'activeCustomEditorId == jarvis.kanbanEditor';
+const WHEN = 'config.jarvis.kanban.enabled == true && activeCustomEditorId == jarvis.kanbanEditor';
 const REFRESH = 'jarvis.refreshKanbanBoard';
 
 describe('REQ_KAN_REFRESH AC-1: Refresh is offered in the kanban custom editor only', () => {

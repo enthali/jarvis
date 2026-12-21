@@ -1003,10 +1003,9 @@ Kanban Design Specifications
       ``jarvis.kanban.provision.board`` for ``jarvis-kanban.board`` — both
       boolean, default ``true``, wired via ``onDidChangeConfiguration`` to
       live-reprovision through ``api.provisionModuleAssets`` per
-      ``REQ_MOD_SKILL_OPTOUT`` AC-9; ``jarvis.kanban.autoProvision`` is omitted
-      from ``contributes.configuration`` so it does not compete in Settings UI
-      while still read at runtime with fallback ``true`` to preserve existing
-      explicit ``false`` opt-outs), ``commands``
+      ``REQ_MOD_SKILL_OPTOUT`` AC-9; the master toggle ``jarvis.kanban.enabled``
+      of ``SPEC_KAN_ENABLE`` replaces the former ``jarvis.kanban.autoProvision``
+      read), ``commands``
       (``jarvis.openKanbanBoard``, ``jarvis.createKanbanBoard``,
       ``jarvis.openKanbanAsText``, ``jarvis.refreshKanbanBoard``),
       ``menus`` (``commandPalette``; "Add Kanban Board" in
@@ -2091,3 +2090,110 @@ Kanban Design Specifications
      (or command error), and subsequent calls on the same board still succeed.
    * AC-4: Concurrent writes to distinct physical board files do not serialize
      against each other.
+
+
+.. spec:: Kanban Workspace Toggle
+   :id: SPEC_KAN_ENABLE
+   :status: implemented
+   :details: REQ_KAN_ENABLE
+   :links: SPEC_KAN_MODULE; SPEC_KAN_OPEN; SPEC_KAN_UX
+
+   **Description:**
+   ``packages/kanban`` reads ``jarvis.kanban.enabled`` and, from it, registers or
+   disposes everything the package adds to the window, provisions or removes its
+   assets, and keeps the board view out of the way while it is ``false``. It is
+   the same shape as the ``resources.enabled`` and ``outlook.enabled`` gates, but
+   it works live, in both directions, without a reload (``REQ_KAN_ENABLE``
+   AC-5). Nothing in ``packages/core`` changes: the helper
+   ``provisionModuleAssets`` already removes the assets of a namespace when it is
+   given ``enabled: false`` (``REQ_MOD_SKILL_OPTOUT`` AC-2).
+
+   **Manifest** (``packages/kanban/package.json``):
+
+   * ``contributes.configuration.properties`` gets ``jarvis.kanban.enabled``:
+     ``type: boolean``, ``default: true``, a description that names what it
+     switches (tools, commands, menus, provisioned assets, board view) and that
+     boards are never touched.
+   * Every ``commandPalette``, ``view/item/context`` and ``editor/title`` entry
+     of the package gets ``config.jarvis.kanban.enabled == true``, joined with
+     ``&&`` to the ``when`` it already has.
+   * Each of the nine ``languageModelTools`` entries gets
+     ``"when": "config.jarvis.kanban.enabled == true"``. The runtime disposal below
+     is what guarantees ``REQ_KAN_ENABLE`` AC-2; the manifest ``when`` is the
+     hiding from the "Configure Tools" picker. If the installed VS Code does not
+     accept ``when`` on a tool entry, the Developer leaves it out and records it
+     as a deviation; the behaviour does not depend on it.
+   * ``customEditors`` and ``yamlValidation`` stay static (a manifest contribution
+     cannot be made conditional).
+
+   **Runtime** (``packages/kanban/src/extension.ts``):
+
+   1. ``isKanbanEnabled()`` reads ``jarvis.kanban`` ``enabled`` with fallback
+      ``true``.
+   2. The four commands and the nine ``api.registerTool`` registrations move into
+      one function ``registerFeature(): vscode.Disposable`` (the bodies are
+      unchanged). ``activate`` keeps one ``featureHandle: vscode.Disposable |
+      undefined``.
+   3. ``applyEnabled()``: if enabled and ``featureHandle`` is undefined, call
+      ``rebuildIndex(api)`` and ``registerFeature()``; if not enabled and
+      ``featureHandle`` is set, dispose it and clear it. It runs once at the end
+      of ``activate`` and from the configuration listener of step 5.
+   4. **Provisioning** (``registerKanbanProvisioning``): ``enabled`` is
+      ``isKanbanEnabled()``; the read of ``jarvis.kanban.autoProvision`` is
+      removed. The per-asset ``excludeInstructions`` / ``excludeSkills`` stay as
+      they are. The ``provision`` function runs at activation and on a change of
+      ``jarvis.kanban.enabled``, ``jarvis.kanban.provision.yaml`` or
+      ``jarvis.kanban.provision.board``. A change of ``jarvis.kanban.enabled``
+      reports no unowned-file warning (``notifyUnownedAssets`` stays empty): it is
+      not a direct per-asset toggle (``REQ_MOD_SKILL_OPTOUT`` AC-10).
+   5. ``vscode.workspace.onDidChangeConfiguration`` with
+      ``affectsConfiguration('jarvis.kanban.enabled')`` calls ``applyEnabled()``
+      (the provisioning listener of step 4 handles the assets).
+   6. **Board view while off.** ``KanbanEditorProvider`` stays registered for
+      ``jarvis.kanbanEditor``, because a manifest ``customEditors`` entry without
+      a registered provider makes VS Code fail to open the file. When
+      ``isKanbanEnabled()`` is ``false`` in ``resolveCustomTextEditor``, the
+      provider calls ``vscode.commands.executeCommand('vscode.openWith', uri,
+      'default')`` and disposes its panel; it renders no board, reads no file
+      content and starts no file watcher. The commands and tools that open
+      boards are not registered (step 2), so ``openKanbanPanel`` is unreachable.
+   7. Tabs, panels and file watchers that exist when the setting turns ``false``
+      are not closed (``REQ_KAN_ENABLE`` AC-7); they stay until the user closes
+      them and are not recreated.
+
+   **Why the editor provider is not disposed with the rest:** the registration
+   is the only way for the static ``customEditors`` entry to resolve, so the
+   provider stays and refuses itself in one place instead of leaving a file that
+   cannot be opened.
+
+   **Why ``jarvis.kanban.autoProvision`` is dropped and not kept as an alias:**
+   two switches that both mean "no Kanban assets" disagree when one is ``true``
+   and the other ``false``; ``enabled`` already covers the provisioning case, and
+   the old key was never declared in the manifest. Residual: a workspace that set
+   ``autoProvision: false`` before gets its assets back until it sets
+   ``jarvis.kanban.enabled: false``. USER REVIEW REQUIRED (unattended Contract;
+   the alias is a cheap re-addition if the user wants one).
+
+   **Out of scope:** changing the ``jarvis.provisioning.assets`` map, other
+   modules, ``yamlValidation``.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``package.json`` declares ``jarvis.kanban.enabled`` (boolean, default
+     ``true``), the ``when`` clause on every command, menu and tool entry, and no
+     ``jarvis.kanban.autoProvision``.
+   * AC-2: With the setting ``false`` at activation, none of the nine tools and
+     none of the four commands is registered, and ``provisionModuleAssets`` is
+     called with ``enabled: false`` for the namespace ``jarvis-kanban``.
+   * AC-3: Turning the setting from ``true`` to ``false`` disposes the nine tool
+     registrations and the four command registrations and calls
+     ``provisionModuleAssets`` with ``enabled: false``; turning it back registers
+     them again and calls ``provisionModuleAssets`` with ``enabled: true`` under
+     the current per-asset settings, in both cases without a window reload.
+   * AC-4: A value of ``jarvis.kanban.autoProvision`` has no effect on the
+     ``enabled`` passed to ``provisionModuleAssets``.
+   * AC-5: With the setting ``false``, resolving ``jarvis.kanbanEditor`` for a
+     board file asks VS Code to open that file with the default text editor and
+     renders no board; the file content is unchanged.
+   * AC-6: Turning the setting off closes no editor tab, writes no board file and
+     reports no unowned-file warning.

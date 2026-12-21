@@ -49,6 +49,11 @@
     "configuration": {
       "title": "Jarvis Kanban",
       "properties": {
+        "jarvis.kanban.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Turn Kanban on or off for this workspace. When false, the Kanban tools, commands, menus and provisioned assets are removed and board files open as text; boards are never modified."
+        },
         "jarvis.kanban.provision.yaml": {
           "type": "boolean",
           "default": true,
@@ -85,17 +90,17 @@
     ],
     "menus": {
       "commandPalette": [
-        { "command": "jarvis.openKanbanBoard" },
-        { "command": "jarvis.createKanbanBoard" },
-        { "command": "jarvis.openKanbanAsText", "when": "activeCustomEditorId == jarvis.kanbanEditor" },
-        { "command": "jarvis.refreshKanbanBoard", "when": "activeCustomEditorId == jarvis.kanbanEditor" }
+        { "command": "jarvis.openKanbanBoard", "when": "config.jarvis.kanban.enabled == true" },
+        { "command": "jarvis.createKanbanBoard", "when": "config.jarvis.kanban.enabled == true" },
+        { "command": "jarvis.openKanbanAsText", "when": "config.jarvis.kanban.enabled == true && activeCustomEditorId == jarvis.kanbanEditor" },
+        { "command": "jarvis.refreshKanbanBoard", "when": "config.jarvis.kanban.enabled == true && activeCustomEditorId == jarvis.kanbanEditor" }
       ],
       "view/item/context": [
-        { "command": "jarvis.createKanbanBoard", "title": "Add Kanban Board", "when": "viewItem =~ /^jarvis(Session|Project|Event)/ || viewItem == jarvisActor", "group": "kanban@1" }
+        { "command": "jarvis.createKanbanBoard", "title": "Add Kanban Board", "when": "config.jarvis.kanban.enabled == true && (viewItem =~ /^jarvis(Session|Project|Event)/ || viewItem == jarvisActor)", "group": "kanban@1" }
       ],
       "editor/title": [
-        { "command": "jarvis.openKanbanAsText", "when": "activeCustomEditorId == jarvis.kanbanEditor", "group": "navigation" },
-        { "command": "jarvis.refreshKanbanBoard", "when": "activeCustomEditorId == jarvis.kanbanEditor", "group": "navigation" }
+        { "command": "jarvis.openKanbanAsText", "when": "config.jarvis.kanban.enabled == true && activeCustomEditorId == jarvis.kanbanEditor", "group": "navigation" },
+        { "command": "jarvis.refreshKanbanBoard", "when": "config.jarvis.kanban.enabled == true && activeCustomEditorId == jarvis.kanbanEditor", "group": "navigation" }
       ]
     },
     "customEditors": [
@@ -122,6 +127,7 @@
     "languageModelTools": [
       {
         "name": "jarvis_createKanbanBoard",
+        "when": "config.jarvis.kanban.enabled == true",
         "displayName": "Create Kanban Board",
         "toolReferenceName": "jarvis_kanban_createKanbanBoard",
         "icon": "$(add)",
@@ -138,6 +144,7 @@
       },
       {
         "name": "jarvis_verifyKanbanSchema",
+        "when": "config.jarvis.kanban.enabled == true",
         "displayName": "Verify Kanban Schema",
         "toolReferenceName": "jarvis_kanban_verifyKanbanSchema",
         "icon": "$(check)",
@@ -154,6 +161,7 @@
       },
       {
         "name": "jarvis_openKanbanBoard",
+        "when": "config.jarvis.kanban.enabled == true",
         "displayName": "Open Kanban Board",
         "toolReferenceName": "jarvis_kanban_openKanbanBoard",
         "icon": "$(list-unordered)",
@@ -170,6 +178,7 @@
       },
       {
         "name": "jarvis_updateKanbanItem",
+        "when": "config.jarvis.kanban.enabled == true",
         "displayName": "Update Kanban Item",
         "toolReferenceName": "jarvis_kanban_updateKanbanItem",
         "icon": "$(edit)",
@@ -188,6 +197,7 @@
       },
       {
         "name": "jarvis_addKanbanItem",
+        "when": "config.jarvis.kanban.enabled == true",
         "displayName": "Add Kanban Item",
         "toolReferenceName": "jarvis_kanban_addKanbanItem",
         "icon": "$(add)",
@@ -209,6 +219,7 @@
       },
       {
         "name": "jarvis_deleteKanbanItem",
+        "when": "config.jarvis.kanban.enabled == true",
         "displayName": "Delete Kanban Item",
         "toolReferenceName": "jarvis_kanban_deleteKanbanItem",
         "icon": "$(trash)",
@@ -226,6 +237,7 @@
       },
       {
         "name": "jarvis_listKanbanItems",
+        "when": "config.jarvis.kanban.enabled == true",
         "displayName": "List Kanban Items",
         "toolReferenceName": "jarvis_kanban_listKanbanItems",
         "icon": "$(list-flat)",
@@ -246,6 +258,7 @@
       },
       {
         "name": "jarvis_listKanbanFilterValues",
+        "when": "config.jarvis.kanban.enabled == true",
         "displayName": "List Kanban Filter Values",
         "toolReferenceName": "jarvis_kanban_listKanbanFilterValues",
         "icon": "$(filter)",
@@ -262,6 +275,7 @@
       },
       {
         "name": "jarvis_updateKanbanFields",
+        "when": "config.jarvis.kanban.enabled == true",
         "displayName": "Update Kanban Fields",
         "toolReferenceName": "jarvis_kanban_updateKanbanFields",
         "icon": "$(symbol-field)",

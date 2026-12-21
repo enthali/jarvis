@@ -42,13 +42,14 @@ No tool archives cards, and nothing defines when a board is "large". The convent
 
 ## Agent instructions
 
-On activation, the package installs its bundled Copilot skill and instructions (namespace `jarvis-kanban`) into `.github/skills/` and `.github/instructions/`. They teach agents how to read and write `kanban.yaml` boards. If Actors work in Git worktrees, the same files are provisioned into each worktree that has an Actor, before its first chat starts; see "Actors in Git worktrees" in the [Core guide](core.md).
+While `jarvis.kanban.enabled` is `true` (the default), the package installs its bundled Copilot skill and instructions (namespace `jarvis-kanban`) into `.github/skills/` and `.github/instructions/`. They teach agents how to read and write `kanban.yaml` boards. If Actors work in Git worktrees, the same files are provisioned into each worktree that has an Actor, before its first chat starts; see "Actors in Git worktrees" in the [Core guide](core.md).
 
 ## Configuration
 
-In **Settings**, these settings are listed under **Jarvis Kanban**. (Any existing explicit `"jarvis.kanban.autoProvision": false` entry in `settings.json` continues to act as a workspace opt-out, though it is no longer shown in the Settings UI.)
+In **Settings**, these settings are listed under **Jarvis Kanban**.
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `jarvis.kanban.provision.yaml` | `true` | Provision `jarvis-kanban.yaml.instructions.md`. Unchecking removes any Jarvis-managed copy and overrides `jarvis.provisioning.assets` (warns without touching if an unowned file exists at the path). |
-| `jarvis.kanban.provision.board` | `true` | Provision the `jarvis-kanban.board` skill. Unchecking removes any Jarvis-managed copy and overrides `jarvis.provisioning.assets` (warns without touching if an unowned file exists at the path). |
+| `jarvis.kanban.enabled` | `true` | Turn Kanban on or off for this workspace (takes effect live without a window reload). When `false`, Kanban LM tools, commands, menus, and Jarvis-managed provisioned assets (workspace root and worktrees) are removed, and `kanban.yaml` / `*.kanban.yaml` files open as plain text; existing board files and already-open editor tabs are left untouched. Replaces the former `jarvis.kanban.autoProvision` setting, which is no longer read. |
+| `jarvis.kanban.provision.yaml` | `true` | Provision `jarvis-kanban.yaml.instructions.md` (requires `jarvis.kanban.enabled`). Unchecking removes any Jarvis-managed copy and overrides `jarvis.provisioning.assets` (warns without touching if an unowned file exists at the path). |
+| `jarvis.kanban.provision.board` | `true` | Provision the `jarvis-kanban.board` skill (requires `jarvis.kanban.enabled`). Unchecking removes any Jarvis-managed copy and overrides `jarvis.provisioning.assets` (warns without touching if an unowned file exists at the path). |

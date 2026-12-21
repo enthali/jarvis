@@ -17,7 +17,8 @@ const treeSrc = fs.readFileSync(
 
 const menuEntry = (kanbanPackageJson.contributes.menus['view/item/context'] as Array<{ command: string; when: string }>)
     .find(e => e.command === 'jarvis.createKanbanBoard');
-const clause: string = menuEntry?.when ?? '';
+// The SPEC_KAN_ENABLE gate and its parentheses are stripped; this parser only knows the viewItem subset.
+const clause: string = (menuEntry?.when ?? '').replace('config.jarvis.kanban.enabled == true && (', '').replace(/\)$/, '');
 
 /** Evaluates the subset of `when` syntax used here: `viewItem =~ /re/` and `viewItem == value`, joined by `||`. Throws on anything else. */
 function matchesWhen(whenClause: string, viewItem: string): boolean {

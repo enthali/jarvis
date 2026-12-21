@@ -244,8 +244,9 @@ Modular Delivery Requirements
    * AC-4: A module that exposes a user setting for this SHALL derive its name
      from the **asset namespace**, not the module: ``jarvis.`` + the namespace
      with its leading ``jarvis-`` removed + ``.autoProvision`` (boolean). So
-     namespace ``jarvis-kanban`` yields ``jarvis.kanban.autoProvision`` and
-     namespace ``jarvis-actor`` yields ``jarvis.actor.autoProvision``. The
+     namespace ``jarvis-actor`` yields ``jarvis.actor.autoProvision``; the Kanban
+     module has no such setting but passes its master toggle
+     ``jarvis.kanban.enabled`` (``REQ_KAN_ENABLE``) as ``enabled``. The
      namespace rather than the module is the unit because one module may
      provision several namespaces (``actor-kernel-instructions-delivery`` CR:
      ``packages/core`` ships the ``jarvis-actor`` set and may later ship
@@ -336,14 +337,15 @@ Modular Delivery Requirements
      ``excludeInstructions`` or ``excludeSkills`` (AC-6 step 2) and removes any
      previously manifest-owned copy; re-checking it (``true``) restores the
      asset whenever no other gate in AC-6 disables it. Packages that contribute
-     these per-asset checkboxes (Core and Kanban) SHALL omit
+     these per-asset checkboxes (Core) SHALL omit
      ``jarvis.<namespace-tail>.autoProvision`` from
      ``contributes.configuration`` so no namespace-level Auto Provision switch
      competes with the individual controls in the Settings UI, while continuing
      to read ``jarvis.<namespace-tail>.autoProvision`` at runtime (default
      ``true``) so any existing explicit ``false`` opt-out in ``settings.json``
-     remains honoured (AC-6 step 1). Changing any
-     ``jarvis.<namespace-tail>.autoProvision`` or
+     remains honoured (AC-6 step 1). Kanban reads no ``autoProvision`` and gates
+     its provisioning on ``jarvis.kanban.enabled`` instead. Changing any
+     ``jarvis.<namespace-tail>.autoProvision``, ``jarvis.kanban.enabled`` or
      ``jarvis.<namespace-tail>.provision.*`` setting SHALL immediately
      re-provision that module across the workspace root and every discovered
      worktree without requiring a window reload.
