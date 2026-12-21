@@ -86,8 +86,10 @@ Modular Delivery Design Specifications
    (``SPEC_PIM_SYNCFINDINGS``). It contains zero Outlook COM
    code and zero ``jarvis.outlook.*`` settings, and contributes one configuration
    group, "Jarvis PIM", with ``jarvis.pim.defaultActor``,
-   ``jarvis.pim.calendar.visible``, and
-   ``jarvis.pim.tasks.autoSaveDelaySeconds``. It registers no entity
+   ``jarvis.pim.calendar.visible``,
+   ``jarvis.pim.tasks.autoSaveDelaySeconds``,
+   ``jarvis.pim.mail.quickSendUnreadText``, and
+   ``jarvis.pim.mail.quickSendFlaggedText``. It registers no entity
    kind and no tree decorator.
 
    **Acceptance Criteria:**

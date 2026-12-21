@@ -147,6 +147,8 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
     private readonly _indicators = new Map<string, { icon: vscode.ThemeIcon; priority: number }[]>();
     /** Add-on child-folder providers (SPEC_ENG_ACTORCHILDREN). */
     private readonly _childProviders: { provider: ActorChildProvider; sub?: vscode.Disposable }[] = [];
+    /** Add-on context-value sub-tags per Actor id (SPEC_ENG_ACTORCONTEXTTAG). */
+    private readonly _contextTags = new Map<string, string[]>();
     private _sortMode: ActorSortMode = 'alphabetical';
     private readonly _expandedActors = new Set<string>();
     private readonly _actorChats = new Map<string, string>();
@@ -184,6 +186,31 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
      */
     mark(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable {
         return this._stack(this._marks, actorId, icon, priority);
+    }
+
+    /** Add a colon-delimited sub-tag to an Actor node's `contextValue` (SPEC_ENG_ACTORCONTEXTTAG). */
+    tagContext(actorId: string, tag: string): vscode.Disposable {
+        if (typeof tag !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(tag)) {
+            throw new Error(`Invalid Actor context tag: ${String(tag)}`);
+        }
+        const entry = [tag];
+        const list = this._contextTags.get(actorId) ?? [];
+        list.push(entry[0]);
+        this._contextTags.set(actorId, list);
+        this.refresh();
+        let disposed = false;
+        return new vscode.Disposable(() => {
+            if (disposed) { return; }
+            disposed = true;
+            const current = this._contextTags.get(actorId);
+            if (!current) { return; }
+            const idx = current.indexOf(entry[0]);
+            if (idx >= 0) {
+                current.splice(idx, 1);
+                if (current.length === 0) { this._contextTags.delete(actorId); }
+                this.refresh();
+            }
+        });
     }
 
     /** Status indicator of an add-on; shown only below activity and marks (SPEC_ENG_ACTORINDICATOR). */
@@ -482,7 +509,10 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
             const actor = this._scanner.getActor(element.id);
             const item = new vscode.TreeItem(actor?.name ?? '', vscode.TreeItemCollapsibleState.Collapsed);
             item.tooltip = actor?.summary ?? '';
-            item.contextValue = 'jarvisActor';
+            const tags = this._contextTags.get(element.id);
+            item.contextValue = tags && tags.length > 0
+                ? `jarvisActor:${[...new Set(tags)].sort().join(':')}`
+                : 'jarvisActor';
             item.command = { command: 'jarvis.openActorSession', title: 'Open Actor Session', arguments: [element] };
             const marks = this._marks.get(element.id);
             const mark = marks?.[marks.length - 1];

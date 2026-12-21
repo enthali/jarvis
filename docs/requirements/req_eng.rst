@@ -256,6 +256,36 @@ Engine Requirements
      AC-3), and an add-on SHALL check that the member exists before calling it.
 
 
+.. req:: Actor Row Context-Tag Extension API
+   :id: REQ_ENG_ACTORCONTEXTTAG
+   :status: implemented
+   :priority: required
+   :implements: US_ACTOR_MAIL
+   :links: REQ_ACTOR_TREE; REQ_ENG_ACTORLIST; REQ_ENG_CONTRACT
+
+   **Description:**
+   The core SHALL expose an additive method ``tagActorContext`` on
+   ``JarvisCoreApi`` (version stays ``2``) so an add-on can attach
+   colon-delimited ``contextValue`` sub-tags to an Actor row in the ACTORS tree
+   for conditional inline or context menu actions without changing
+   ``indicateActor`` or adding add-on logic to core.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``tagActorContext(actorId, tag)`` SHALL validate that ``tag``
+     matches ``/^[a-zA-Z0-9_-]+$/`` (rejecting invalid tags with an error
+     naming ``tag``) and return an idempotent ``vscode.Disposable`` that removes
+     that tag entry and refreshes the tree.
+   * AC-2: With zero active tags, an Actor row's ``contextValue`` SHALL remain
+     exact ``"jarvisActor"``; with one or more tags, it SHALL be
+     ``"jarvisActor:<sorted unique tags joined by :>"``.
+   * AC-3: All existing ``viewItem == jarvisActor`` menu ``when`` clauses across
+     workspace packages SHALL use ``viewItem =~ /^jarvisActor(:|$)/`` so
+     tagged Actor rows retain every existing menu action.
+   * AC-4: The core SHALL contain no PIM or mail logic; the member is additive
+     (``version`` stays ``2``) and add-ons check its existence before calling.
+
+
 .. req:: Workspace Root Resolution (Worktree to Main Repository)
    :id: REQ_ENG_WORKTREEROOT
    :status: implemented

@@ -296,10 +296,18 @@ describe('SPEC_MOD_PIM_PKG / SPEC_MOD_PIM_OLK_PKG: extension boundary', () => {
             'jarvis.pim.defaultActor',
             'jarvis.pim.calendar.visible',
             'jarvis.pim.tasks.autoSaveDelaySeconds',
+            'jarvis.pim.mail.quickSendUnreadText',
+            'jarvis.pim.mail.quickSendFlaggedText',
         ]);
         expect(manifest.contributes.configuration[0].properties['jarvis.pim.calendar.visible'].scope).toBe('resource');
         expect(manifest.contributes.configuration[0].properties['jarvis.pim.tasks.autoSaveDelaySeconds']).toMatchObject({
             type: 'integer', minimum: 0, maximum: 300, default: 0,
+        });
+        expect(manifest.contributes.configuration[0].properties['jarvis.pim.mail.quickSendUnreadText']).toMatchObject({
+            type: 'string', default: 'new emails', scope: 'resource',
+        });
+        expect(manifest.contributes.configuration[0].properties['jarvis.pim.mail.quickSendFlaggedText']).toMatchObject({
+            type: 'string', default: 'new emails with Flags', scope: 'resource',
         });
     });
 

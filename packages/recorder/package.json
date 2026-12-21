@@ -80,12 +80,12 @@
       "view/item/context": [
         {
           "command": "jarvis.startRecording",
-          "when": "view == jarvisActors && viewItem == jarvisActor && config.jarvis.recording.enabled == true && jarvis.recordingRunning != true",
+          "when": "view == jarvisActors && viewItem =~ /^jarvisActor(:|$)/ && config.jarvis.recording.enabled == true && jarvis.recordingRunning != true",
           "group": "inline"
         },
         {
           "command": "jarvis.showRecording",
-          "when": "view == jarvisActors && viewItem == jarvisActor && jarvis.recordingRunning == true",
+          "when": "view == jarvisActors && viewItem =~ /^jarvisActor(:|$)/ && jarvis.recordingRunning == true",
           "group": "inline"
         },
         {

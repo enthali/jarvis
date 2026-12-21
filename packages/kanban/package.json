@@ -96,7 +96,7 @@
         { "command": "jarvis.refreshKanbanBoard", "when": "config.jarvis.kanban.enabled == true && activeCustomEditorId == jarvis.kanbanEditor" }
       ],
       "view/item/context": [
-        { "command": "jarvis.createKanbanBoard", "title": "Add Kanban Board", "when": "config.jarvis.kanban.enabled == true && (viewItem =~ /^jarvis(Session|Project|Event)/ || viewItem == jarvisActor)", "group": "kanban@1" }
+        { "command": "jarvis.createKanbanBoard", "title": "Add Kanban Board", "when": "config.jarvis.kanban.enabled == true && (viewItem =~ /^jarvis(Session|Project|Event)/ || viewItem =~ /^jarvisActor(:|$)/)", "group": "kanban@1" }
       ],
       "editor/title": [
         { "command": "jarvis.openKanbanAsText", "when": "config.jarvis.kanban.enabled == true && activeCustomEditorId == jarvis.kanbanEditor", "group": "navigation" },

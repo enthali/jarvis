@@ -660,6 +660,40 @@ Engine Design Specifications
      child node.
    * AC-4: Errors thrown/rejected by ``getChildren`` are caught and logged
      without breaking other Actor tree children.
+
+
+.. spec:: Actor Row Context-Tag Extension API
+   :id: SPEC_ENG_ACTORCONTEXTTAG
+   :status: implemented
+   :details: REQ_ENG_ACTORCONTEXTTAG
+   :links: SPEC_ACTOR_TREE; SPEC_ENG_API; SPEC_ENG_ACTORLIST
+
+   **Description:**
+   Adds ``tagActorContext(actorId: string, tag: string): vscode.Disposable`` to
+   ``JarvisCoreApi`` (additive, ``version`` stays ``2``) and stores per-Actor
+   sub-tags in ``ActorTreeProvider._contextTags`` (separate from
+   ``_indicators`` and ``_marks``).
+
+   * Validation: rejects any ``tag`` not matching ``/^[a-zA-Z0-9_-]+$/`` by
+     throwing an ``Error`` naming ``tag``.
+   * Rendering: when no tags are held for ``element.id``,
+     ``item.contextValue = 'jarvisActor'``; otherwise
+     ``item.contextValue = 'jarvisActor:' + [...new Set(tags)].sort().join(':')``.
+   * Disposal: disposing the returned ``Disposable`` removes only that entry,
+     refreshes the tree, and is idempotent on repeat calls.
+   * Base-rule migration: update every ``viewItem == jarvisActor`` clause in
+     ``packages/core/package.json``, ``packages/recorder/package.json``, and
+     ``packages/kanban/package.json`` to ``viewItem =~ /^jarvisActor(:|$)/``
+     (mirroring the existing ``jarvisActorFile`` regex convention).
+
+   **Acceptance Criteria:**
+
+   * AC-1: Untagged Actors keep ``contextValue === 'jarvisActor'``.
+   * AC-2: Tagged Actors emit sorted unique colon-delimited sub-tags and match
+     all migrated base menu rules (core, recorder, kanban).
+   * AC-3: Duplicate or invalid tags are handled cleanly (invalid throws naming
+     ``tag``; disposing one handle of a duplicated tag keeps the tag until the
+     last handle is disposed).
    * AC-6: The core sets no indicator, reads no Outlook mail and no longer contains
      ``ActorMailState``; with no add-on no Actor node shows an indicator
      (``REQ_ENG_ACTORINDICATOR`` AC-5, ``REQ_ACTOR_MAIL`` AC-15).

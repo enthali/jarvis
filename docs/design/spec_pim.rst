@@ -1881,6 +1881,39 @@ PIM Design Specifications
       (``REQ_ACTOR_MAIL`` AC-5). When the read had entries with
       ``checked: false``, write one ``log.warn`` line for the read.
 
+   **Inline mail/flag quick-send action (K161):**
+   To keep ``ActorMailStatus.ts`` limited to its three existing Core API
+   members (``listActors``, ``onDidScanActors``, ``indicateActor``),
+   ``ActorMailStatus`` exposes an optional callback
+   ``onStateChanged?: (states: ReadonlyMap<string, 'flag' | 'mail'>) => void``
+   invoked after ``_reconcile`` whenever an Actor's desired state changes.
+   Sibling ``ActorMailQuickSend`` (``packages/pim/src/ActorMailQuickSend.ts``)
+   subscribes and manages ``api.tagActorContext`` handles
+   (``SPEC_ENG_ACTORCONTEXTTAG``): ``'flag'`` → ``mailFlagged``, ``'mail'`` →
+   ``mailUnread``, none → disposed. When the Core API lacks
+   ``tagActorContext``, it logs one ``warn`` line and skips tagging.
+
+   * Settings in ``packages/pim/package.json`` under ``"Jarvis PIM"``
+     (``scope: "resource"``, ``type: "string"``):
+     ``jarvis.pim.mail.quickSendUnreadText`` (default ``"new emails"``) and
+     ``jarvis.pim.mail.quickSendFlaggedText`` (default
+     ``"new emails with Flags"``).
+   * Commands & inline menus in ``packages/pim/package.json`` (both hidden from
+     ``commandPalette`` via ``"when": "false"``):
+     ``jarvis.sendActorMailUnread`` (``icon: "$(mail)"``,
+     ``group: "inline@1"``,
+     ``when: "view == jarvisActors && viewItem =~ /:mailUnread(:|$)/"``) and
+     ``jarvis.sendActorMailFlagged`` (``icon: "$(flag)"``,
+     ``group: "inline@1"``,
+     ``when: "view == jarvisActors && viewItem =~ /:mailFlagged(:|$)/"``).
+   * Handler (``focus_and_send``): resolves ``actor`` from
+     ``api.listActors().find(a => a.id === node.id)``, reads and trims the
+     matching setting (empty → warning, send nothing), invokes
+     ``vscode.commands.executeCommand('jarvis.openActorSession', { kind: 'actor',
+     id: actor.id })``, and calls
+     ``api.sendMessage(actor.address || actor.name, 'Mail', text)``. Errors
+     show a short message and are never retried.
+
    **Acceptance Criteria:**
 
    * AC-1: For an Actor whose name is unique in ``listActors()`` and matches a

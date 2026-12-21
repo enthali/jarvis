@@ -37,6 +37,7 @@ Mail can also be tied to an Actor by an Outlook category instead of, or besides,
 - A **flag** icon means the folder holds at least one mail with a pending follow-up flag, read or unread. A completed or cleared flag does not count.
 - A **mail** icon means the folder holds unread mail and no pending follow-up flag.
 - An Actor shows only one icon. Chat activity (Error, Waiting, Working) comes first, then the recording mark, then the flag, then the checklist icon for an overdue or due-today task, then the mail icon, then the checklist icon for a task due within three days. When a higher icon ends, the next one that still applies appears.
+- **Quick send:** an Actor row that shows unread mail (and no pending flag) also has a **mail** button, and a row with a pending follow-up flag has a **flag** button, on the right of the row. Clicking it opens or shows the Actor's chat and sends the Actor one chat message: `jarvis.pim.mail.quickSendUnreadText` (default `new emails`) or `jarvis.pim.mail.quickSendFlaggedText` (default `new emails with Flags`). If the text is empty, nothing is sent and a short warning shows. Nothing is sent without your click, and the row icon is unchanged.
 - When priority sorting (**Priority + Alphabetical** or **Priority + Last Active**) is active in the ACTORS view (see the [Core guide](core.md)), flagged Actors sort first, then Actors with an overdue or due-today task, then Actors with unread mail only, and all three sort ahead of idle Actors without indicators.
 
 The icons are not live. Jarvis PIM starts once VS Code has finished starting, so the icons appear without opening any PIM view. With **Jarvis PIM Outlook COM**, Jarvis reads Outlook then, after every scan of the ACTORS view (the background rescan, see `jarvis.scanInterval`, and the manual rescan) and when you change `jarvis.outlook.enabled`, which takes effect without a reload. Jarvis only reads: it never marks mail read, never sets or completes a flag, and never changes folders. To keep the unread icon timely, the flag check has a time budget; if it is skipped or fails for a folder, that folder can show only the mail icon (when it has unread mail) until the next read, and a line is written to the log. It does not start Outlook; if Outlook is not running or cannot be read, no icon is shown and no message appears. Without `enthali.jarvis-pim` (or any registered mail provider), no Actor shows these icons.
@@ -139,12 +140,14 @@ A mail provider can also report findings of its background mail sorting to this 
 
 ## Configuration
 
-Jarvis PIM (`enthali.jarvis-pim`) has three settings; provider settings belong to each provider extension.
+Jarvis PIM (`enthali.jarvis-pim`) has five settings; provider settings belong to each provider extension.
 
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `jarvis.pim.calendar.visible` | not set | Workspace setting: allowlist of visible calendars as `<provider>:<account>:<calendar>`. Not set shows only `@Default` calendars; `[]` shows none. Also edited by the Calendars filter and the `setVisible` action. |
 | `jarvis.pim.tasks.autoSaveDelaySeconds` | `0` | Seconds (0 to 300) after the last change in the Task View before unsaved edits are saved silently. `0` switches timed auto-save off. A change applies to an open Task View without a reload. |
+| `jarvis.pim.mail.quickSendUnreadText` | `new emails` | Workspace setting: message sent to an Actor when you click the mail button on its row (unread mail). Empty sends nothing and shows a warning. |
+| `jarvis.pim.mail.quickSendFlaggedText` | `new emails with Flags` | Workspace setting: message sent to an Actor when you click the flag button on its row (pending follow-up flag). Empty sends nothing and shows a warning. |
 | `jarvis.pim.defaultActor` | `Jarvis` | Name of the default Actor that triages unassigned mail and receives mail sorting findings. Created when missing; empty switches it off. |
 
 For **Jarvis PIM Outlook COM** (`enthali.jarvis-pim-outlook-com`), settings are listed in **Settings** under **Jarvis PIM Outlook COM** and start with `jarvis.outlook`:

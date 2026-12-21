@@ -289,6 +289,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     engine.setMarker((id, icon, priority) => treeProvider.mark(id, icon, priority));
     engine.setIndicator((id, icon, priority) => treeProvider.indicate(id, icon, priority));
     engine.setActorChildrenRegistrar(provider => treeProvider.registerChildrenProvider(provider));
+    engine.setContextTagger((id, tag) => treeProvider.tagContext(id, tag));
     // Jarvis AHP client and its message path (SPEC_COM_CLIENTMODULE, SPEC_COM_TOOLS, SPEC_COM_INBOX).
     // start() returns at once, the client never blocks activation.
     const startupTextFor = (actor: { name: string; folder: string; worktree?: string }): string => {

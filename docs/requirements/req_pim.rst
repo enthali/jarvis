@@ -1038,6 +1038,15 @@ PIM Requirements
      ``priority`` for the follow-up flag icon than for the unread-mail icon so that flagged Actors
      rank ahead of unread-mail Actors when priority sorting is active (``REQ_ACTOR_TREE`` AC-14),
      while the core remains agnostic to mail and icon kinds.
+   * AC-21: On Actor rows with unread mail (no open flag), PIM SHALL offer an
+     inline ``$(mail)`` quick-send button; on rows with an open flag, an inline
+     ``$(flag)`` quick-send button; on rows with neither, no button. Existing
+     row indicators (AC-6) SHALL remain unchanged. Clicking the button SHALL
+     open/focus the Actor's session and send the configured message text
+     (``jarvis.pim.mail.quickSendUnreadText``, default ``"new emails"``;
+     ``jarvis.pim.mail.quickSendFlaggedText``, default
+     ``"new emails with Flags"``). If the configured text is empty, nothing
+     SHALL be sent and a short warning SHALL be shown.
 
 
 .. req:: Calendar Facet

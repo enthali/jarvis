@@ -39,7 +39,7 @@ describe('REQ_ACTOR_SESSIONRESET AC-1: where the command appears', () => {
         const menus = manifest.contributes.menus;
         const items = (menus['view/item/context'] as { command: string; when: string }[]).filter(i => i.command === 'jarvis.resetActorSession');
         expect(items).toHaveLength(1);
-        expect(items[0].when).toBe('viewItem == jarvisActor');
+        expect(items[0].when).toBe('viewItem =~ /^jarvisActor(:|$)/');
         expect(menus.commandPalette).toContainEqual({ command: 'jarvis.resetActorSession', when: 'false' });
         const other = Object.entries(menus).filter(([k]) => k !== 'view/item/context' && k !== 'commandPalette')
             .flatMap(([, v]) => v as { command: string }[]).filter(i => i.command === 'jarvis.resetActorSession');

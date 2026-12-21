@@ -28,6 +28,7 @@ export class JarvisEngine implements JarvisCoreApi {
     private _marker: ((actorId: string, icon: vscode.ThemeIcon, priority?: number) => vscode.Disposable) | undefined;
     private _indicator: ((actorId: string, icon: vscode.ThemeIcon, priority?: number) => vscode.Disposable) | undefined;
     private _actorChildrenRegistrar: ((provider: ActorChildProvider) => vscode.Disposable) | undefined;
+    private _contextTagger: ((actorId: string, tag: string) => vscode.Disposable) | undefined;
 
     private readonly _provisioned = new Map<string, { ctx: vscode.ExtensionContext; config: ModuleAssetConfig }>();
     private _initialScanDone = false;
@@ -185,6 +186,19 @@ export class JarvisEngine implements JarvisCoreApi {
             throw new Error('Actor tree is not available');
         }
         return this._actorChildrenRegistrar(provider);
+    }
+
+    // --- Actor tree context-value tagging API (SPEC_ENG_ACTORCONTEXTTAG) ---
+
+    setContextTagger(tagger: (actorId: string, tag: string) => vscode.Disposable): void {
+        this._contextTagger = tagger;
+    }
+
+    tagActorContext(actorId: string, tag: string): vscode.Disposable {
+        if (!this._contextTagger) {
+            throw new Error('Actor tree is not available');
+        }
+        return this._contextTagger(actorId, tag);
     }
 
     // --- Heartbeat job API (SPEC_ENG_HEARTBEAT_JOBAPI) ---

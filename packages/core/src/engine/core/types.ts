@@ -131,6 +131,13 @@ export interface JarvisCoreApi {
      */
     registerActorChildren(provider: ActorChildProvider): vscode.Disposable;
 
+    /**
+     * Add a colon-delimited sub-tag to an Actor node's `contextValue` until disposed
+     * (SPEC_ENG_ACTORCONTEXTTAG). Additive: version stays 2; add-ons check that the member
+     * exists before calling it.
+     */
+    tagActorContext(actorId: string, tag: string): vscode.Disposable;
+
     // --- Heartbeat job API (SPEC_ENG_HEARTBEAT_JOBAPI) ---
 
     /** Idempotent upsert of a heartbeat job (PERSISTENT — survives restart/uninstall). */

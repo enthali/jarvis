@@ -338,7 +338,7 @@ describe('manifest (SPEC_REC_SETTINGS, SPEC_REC_BUTTON, SPEC_MOD_REC_PKG)', () =
         const inline = pkg.contributes.menus['view/item/context'] as { command: string; when: string; group: string }[];
         const start = inline.find(i => i.command === 'jarvis.startRecording')!;
         const show = inline.find(i => i.command === 'jarvis.showRecording')!;
-        expect(start.when).toContain('viewItem == jarvisActor');
+        expect(start.when).toContain('viewItem =~ /^jarvisActor(:|$)/');
         expect(start.when).toContain('config.jarvis.recording.enabled == true');
         expect(start.when).toContain('jarvis.recordingRunning != true');
         expect(show.when).toContain('jarvis.recordingRunning == true');
