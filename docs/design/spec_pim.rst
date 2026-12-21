@@ -1953,13 +1953,40 @@ PIM Design Specifications
      ``end`` (an all-day date counts as local midnight) and cut to
      ``CALENDAR_FETCH_CAP``; ``truncated`` is ``true`` when more events lay in
      the window. A zero-length event counts when ``from <= start < to``.
-   * ``CalendarService.list(target, query)`` keys a ``DomainCache`` by provider,
-     account, calendar, ``from`` and ``to`` (never by ``scope``, ``query`` or
-     ``limit``, which the tool applies to the cached list). A hit younger than
-     ``CALENDAR_CACHE_TTL_MS`` is returned without a provider call; otherwise
-     ``refresh()`` calls ``listEvents``. At most ``CALENDAR_CACHE_MAX`` windows
-     are kept, the least recently used one leaves first. ``getEvent`` and
+   * ``CalendarService.list(target, query, options?)`` keys a ``DomainCache``
+     by provider, account, calendar, ``from`` and ``to`` (never by ``scope``,
+     ``query`` or ``limit``, which the tool applies to the cached list). A hit
+     younger than ``CALENDAR_CACHE_TTL_MS`` is returned without a provider call.
+     With ``staleWhileRevalidate: true`` (used by the Calendar viewer), a stale
+     hit is returned immediately and a single deduplicated background
+     ``refresh()`` is started; otherwise (default, used by chat tool calls) the
+     caller waits for ``refresh()``. At most ``CALENDAR_CACHE_MAX`` windows are
+     kept, the least recently used one leaves first. ``getEvent`` and
      ``revealEvent`` are never cached.
+   * **Change notification (``onDidUpdate``):** ``CalendarService`` exposes a
+     ``vscode``-free ``onDidUpdate(listener: (event: CalendarUpdateEvent) =>
+     void): { dispose(): void }`` event. After each completed refresh, it
+     compares a deterministic content fingerprint of the new
+     ``CalendarEventList`` (``items`` and ``truncated``) against the previous
+     cached value; it emits ``{ provider, account, calendar, from, to, list }``
+     **once per completed window refresh** only when a previous value existed
+     and the fingerprint changed (never per item, never when unchanged, never on
+     error or after ``invalidate()``).
+   * **Visible-calendar allowlist (``jarvis.pim.calendar.visible``):** declared
+     in ``packages/pim/package.json`` as ``type: "array"``, ``items: { type:
+     "string" }``, ``scope: "resource"`` (workspace setting, written with
+     ``ConfigurationTarget.Workspace``), with **no manifest default** so unset
+     (``undefined``) is distinct from explicit ``[]``. Each entry has the form
+     ``<provider>:<account>:<calendar>`` using short provider account handles
+     (split on the first two ``:`` so calendar names containing ``:`` stay
+     intact). Helper ``isCalendarVisible(allowlist, provider, account, calendar,
+     isDefault)`` returns ``isDefault || calendar === DEFAULT_CALENDAR`` when
+     ``allowlist`` is ``undefined`` (opt-in shared calendars; ``@Default`` only),
+     and exact membership in ``allowlist`` when defined (so explicit ``[]``
+     shows zero calendars with no fallback to ``@Default``). Helper
+     ``parseVisibleCalendarKey(key)`` validates non-empty ``provider``,
+     ``account`` and ``calendar`` parts; invalid entries are rejected by
+     ``setVisible`` and ``setCalendars``.
    * The fields ``categories``, ``onlineMeeting``, ``hasAttachments`` and
      ``attendees`` are display data for the Calendar view; they are part of the
      cached list, never write anything and are passed through unchanged by the tool,
@@ -1995,6 +2022,15 @@ PIM Design Specifications
    * AC-8: Every ``CalendarEvent`` carries ``categories``, ``onlineMeeting``,
      ``hasAttachments`` and ``attendees`` (empty or ``false`` when unknown), and a
      provider that does not know them still satisfies the interface.
+   * AC-9: With ``staleWhileRevalidate: true``, a stale entry returns the
+     previous list immediately and triggers one deduplicated background refresh;
+     ``onDidUpdate`` fires once when the refreshed fingerprint differs and zero
+     times when unchanged, on failure, or after ``invalidate()``.
+   * AC-10: ``isCalendarVisible(undefined, ...)`` returns ``true`` only for
+     ``@Default`` calendars; ``isCalendarVisible([], ...)`` returns ``false``
+     for every calendar (no fallback to ``@Default``); a non-empty allowlist
+     matches only exact ``<provider>:<account>:<calendar>`` keys (preserving
+     ``:`` in calendar names).
 
 
 .. spec:: jarvis_pim_calendar Tool
@@ -2021,21 +2057,23 @@ PIM Design Specifications
    .. code-block:: typescript
 
       {                                   // additionalProperties: false
-        action:    "list" | "get" | "calendars" | "reveal",
-        provider?: string,                // provider id
-        account?:  string,                // account id from "calendars"
-        calendar?: string,                // list, calendars: "@Default" or a calendar name
-        scope?:    string,                // list: Actor name, exact match
-        query?:    string,                // list: subject or location contains it; 1..200 characters
-        from?:     string,                // list: ISO-8601 date or date-time; default start of today (local)
-        to?:       string,                // list: ISO-8601 date or date-time; default from plus 7 days
-        limit?:    number,                // list: 1..200, default 50
-        ref?:      { provider: string, account: string, id: string },   // get, reveal: required
+        action:     "list" | "get" | "calendars" | "reveal" | "open" | "setVisible",
+        provider?:  string,               // provider id
+        account?:   string,               // account id from "calendars"
+        calendar?:  string,               // list: "@Default" or a calendar name (explicitly allowed even if hidden)
+        scope?:     string,               // list: Actor name, exact match
+        query?:     string,               // list: subject or location contains it; 1..200 characters
+        from?:      string,               // list: ISO-8601 date or date-time; default start of today (local)
+        to?:        string,               // list: ISO-8601 date or date-time; default from plus 7 days
+        limit?:     number,               // list: 1..200, default 50
+        ref?:       { provider: string, account: string, id: string },   // get, reveal: required
+        calendars?: string[],             // setVisible: required; "<provider>:<account>:<calendar>" entries ([] resets to @Default only)
       }
 
    Each action accepts only its own parameters: ``list`` ``provider``, ``account``,
    ``calendar``, ``scope``, ``query``, ``from``, ``to``, ``limit``; ``calendars``
-   ``provider``, ``account``; ``get`` and ``reveal`` ``ref``.
+   ``provider``, ``account``; ``get`` and ``reveal`` ``ref``; ``open`` none;
+   ``setVisible`` ``calendars``.
 
    **Handler logic:**
 
@@ -2050,8 +2088,14 @@ PIM Design Specifications
      parameter; no value is clamped. The facet receives ``from`` and ``to`` as
      date-times with the offset of the local time zone.
    * ``list``: targets are the ``provider`` filter times the ``account`` filter
-     (default every account of every calendar provider). Each target is read by
-     ``CalendarService.list`` in parallel. The tool then keeps events whose
+     (default every account of every calendar provider). When ``calendar`` is
+     omitted, the tool resolves each target's calendars via ``listCalendars``,
+     keeps only those matching ``jarvis.pim.calendar.visible``
+     (``isCalendarVisible``), and calls ``CalendarService.list`` per visible
+     ``{ account, calendar, from, to }`` so disabled calendars are skipped at
+     the provider call. When ``calendar`` is explicitly supplied, it calls
+     ``CalendarService.list`` for that calendar even if not in the allowlist.
+     The tool then keeps events whose
      ``scope`` equals ``scope`` exactly and whose ``subject`` or ``location``
      contains ``query`` (case-insensitive ordinal substring), merges all targets
      in order of ``start`` then ``end`` then ``subject``, cuts to ``limit`` and
@@ -2059,7 +2103,15 @@ PIM Design Specifications
      cut removed events or when a target's list was truncated by
      ``CALENDAR_FETCH_CAP``. ``errors`` holds ``{ provider, account?, code,
      message }`` per failed target.
-   * ``calendars``: ``{ calendars: [{ provider, account, calendar, isDefault }], errors }``.
+   * ``calendars``: ``{ calendars: [{ provider, account, calendar, isDefault, visible }], errors }``
+     with ``visible`` derived from ``jarvis.pim.calendar.visible``.
+   * ``open``: calls ``vscode.commands.executeCommand('jarvis.openCalendar')``
+     and returns ``{ opened: true }``.
+   * ``setVisible``: validates ``calendars`` is an array of valid
+     ``<provider>:<account>:<calendar>`` strings (explicit ``[]`` hides all
+     calendars, no fallback to ``@Default``), writes workspace setting
+     ``jarvis.pim.calendar.visible`` (``ConfigurationTarget.Workspace``), and
+     returns ``{ visible }``.
    * ``get``: resolve ``ref.provider`` (``notFound`` when unknown) and return
      ``{ event }`` with the ``CalendarEventDetail``; ``reveal`` returns
      ``{ revealed: true }``. A ``PimError`` becomes ``{ error: { code, message } }``.
@@ -2067,7 +2119,7 @@ PIM Design Specifications
 
    **Acceptance Criteria:**
 
-   * AC-1: The schema has exactly the four actions; an unknown action, an unknown
+   * AC-1: The schema has exactly the six actions; an unknown action, an unknown
      parameter and a parameter of another action are rejected, naming it.
    * AC-2: ``list`` without ``from`` and ``to`` covers today and the next six
      days; ``to`` of ``2026-12-21`` covers all of that day; ``from`` not before
@@ -2086,6 +2138,11 @@ PIM Design Specifications
      guard message.
    * AC-7: The manifest ``modelDescription`` has at most 400 characters and
      contains the words ``read-only`` and ``data``.
+   * AC-8: ``calendars`` returns ``visible: boolean`` for each entry; ``list``
+     without ``calendar`` skips disabled calendars at the provider call; ``list``
+     with explicit ``calendar`` returns events even for a non-allowlisted
+     calendar; ``open`` opens the viewer; ``setVisible`` rejects malformed keys
+     and updates ``jarvis.pim.calendar.visible``.
 
    **Residuals (USER REVIEW REQUIRED):** the window is limited to 92 days and 500
    events per provider call, and the cache keeps a result for 60 s, so a change
@@ -2157,6 +2214,9 @@ PIM Design Specifications
       * - ``ask``
         - ``ref: ItemRef``
         - open the chat, queue the preparation message, answer ``actionResult``
+      * - ``setCalendars``
+        - ``keys: string[]``
+        - validate ``<provider>:<account>:<calendar>`` entries, write ``jarvis.pim.calendar.visible``
 
    **Messages, host to webview:**
 
@@ -2166,7 +2226,9 @@ PIM Design Specifications
       * - ``type``
         - Fields
       * - ``events``
-        - ``requestId``, ``items: CalendarEvent[]``, ``truncated: boolean``, ``errors: { provider, account?, code, message }[]``, ``providers: number``, ``categories: { name: string, color: number }[]``, ``actors: string[]``
+        - ``requestId``, ``items: CalendarEvent[]``, ``truncated: boolean``, ``errors: { provider, account?, code, message }[]``, ``providers: number``, ``categories: { name: string, color: number }[]``, ``actors: string[]``, ``calendars: { key: string, provider: string, account: string, calendar: string, isDefault: boolean, visible: boolean }[]``
+      * - ``silentUpdate``
+        - ``from``, ``to``, ``items: CalendarEvent[]``, ``truncated: boolean``, ``errors``, ``calendars`` (pushed when ``onDidUpdate`` fires for the active window and a visible calendar; zero extra provider calls)
       * - ``detail``
         - ``requestId``, ``event: CalendarEventDetail`` or ``error: { code, message }``
       * - ``actionResult``
@@ -2178,19 +2240,47 @@ PIM Design Specifications
    ``from`` before ``to`` and at most 42 days apart; otherwise the host answers
    ``events`` with one ``errors`` entry of code ``invalidRequest``. Each is
    converted to local midnight and written with ``toLocalIso`` of
-   ``SPEC_PIM_CALENDARTOOL``. The targets are every provider of the registry
-   that offers ``calendar``, read in parallel by ``CalendarService.list`` with no
-   ``account`` or ``calendar``; no call passes ``background``. The items are
+   ``SPEC_PIM_CALENDARTOOL``. The host resolves each calendar provider's
+   calendars via ``listCalendars`` (cached until provider change or ``force``
+   Refresh), builds the ``calendars`` list with ``visible`` from
+   ``jarvis.pim.calendar.visible``, and calls ``CalendarService.list`` with
+   ``{ staleWhileRevalidate: true }`` only for each visible
+   ``{ account, calendar, from, to }`` tuple (skipping disabled calendars at the
+   provider call); no call passes ``background``. The items are
    merged with ``compareEvents``; ``truncated`` is the union of the provider
    flags; each rejected read becomes an ``errors`` entry with the ``PimError``
    code. ``providers`` counts the targets; ``0`` makes the webview show the
    no-source message. ``categories`` is the union of ``getCategories()`` of
    every provider offering ``categories`` (a failure there gives an empty list
    and no error entry: events are then neutral); ``actors`` is the list of Actor
-   names of the core API ``listActors`` (empty when unavailable). The host keeps
+   names of the core API ``listActors`` (empty when unavailable). The host
+   records ``activeRange = { from, to }`` and adds it to a bounded session LRU
+   set ``visitedRanges`` (up to 8 windows). The host keeps
    the keys (``provider``, ``account``, ``id``) of the last delivered ``items``;
    ``detail``, ``reveal``, ``openActor`` and ``ask`` for a key not in that set
    answer ``notFound`` without calling a provider or Actor.
+
+   **Reactive updates and week polling:**
+
+   * ``CalendarService.onDidUpdate``: when the panel is visible, ``activeRange``
+     matches the event's ``(from, to)`` and ``(provider, account, calendar)``
+     is visible in ``jarvis.pim.calendar.visible``, the host rebuilds the active
+     window from the current cache / last delivered items (zero extra provider
+     calls) and posts ``silentUpdate``. Updates for other windows or hidden
+     calendars are ignored. In the webview, the ``Calendars`` popover sits
+     leftmost in the single-row filter bar with Default calendars first (labeled
+     ``Default``, account suffix only when multiple accounts exist) and
+     non-default calendars alphabetically below; ``silentUpdate`` never closes or
+     overwrites an open popover, dropdown, context menu, or detail drawer.
+   * ``onDidChangeConfiguration`` (``jarvis.pim.calendar.visible``): when the
+     panel is open and visible, the host reloads ``activeRange`` (reusing cached
+     data for already-visible calendars and fetching newly enabled ones).
+   * Round-robin polling: while ``panel.visible`` is ``true``, a timer ticks
+     every ``CALENDAR_POLL_INTERVAL_MS = 60000`` and refreshes one stale
+     ``visitedRanges`` window in round-robin order through
+     ``CalendarService.list(..., { staleWhileRevalidate: true })``. The timer
+     stops immediately when ``panel.visible`` becomes ``false`` or the panel is
+     disposed.
 
    **Actor actions:** ``openActor`` and ``ask`` need ``scope`` of the delivered
    event (otherwise ``ok: false``). ``openActor`` runs
@@ -2262,6 +2352,13 @@ PIM Design Specifications
    * AC-10: The webview posts ``load`` for Today, previous, next, view change, a
      day or week chosen in the month calendar, Refresh and ``visible``, and posts
      none for a filter, a search or a zone change; only Refresh sets ``force``.
+   * AC-11: The ``Calendars`` popover lists discovered calendars with their
+     ``visible`` state and posts ``setCalendars`` on change; disabled calendars
+     are skipped at the provider call.
+   * AC-12: ``onDidUpdate`` posts ``silentUpdate`` only when the panel is
+     visible, ``(from, to)`` matches ``activeRange``, and the calendar is in
+     ``jarvis.pim.calendar.visible`` (zero extra provider calls); round-robin
+     polling stops when the panel is hidden or disposed.
 
 
 .. spec:: Calendar View Layout Helpers

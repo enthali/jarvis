@@ -3,10 +3,17 @@
 
 import { PimError, type ItemRef, type PimProvider } from './api';
 import { CALENDAR_MAX_DAYS, type CalendarEvent } from './CalendarFacet';
+import { isCalendarVisible, parseVisibleCalendarKey } from './CalendarService';
 import type { PimProviderRegistry } from './PimProviderRegistry';
 
 export const NO_CALENDAR_PROVIDERS =
     'No calendar providers registered. Install and enable a Jarvis PIM provider extension.';
+
+export interface CalendarToolDeps {
+    getVisibleCalendars?: () => readonly string[] | undefined;
+    setVisibleCalendars?: (keys: string[]) => Promise<void>;
+    openCalendar?: () => Promise<void>;
+}
 
 /** Parameters each action accepts besides `action`; everything else is rejected. */
 const ACTION_PARAMETERS: Record<string, readonly string[]> = {
@@ -14,6 +21,8 @@ const ACTION_PARAMETERS: Record<string, readonly string[]> = {
     calendars: ['provider', 'account'],
     get: ['ref'],
     reveal: ['ref'],
+    open: [],
+    setVisible: ['calendars'],
 };
 const ALL_PARAMETERS = new Set(['action', ...Object.values(ACTION_PARAMETERS).flat()]);
 const DEFAULT_LIMIT = 50;
@@ -122,7 +131,12 @@ function contains(text: string, needle: string): boolean {
 interface Target { provider: PimProvider; account: string }
 
 /** Handler of `jarvis_pim_calendar`; returns a plain string for the informational message, else a JSON-able object. */
-export async function runCalendarTool(registry: PimProviderRegistry, rawInput: unknown, now: Date = new Date()): Promise<string | object> {
+export async function runCalendarTool(
+    registry: PimProviderRegistry,
+    rawInput: unknown,
+    now: Date = new Date(),
+    deps: CalendarToolDeps = {},
+): Promise<string | object> {
     const input = (rawInput ?? {}) as Record<string, unknown>;
     const unknownKey = Object.keys(input).find(key => !ALL_PARAMETERS.has(key));
     if (unknownKey) { throw new Error(`Unknown parameter: ${unknownKey}`); }
@@ -132,6 +146,37 @@ export async function runCalendarTool(registry: PimProviderRegistry, rawInput: u
     }
     const foreignKey = Object.keys(input).find(key => key !== 'action' && !ACTION_PARAMETERS[action].includes(key));
     if (foreignKey) { throw new Error(`Parameter ${foreignKey} does not belong to action ${action}`); }
+
+    if (action === 'open') {
+        if (!deps.openCalendar) {
+            return { error: { code: 'unavailable', message: 'Calendar viewer is not available.' } };
+        }
+        await deps.openCalendar();
+        return { opened: true };
+    }
+
+    if (action === 'setVisible') {
+        const raw = input.calendars;
+        if (!Array.isArray(raw)) {
+            throw new Error('calendars must be an array of <provider>:<account>:<calendar> strings');
+        }
+        const keys: string[] = [];
+        const seen = new Set<string>();
+        for (const item of raw) {
+            if (!parseVisibleCalendarKey(item)) {
+                throw new Error(`Invalid calendar key: ${String(item)} (expected <provider>:<account>:<calendar>)`);
+            }
+            if (!seen.has(item as string)) {
+                seen.add(item as string);
+                keys.push(item as string);
+            }
+        }
+        if (!deps.setVisibleCalendars) {
+            return { error: { code: 'unavailable', message: 'Updating visible calendars is not available.' } };
+        }
+        await deps.setVisibleCalendars(keys);
+        return { visible: keys };
+    }
 
     if (action === 'get' || action === 'reveal') {
         const ref = parseRef(input.ref, action);
@@ -190,12 +235,20 @@ export async function runCalendarTool(registry: PimProviderRegistry, rawInput: u
         a.provider.id.localeCompare(b.provider.id) || a.account.localeCompare(b.account);
     targets.sort(order);
 
+    const allowlist = deps.getVisibleCalendars?.();
+
     if (action === 'calendars') {
-        const found: { provider: string; account: string; calendar: string; isDefault: boolean }[] = [];
+        const found: { provider: string; account: string; calendar: string; isDefault: boolean; visible: boolean }[] = [];
         await Promise.all(targets.map(async ({ provider, account }) => {
             try {
                 for (const info of await provider.calendar!.listCalendars(account)) {
-                    found.push({ provider: provider.id, account: info.account, calendar: info.calendar, isDefault: info.isDefault });
+                    found.push({
+                        provider: provider.id,
+                        account: info.account,
+                        calendar: info.calendar,
+                        isDefault: info.isDefault,
+                        visible: isCalendarVisible(allowlist, provider.id, info.account, info.calendar, info.isDefault),
+                    });
                 }
             } catch (err) {
                 errors.push(failure(provider.id, account, err));
@@ -208,17 +261,47 @@ export async function runCalendarTool(registry: PimProviderRegistry, rawInput: u
     const { from, to } = window!;
     let eventsCut = false;
     const merged: CalendarEvent[] = [];
-    await Promise.all(targets.map(async ({ provider, account }) => {
-        try {
-            const result = await registry.calendar.list(provider, {
-                account, ...(calendar !== undefined && { calendar }), from: toLocalIso(from), to: toLocalIso(to),
-            });
-            merged.push(...result.items);
-            if (result.truncated) { eventsCut = true; }
-        } catch (err) {
-            errors.push(failure(provider.id, account, err));
-        }
-    }));
+    const fromIso = toLocalIso(from);
+    const toIso = toLocalIso(to);
+
+    if (calendar !== undefined) {
+        await Promise.all(targets.map(async ({ provider, account }) => {
+            try {
+                const result = await registry.calendar.list(provider, { account, calendar, from: fromIso, to: toIso });
+                merged.push(...result.items);
+                if (result.truncated) { eventsCut = true; }
+            } catch (err) {
+                errors.push(failure(provider.id, account, err));
+            }
+        }));
+    } else if (allowlist !== undefined && allowlist.length === 0) {
+        return { items: [], truncated: false, errors };
+    } else {
+        await Promise.all(targets.map(async ({ provider, account }) => {
+            try {
+                const infos = await provider.calendar!.listCalendars(account);
+                const visibleInfos = infos.filter(info =>
+                    isCalendarVisible(allowlist, provider.id, info.account, info.calendar, info.isDefault),
+                );
+                await Promise.all(visibleInfos.map(async info => {
+                    try {
+                        const result = await registry.calendar.list(provider, {
+                            account: info.account,
+                            calendar: info.calendar,
+                            from: fromIso,
+                            to: toIso,
+                        });
+                        merged.push(...result.items);
+                        if (result.truncated) { eventsCut = true; }
+                    } catch (err) {
+                        errors.push(failure(provider.id, account, err));
+                    }
+                }));
+            } catch (err) {
+                errors.push(failure(provider.id, account, err));
+            }
+        }));
+    }
     const kept = merged
         .filter(event => scope === undefined || event.scope === scope)
         .filter(event => query === undefined || contains(event.subject, query) || contains(event.location, query))

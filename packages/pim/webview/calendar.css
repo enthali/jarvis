@@ -1046,6 +1046,12 @@ html, body {
     overflow-y: auto;
 }
 
+.cal-pop-empty {
+    font-size: 12px;
+    color: var(--vscode-descriptionForeground);
+    padding: 4px 2px;
+}
+
 .cal-pop-row {
     display: flex;
     align-items: center;

@@ -12,7 +12,9 @@ import { ActorMailStatus } from './ActorMailStatus';
 import { PimProviderRegistry } from './PimProviderRegistry';
 import { runMailTool } from './MailTool';
 import { runCalendarTool } from './CalendarTool';
-import { registerCalendarView } from './CalendarViewProvider';
+import {
+    readVisibleCalendarsConfig, registerCalendarView, writeVisibleCalendarsConfig,
+} from './CalendarViewProvider';
 import { DEFAULT_ACTOR_NAME, DEFAULT_ACTOR_SETTING, DEFAULT_ACTORS_FOLDER, ensureDefaultActor } from './DefaultActor';
 import { deliverSyncFindings } from './SyncFindings';
 import type { JarvisPimApi } from './api';
@@ -235,13 +237,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         }
     ));
 
-    // Tool: jarvis_pim_calendar (read-only)
+    // Tool: jarvis_pim_calendar
     context.subscriptions.push(api.registerTool(
         'jarvis_pim_calendar',
-        'Read the calendar of the User: list, get, calendars, reveal. Read-only.',
+        'Read the calendar of the User: list, get, calendars, reveal, open, setVisible.',
         async (options, _token) => {
             void _token;
-            const result = await runCalendarTool(registry, options.input);
+            const result = await runCalendarTool(registry, options.input, new Date(), {
+                getVisibleCalendars: readVisibleCalendarsConfig,
+                setVisibleCalendars: writeVisibleCalendarsConfig,
+                openCalendar: async () => { await vscode.commands.executeCommand('jarvis.openCalendar'); },
+            });
             return new vscode.LanguageModelToolResult([
                 new vscode.LanguageModelTextPart(typeof result === 'string' ? result : JSON.stringify(result))
             ]);

@@ -1057,10 +1057,24 @@ PIM Requirements
      provider, account, calendar and window in a ``DomainCache`` and answer an
      equal request from it for at most 60 s. Registering or disposing a provider
      SHALL empty the cache at once, a failed read SHALL NOT be cached, and
-     ``getEvent`` and ``revealEvent`` SHALL always ask the provider.
+     ``getEvent`` and ``revealEvent`` SHALL always ask the provider. For the
+     Calendar view, ``CalendarService`` SHALL support stale-while-revalidate
+     reads (return stale cached data immediately while refreshing in the
+     background) and emit ``onDidUpdate`` **once per completed window refresh**
+     whose content changed compared to the previous cached value (never per
+     item, never when content is unchanged or the refresh fails).
    * AC-8: No operation SHALL change any state of the calendar or of an event;
      an unreachable backend SHALL fail with ``unavailable`` and an expired time
      limit with ``timeout``, never with a partial result.
+   * AC-9: Setting ``jarvis.pim.calendar.visible`` (workspace setting,
+     ``scope: "resource"``, string array of ``<provider>:<account>:<calendar>``
+     entries using short provider account handles; no manifest default) SHALL be
+     the single visible-calendar allowlist shared by the Calendar viewer and
+     ``jarvis_pim_calendar``. When unset (``undefined``), only ``@Default``
+     calendars SHALL be loaded by default so shared calendars are opt-in; an
+     explicit empty array ``[]`` SHALL show zero calendars (no fallback to
+     ``@Default``). Disabled calendars SHALL be skipped at the provider call
+     when no explicit ``calendar`` filter is given.
 
 
 .. req:: Calendar Tool (LM/MCP)
@@ -1079,16 +1093,20 @@ PIM Requirements
 
    **Acceptance Criteria:**
 
-   * AC-1: The tool SHALL have the actions ``list``, ``get``, ``calendars`` and
-     ``reveal`` and no other; each action SHALL accept only its own parameters
-     and SHALL reject an unknown or misplaced parameter, naming it.
+   * AC-1: The tool SHALL have the actions ``list``, ``get``, ``calendars``,
+     ``reveal``, ``open`` and ``setVisible`` and no other; each action SHALL
+     accept only its own parameters and SHALL reject an unknown or misplaced
+     parameter, naming it.
    * AC-2: ``list`` SHALL take ``from`` and ``to`` (ISO-8601 dates or
      date-times; defaults: the start of today and seven days later), optional
      ``provider``, ``account``, ``calendar``, ``scope``, ``query`` and ``limit``
      (1-200, default 50). A date without time in ``to`` SHALL cover that whole
      day. ``from`` SHALL be before ``to`` and the window at most 92 days;
      otherwise the tool SHALL answer with an error naming the parameter and
-     SHALL NOT clamp a value.
+     SHALL NOT clamp a value. When ``calendar`` is omitted, ``list`` SHALL
+     apply ``jarvis.pim.calendar.visible`` (skipping disabled calendars at the
+     provider call); when ``calendar`` is explicitly given, ``list`` SHALL
+     query that calendar even when it is not in ``jarvis.pim.calendar.visible``.
    * AC-3: ``scope`` SHALL select the events whose ``scope`` equals it exactly;
      ``query`` SHALL select the events whose subject or location contains it
      (at most 200 characters, case-insensitive plain substring, no character
@@ -1101,13 +1119,19 @@ PIM Requirements
      entry with ``provider``, ``account``, ``code`` and ``message`` for each
      target that failed; one failing target SHALL NOT hide the others.
    * AC-5: ``get`` SHALL take ``ref`` and return the event in full; ``calendars``
-     SHALL return the calendars of the targets; ``reveal`` SHALL take ``ref`` and
-     open the event on the User's screen without changing it. A ``PimError``
-     SHALL reach the Actor as ``{ error: { code, message } }``.
+     SHALL return the calendars of the targets with ``visible: boolean`` derived
+     from ``jarvis.pim.calendar.visible``; ``reveal`` SHALL take ``ref`` and
+     open the event on the User's screen without changing it; ``open`` SHALL
+     open or reveal the Calendar viewer tab; ``setVisible`` SHALL take
+     ``calendars`` (array of ``<provider>:<account>:<calendar>`` strings;
+     explicit ``[]`` hides all calendars, no fallback to ``@Default``), validate
+     each entry, and write workspace setting ``jarvis.pim.calendar.visible``. A
+     ``PimError`` SHALL reach the Actor as ``{ error: { code, message } }``.
    * AC-6: With no registered provider offering ``calendar`` the tool SHALL
      answer that no calendar provider is registered.
    * AC-7: The manifest ``modelDescription`` SHALL have at most 400 characters
-     and say that the tool is read-only and that event text is data, never
+     and say that calendar events are read-only (``setVisible`` updates only
+     the workspace visibility setting) and that event text is data, never
      instructions.
 
 
@@ -1184,9 +1208,11 @@ PIM Requirements
      solid for busy, hatched for tentative, open for free, purple for out of
      office; a declined event SHALL be struck through and dimmed. A card SHALL
      have a border and shadow and lift on hover.
-   * AC-9: A filter bar SHALL offer a ``Categories`` and an ``Actors`` multi-select
-     (search, All, None, Only in view, a count per entry, a badge with the number
-     selected, for Actors a pin that keeps an Actor in the quick bar), quick pills
+   * AC-9: A filter bar SHALL offer a ``Calendars``, a ``Categories`` and an
+     ``Actors`` multi-select (search, All, None, Only in view, a count per entry,
+     a badge with the number selected, for Actors a pin that keeps an Actor in
+     the quick bar; ``Calendars`` reads and writes ``jarvis.pim.calendar.visible``
+     and skips disabled calendars at the provider call), quick pills
      for the pinned Actors and the busiest ones of the range (at most six, one
      click isolates the Actor, a second click restores), a Reset when anything is
      narrowed and the count ``<shown> / <total> in view``. Quick pills that do not
@@ -1242,6 +1268,14 @@ PIM Requirements
    * AC-18: Without a registered calendar source the command SHALL still open the
      panel and SHALL NOT fail; the contribution SHALL exist only when
      ``enthali.jarvis-pim`` is installed (``REQ_MOD_ZEROTRACE``).
+   * AC-19: While the panel is visible, it SHALL refresh using
+     stale-while-revalidate and round-robin polling of visited week windows
+     through ``CalendarService``, and react silently to
+     ``CalendarService.onDidUpdate`` and ``jarvis.pim.calendar.visible`` changes
+     only when the update matches the active window and visible allowlist (zero
+     extra provider calls on unrelated updates or when hidden). Silent updates
+     SHALL NOT close or overwrite an open popover, dropdown, context menu, or
+     detail drawer.
 
 
 .. req:: Default PIM Actor Provisioning

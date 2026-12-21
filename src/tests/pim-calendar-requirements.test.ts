@@ -171,13 +171,13 @@ describe('SPEC_PIM_CALENDARTOOL: runCalendarTool', () => {
         expect(await runCalendarTool(registry, { action: 'get', ref }, NOW)).toMatchObject({ event: { ref } });
         (raw.calendar!.getEvent as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new PimError('staleRef', 'gone'));
         expect(await runCalendarTool(registry, { action: 'get', ref }, NOW)).toEqual({ error: { code: 'staleRef', message: 'gone' } });
-        expect(await runCalendarTool(registry, { action: 'calendars' }, NOW)).toMatchObject({ calendars: [{ provider: 'p', account: 'acc', calendar: '@Default', isDefault: true }] });
+        expect(await runCalendarTool(registry, { action: 'calendars' }, NOW)).toMatchObject({ calendars: [{ provider: 'p', account: 'acc', calendar: '@Default', isDefault: true, visible: true }] });
     });
 
     it('declares a read-only manifest tool of at most 400 characters that never names the mail application', () => {
         const manifest = JSON.parse(fs.readFileSync(path.join(root, 'packages/pim/package.json'), 'utf8'));
         const tool = manifest.contributes.languageModelTools.find((t: { name: string }) => t.name === 'jarvis_pim_calendar');
-        expect(tool.inputSchema.properties.action.enum).toEqual(['list', 'get', 'calendars', 'reveal']);
+        expect(tool.inputSchema.properties.action.enum).toEqual(['list', 'get', 'calendars', 'reveal', 'open', 'setVisible']);
         expect(tool.modelDescription.length).toBeLessThanOrEqual(400);
         expect(tool.modelDescription).toMatch(/read-only/i);
         expect(tool.modelDescription).toContain('data');

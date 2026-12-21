@@ -3,16 +3,30 @@
 
 import * as vscode from 'vscode';
 import { randomBytes } from 'crypto';
-import { PimError, type ItemRef } from './api';
-import type { CalendarEvent, CalendarEventDetail } from './CalendarFacet';
+import { PimError, type ItemRef, type PimProvider } from './api';
+import type { CalendarEvent, CalendarEventDetail, CalendarInfo } from './CalendarFacet';
+import {
+    CALENDAR_VISIBLE_SETTING, formatVisibleCalendarKey, isCalendarVisible, parseVisibleCalendarKey,
+} from './CalendarService';
 import { compareEvents, toLocalIso } from './CalendarTool';
 import type { CategoryService } from './CategoryService';
 import type { PimProviderRegistry } from './PimProviderRegistry';
 
 export const CALENDAR_VIEW_TYPE = 'jarvis.pim.calendar';
 export const OPEN_CALENDAR_COMMAND = 'jarvis.openCalendar';
+export const CALENDAR_POLL_INTERVAL_MS = 60_000;
+export const MAX_VISITED_RANGES = 8;
 const MAX_LOAD_DAYS = 42;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export interface CalendarVisibleInfo {
+    key: string;
+    provider: string;
+    account: string;
+    calendar: string;
+    isDefault: boolean;
+    visible: boolean;
+}
 
 export interface CalendarHostError {
     provider?: string;
@@ -31,6 +45,31 @@ export interface CalendarHostDeps {
     listActors?: () => string[];
     openActorChat?: (destination: string) => Promise<void>;
     sendMessage?: (destination: string, sender: string, text: string) => void;
+    getVisibleCalendars?: () => readonly string[] | undefined;
+    setVisibleCalendars?: (keys: string[]) => Promise<void>;
+}
+
+export interface CalendarHostState {
+    activeRange?: { from: string; to: string; fromIso: string; toIso: string };
+    lastRequestId: number;
+    visitedRanges: { from: string; to: string; fromIso: string; toIso: string }[];
+    pollIndex: number;
+    calendarListCache: Map<string, CalendarInfo[]>;
+    lastErrors: CalendarHostError[];
+    lastTruncated: boolean;
+    lastCalendars: CalendarVisibleInfo[];
+}
+
+export function createCalendarHostState(): CalendarHostState {
+    return {
+        lastRequestId: 0,
+        visitedRanges: [],
+        pollIndex: 0,
+        calendarListCache: new Map(),
+        lastErrors: [],
+        lastTruncated: false,
+        lastCalendars: [],
+    };
 }
 
 export type WebviewToHostMessage =
@@ -39,7 +78,8 @@ export type WebviewToHostMessage =
     | { type: 'detail'; requestId: number; ref: ItemRef }
     | { type: 'reveal'; ref: ItemRef }
     | { type: 'openActor'; ref: ItemRef }
-    | { type: 'ask'; ref: ItemRef };
+    | { type: 'ask'; ref: ItemRef }
+    | { type: 'setCalendars'; keys: string[] };
 
 export type HostToWebviewMessage =
     | {
@@ -51,6 +91,16 @@ export type HostToWebviewMessage =
         providers: number;
         categories: CalendarCategoryInfo[];
         actors: string[];
+        calendars: CalendarVisibleInfo[];
+    }
+    | {
+        type: 'silentUpdate';
+        from: string;
+        to: string;
+        items: CalendarEvent[];
+        truncated: boolean;
+        errors: CalendarHostError[];
+        calendars: CalendarVisibleInfo[];
     }
     | { type: 'detail'; requestId: number; event: CalendarEventDetail }
     | { type: 'detail'; requestId: number; error: { code: string; message: string } }
@@ -135,6 +185,79 @@ function readActorsSafe(deps: CalendarHostDeps): string[] {
     }
 }
 
+function recordVisitedRange(state: CalendarHostState, range: { from: string; to: string; fromIso: string; toIso: string }): void {
+    state.activeRange = range;
+    const idx = state.visitedRanges.findIndex(r => r.from === range.from && r.to === range.to);
+    if (idx >= 0) {
+        state.visitedRanges.splice(idx, 1);
+    }
+    state.visitedRanges.push(range);
+    while (state.visitedRanges.length > MAX_VISITED_RANGES) {
+        state.visitedRanges.shift();
+        if (state.pollIndex > 0) { state.pollIndex--; }
+    }
+}
+
+async function discoverCalendars(
+    provider: PimProvider,
+    state: CalendarHostState,
+    errors: CalendarHostError[],
+): Promise<CalendarInfo[]> {
+    const cached = state.calendarListCache.get(provider.id);
+    if (cached) { return cached; }
+    const facet = provider.calendar;
+    if (!facet) { return []; }
+    const list: CalendarInfo[] = [];
+    let failed = false;
+    try {
+        const accounts = await provider.accounts();
+        for (const account of accounts) {
+            try {
+                const infos = await facet.listCalendars(account.id);
+                list.push(...infos);
+            } catch (err) {
+                failed = true;
+                const e = toError(err);
+                errors.push({ provider: provider.id, account: account.id, code: e.code, message: e.message });
+            }
+        }
+    } catch (err) {
+        failed = true;
+        const e = toError(err);
+        errors.push({ provider: provider.id, code: e.code, message: e.message });
+    }
+    if (!failed) { state.calendarListCache.set(provider.id, list); }
+    return list;
+}
+
+function buildCalendarsList(
+    providers: PimProvider[],
+    state: CalendarHostState,
+    allowlist: readonly string[] | undefined,
+): CalendarVisibleInfo[] {
+    const out: CalendarVisibleInfo[] = [];
+    for (const provider of providers) {
+        for (const info of state.calendarListCache.get(provider.id) ?? []) {
+            const key = formatVisibleCalendarKey(provider.id, info.account, info.calendar);
+            out.push({
+                key,
+                provider: provider.id,
+                account: info.account,
+                calendar: info.calendar,
+                isDefault: info.isDefault,
+                visible: isCalendarVisible(allowlist, provider.id, info.account, info.calendar, info.isDefault),
+            });
+        }
+    }
+    out.sort((a, b) =>
+        Number(b.isDefault) - Number(a.isDefault)
+        || a.calendar.localeCompare(b.calendar)
+        || a.account.localeCompare(b.account)
+        || a.provider.localeCompare(b.provider),
+    );
+    return out;
+}
+
 /** Handles one webview message against `registry` and the trusted map/set of last-delivered events. */
 export async function handleCalendarMessage(
     registry: PimProviderRegistry,
@@ -142,10 +265,12 @@ export async function handleCalendarMessage(
     rawMessage: unknown,
     post: (msg: HostToWebviewMessage) => void,
     deps: CalendarHostDeps = {},
+    hostState?: CalendarHostState,
 ): Promise<void> {
     if (!rawMessage || typeof rawMessage !== 'object') { return; }
     const msg = rawMessage as Record<string, unknown>;
     if (msg.type === 'ready') { return; }
+    const state = hostState ?? createCalendarHostState();
 
     const lookupEvent = (ref: ItemRef): CalendarEvent | undefined => {
         const key = refKey(ref);
@@ -155,46 +280,90 @@ export async function handleCalendarMessage(
             : undefined;
     };
 
+    if (msg.type === 'setCalendars') {
+        if (!Array.isArray(msg.keys)) { return; }
+        const valid: string[] = [];
+        const seen = new Set<string>();
+        for (const rawKey of msg.keys) {
+            if (!parseVisibleCalendarKey(rawKey)) { return; }
+            if (!seen.has(rawKey as string)) {
+                seen.add(rawKey as string);
+                valid.push(rawKey as string);
+            }
+        }
+        if (deps.setVisibleCalendars) {
+            await deps.setVisibleCalendars(valid);
+        }
+        return;
+    }
+
     if (msg.type === 'load') {
         const requestId = typeof msg.requestId === 'number' ? msg.requestId : 0;
         const range = validateRange(msg.from, msg.to);
         if (!range) {
             post({
                 type: 'events', requestId, items: [], truncated: false, providers: registry.calendarProviders().length,
-                categories: [], actors: [],
+                categories: [], actors: [], calendars: [],
                 errors: [{ code: 'invalidRequest', message: `from and to must be real YYYY-MM-DD dates with from < to and at most ${MAX_LOAD_DAYS} days apart` }],
             });
             return;
         }
-        if (msg.force === true) { registry.calendar.invalidate(); }
+        const fromIso = toLocalIso(range.fromDate);
+        const toIso = toLocalIso(range.toDate);
+        state.lastRequestId = requestId;
+        recordVisitedRange(state, { from: msg.from as string, to: msg.to as string, fromIso, toIso });
+        if (msg.force === true) {
+            registry.calendar.invalidate();
+            state.calendarListCache.clear();
+        }
         const providers = registry.calendarProviders();
+        const allowlist = deps.getVisibleCalendars?.();
         if (providers.length === 0) {
             deliveredKeys.clear();
+            state.lastCalendars = [];
+            state.lastErrors = [];
+            state.lastTruncated = false;
             post({
                 type: 'events', requestId, items: [], truncated: false, errors: [], providers: 0,
                 categories: await readCategoriesSafe(deps),
                 actors: readActorsSafe(deps),
+                calendars: [],
             });
             return;
         }
-        const query = { from: toLocalIso(range.fromDate), to: toLocalIso(range.toDate) };
         const items: CalendarEvent[] = [];
         const errors: CalendarHostError[] = [];
         let truncated = false;
+        const swr = msg.force !== true;
         const [, categories] = await Promise.all([
             Promise.all(providers.map(async provider => {
-                try {
-                    const list = await registry.calendar.list(provider, query);
-                    items.push(...list.items);
-                    if (list.truncated) { truncated = true; }
-                } catch (err) {
-                    const e = toError(err);
-                    errors.push({ provider: provider.id, code: e.code, message: e.message });
-                }
+                const infos = await discoverCalendars(provider, state, errors);
+                const visibleInfos = infos.filter(info =>
+                    isCalendarVisible(allowlist, provider.id, info.account, info.calendar, info.isDefault),
+                );
+                if (visibleInfos.length === 0) { return; }
+                await Promise.all(visibleInfos.map(async info => {
+                    try {
+                        const list = await registry.calendar.list(
+                            provider,
+                            { account: info.account, calendar: info.calendar, from: fromIso, to: toIso },
+                            { staleWhileRevalidate: swr },
+                        );
+                        items.push(...list.items);
+                        if (list.truncated) { truncated = true; }
+                    } catch (err) {
+                        const e = toError(err);
+                        errors.push({ provider: provider.id, account: info.account, code: e.code, message: e.message });
+                    }
+                }));
             })),
             readCategoriesSafe(deps),
         ]);
         items.sort(compareEvents);
+        const calendars = buildCalendarsList(providers, state, allowlist);
+        state.lastCalendars = calendars;
+        state.lastErrors = errors;
+        state.lastTruncated = truncated;
         deliveredKeys.clear();
         for (const item of items) {
             if (deliveredKeys instanceof Map) { deliveredKeys.set(refKey(item.ref), item); }
@@ -202,7 +371,7 @@ export async function handleCalendarMessage(
         }
         post({
             type: 'events', requestId, items, truncated, errors, providers: providers.length,
-            categories, actors: readActorsSafe(deps),
+            categories, actors: readActorsSafe(deps), calendars,
         });
         return;
     }
@@ -308,6 +477,62 @@ export function buildCalendarHtml(webview: vscode.Webview, webviewRoot: vscode.U
 </html>`;
 }
 
+export function readVisibleCalendarsConfig(): readonly string[] | undefined {
+    const raw = vscode.workspace.getConfiguration('jarvis.pim.calendar').get<unknown>('visible');
+    if (raw === undefined) { return undefined; }
+    if (!Array.isArray(raw)) { return undefined; }
+    return raw.filter((v): v is string => typeof v === 'string');
+}
+
+export async function writeVisibleCalendarsConfig(keys: string[]): Promise<void> {
+    await vscode.workspace.getConfiguration('jarvis.pim.calendar').update('visible', keys, vscode.ConfigurationTarget.Workspace);
+}
+
+/** Rebuilds the active window strictly from cached entries (zero provider calls) and posts `silentUpdate`. */
+export function buildSilentUpdate(
+    registry: PimProviderRegistry,
+    deliveredKeys: Map<string, CalendarEvent>,
+    state: CalendarHostState,
+    allowlist: readonly string[] | undefined,
+): Extract<HostToWebviewMessage, { type: 'silentUpdate' }> | undefined {
+    const active = state.activeRange;
+    if (!active) { return undefined; }
+    const providers = registry.calendarProviders();
+    const items: CalendarEvent[] = [];
+    let truncated = false;
+    for (const provider of providers) {
+        const infos = state.calendarListCache.get(provider.id) ?? [];
+        for (const info of infos) {
+            if (!isCalendarVisible(allowlist, provider.id, info.account, info.calendar, info.isDefault)) { continue; }
+            const cached = registry.calendar.getCached(provider, {
+                account: info.account,
+                calendar: info.calendar,
+                from: active.fromIso,
+                to: active.toIso,
+            });
+            if (cached) {
+                items.push(...cached.items);
+                if (cached.truncated) { truncated = true; }
+            }
+        }
+    }
+    items.sort(compareEvents);
+    deliveredKeys.clear();
+    for (const item of items) { deliveredKeys.set(refKey(item.ref), item); }
+    const calendars = buildCalendarsList(providers, state, allowlist);
+    state.lastCalendars = calendars;
+    state.lastTruncated = truncated;
+    return {
+        type: 'silentUpdate',
+        from: active.from,
+        to: active.to,
+        items,
+        truncated,
+        errors: state.lastErrors,
+        calendars,
+    };
+}
+
 let currentPanel: vscode.WebviewPanel | undefined;
 
 export function registerCalendarView(
@@ -327,12 +552,15 @@ export function registerCalendarView(
             await vscode.commands.executeCommand('jarvis.openMessageActorChat', { destination });
         },
         sendMessage: coreDeps?.sendMessage,
+        getVisibleCalendars: readVisibleCalendarsConfig,
+        setVisibleCalendars: writeVisibleCalendarsConfig,
     };
 
     const wirePanel = (panel: vscode.WebviewPanel): void => {
         const webviewRoot = getWebviewRoot();
         currentPanel = panel;
         const deliveredKeys = new Map<string, CalendarEvent>();
+        const hostState = createCalendarHostState();
         const nonce = randomBytes(16).toString('base64');
         panel.webview.options = {
             enableScripts: true,
@@ -343,14 +571,80 @@ export function registerCalendarView(
         const post = (msg: HostToWebviewMessage): void => {
             void panel.webview.postMessage(msg);
         };
+
+        let pollTimer: NodeJS.Timeout | undefined;
+        const stopPolling = (): void => {
+            if (pollTimer) {
+                clearInterval(pollTimer);
+                pollTimer = undefined;
+            }
+        };
+        const pollNextWindow = (): void => {
+            if (!panel.visible || hostState.visitedRanges.length === 0) { return; }
+            const idx = hostState.pollIndex % hostState.visitedRanges.length;
+            hostState.pollIndex = (idx + 1) % hostState.visitedRanges.length;
+            const win = hostState.visitedRanges[idx];
+            const allowlist = deps.getVisibleCalendars?.();
+            for (const provider of registry.calendarProviders()) {
+                const infos = hostState.calendarListCache.get(provider.id) ?? [];
+                for (const info of infos) {
+                    if (!isCalendarVisible(allowlist, provider.id, info.account, info.calendar, info.isDefault)) { continue; }
+                    void registry.calendar.list(
+                        provider,
+                        { account: info.account, calendar: info.calendar, from: win.fromIso, to: win.toIso },
+                        { staleWhileRevalidate: true },
+                    ).catch(() => { /* silent background poll */ });
+                }
+            }
+        };
+        const startPolling = (): void => {
+            if (pollTimer || !panel.visible) { return; }
+            pollTimer = setInterval(pollNextWindow, CALENDAR_POLL_INTERVAL_MS);
+        };
+        startPolling();
+
         const msgDisp = panel.webview.onDidReceiveMessage(message => {
-            void handleCalendarMessage(registry, deliveredKeys, message, post, deps);
+            void handleCalendarMessage(registry, deliveredKeys, message, post, deps, hostState);
+        });
+        const updateDisp = registry.calendar.onDidUpdate(ev => {
+            if (!panel.visible || !hostState.activeRange) { return; }
+            if (ev.from !== hostState.activeRange.fromIso || ev.to !== hostState.activeRange.toIso) { return; }
+            const allowlist = deps.getVisibleCalendars?.();
+            if (ev.account !== null && ev.calendar !== null) {
+                const cachedInfos = hostState.calendarListCache.get(ev.provider) ?? [];
+                const info = cachedInfos.find(i => i.account === ev.account && i.calendar === ev.calendar);
+                const isDefault = info?.isDefault ?? (ev.calendar === '@Default');
+                if (!isCalendarVisible(allowlist, ev.provider, ev.account, ev.calendar, isDefault)) { return; }
+            }
+            const silent = buildSilentUpdate(registry, deliveredKeys, hostState, allowlist);
+            if (silent) { post(silent); }
+        });
+        const cfgDisp = vscode.workspace.onDidChangeConfiguration(event => {
+            if (!event.affectsConfiguration(CALENDAR_VISIBLE_SETTING)) { return; }
+            if (!panel.visible || !hostState.activeRange) { return; }
+            const active = hostState.activeRange;
+            void handleCalendarMessage(
+                registry,
+                deliveredKeys,
+                { type: 'load', requestId: hostState.lastRequestId, from: active.from, to: active.to, force: false },
+                post,
+                deps,
+                hostState,
+            );
         });
         const visDisp = panel.onDidChangeViewState(event => {
-            if (event.webviewPanel.visible) { post({ type: 'visible' }); }
+            if (event.webviewPanel.visible) {
+                startPolling();
+                post({ type: 'visible' });
+            } else {
+                stopPolling();
+            }
         });
         panel.onDidDispose(() => {
+            stopPolling();
             msgDisp.dispose();
+            updateDisp.dispose();
+            cfgDisp.dispose();
             visDisp.dispose();
             deliveredKeys.clear();
             if (currentPanel === panel) { currentPanel = undefined; }

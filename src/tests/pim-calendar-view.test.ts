@@ -3,9 +3,18 @@ import { describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { PimError, type PimProvider } from '../../packages/pim/src/api';
-import type { CalendarEvent, CalendarEventDetail } from '../../packages/pim/src/CalendarFacet';
+import {
+    CALENDAR_CACHE_TTL_MS,
+    type CalendarEvent, type CalendarEventDetail, type CalendarInfo,
+} from '../../packages/pim/src/CalendarFacet';
+import {
+    CalendarService, isCalendarVisible, parseVisibleCalendarKey,
+} from '../../packages/pim/src/CalendarService';
+import { runCalendarTool } from '../../packages/pim/src/CalendarTool';
 import { PimProviderRegistry } from '../../packages/pim/src/PimProviderRegistry';
-import { handleCalendarMessage, type HostToWebviewMessage } from '../../packages/pim/src/CalendarViewProvider';
+import {
+    buildSilentUpdate, createCalendarHostState, handleCalendarMessage, type HostToWebviewMessage,
+} from '../../packages/pim/src/CalendarViewProvider';
 
 const root = path.resolve(__dirname, '../..');
 
@@ -27,8 +36,14 @@ function makeEvent(provider: string, id: string, start: string, end: string, ove
     };
 }
 
-function makeProvider(id: string, items: CalendarEvent[], failList?: PimError): PimProvider & {
+function makeProvider(
+    id: string,
+    items: CalendarEvent[],
+    failList?: PimError,
+    calendars: CalendarInfo[] = [{ account: 'a', calendar: '@Default', isDefault: true }],
+): PimProvider & {
     listEvents: ReturnType<typeof vi.fn>;
+    listCalendars: ReturnType<typeof vi.fn>;
     getEvent: ReturnType<typeof vi.fn>;
     revealEvent: ReturnType<typeof vi.fn>;
 } {
@@ -36,6 +51,7 @@ function makeProvider(id: string, items: CalendarEvent[], failList?: PimError): 
         if (failList) { throw failList; }
         return { items, truncated: false };
     });
+    const listCalendars = vi.fn(async () => calendars);
     const getEvent = vi.fn(async (ref): Promise<CalendarEventDetail> => ({
         ...items[0], ref, body: 'notes', bodyTruncated: false, attendees: [], attendeesTruncated: false,
     }));
@@ -45,8 +61,9 @@ function makeProvider(id: string, items: CalendarEvent[], failList?: PimError): 
         displayName: id,
         capabilities: { calendar: ['calendars', 'list', 'get', 'reveal'] },
         accounts: async () => [{ id: 'a', displayName: 'A' }],
-        calendar: { listCalendars: vi.fn(async () => []), listEvents, getEvent, revealEvent },
+        calendar: { listCalendars, listEvents, getEvent, revealEvent },
         listEvents,
+        listCalendars,
         getEvent,
         revealEvent,
     };
@@ -75,7 +92,7 @@ describe('SPEC_PIM_CALENDARVIEW (K146 revision)', () => {
         const posted: HostToWebviewMessage[] = [];
 
         await handleCalendarMessage(registry, delivered, { type: 'load', requestId: 1, from: '2026-12-15', to: '2026-12-16', force: false }, m => posted.push(m));
-        expect(posted[0]).toMatchObject({ type: 'events', requestId: 1, providers: 2, errors: [{ provider: 'p2', code: 'unavailable' }] });
+        expect(posted[0]).toMatchObject({ type: 'events', requestId: 1, providers: 2, errors: [{ provider: 'p2', account: 'a', code: 'unavailable' }] });
         expect(p1.listEvents).toHaveBeenCalledTimes(1);
 
         await handleCalendarMessage(registry, delivered, { type: 'load', requestId: 2, from: '2026-12-15', to: '2026-12-16', force: false }, m => posted.push(m));
@@ -150,7 +167,7 @@ describe('SPEC_PIM_CALENDARVIEW (K146 revision)', () => {
     it('AC-7: reports providers: 0 when no calendar provider is registered', async () => {
         const posted: HostToWebviewMessage[] = [];
         await handleCalendarMessage(registryOf(), new Map(), { type: 'load', requestId: 1, from: '2026-12-15', to: '2026-12-16' }, m => posted.push(m));
-        expect(posted[0]).toEqual({ type: 'events', requestId: 1, items: [], truncated: false, errors: [], providers: 0, categories: [], actors: [] });
+        expect(posted[0]).toEqual({ type: 'events', requestId: 1, items: [], truncated: false, errors: [], providers: 0, categories: [], actors: [], calendars: [] });
     });
 
     it('AC-8: webview has no innerHTML and no remote URLs; host calls no write category/calendar method', () => {
@@ -159,7 +176,143 @@ describe('SPEC_PIM_CALENDARVIEW (K146 revision)', () => {
         const hostTs = fs.readFileSync(path.join(root, 'packages/pim/src/CalendarViewProvider.ts'), 'utf8');
         expect(webviewTs.replaceAll('http://www.w3.org/2000/svg', '')).not.toMatch(/innerHTML|https?:\/\//i);
         expect(webviewCss).not.toMatch(/https?:\/\//i);
-        expect(hostTs).not.toMatch(/\.listCalendars\(|\.setCategory\(|\.deleteCategory\(|\.renameCategory\(/);
+        expect(hostTs).not.toMatch(/\.setCategory\(|\.deleteCategory\(|\.renameCategory\(/);
         expect(hostTs).toMatch(/default-src 'none'/);
+    });
+});
+
+describe('K152+K155: calendar allowlist, SWR reactive cache, and tool actions', () => {
+    it('parses keys preserving colons in calendar names and distinguishes unset from explicit []', () => {
+        expect(parseVisibleCalendarKey('outlook:a1:Team: Berlin')).toEqual({
+            provider: 'outlook', account: 'a1', calendar: 'Team: Berlin',
+        });
+        expect(parseVisibleCalendarKey('bad')).toBeUndefined();
+        expect(parseVisibleCalendarKey('a::b')).toBeUndefined();
+
+        // Unset (undefined) -> @Default only
+        expect(isCalendarVisible(undefined, 'p', 'a', '@Default', true)).toBe(true);
+        expect(isCalendarVisible(undefined, 'p', 'a', 'Shared', false)).toBe(false);
+        // Explicit [] (None) -> zero calendars
+        expect(isCalendarVisible([], 'p', 'a', '@Default', true)).toBe(false);
+        expect(isCalendarVisible([], 'p', 'a', 'Shared', false)).toBe(false);
+        // Non-empty exact match
+        expect(isCalendarVisible(['p:a:Team: Berlin'], 'p', 'a', 'Team: Berlin', false)).toBe(true);
+        expect(isCalendarVisible(['p:a:Team: Berlin'], 'p', 'a', '@Default', true)).toBe(false);
+    });
+
+    it('supports SWR and fires onDidUpdate exactly once per changed refreshed window', async () => {
+        vi.useFakeTimers();
+        try {
+            const service = new CalendarService();
+            let current = [makeEvent('p', 'e1', '2026-12-15T09:00:00+01:00', '2026-12-15T10:00:00+01:00')];
+            const provider: PimProvider = {
+                id: 'p',
+                displayName: 'P',
+                capabilities: { calendar: ['calendars', 'list', 'get', 'reveal'] },
+                accounts: async () => [{ id: 'a', displayName: 'A' }],
+                calendar: {
+                    listCalendars: async () => [{ account: 'a', calendar: '@Default', isDefault: true }],
+                    listEvents: vi.fn(async () => ({ items: current, truncated: false })),
+                    getEvent: vi.fn(),
+                    revealEvent: vi.fn(),
+                },
+            };
+            const updates: unknown[] = [];
+            service.onDidUpdate(ev => updates.push(ev));
+            const query = { account: 'a', calendar: '@Default', from: '2026-12-15T00:00:00+01:00', to: '2026-12-16T00:00:00+01:00' };
+
+            // Cold load stores baseline, no update event
+            const r1 = await service.list(provider, query);
+            expect(r1.items).toHaveLength(1);
+            expect(updates).toHaveLength(0);
+
+            // Advance past TTL, same content -> SWR returns stale and emits no update
+            vi.advanceTimersByTime(CALENDAR_CACHE_TTL_MS + 10);
+            const r2 = await service.list(provider, query, { staleWhileRevalidate: true });
+            expect(r2.items).toHaveLength(1);
+            await vi.runAllTicks();
+            await Promise.resolve();
+            expect(updates).toHaveLength(0);
+
+            // Advance past TTL, changed content -> SWR returns stale immediately, emits 1 update after refresh
+            current = [...current, makeEvent('p', 'e2', '2026-12-15T11:00:00+01:00', '2026-12-15T12:00:00+01:00')];
+            vi.advanceTimersByTime(CALENDAR_CACHE_TTL_MS + 10);
+            const r3 = await service.list(provider, query, { staleWhileRevalidate: true });
+            expect(r3.items).toHaveLength(1);
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(updates).toHaveLength(1);
+            expect(service.getCached(provider, query)?.items).toHaveLength(2);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('tool enforces allowlist on list, allows explicit calendar override, exposes visible/open/setVisible', async () => {
+        const p = makeProvider('p', [], undefined, [
+            { account: 'a', calendar: '@Default', isDefault: true },
+            { account: 'a', calendar: 'Shared', isDefault: false },
+        ]);
+        const registry = registryOf(p);
+        const setVisibleCalendars = vi.fn(async () => undefined);
+        const openCalendar = vi.fn(async () => undefined);
+
+        const cals = await runCalendarTool(registry, { action: 'calendars' }, new Date('2026-12-15T10:00:00Z'), {
+            getVisibleCalendars: () => undefined,
+        }) as { calendars: { calendar: string; visible: boolean }[] };
+        expect(cals.calendars).toEqual([
+            expect.objectContaining({ calendar: '@Default', visible: true }),
+            expect.objectContaining({ calendar: 'Shared', visible: false }),
+        ]);
+
+        // Unset allowlist -> skips Shared at provider call
+        await runCalendarTool(registry, { action: 'list', from: '2026-12-15', to: '2026-12-16' }, new Date('2026-12-15T10:00:00Z'), {
+            getVisibleCalendars: () => undefined,
+        });
+        expect(p.listEvents).toHaveBeenCalledTimes(1);
+        expect(p.listEvents.mock.calls[0][0]).toMatchObject({ calendar: '@Default' });
+
+        // Explicit empty allowlist -> 0 provider calls
+        p.listEvents.mockClear();
+        const empty = await runCalendarTool(registry, { action: 'list', from: '2026-12-15', to: '2026-12-16' }, new Date('2026-12-15T10:00:00Z'), {
+            getVisibleCalendars: () => [],
+        }) as { items: unknown[] };
+        expect(empty.items).toEqual([]);
+        expect(p.listEvents).not.toHaveBeenCalled();
+
+        // Explicit calendar bypasses allowlist
+        await runCalendarTool(registry, { action: 'list', calendar: 'Shared', from: '2026-12-15', to: '2026-12-16' }, new Date('2026-12-15T10:00:00Z'), {
+            getVisibleCalendars: () => [],
+        });
+        expect(p.listEvents.mock.calls[0][0]).toMatchObject({ calendar: 'Shared' });
+
+        expect(await runCalendarTool(registry, { action: 'open' }, undefined, { openCalendar })).toEqual({ opened: true });
+        expect(openCalendar).toHaveBeenCalledTimes(1);
+
+        expect(await runCalendarTool(registry, { action: 'setVisible', calendars: ['p:a:Shared'] }, undefined, { setVisibleCalendars })).toEqual({ visible: ['p:a:Shared'] });
+        expect(await runCalendarTool(registry, { action: 'setVisible', calendars: [] }, undefined, { setVisibleCalendars })).toEqual({ visible: [] });
+        await expect(runCalendarTool(registry, { action: 'setVisible', calendars: ['bad'] }, undefined, { setVisibleCalendars })).rejects.toThrow(/Invalid calendar key/);
+    });
+
+    it('setCalendars validates keys and buildSilentUpdate performs zero extra provider calls', async () => {
+        const p = makeProvider('p', [makeEvent('p', 'e1', '2026-12-15T09:00:00+01:00', '2026-12-15T10:00:00+01:00')]);
+        const registry = registryOf(p);
+        const state = createCalendarHostState();
+        const delivered = new Map<string, CalendarEvent>();
+        const setVisibleCalendars = vi.fn(async () => undefined);
+        const posted: HostToWebviewMessage[] = [];
+
+        await handleCalendarMessage(registry, delivered, { type: 'setCalendars', keys: ['bad'] }, m => posted.push(m), { setVisibleCalendars });
+        expect(setVisibleCalendars).not.toHaveBeenCalled();
+
+        await handleCalendarMessage(registry, delivered, { type: 'setCalendars', keys: [] }, m => posted.push(m), { setVisibleCalendars });
+        expect(setVisibleCalendars).toHaveBeenCalledWith([]);
+
+        await handleCalendarMessage(registry, delivered, { type: 'load', requestId: 1, from: '2026-12-15', to: '2026-12-16' }, m => posted.push(m), {}, state);
+        expect(p.listEvents).toHaveBeenCalledTimes(1);
+
+        const silent = buildSilentUpdate(registry, delivered, state, undefined);
+        expect(silent).toMatchObject({ type: 'silentUpdate', from: '2026-12-15', to: '2026-12-16' });
+        expect(p.listEvents).toHaveBeenCalledTimes(1);
     });
 });

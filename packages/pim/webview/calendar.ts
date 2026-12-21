@@ -55,6 +55,15 @@ interface CategoryInfo {
     color: number;
 }
 
+interface CalendarEntryInfo {
+    key: string;
+    provider: string;
+    account: string;
+    calendar: string;
+    isDefault: boolean;
+    visible: boolean;
+}
+
 type HostMessage =
     | {
         type: 'events';
@@ -65,6 +74,16 @@ type HostMessage =
         providers: number;
         categories?: CategoryInfo[];
         actors?: string[];
+        calendars?: CalendarEntryInfo[];
+    }
+    | {
+        type: 'silentUpdate';
+        from: string;
+        to: string;
+        items: LayoutEvent[];
+        truncated: boolean;
+        errors: HostError[];
+        calendars?: CalendarEntryInfo[];
     }
     | { type: 'detail'; requestId: number; event: EventDetail }
     | { type: 'detail'; requestId: number; error: { code: string; message: string } }
@@ -222,6 +241,7 @@ let currentProviders = -1;
 let knownCategories: CategoryInfo[] = [];
 let categoryColorMap = new Map<string, number>();
 let knownActors: string[] = [];
+let knownCalendars: CalendarEntryInfo[] = [];
 let loading = false;
 let selectedEvent: LayoutEvent | undefined;
 let selectedDetail: EventDetail | undefined;
@@ -232,7 +252,7 @@ let allDayExpanded = false;
 let scrollBodyEl: HTMLElement | undefined;
 let miniYear = Number(state.date.slice(0, 4));
 let miniMonthIdx = Number(state.date.slice(5, 7)) - 1;
-let openPopover: 'mini' | 'zones' | 'cats' | 'actors' | 'view' | undefined;
+let openPopover: 'mini' | 'zones' | 'calendars' | 'cats' | 'actors' | 'view' | undefined;
 let toastTimer: number | undefined;
 let contextEvent: LayoutEvent | undefined;
 
@@ -330,8 +350,10 @@ btnRefresh.append(refreshSvg());
 rightGroup.append(btnView, btnRefresh);
 toolbar.append(navGroup, btnDateTitle, searchWrap, spacer, rightGroup);
 
-// --- Filter Bar (Categories [n] ▾ | Actors [n] ▾ | Quick-Pills hotlist | Reset | x / y in view) ---
+// --- Filter Bar (Calendars [n] ▾ | Categories [n] ▾ | Actors [n] ▾ | Quick-Pills hotlist | Reset | x / y in view) ---
 const filterBar = el('div', 'cal-filter-bar');
+const btnCalendars = el('button', 'cal-filter-trigger');
+btnCalendars.setAttribute('type', 'button');
 const btnCats = el('button', 'cal-filter-trigger');
 btnCats.setAttribute('type', 'button');
 const btnActors = el('button', 'cal-filter-trigger');
@@ -341,7 +363,7 @@ const pillsEl = el('div', 'cal-pills');
 const btnReset = el('button', 'cal-filter-reset', 'Reset');
 btnReset.setAttribute('type', 'button');
 const statEl = el('span', 'cal-stat');
-filterBar.append(btnCats, btnActors, filterSep, pillsEl, btnReset, statEl);
+filterBar.append(btnCalendars, btnCats, btnActors, filterSep, pillsEl, btnReset, statEl);
 
 const bannerEl = el('div', 'cal-banners');
 const mainEl = el('div', 'cal-main');
@@ -418,6 +440,8 @@ function updateToolbar(): void {
     btnZones.textContent = state.zones.length > 0 ? `Zones (+${state.zones.length})` : 'Zones';
     const catKeys = allCategoryKeys();
     const actKeys = allActorKeys();
+    const calVisible = knownCalendars.filter(c => c.visible).length;
+    updateTriggerButton(btnCalendars, 'Calendars', knownCalendars.length > 0 && calVisible < knownCalendars.length ? calVisible : null, knownCalendars.length);
     updateTriggerButton(btnCats, 'Categories', state.categories === null ? null : state.categories.length, catKeys.length);
     updateTriggerButton(btnActors, 'Actors', state.actors === null ? null : state.actors.length, actKeys.length);
     btnReset.classList.toggle('cal-hidden', !hasActiveFilter());
@@ -1152,6 +1176,71 @@ function renderZonesPopover(): void {
     popoverEl.append(list);
 }
 
+function calendarDisplayLabel(entry: CalendarEntryInfo, multiAccount: boolean): string {
+    const base = entry.isDefault ? 'Default' : entry.calendar;
+    return multiAccount ? `${base} (${entry.account})` : base;
+}
+
+function renderCalendarsPopover(): void {
+    clear(popoverEl);
+    popoverEl.classList.remove('cal-menu-pop');
+    const sorted = [...knownCalendars].sort((a, b) =>
+        Number(b.isDefault) - Number(a.isDefault)
+        || a.calendar.localeCompare(b.calendar)
+        || a.account.localeCompare(b.account)
+        || a.provider.localeCompare(b.provider),
+    );
+    const multiAccount = new Set(sorted.map(c => c.account)).size > 1;
+
+    const head = el('div', 'cal-pop-head');
+    head.append(el('span', 'cal-pop-title', 'Calendars'));
+    const btns = el('div', 'cal-pop-btns');
+    const allBtn = el('button', 'cal-btn cal-btn-xs', 'All');
+    allBtn.setAttribute('type', 'button');
+    allBtn.addEventListener('click', () => {
+        const keys = sorted.map(c => c.key);
+        knownCalendars = knownCalendars.map(c => ({ ...c, visible: true }));
+        updateToolbar();
+        renderCalendarsPopover();
+        vscode.postMessage({ type: 'setCalendars', keys });
+    });
+    const noneBtn = el('button', 'cal-btn cal-btn-xs', 'None');
+    noneBtn.setAttribute('type', 'button');
+    noneBtn.addEventListener('click', () => {
+        knownCalendars = knownCalendars.map(c => ({ ...c, visible: false }));
+        updateToolbar();
+        renderCalendarsPopover();
+        vscode.postMessage({ type: 'setCalendars', keys: [] });
+    });
+    btns.append(allBtn, noneBtn);
+    head.append(btns);
+    popoverEl.append(head);
+
+    const list = el('div', 'cal-pop-list');
+    if (sorted.length === 0) {
+        list.append(el('div', 'cal-pop-empty', 'No calendars discovered yet.'));
+    } else {
+        for (const entry of sorted) {
+            const row = el('label', 'cal-pop-row');
+            const cb = el('input');
+            cb.setAttribute('type', 'checkbox');
+            cb.checked = entry.visible;
+            cb.addEventListener('change', () => {
+                const nextSet = new Set(knownCalendars.filter(c => c.visible).map(c => c.key));
+                if (cb.checked) { nextSet.add(entry.key); }
+                else { nextSet.delete(entry.key); }
+                const keys = [...nextSet];
+                knownCalendars = knownCalendars.map(c => ({ ...c, visible: nextSet.has(c.key) }));
+                updateToolbar();
+                vscode.postMessage({ type: 'setCalendars', keys });
+            });
+            row.append(cb, el('span', 'cal-pop-label', calendarDisplayLabel(entry, multiAccount)));
+            list.append(row);
+        }
+    }
+    popoverEl.append(list);
+}
+
 function renderCategoriesPopover(): void {
     clear(popoverEl);
     popoverEl.classList.remove('cal-menu-pop');
@@ -1265,7 +1354,7 @@ function renderActorsPopover(): void {
     popoverEl.append(list);
 }
 
-function togglePopover(kind: 'mini' | 'zones' | 'cats' | 'actors' | 'view', anchor: HTMLElement, alignRight = false): void {
+function togglePopover(kind: 'mini' | 'zones' | 'calendars' | 'cats' | 'actors' | 'view', anchor: HTMLElement, alignRight = false): void {
     closeContextMenu();
     if (openPopover === kind) {
         closePopover();
@@ -1274,6 +1363,7 @@ function togglePopover(kind: 'mini' | 'zones' | 'cats' | 'actors' | 'view', anch
     openPopover = kind;
     if (kind === 'mini') { renderMiniPopover(); }
     else if (kind === 'zones') { renderZonesPopover(); }
+    else if (kind === 'calendars') { renderCalendarsPopover(); }
     else if (kind === 'cats') { renderCategoriesPopover(); }
     else if (kind === 'actors') { renderActorsPopover(); }
     else { renderViewPopover(); }
@@ -1288,6 +1378,7 @@ btnNext.addEventListener('click', () => setStateAndLoad({ ...state, date: step(s
 btnDateTitle.addEventListener('click', e => { e.stopPropagation(); togglePopover('mini', btnDateTitle); });
 btnZones.addEventListener('click', e => { e.stopPropagation(); togglePopover('zones', btnZones, true); });
 btnView.addEventListener('click', e => { e.stopPropagation(); togglePopover('view', btnView, true); });
+btnCalendars.addEventListener('click', e => { e.stopPropagation(); togglePopover('calendars', btnCalendars); });
 btnCats.addEventListener('click', e => { e.stopPropagation(); togglePopover('cats', btnCats); });
 btnActors.addEventListener('click', e => { e.stopPropagation(); togglePopover('actors', btnActors); });
 btnRefresh.addEventListener('click', () => requestLoad(true));
@@ -1327,11 +1418,27 @@ window.addEventListener('message', event => {
         if (Array.isArray(msg.actors)) {
             knownActors = msg.actors;
         }
+        if (Array.isArray(msg.calendars)) {
+            knownCalendars = msg.calendars;
+        }
         if (selectedEvent && !currentItems.some(item => refKey(item.ref) === refKey(selectedEvent!.ref))) {
             selectedEvent = undefined;
             selectedDetail = undefined;
             detailError = undefined;
             detailLoading = false;
+        }
+        updateToolbar();
+        renderBanners();
+        renderAll();
+        return;
+    }
+    if (msg.type === 'silentUpdate') {
+        // Never close or overwrite an open popover/dropdown, context menu, or detail drawer.
+        currentItems = msg.items;
+        currentTruncated = msg.truncated;
+        currentErrors = msg.errors;
+        if (Array.isArray(msg.calendars)) {
+            knownCalendars = msg.calendars;
         }
         updateToolbar();
         renderBanners();
