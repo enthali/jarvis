@@ -1,9 +1,9 @@
 # Change Contract: pim-task-view-multiline-title
 
-**Status:** open<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-21<br>
 **Assigned crew:** Crew1<br>
@@ -22,6 +22,7 @@
 | 2026-12-21 23:41 | Quality | Tester | Acceptance Testing is still open; handing over to Tester@Crew1 for Acceptance Testing (domain checks, adversarial walkthroughs, UI/doc wording check, full Vitest suite gate) before Quality Review. |
 | 2026-12-21 23:39 | Tester | Quality | Acceptance Testing done @ a31154e8 (code 856044b7): build, webview tsc/bundle, lint (0 warnings), `check_contract_needs.py` (exit 0), DOM/CSP grep, adversarial walkthrough + UI/doc wording check (`pim.md` matches `tasks.ts`), and full Vitest gate (130/130 files, 2168 passed, 3 skipped; zero flakes). Logged 1 Minor non-blocking finding (`T1-1`: `btnListToggle` does not recompute textarea height). Live EDH visual check not run by Tester. Next: Quality Review. |
 | 2026-12-21 23:44 | Quality | Project Manager | Quality Review `proceed` (`USER REVIEW REQUIRED`: live EDH visual check deferred to User). All 5 Quality-owned Goals checked; MECE/Trace (`REQ_PIM_TASKEDITOR`, `SPEC_PIM_TASKEDITOR`: 0 findings, 0 unresolved) and semantic review passed; T1-1 Minor non-blocking; `check_contract_needs.py` exit 0. Next: Integration & Closure. |
+| 2026-12-21T22:42Z | Project Manager | — | Closed: squash `2960f76d` on `development`, statistics recorded, pushed to `origin/development`. |
 
 ## Resources
 
@@ -47,7 +48,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ a31154e8 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ a31154e8 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 2960f76d |
 
 ## Records
 
