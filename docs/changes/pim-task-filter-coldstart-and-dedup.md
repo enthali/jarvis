@@ -1,9 +1,9 @@
 # Change Contract: pim-task-filter-coldstart-and-dedup
 
-**Status:** open<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-21<br>
 **Assigned crew:** Crew1<br>
@@ -22,6 +22,7 @@
 | 2026-12-21 17:23 | Quality | Tester | Acceptance Testing is still open; handing over to Tester@Crew1 for Acceptance Testing (domain checks, adversarial walkthroughs, UI/doc wording check, full Vitest suite gate) before Quality Review. |
 | 2026-12-21 17:26 | Tester | Quality | Acceptance Testing done @ aae13e4b (code 38e3d7a9): build, webview tsc/bundle, lint (0 warnings), real PS 5.1 parse of all 5 `OutlookTaskProvider` scripts, `check_contract_needs.py` (exit 0), adversarial walkthrough & UI/doc wording check (`pim.md` / `packages/pim-outlook-com/README.md` / `viewsWelcome`), and full Vitest gate (128/129 files, 2159 passed, 3 skipped; 1 unrelated flake in `resource-mutex.test.ts` passed 22/22 on rerun). Live EDH / COM walkthrough not run by Tester. Next: Quality Review. |
 | 2026-12-21 17:30 | Quality | Project Manager | Quality Review `proceed` (`USER REVIEW REQUIRED`: DDR-1 out-of-scope watch item for `CalendarViewProvider.readVisibleCalendarsConfig` `.get('visible')`). All 5 Quality-owned Goals checked; MECE/Trace (6 Needs, 0 findings, 0 unresolved) and semantic review passed; `check_contract_needs.py` exit 0. Next: Integration & Closure. |
+| 2026-12-21 17:31 | Project Manager | — | Closed: squash `85b5f446` on `development`, statistics recorded, pushed to `origin/development`. |
 
 ## Resources
 
@@ -47,7 +48,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ aae13e4b |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ aae13e4b |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 85b5f446 |
 
 ## Records
 
