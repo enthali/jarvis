@@ -94,13 +94,13 @@
             "type": "string",
             "default": "please check overdue or due tasks",
             "scope": "resource",
-            "description": "Message sent when clicking the inline checklist button on an Actor row with overdue or due-today tasks. Empty disables sending with a warning."
+            "description": "Message sent when clicking the inline bell-dot button on an Actor row with overdue or due-today tasks. Empty disables sending with a warning."
           },
           "jarvis.pim.tasks.quickSendSoonText": {
             "type": "string",
             "default": "please check upcoming tasks",
             "scope": "resource",
-            "description": "Message sent when clicking the inline checklist button on an Actor row with upcoming tasks (due within 3 days). Empty disables sending with a warning."
+            "description": "Message sent when clicking the inline bell button on an Actor row with upcoming tasks (due within 3 days). Empty disables sending with a warning."
           }
         }
       }
@@ -178,12 +178,12 @@
       {
         "command": "jarvis.sendActorTaskUrgent",
         "title": "Jarvis: Notify Actor of Urgent Tasks",
-        "icon": "$(checklist)"
+        "icon": "$(bell-dot)"
       },
       {
         "command": "jarvis.sendActorTaskSoon",
         "title": "Jarvis: Notify Actor of Upcoming Tasks",
-        "icon": "$(checklist)"
+        "icon": "$(bell)"
       }
     ],
     "menus": {

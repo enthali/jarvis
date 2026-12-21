@@ -123,11 +123,14 @@ describe('SPEC_ACTOR_MAIL / ActorTaskStatus: 4-tier task indicator priorities', 
         expect(computeTaskIndicatorPriority([makeTask('5', { dueDate: '2026-12-20', isComplete: true })], today)).toBeUndefined();
     });
 
-    it('registers checklist indicators via indicateActor', async () => {
+    it('registers bell-dot (charts.orange) for urgent and bell for upcoming indicators via indicateActor', async () => {
         const service = new TaskService();
         const provider: ITaskProvider = {
             source: 'test',
-            getTasks: async () => [makeTask('t1', { scope: 'Dev', dueDate: '2026-12-21' })],
+            getTasks: async () => [
+                makeTask('t1', { scope: 'Dev', dueDate: '2026-12-21' }),
+                makeTask('t2', { scope: 'QA', dueDate: '2026-12-23' }),
+            ],
             setTask: async t => makeTask('new', t),
             modifyTask: async () => undefined,
             deleteTask: async () => undefined,
@@ -135,13 +138,25 @@ describe('SPEC_ACTOR_MAIL / ActorTaskStatus: 4-tier task indicator priorities', 
         service.addProvider(provider);
         const indicateActor = vi.fn(() => ({ dispose: vi.fn() }));
         const api = {
-            listActors: () => [{ id: 'a1', name: 'Dev', summary: '', agent: 'Dev', folder: '', address: 'Dev' }],
+            listActors: () => [
+                { id: 'a1', name: 'Dev', summary: '', agent: 'Dev', folder: '', address: 'Dev' },
+                { id: 'a2', name: 'QA', summary: '', agent: 'QA', folder: '', address: 'QA' },
+            ],
             indicateActor,
             onDidScanActors: () => ({ dispose: vi.fn() }),
         };
         const status = new ActorTaskStatus(api as never, service, { warn: vi.fn() }, () => new Date('2026-12-21T10:00:00'));
         await status.update();
-        expect(indicateActor).toHaveBeenCalledWith('a1', expect.objectContaining({ id: 'checklist' }), 3);
+        expect(indicateActor).toHaveBeenCalledWith(
+            'a1',
+            expect.objectContaining({ id: 'bell-dot', color: expect.objectContaining({ id: 'charts.orange' }) }),
+            3,
+        );
+        expect(indicateActor).toHaveBeenCalledWith(
+            'a2',
+            expect.objectContaining({ id: 'bell' }),
+            1,
+        );
         status.dispose();
     });
 });

@@ -64,6 +64,13 @@ describe('SPEC_ACTOR_MAIL AC-22: ActorTaskQuickSend, coexistence, and completed-
             group: 'inline@2',
         });
 
+        const commands = pim.contributes.commands as { command: string; icon?: string }[];
+        expect(commands.find(c => c.command === 'jarvis.sendActorTaskUrgent')?.icon).toBe('$(bell-dot)');
+        expect(commands.find(c => c.command === 'jarvis.sendActorTaskSoon')?.icon).toBe('$(bell)');
+        expect(commands.find(c => c.command === 'jarvis.openTasks')?.icon).toBe('$(checklist)');
+        const taskTool = pim.contributes.languageModelTools.find((t: { name: string }) => t.name === 'jarvis_pim_task');
+        expect(taskTool?.icon).toBe('$(checklist)');
+
         const palette = pim.contributes.menus.commandPalette as { command: string; when: string }[];
         expect(palette).toContainEqual({ command: 'jarvis.sendActorTaskUrgent', when: 'false' });
         expect(palette).toContainEqual({ command: 'jarvis.sendActorTaskSoon', when: 'false' });

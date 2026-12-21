@@ -44,8 +44,8 @@ export function computeTaskIndicatorPriority(tasks: readonly Task[], today: stri
 }
 
 /**
- * Sibling of ActorMailStatus: contributes `ThemeIcon('checklist')` indicators to Actors
- * using the 4-tier priority ranking (`flag: 4 > task overdue/today: 3 > mail unread: 2 > task due<=3d: 1`).
+ * Sibling of ActorMailStatus: contributes `bell-dot` (`charts.orange`, priority 3) and `bell` (priority 1)
+ * indicators to Actors using the 4-tier priority ranking (`flag: 4 > task overdue/today: 3 > mail unread: 2 > task due<=3d: 1`).
  */
 export type TaskStateKind = 'urgent' | 'soon';
 
@@ -127,7 +127,10 @@ export class ActorTaskStatus implements vscode.Disposable {
         }
         for (const [id, priority] of desired) {
             if (this._held.has(id)) { continue; }
-            const indicator = this._api.indicateActor(id, new vscode.ThemeIcon('checklist'), priority);
+            const icon = priority === TASK_URGENT_PRIORITY
+                ? new vscode.ThemeIcon('bell-dot', new vscode.ThemeColor('charts.orange'))
+                : new vscode.ThemeIcon('bell');
+            const indicator = this._api.indicateActor(id, icon, priority);
             this._held.set(id, { priority, indicator });
         }
         if (this._onStateChanged) {

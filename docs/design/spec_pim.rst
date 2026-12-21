@@ -1921,8 +1921,10 @@ PIM Design Specifications
       ``new ThemeIcon('flag')`` with priority ``4``, or
       ``new ThemeIcon('mail')`` with priority ``2``; sibling
       ``ActorTaskStatus`` (subscribed to ``TaskService.onDidUpdate`` and
-      ``api.onDidScanActors``) sets ``new ThemeIcon('checklist')`` with priority
-      ``3`` for an incomplete task overdue or due today, and priority ``1`` for
+      ``api.onDidScanActors``) sets
+      ``new ThemeIcon('bell-dot', new ThemeColor('charts.orange'))`` with
+      priority ``3`` for an incomplete task overdue or due today, and
+      ``new ThemeIcon('bell')`` with priority ``1`` for
       an incomplete task due in 1–3 days (no indicator for completed tasks, tasks
       without ``dueDate``, or tasks due > 3 days ahead).
       Dispose the indicators of Actors with no desired kind. An unchanged read
@@ -1986,15 +1988,16 @@ PIM Design Specifications
      ``"please check upcoming tasks"``).
    * Commands & inline menus in ``packages/pim/package.json`` (both hidden from
      ``commandPalette`` via ``"when": "false"``):
-     ``jarvis.sendActorTaskUrgent`` (``icon: "$(checklist)"``,
+     ``jarvis.sendActorTaskUrgent`` (``icon: "$(bell-dot)"``,
      ``group: "inline@2"``,
      ``when: "view == jarvisActors && viewItem =~ /^jarvisActor(:|$)/ && viewItem =~ /:taskUrgent(:|$)/"``)
-     and ``jarvis.sendActorTaskSoon`` (``icon: "$(checklist)"``,
+     and ``jarvis.sendActorTaskSoon`` (``icon: "$(bell)"``,
      ``group: "inline@2"``,
      ``when: "view == jarvisActors && viewItem =~ /^jarvisActor(:|$)/ && viewItem =~ /:taskSoon(:|$)/"``).
      Because ``tagActorContext`` emits colon-delimited sorted unique tags,
      ``taskUrgent`` / ``taskSoon`` coexist cleanly with ``mailUnread`` /
-     ``mailFlagged``.
+     ``mailFlagged``. ``jarvis.openTasks`` and ``jarvis_pim_task`` remain on
+     ``$(checklist)``.
    * Handler (``focus_and_send``): resolves ``actor`` from
      ``api.listActors().find(a => a.id === node.id)``, reads and trims the
      matching setting (empty → warning, send nothing), invokes
@@ -2004,7 +2007,7 @@ PIM Design Specifications
      show a short message and are never retried.
    * Completed-task regression invariant: an Actor whose only tasks are
      completed (``isComplete: true`` or ``status === 'completed'``) receives
-     neither a ``checklist`` indicator nor a ``taskUrgent``/``taskSoon``
+     neither a ``bell-dot``/``bell`` indicator nor a ``taskUrgent``/``taskSoon``
      context tag.
 
    **Acceptance Criteria:**

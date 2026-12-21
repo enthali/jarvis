@@ -1040,8 +1040,9 @@ PIM Requirements
      recording (red, ``REQ_REC_BUTTON`` AC-3), then the four indicator tiers via
      ``indicateActor`` (``REQ_ENG_ACTORINDICATOR`` AC-2): follow-up flag
      (``flag``, priority ``4``), incomplete task overdue or due today
-     (``checklist``, priority ``3``), unread mail (``mail``, priority ``2``),
-     and incomplete task due in 1–3 days (``checklist``, priority ``1``).
+     (``bell-dot`` with warning colour, priority ``3``), unread mail (``mail``,
+     priority ``2``), and incomplete task due in 1–3 days (``bell``, priority
+     ``1``).
      Without any of them the node shows no icon.
    * AC-7: Each source keeps its own entry. When a higher-priority icon ends, the next one still
      present SHALL be shown at the next tree refresh, and the node SHALL NOT be left without an
@@ -1093,10 +1094,10 @@ PIM Requirements
      ``"new emails with Flags"``). If the configured text is empty, nothing
      SHALL be sent and a short warning SHALL be shown.
    * AC-22: On Actor rows with an overdue or due-today incomplete task, PIM
-     SHALL offer an inline ``$(checklist)`` quick-send button sending
+     SHALL offer an inline ``$(bell-dot)`` quick-send button sending
      ``jarvis.pim.tasks.quickSendUrgentText`` (default
      ``"please check overdue or due tasks"``); on rows with only upcoming
-     (due in 1–3 days) incomplete tasks, an inline ``$(checklist)`` button
+     (due in 1–3 days) incomplete tasks, an inline ``$(bell)`` button
      sending ``jarvis.pim.tasks.quickSendSoonText`` (default
      ``"please check upcoming tasks"``); on rows with neither — **including
      Actors whose only tasks are completed (``isComplete: true`` or
