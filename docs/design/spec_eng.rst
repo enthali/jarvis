@@ -598,9 +598,12 @@ Engine Design Specifications
 
    * AC-1: ``indicateActor`` returns a ``Disposable``; disposing it removes that indicator and
      refreshes the tree. A second dispose changes nothing and refreshes nothing.
-   * AC-2: Indicators on the same id are separate entries. The node shows the most recent one still
-     set; when it is disposed, the next one still set shows, and when none is left the node shows
-     its normal icon.
+   * AC-2: Indicators on the same id are separate entries. The node shows the
+     highest-``priority`` entry still set (breaking ties by most recently added;
+     this supports the 4-tier priority ``flag (4) > task overdue/today (3) >
+     mail unread (2) > task due <= 3d (1)`` of ``SPEC_ACTOR_MAIL``). When it is
+     disposed, the next highest entry still set shows, and when none is left the
+     node shows its normal icon.
    * AC-3: The node's ``iconPath`` is the indicator's icon only while the Actor is Idle and has no
      mark; an activity state other than Idle and any mark are shown instead. Nothing else on the
      node changes (``SPEC_ACTOR_TREE`` AC-6).
@@ -608,6 +611,55 @@ Engine Design Specifications
      ``SPEC_ENG_ACTORMARK``).
    * AC-5: Both members are additive: ``version`` stays ``2``, and an add-on checks that the member
      exists before using it (``REQ_ENG_ACTORINDICATOR`` AC-6).
+
+
+.. spec:: Actor Tree Child-Folder Extension API
+   :id: SPEC_ENG_ACTORCHILDREN
+   :status: implemented
+   :details: REQ_ENG_ACTORCHILDREN
+   :links: SPEC_ACTOR_TREE; SPEC_ENG_API; SPEC_ENG_ACTORLIST
+
+   **Description:**
+   Adds ``registerActorChildren(provider: ActorChildProvider): vscode.Disposable``
+   to ``JarvisCoreApi`` (additive, ``version`` stays ``2``) and renders
+   contributed subfolders under each Actor node in ``ActorTreeProvider``.
+
+   .. code-block:: typescript
+
+      export interface ActorChildItem {
+          id: string;
+          label: string;
+          description?: string;
+          tooltip?: string;
+          icon?: vscode.ThemeIcon;
+          contextValue?: string;
+          command?: vscode.Command;
+      }
+
+      export interface ActorChildProvider {
+          readonly id: string;
+          readonly label: string;
+          readonly icon?: vscode.ThemeIcon;
+          readonly onDidChange?: vscode.Event<void>;
+          getChildren(actor: JarvisActor): ActorChildItem[] | Promise<ActorChildItem[]>;
+      }
+
+   ``ActorTreeProvider`` keeps a list of registered providers, subscribes to
+   each ``onDidChange`` (refreshing the tree), and appends a collapsible folder
+   node ``{ kind: 'actorExtFolder', providerId, actorId, label, items }`` for
+   each provider whose ``getChildren(actor)`` returns a non-empty list. Core
+   never interprets item semantics or holds task/mail logic.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Registering a provider adds its subfolder under each matching Actor
+     node when ``getChildren`` returns items; an empty list hides the subfolder.
+   * AC-2: Firing ``onDidChange`` refreshes the tree; disposing the
+     registration unsubscribes, removes the provider, and refreshes.
+   * AC-3: ``ActorChildItem.command`` runs unchanged when the user clicks the
+     child node.
+   * AC-4: Errors thrown/rejected by ``getChildren`` are caught and logged
+     without breaking other Actor tree children.
    * AC-6: The core sets no indicator, reads no Outlook mail and no longer contains
      ``ActorMailState``; with no add-on no Actor node shows an indicator
      (``REQ_ENG_ACTORINDICATOR`` AC-5, ``REQ_ACTOR_MAIL`` AC-15).

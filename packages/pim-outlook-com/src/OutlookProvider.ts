@@ -84,7 +84,7 @@ export function createOutlookProvider(
             },
         } : {}),
         ...(enabled.mail ? { calendar: calendarFacet } : {}),
-        ...(enabled.tasks ? { tasks: new OutlookTaskProvider(log as never) } : {}),
+        ...(enabled.tasks ? { tasks: new OutlookTaskProvider(log, worker) } : {}),
         ...(enabled.categories ? { categories: new OutlookCategoryProvider(log, worker) } : {}),
         markScopeSyncDirty: () => scopeSync?.markDirty(),
         dispose: () => {

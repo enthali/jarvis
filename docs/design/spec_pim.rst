@@ -1119,7 +1119,8 @@ PIM Design Specifications
           isComplete: boolean;      // explicit completion flag — independent of status
           completedDate?: string;   // read-only; side-effect of isComplete → true
           body?: string;            // optional, loaded on-demand only
-          categories: string[];     // link to Jarvis projects/events via category name
+          categories: string[];     // personal/other category names (and provider scope tag)
+          scope?: string;           // Actor name the User assigned; omitted when none
           source: string;           // provider identifier (e.g. "outlook")
       }
 
@@ -1163,11 +1164,14 @@ PIM Design Specifications
           category?: string;
           status?: string;
           dueBefore?: string;   // ISO date string
+          scope?: string;       // exact Actor name match
       }
 
       export class TaskService {
           private _providers: ITaskProvider[] = [];
           private _cache: DomainCache<Task[]>;
+          // vscode-free update event fired after refresh, setTask, modifyTask, deleteTask, or provider change
+          onDidUpdate(listener: () => void): { dispose(): void };
 
           constructor() {
               this._cache = new DomainCache<Task[]>(
@@ -1296,80 +1300,112 @@ PIM Design Specifications
    ``jarvis.scanInterval`` changes.
 
 
-.. spec:: TaskEditorProvider (Custom Editor)
+.. spec:: TaskViewProvider (Webview Panel) and Actor Tasks Subfolder
    :id: SPEC_PIM_TASKEDITOR
    :status: implemented
    :details: REQ_PIM_TASKEDITOR
-   :links: SPEC_PIM_TASKSERVICE; SPEC_PIM_IFACE
+   :links: SPEC_PIM_TASKSERVICE; SPEC_PIM_IFACE; SPEC_ENG_ACTORCHILDREN; SPEC_PIM_CALENDARVIEW
 
    **Description:**
-   File ``src/pim/TaskEditorProvider.ts`` implements a VS Code
-   ``CustomEditorProvider`` that opens when the user activates a task tree node.
+   ``packages/pim/src/TaskViewProvider.ts`` opens and serves the singleton
+   Task View webview panel (``jarvis.pim.tasks``), replacing the old minimal
+   custom-editor form. ``packages/pim/webview/tasks.ts`` and ``tasks.css``
+   render it (bundled by ``packages/pim/webview-build.js`` to
+   ``out/webview/tasks.js`` and ``out/webview/tasks.css``) and
+   ``packages/pim/webview/taskLayout.ts`` holds pure DOM-free helpers
+   (urgency calculation, grouping, filtering, ``ResizeObserver``-friendly pill
+   ranking).
 
    **Registration (``extension.ts``):**
 
-   .. code-block:: typescript
+   * Command ``jarvis.openTasks`` (title ``Jarvis: Open Tasks``) opens or
+     reveals the singleton panel with ``listCollapsed: false`` (global mode).
+   * ``vscode.window.registerWebviewPanelSerializer('jarvis.pim.tasks', ...)``
+     and activation event ``onWebviewPanel:jarvis.pim.tasks``.
+   * Content-Security-Policy with per-page nonce for scripts and
+     ``webview.cspSource`` for styles/fonts; zero remote URLs, zero
+     ``innerHTML`` assignment of task data.
+   * Registers ``ActorChildProvider`` via ``api.registerActorChildren`` (when
+     present, ``SPEC_ENG_ACTORCHILDREN``) with ``id: 'pim.tasks'``,
+     ``label: 'Tasks'``, ``icon: new vscode.ThemeIcon('checklist')``; each
+     child item represents one task whose ``scope === actor.name``, with
+     command ``jarvis.openTaskFocused`` passing ``{ id, source }`` so clicking
+     opens the Task View focused on that task with ``listCollapsed: true``.
+   * Retain ``jarvis.taskEditor`` compatibility registration only if an existing
+     caller opens ``*.jarvis-task`` URIs; otherwise route it directly to
+     ``TaskViewProvider`` in task-focused mode.
 
-      context.subscriptions.push(
-          vscode.window.registerCustomEditorProvider(
-              TaskEditorProvider.viewType,   // 'jarvis.taskEditor'
-              new TaskEditorProvider(taskService, categoryService, log),
-              { supportsMultipleEditorsPerDocument: false }
-          )
-      );
+   **Binding oracle parity (``task-prototype/index.html``):**
 
-   Task tree nodes set ``command.command = 'vscode.openWith'`` with
-   ``command.arguments = [taskUri, 'jarvis.taskEditor']`` where
-   ``taskUri`` is a virtual URI of scheme ``task:`` with path
-   ``/task.jarvis-task`` and query ``id=<encodedOutlookEntryID>``.
-   The ``id`` is placed in the query string (not the authority) to avoid
-   URI authority restrictions on long Outlook EntryIDs.
+   * **Toolbar:** ``Jarvis PIM — Tasks`` + context breadcrumb badge, ``◧ List
+     Context`` toggle, ``+ New Task`` primary button. (No ``☀/☾`` theme toggle:
+     chrome uses VS Code ``--vscode-*`` variables only.)
+   * **Hybrid Filter Bar (single row, zero horizontal scrollbar):**
+     ``Categories ▾`` and ``Actors ▾`` searchable multi-select popovers (with
+     ``★`` pin toggle on Actors; independent ``* <Actor>`` scope vs personal
+     categories), pinned/busiest quick-pills trimmed via ``ResizeObserver``,
+     ``Reset``, and ``<shown> / <total> shown``.
+   * **List Pane (``List Context``):** search input (``Filter tasks...``),
+     ``By Actor`` toggle (default **on**: collapsible ``* <Actor>`` groups with
+     overdue count badge + total count, ``Personal (no scope)`` last), status
+     pills defaulting to **``All``** (all open, overdue, due soon, and completed
+     visible initially), task rows with completion circle toggle and urgency
+     badge.
+   * **Editor Pane:** completion circle toggle (syncs ``isComplete`` ↔
+     ``status: 'completed'``), inline editable ``subject``, live urgency badge
+     (``Overdue by Xd``, ``Due Today``, ``Due in Xd``, ``Due YYYY-MM-DD``,
+     ``No due date``, ``Completed``), ``dueDate`` input + presets (``Today``,
+     ``Tomorrow``, ``+3d``, ``+7d``, ``Clear``), 5-value ``Status`` select,
+     3-way segmented ``Priority`` (``Low`` / ``Normal`` / ``High``),
+     ``Actor Scope Tag`` dropdown (``* <Actor>``) separate from ``Personal
+     Categories`` clickable chips, ``Notes / Body`` textarea, read-only
+     ``completedDate`` when completed, and two Actor action rows:
+     ``Ask <Actor>`` (inline SVG copy of ``packages/core/resources/jarvis.svg``;
+     focuses Actor chat via ``jarvis.openMessageActorChat`` and sends task
+     context via ``coreApi.sendMessage``) and ``Open chat`` (disabled when no
+     ``scope`` is set).
+   * **Dirty state & save:** footer shows ``● Unsaved changes``, ``Save
+     Changes`` (``Ctrl+S``), ``Revert``, and ``Delete`` (modal confirmation).
+     Switching rows while dirty auto-saves silently before loading the next
+     task. ``completedDate`` is never sent in save payloads.
+   * **Timed auto-save setting (``jarvis.pim.tasks.autoSaveDelaySeconds``):**
+     declared in ``packages/pim/package.json`` under ``"Jarvis PIM"`` as
+     ``type: "integer"``, ``minimum: 0``, ``maximum: 300``, ``default: 0``.
+     ``TaskViewProvider`` reads it on load and on ``onDidChangeConfiguration``
+     (normalizing any non-integer, negative, or ``> 300`` manual value to ``0``)
+     and posts ``{ type: 'config', autoSaveDelaySeconds }`` to the webview.
+     In ``tasks.ts``, when ``autoSaveDelaySeconds > 0``, every edit resets a
+     single debounce timer for ``autoSaveDelaySeconds * 1000`` ms that triggers
+     silent save if the draft is still dirty; manual save, revert, delete, row
+     switch, setting change to ``0``, or panel dispose clears any pending timer.
+     Setting ``0`` leaves timed auto-save off.
 
-   **HTML layout:**
+   **Deliberate deviations from prototype:** no ``☀/☾`` theme toggle (VS Code
+   ``--vscode-*`` theme variables); no hardcoded sample tasks or simulated
+   toast (real ``Ask <Actor>`` / ``Open chat`` calls); recurrence and
+   attachments excluded (not in prototype / not requested).
 
-   * Small ``<div>`` label ``"jarvis task"`` rendered above the ``<h2>`` heading
-     (using ``descriptionForeground`` color, font-size 0.8em)
-   * ``<h2>`` heading populated from ``task.subject``
-   * ``<span class="badge">`` shows ``task.source`` below the heading
-   * Editor tab title set to ``task.subject`` via ``webviewPanel.title =
-     document.task.subject`` in ``resolveCustomEditor()``
+   **Acceptance Criteria:**
 
-   **Editor fields:**
-
-   * Editable: ``subject`` (text), ``body`` (textarea), ``dueDate`` (date input),
-     ``status`` (select: notStarted/inProgress/completed/deferred/waitingOnOther),
-     ``priority`` (select: low/normal/high),
-     ``categories`` (collapsed multi-select: current selections rendered as tag
-     badges; a ``▶ Change…`` / ``▼ Change…`` toggle button reveals the hidden
-     ``<select multiple>``; Ctrl+Click selects multiple items; saves immediately
-     on ``change``)
-   * Read-only: ``source`` (badge label), ``completedDate`` (rendered as a
-     read-only table row whenever ``task.isComplete`` is ``true``, showing
-     ``—`` when the completed date value is an empty string)
-   * No "Open in Outlook" button — task editing stays inside the custom editor
-     (not in v1)
-
-   **Save flow:**
-
-   #. User changes an editor field (no explicit save gesture required)
-   #. Immediate save: ``status``, ``priority``, ``dueDate``, and
-      ``categories`` trigger ``save()`` on the DOM ``change`` event
-   #. Debounced save (300 ms): ``subject`` and ``body`` call
-      ``scheduleSave()`` on the DOM ``input`` event
-   #. Webview posts ``{ command: 'save', changes }`` message
-   #. ``TaskEditorProvider.resolveCustomEditor()`` message handler calls
-      ``taskService.modifyTask(id, changes)``
-   #. Provider executes COM call → ``cache.invalidate()`` + background
-      ``cache.refresh()`` (fire-and-forget)
-   #. ``"Saved."`` feedback shown in the status div for 2 seconds; tree
-      refreshes when background refresh completes
-
-   **Design notes:**
-
-   * ``completedDate`` is never passed as a writable field in ``changes``
-   * If ``body`` was not already loaded, the editor loads it on open via a
-     separate ``getTasks()`` call with ``includeBody: true`` scoped to the
-     task id (provider-level optimization)
+   * AC-1: Global ``jarvis.openTasks`` opens with ``listCollapsed: false``;
+     task-focused open (Actor Tree click or ``jarvis_pim_task`` ``open`` with
+     ``id``) opens focused on that task with ``listCollapsed: true`` (toggleable
+     via ``◧ List Context``).
+   * AC-2: Filter bar shows zero horizontal scrollbar at narrow widths
+     (``ResizeObserver`` trims quick-pills); default status filter is ``All``;
+     default grouping is ``By Actor``.
+   * AC-3: Save/create/delete call ``TaskService`` and refresh the panel via
+     ``onDidUpdate``; switching rows with unsaved changes auto-saves silently;
+     ``completedDate`` is never written.
+   * AC-4: ``Ask <Actor>`` and ``Open chat`` are disabled without ``scope`` and
+     invoke the real core chat/message APIs when ``scope`` is set.
+   * AC-5: No ``innerHTML`` assignment of task text, no remote URL, and no
+     theme toggle in the webview bundle.
+   * AC-6: ``jarvis.pim.tasks.autoSaveDelaySeconds`` is declared with integer
+     range ``0..300`` and default ``0``; with ``0`` no timed auto-save fires;
+     with ``N`` in ``1..300`` a dirty draft auto-saves once ``N`` s after the
+     last edit, and manual save, revert, delete, row switch, or changing the
+     setting cancels the pending timer.
 
 
 .. spec:: jarvis_pim_task Tool
@@ -1389,17 +1425,18 @@ PIM Design Specifications
    .. code-block:: typescript
 
       {
-        action:       "get" | "set" | "modify" | "delete",
+        action:       "get" | "set" | "modify" | "delete" | "open",
         // get filters
         category?:    string,
+        scope?:       string,   // exact Actor name (also writable on set/modify)
         status?:      string,
         dueBefore?:   string,   // ISO date
         includeBody?: boolean,  // default false
-        // set / modify / delete fields
-        id?:          string,   // required for modify/delete
+        // set / modify / delete / open fields
+        id?:          string,   // required for modify/delete; optional for open (focuses task with List Context collapsed)
         subject?:     string,
         body?:        string,
-        dueDate?:     string,
+        dueDate?:     string,   // empty string clears dueDate
         priority?:    string,
         isComplete?:  boolean,
         categories?:  string[],
@@ -1420,6 +1457,9 @@ PIM Design Specifications
    * ``modify``: reject if ``completedDate`` present in input; call
      ``taskService.modifyTask(id, changes, provider)``
    * ``delete``: ``taskService.deleteTask(id, provider)``
+   * ``open``: opens ``TaskViewProvider``; with ``id`` focuses that task with
+     ``List Context`` collapsed, without ``id`` opens globally with
+     ``List Context`` expanded
 
 
 .. spec:: jarvis_pim_mail Tool
@@ -1827,8 +1867,15 @@ PIM Design Specifications
       returned an entry with ``checked: false``.
    5. Reconcile. Per Actor: keep the held indicator when its kind equals the
       desired kind; otherwise dispose it and, when a kind is desired, create one
-      with ``api.indicateActor(id, icon, priority)`` (``new ThemeIcon('flag')``
-      with priority ``2``, or ``new ThemeIcon('mail')`` with priority ``1``).
+      with ``api.indicateActor(id, icon, priority)`` using the 4-tier ranking
+      enforced by ``SPEC_ENG_ACTORINDICATOR``: ``ActorMailStatus`` sets
+      ``new ThemeIcon('flag')`` with priority ``4``, or
+      ``new ThemeIcon('mail')`` with priority ``2``; sibling
+      ``ActorTaskStatus`` (subscribed to ``TaskService.onDidUpdate`` and
+      ``api.onDidScanActors``) sets ``new ThemeIcon('checklist')`` with priority
+      ``3`` for an incomplete task overdue or due today, and priority ``1`` for
+      an incomplete task due in 1–3 days (no indicator for completed tasks, tasks
+      without ``dueDate``, or tasks due > 3 days ahead).
       Dispose the indicators of Actors with no desired kind. An unchanged read
       therefore sets and disposes nothing, and the tree is not refreshed
       (``REQ_ACTOR_MAIL`` AC-5). When the read had entries with

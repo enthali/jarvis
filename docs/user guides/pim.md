@@ -14,11 +14,21 @@ With **Jarvis PIM Outlook COM** (`enthali.jarvis-pim-outlook-com`), categories a
 
 A custom Task Editor opens `.jarvis-task` files and routes reads and saves through registered task providers.
 
+**Jarvis: Open Tasks** (Command Palette) opens the Task View in an editor tab; running it again shows the same tab. It lists your tasks from the registered task providers and lets you edit them.
+
+- **Opening:** opened globally, the view shows its list context (filters and the task list). Opened on one task (from an Actor's `Tasks` folder in the ACTORS view, or by an Actor with `open`), it goes straight to that task with the list context collapsed; `◧ List Context` shows it again.
+- **Filters:** all tasks (open, overdue, due soon, completed) show at first. A filter bar has searchable `Categories` and `Actors` pickers (`★` pins an Actor), quick pills for pinned and busiest Actors, Reset, and a count of tasks shown. The list has a search field and status pills, groups tasks `By Actor` (collapsible headers with an overdue badge and a count; tasks without an Actor under `Personal (no scope)`) and can switch to a flat list.
+- **Editing:** a task has a completion toggle, an editable subject, a due date (with `Today`, `Tomorrow`, `+3d`, `+7d`, `Clear`), a status, a priority (`Low`, `Normal`, `High`), an Actor tag and your own categories as separate choices, and notes. `Ask <Actor>` and `Open chat` need an Actor tag. Unsaved changes show in the footer with `Save Changes` (`Ctrl+S`), `Revert` and `Delete` (with a confirmation); switching to another task saves silently. With `jarvis.pim.tasks.autoSaveDelaySeconds` above 0 the view also saves silently that many seconds after your last change (any pending timer is cancelled by Save, Revert, Delete or switching tasks). The completed date is read-only. Recurrence and attachments are not supported. The view takes the colors of your VS Code theme.
+- **Actor tag (`scope`):** a task belongs to an Actor when its `scope` equals the Actor's name. With **Jarvis PIM Outlook COM** the tag is the Outlook category `* <Actor name>` on the task, so your other categories stay your own.
+- **Actor tool:** `#jarvis_pim_task` offers `get` (optionally by `scope`, `category`, `status`, `dueBefore`), `set`, `modify`, `delete` and `open` (with an `id` it opens the Task View on that task, without it globally); `scope` can be set and changed with `set` and `modify`.
+
+Under each Actor in the ACTORS view a **Tasks** folder lists that Actor's tasks; selecting one opens the Task View on it. The Actor icon also reacts to tasks, see Mail indicators on Actors below.
+
 With **Jarvis PIM Outlook COM**, Outlook as a task source is off by default. Turn on `jarvis.outlook.enabled` to use it; `jarvis.outlook.tasks.enabled` (default `true`) controls the tasks provider separately, so you can switch tasks off without turning off the rest of the Outlook integration.
 
 ## Mail indicators on Actors
 
-Registered mail providers supply unread and pending follow-up flag counts for matching Actor names, and Jarvis PIM merges them into one indicator per Actor in the ACTORS view.
+Registered mail providers supply unread and pending follow-up flag counts for matching Actor names, and Jarvis PIM merges them into one indicator per Actor in the ACTORS view. Tasks add a **checklist** icon: an Actor shows it when it has an incomplete task that is overdue or due today, or (at lower priority) one that is due within three days. Completed tasks, tasks without a due date and tasks due later do not count.
 
 With **Jarvis PIM Outlook COM** and `jarvis.outlook.enabled` on, an Actor in the ACTORS view shows an icon when Outlook has a mail folder with the Actor's name directly under your default Inbox. The folder name must match the Actor's name exactly, including case, and a folder nested deeper in the Inbox does not count. For an Actor that works in a Git worktree, the name includes the worktree, so its Inbox subfolder must be called `alice@feature-x`, while the same-named Actor of the workspace keeps using `alice`; the two do not collide. If two Actors have the same name, neither shows an icon.
 
@@ -26,8 +36,8 @@ Mail can also be tied to an Actor by an Outlook category instead of, or besides,
 
 - A **flag** icon means the folder holds at least one mail with a pending follow-up flag, read or unread. A completed or cleared flag does not count.
 - A **mail** icon means the folder holds unread mail and no pending follow-up flag.
-- An Actor shows only one icon. Chat activity (Error, Waiting, Working) comes first, then the recording mark, then the flag, then the mail icon. When a higher icon ends, the next one that still applies appears.
-- When priority sorting (**Priority + Alphabetical** or **Priority + Last Active**) is active in the ACTORS view (see the [Core guide](core.md)), flagged Actors sort ahead of Actors with unread mail only, and both sort ahead of idle Actors without indicators.
+- An Actor shows only one icon. Chat activity (Error, Waiting, Working) comes first, then the recording mark, then the flag, then the checklist icon for an overdue or due-today task, then the mail icon, then the checklist icon for a task due within three days. When a higher icon ends, the next one that still applies appears.
+- When priority sorting (**Priority + Alphabetical** or **Priority + Last Active**) is active in the ACTORS view (see the [Core guide](core.md)), flagged Actors sort first, then Actors with an overdue or due-today task, then Actors with unread mail only, and all three sort ahead of idle Actors without indicators.
 
 The icons are not live. Jarvis PIM starts once VS Code has finished starting, so the icons appear without opening any PIM view. With **Jarvis PIM Outlook COM**, Jarvis reads Outlook then, after every scan of the ACTORS view (the background rescan, see `jarvis.scanInterval`, and the manual rescan) and when you change `jarvis.outlook.enabled`, which takes effect without a reload. Jarvis only reads: it never marks mail read, never sets or completes a flag, and never changes folders. To keep the unread icon timely, the flag check has a time budget; if it is skipped or fails for a folder, that folder can show only the mail icon (when it has unread mail) until the next read, and a line is written to the log. It does not start Outlook; if Outlook is not running or cannot be read, no icon is shown and no message appears. Without `enthali.jarvis-pim` (or any registered mail provider), no Actor shows these icons.
 
@@ -129,11 +139,12 @@ A mail provider can also report findings of its background mail sorting to this 
 
 ## Configuration
 
-Jarvis PIM (`enthali.jarvis-pim`) has two settings; provider settings belong to each provider extension.
+Jarvis PIM (`enthali.jarvis-pim`) has three settings; provider settings belong to each provider extension.
 
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `jarvis.pim.calendar.visible` | not set | Workspace setting: allowlist of visible calendars as `<provider>:<account>:<calendar>`. Not set shows only `@Default` calendars; `[]` shows none. Also edited by the Calendars filter and the `setVisible` action. |
+| `jarvis.pim.tasks.autoSaveDelaySeconds` | `0` | Seconds (0 to 300) after the last change in the Task View before unsaved edits are saved silently. `0` switches timed auto-save off. A change applies to an open Task View without a reload. |
 | `jarvis.pim.defaultActor` | `Jarvis` | Name of the default Actor that triages unassigned mail and receives mail sorting findings. Created when missing; empty switches it off. |
 
 For **Jarvis PIM Outlook COM** (`enthali.jarvis-pim-outlook-com`), settings are listed in **Settings** under **Jarvis PIM Outlook COM** and start with `jarvis.outlook`:

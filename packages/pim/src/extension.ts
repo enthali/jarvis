@@ -9,12 +9,14 @@ import { CategoryService } from './CategoryService';
 import { CategoryTreeProvider } from './CategoryTreeProvider';
 import { TaskEditorProvider } from './TaskEditorProvider';
 import { ActorMailStatus } from './ActorMailStatus';
+import { ActorTaskStatus } from './ActorTaskStatus';
 import { PimProviderRegistry } from './PimProviderRegistry';
 import { runMailTool } from './MailTool';
 import { runCalendarTool } from './CalendarTool';
 import {
     readVisibleCalendarsConfig, registerCalendarView, writeVisibleCalendarsConfig,
 } from './CalendarViewProvider';
+import { registerTaskView } from './TaskViewProvider';
 import { DEFAULT_ACTOR_NAME, DEFAULT_ACTOR_SETTING, DEFAULT_ACTORS_FOLDER, ensureDefaultActor } from './DefaultActor';
 import { deliverSyncFindings } from './SyncFindings';
 import type { JarvisPimApi } from './api';
@@ -58,6 +60,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
 
     // --- Calendar webview ---
     registerCalendarView(context, registry, log, categoryService, {
+        listActors: () => api.listActors().map(actor => actor.name),
+        sendMessage: (destination, sender, text) => api.sendMessage(destination, sender, text),
+    });
+
+    // --- Task webview (K128) ---
+    const taskView = registerTaskView(context, taskService, log, categoryService, {
         listActors: () => api.listActors().map(actor => actor.name),
         sendMessage: (destination, sender, text) => api.sendMessage(destination, sender, text),
     });
@@ -156,20 +164,26 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
     // Tool: jarvis_pim_task
     context.subscriptions.push(api.registerTool(
         'jarvis_pim_task',
-        'Manage tasks: get, set, modify, or delete. Tasks are linked to Actors via their categories field.',
+        'Manage tasks: get, set, modify, delete, or open. Tasks link to Actors via scope.',
         async (options, _token) => {
             void _token;
+            const input = options.input as {
+                action: string; category?: string; scope?: string; status?: Task['status']; dueBefore?: string;
+                includeBody?: boolean; id?: string; subject?: string; body?: string;
+                dueDate?: string; priority?: Task['priority']; isComplete?: boolean; categories?: string[];
+                provider?: string; completedDate?: string;
+            };
+            if (input.action === 'open') {
+                taskView.openTasks({ taskId: input.id, listCollapsed: Boolean(input.id) });
+                return new vscode.LanguageModelToolResult([
+                    new vscode.LanguageModelTextPart(JSON.stringify({ opened: true, ...(input.id ? { id: input.id } : {}) }))
+                ]);
+            }
             if (!taskService.hasProviders()) {
                 return new vscode.LanguageModelToolResult([
                     new vscode.LanguageModelTextPart('No task providers registered. Install and enable a Jarvis PIM provider extension.')
                 ]);
             }
-            const input = options.input as {
-                action: string; category?: string; status?: Task['status']; dueBefore?: string;
-                includeBody?: boolean; id?: string; subject?: string; body?: string;
-                dueDate?: string; priority?: Task['priority']; isComplete?: boolean; categories?: string[];
-                provider?: string; completedDate?: string;
-            };
             if (input.completedDate !== undefined) {
                 return new vscode.LanguageModelToolResult([
                     new vscode.LanguageModelTextPart('completedDate is read-only and cannot be set directly.')
@@ -179,7 +193,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
             switch (input.action) {
                 case 'get': {
                     const tasks = await taskService.getTasks({
-                        category: input.category, status: input.status, dueBefore: input.dueBefore
+                        category: input.category, scope: input.scope, status: input.status, dueBefore: input.dueBefore
                     });
                     const mapped = input.includeBody ? tasks : tasks.map(({ body, ...t }) => {
                         void body;
@@ -202,7 +216,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
                     delete changes.id;
                     delete changes.includeBody;
                     delete changes.category;
-                    delete changes.status;
                     delete changes.dueBefore;
                     await taskService.modifyTask(input.id, changes, input.provider);
                     result = { status: 'ok', id: input.id };
@@ -256,9 +269,44 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
 
     // --- Actor mail indicators (SPEC_ACTOR_MAIL) ---
     const actorMail = new ActorMailStatus(api, log);
+    const actorTasks = new ActorTaskStatus(api, taskService, log);
     context.subscriptions.push(
         actorMail,
+        actorTasks,
     );
+
+    // --- Actor tree "Tasks" subfolder (SPEC_ENG_ACTORCHILDREN, SPEC_PIM_TASKEDITOR) ---
+    if (typeof api.registerActorChildren === 'function') {
+        const tasksChanged = new vscode.EventEmitter<void>();
+        const tasksSub = taskService.onDidUpdate(() => tasksChanged.fire());
+        context.subscriptions.push(
+            tasksChanged,
+            tasksSub,
+            api.registerActorChildren({
+                id: 'pim.tasks',
+                label: 'Tasks',
+                icon: new vscode.ThemeIcon('checklist'),
+                onDidChange: tasksChanged.event,
+                async getChildren(actor) {
+                    if (!taskService.hasProviders()) { return []; }
+                    const items = await taskService.getTasks({ scope: actor.name });
+                    return items.map(task => ({
+                        id: task.id,
+                        label: task.subject || '(No subject)',
+                        description: task.isComplete ? 'completed' : (task.dueDate ?? undefined),
+                        tooltip: `${task.subject}\nStatus: ${task.status}${task.dueDate ? `\nDue: ${task.dueDate}` : ''}`,
+                        icon: new vscode.ThemeIcon(task.isComplete ? 'check' : 'circle-outline'),
+                        contextValue: 'jarvisActorTask',
+                        command: {
+                            command: 'jarvis.openTaskFocused',
+                            title: 'Open Task',
+                            arguments: [{ id: task.id, source: task.source }],
+                        },
+                    }));
+                },
+            }),
+        );
+    }
 
     // --- Bundled skills (SPEC_PIM_MAILSKILL) ---
     void api.provisionModuleAssets(context, {

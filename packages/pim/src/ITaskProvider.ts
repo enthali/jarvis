@@ -17,6 +17,7 @@ export interface Task {
     completedDate?: string;   // read-only; side-effect of isComplete → true
     body?: string;            // optional, loaded on-demand only
     categories: string[];     // link to Jarvis projects/events via category name
+    scope?: string;           // Actor name the User assigned; omitted when none
     source: string;      // provider identifier
 }
 

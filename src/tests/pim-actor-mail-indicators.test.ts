@@ -72,9 +72,9 @@ describe('REQ_ACTOR_MAIL AC-15 / SPEC_ACTOR_MAIL: PIM uses only three Core API m
         expect(src).toMatch(/context\.subscriptions\.push\(\s*actorMail,/);
     });
 
-    it('passes higher priority for flags than unread mail', () => {
+    it('passes higher priority for flags than unread mail (4-tier: flag 4 > task urgent 3 > mail 2 > task soon 1)', () => {
         const src = read('packages/pim/src/ActorMailStatus.ts');
-        expect(src).toContain("kind === 'flag' ? 2 : 1");
+        expect(src).toContain("kind === 'flag' ? 4 : 2");
     });
 
     it('REQ_ACTOR_MAIL AC-19 / SPEC_ACTOR_MAIL AC-13: PIM activates on startup, not only when its view opens', () => {

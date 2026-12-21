@@ -170,19 +170,22 @@ Outlook Requirements
    :status: implemented
    :priority: mandatory
    :implements: US_PIM_TASKS
-   :links: REQ_PIM_TASKPROVIDER
+   :links: REQ_PIM_TASKPROVIDER; REQ_OLK_WORKER; REQ_OLK_SCOPEMODE
 
    **Description:**
    The extension SHALL provide an ``OutlookTaskProvider`` that reads and writes
-   Outlook Tasks via COM automation on Windows using PowerShell, implementing
-   the ``tasks`` facet of the single Outlook provider registration.
+   Outlook Tasks via COM automation on Windows through the shared persistent
+   PowerShell ``ComWorker`` (``REQ_OLK_WORKER``), implementing the ``tasks``
+   facet of the single Outlook provider registration.
 
    **Acceptance Criteria:**
 
    * AC-1: The provider SHALL implement the ``tasks`` facet with provider
      ``id: "outlook"`` (the source tag of its tasks)
-   * AC-2: COM calls SHALL be made via ``child_process.execFile`` executing
-     PowerShell scripts — no native Node.js COM binding
+   * AC-2: COM calls SHALL execute through the shared persistent ``ComWorker``
+     (``REQ_OLK_WORKER``) instead of one-shot ``child_process.execFile('powershell')``
+     calls with a 15 s timeout — no native Node.js COM binding; every input
+     value SHALL arrive as JSON in ``$in``, never concatenated into script text
    * AC-3: The provider SHALL be stateless — it only performs COM calls and
      does not cache results
    * AC-4: The provider SHALL only function on Windows with Outlook Classic
@@ -196,7 +199,9 @@ Outlook Requirements
      (ISO string or undefined), ``Status`` → ``status`` (mapped enum),
      ``Importance`` → ``priority`` (mapped enum), ``Complete`` → ``isComplete``,
      ``DateCompleted`` → ``completedDate``, ``Body`` → ``body`` (loaded only
-     when requested), ``Categories`` → ``categories`` (split on comma)
+     when requested), ``Categories`` → ``categories`` (split on comma/semicolon),
+     and ``scope`` from the first category starting with ``CATEGORY_PREFIX``
+     (``'* '`` from K153; legacy ``'Jarvis: '`` ignored)
 
 
 .. req:: Tasks Feature Sub-Toggle

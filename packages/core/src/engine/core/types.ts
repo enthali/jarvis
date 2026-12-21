@@ -69,6 +69,30 @@ export interface JarvisActor {
 }
 
 /**
+ * One item contributed by an add-on under an Actor subfolder (SPEC_ENG_ACTORCHILDREN).
+ */
+export interface ActorChildItem {
+    id: string;
+    label: string;
+    description?: string;
+    tooltip?: string;
+    icon?: vscode.ThemeIcon;
+    contextValue?: string;
+    command?: vscode.Command;
+}
+
+/**
+ * Provider contributing one collapsible subfolder under each matching Actor node (SPEC_ENG_ACTORCHILDREN).
+ */
+export interface ActorChildProvider {
+    readonly id: string;
+    readonly label: string;
+    readonly icon?: vscode.ThemeIcon;
+    readonly onDidChange?: vscode.Event<void>;
+    getChildren(actor: JarvisActor): ActorChildItem[] | Promise<ActorChildItem[]>;
+}
+
+/**
  * The public API surface exported by the Jarvis core extension.
  * Add-ons obtain this via `vscode.extensions.getExtension('enthali.jarvis-core')!.exports`.
  */
@@ -100,6 +124,12 @@ export interface JarvisCoreApi {
 
     /** Fires after every completed Actor scan, changed or not (SPEC_ENG_ACTORINDICATOR). Additive. */
     readonly onDidScanActors: vscode.Event<void>;
+
+    /**
+     * Register a collapsible subfolder under each Actor node (SPEC_ENG_ACTORCHILDREN).
+     * Additive: version stays 2; add-ons check that the member exists before calling it.
+     */
+    registerActorChildren(provider: ActorChildProvider): vscode.Disposable;
 
     // --- Heartbeat job API (SPEC_ENG_HEARTBEAT_JOBAPI) ---
 

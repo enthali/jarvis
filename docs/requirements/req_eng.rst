@@ -215,8 +215,8 @@ Engine Requirements
    * AC-2: While an indicator is set, the Actor is Idle (``REQ_COM_STATE``) and no mark is set,
      the node SHALL show the indicator icon in place of its normal icon. An activity state other
      than Idle and any mark take precedence over the indicator. Indicators on the same Actor are
-     kept as separate entries; the node SHALL show the most recently added indicator that is
-     still set, and its normal icon when none is set.
+     kept as separate entries; the node SHALL show the highest-``priority`` indicator that is
+     still set (breaking ties by most recently added), and its normal icon when none is set.
    * AC-3: Disposing the returned ``Disposable`` SHALL remove exactly that indicator and leave
      the others on the same Actor in place. Disposing it a second time SHALL change nothing.
    * AC-4: An indicator SHALL change nothing else on the node (label, context value, click
@@ -225,6 +225,35 @@ Engine Requirements
      no Actor node shows one.
    * AC-6: The member is additive: ``version`` stays ``2`` (``REQ_ENG_CONTRACT`` AC-3), and an
      add-on SHALL check that the member exists before calling it.
+
+
+.. req:: Actor Tree Child-Folder Extension API
+   :id: REQ_ENG_ACTORCHILDREN
+   :status: implemented
+   :priority: required
+   :implements: US_PIM_TASKS
+   :links: REQ_ACTOR_TREE; REQ_ENG_ACTORLIST; REQ_ENG_CONTRACT
+
+   **Description:**
+   The core SHALL expose an additive method ``registerActorChildren`` on
+   ``JarvisCoreApi`` (version stays ``2``) so an add-on can contribute a
+   collapsible subfolder (such as ``Tasks``) and its child items under each
+   Actor node in the ACTORS tree without adding add-on code to core.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``registerActorChildren(provider)`` SHALL accept a provider with
+     ``id``, ``label``, optional ``icon``, ``getChildren(actor)``, optional
+     ``onDidChange`` event, and optional item-to-``TreeItem`` rendering, and
+     SHALL return a ``vscode.Disposable`` that removes the provider and
+     refreshes the tree.
+   * AC-2: When an Actor node is expanded, the tree SHALL append one subfolder
+     node per registered provider that returns at least one child (or asks to
+     be shown when empty); disposing the registration removes the subfolder.
+   * AC-3: The core SHALL contain no PIM or task logic; with no registered
+     provider, the ACTORS tree is unchanged.
+   * AC-4: The member is additive: ``version`` stays ``2`` (``REQ_ENG_CONTRACT``
+     AC-3), and an add-on SHALL check that the member exists before calling it.
 
 
 .. req:: Workspace Root Resolution (Worktree to Main Repository)

@@ -85,8 +85,9 @@ Modular Delivery Design Specifications
    default Actor (``SPEC_PIM_DEFAULTACTOR``) and delivers provider sync findings to it
    (``SPEC_PIM_SYNCFINDINGS``). It contains zero Outlook COM
    code and zero ``jarvis.outlook.*`` settings, and contributes one configuration
-   group, "Jarvis PIM", with ``jarvis.pim.defaultActor`` and
-   ``jarvis.pim.calendar.visible``. It registers no entity
+   group, "Jarvis PIM", with ``jarvis.pim.defaultActor``,
+   ``jarvis.pim.calendar.visible``, and
+   ``jarvis.pim.tasks.autoSaveDelaySeconds``. It registers no entity
    kind and no tree decorator.
 
    **Acceptance Criteria:**

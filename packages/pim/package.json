@@ -21,7 +21,8 @@
   "activationEvents": [
     "onStartupFinished",
     "onView:jarvisCategories",
-    "onWebviewPanel:jarvis.pim.calendar"
+    "onWebviewPanel:jarvis.pim.calendar",
+    "onWebviewPanel:jarvis.pim.tasks"
   ],
   "scripts": {
     "compile": "node clean.js && tsc -p ./",
@@ -60,6 +61,13 @@
             },
             "scope": "resource",
             "description": "Allowlist of visible calendars formatted as <provider>:<account>:<calendar> using short provider account handles. When unset, only @Default calendars are shown; an empty array [] shows no calendars."
+          },
+          "jarvis.pim.tasks.autoSaveDelaySeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 300,
+            "default": 0,
+            "description": "Delay in seconds before unsaved Task View edits auto-save after the last change. Set to 0 to disable timed auto-save."
           }
         }
       }
@@ -89,6 +97,10 @@
       {
         "command": "jarvis.openCalendar",
         "title": "Jarvis: Open Calendar"
+      },
+      {
+        "command": "jarvis.openTasks",
+        "title": "Jarvis: Open Tasks"
       },
       {
         "command": "jarvis.refreshCategories",
@@ -202,7 +214,7 @@
       {
         "name": "jarvis_pim_task",
         "displayName": "Manage Tasks",
-        "modelDescription": "jarvis_pim: Manage tasks linked to Jarvis projects and events. Actions: get (list/filter tasks from cache), set (create a new task), modify (update task fields), delete (remove a task). completedDate is read-only. When no providers are configured, returns an error.",
+        "modelDescription": "jarvis_pim: Manage tasks linked to Jarvis Actors and categories. Actions: get (list/filter tasks), set (create), modify (update), delete (remove), open (show Task View, optionally focused on id). completedDate is read-only. When no providers are configured, returns an error.",
         "canBeReferencedInPrompt": true,
         "toolReferenceName": "jarvis_pim_task",
         "icon": "$(checklist)",
@@ -215,13 +227,18 @@
                 "get",
                 "set",
                 "modify",
-                "delete"
+                "delete",
+                "open"
               ],
               "description": "The action to perform"
             },
             "category": {
               "type": "string",
               "description": "Filter by category name (for get)"
+            },
+            "scope": {
+              "type": "string",
+              "description": "Actor name scope (exact match filter for get; writable on set/modify; empty string clears on modify)"
             },
             "status": {
               "type": "string",
@@ -237,7 +254,7 @@
             },
             "id": {
               "type": "string",
-              "description": "Task ID (required for modify/delete)"
+              "description": "Task ID (required for modify/delete; optional for open to focus that task with List Context collapsed)"
             },
             "subject": {
               "type": "string",

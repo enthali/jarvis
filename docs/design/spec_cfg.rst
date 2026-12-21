@@ -13,8 +13,9 @@ Configuration Design Specifications
    Reminders, Resources, Gitignore, Updates. Add-ons contribute their own groups
    in their own manifests: PIM Outlook COM ("Connection" and "Features" under
    "Jarvis PIM Outlook COM", ``SPEC_OLK_SETTINGS``; ``enthali.jarvis-pim``
-   contributes the one group "Jarvis PIM" with ``jarvis.pim.defaultActor`` and
-   ``jarvis.pim.calendar.visible``), recorder ("Jarvis Recorder"), MCP
+   contributes the one group "Jarvis PIM" with ``jarvis.pim.defaultActor``,
+   ``jarvis.pim.calendar.visible``, and
+   ``jarvis.pim.tasks.autoSaveDelaySeconds``), recorder ("Jarvis Recorder"), MCP
    ("Jarvis MCP"), kanban ("Jarvis Kanban").
 
    .. code-block:: json

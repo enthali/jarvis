@@ -5,7 +5,7 @@ import * as vscode from 'vscode';
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { JarvisActor, JarvisCoreApi, ModuleAssetConfig, ToolDescriptor, ToolHandler } from './types';
+import type { ActorChildProvider, JarvisActor, JarvisCoreApi, ModuleAssetConfig, ToolDescriptor, ToolHandler } from './types';
 import type { HeartbeatJob } from './types';
 import type { ActorScanner } from '../actors/actorScanner';
 import { ambiguousActorMessage } from '../actors/actorScanner';
@@ -27,6 +27,7 @@ export class JarvisEngine implements JarvisCoreApi {
     private _onMessageQueued: (() => void) | undefined;
     private _marker: ((actorId: string, icon: vscode.ThemeIcon, priority?: number) => vscode.Disposable) | undefined;
     private _indicator: ((actorId: string, icon: vscode.ThemeIcon, priority?: number) => vscode.Disposable) | undefined;
+    private _actorChildrenRegistrar: ((provider: ActorChildProvider) => vscode.Disposable) | undefined;
 
     private readonly _provisioned = new Map<string, { ctx: vscode.ExtensionContext; config: ModuleAssetConfig }>();
     private _initialScanDone = false;
@@ -171,6 +172,19 @@ export class JarvisEngine implements JarvisCoreApi {
 
     get onDidScanActors(): vscode.Event<void> {
         return this._actorScanner.onDidScan;
+    }
+
+    // --- Actor tree child-folder extension API (SPEC_ENG_ACTORCHILDREN) ---
+
+    setActorChildrenRegistrar(registrar: (provider: ActorChildProvider) => vscode.Disposable): void {
+        this._actorChildrenRegistrar = registrar;
+    }
+
+    registerActorChildren(provider: ActorChildProvider): vscode.Disposable {
+        if (!this._actorChildrenRegistrar) {
+            throw new Error('Actor tree is not available');
+        }
+        return this._actorChildrenRegistrar(provider);
     }
 
     // --- Heartbeat job API (SPEC_ENG_HEARTBEAT_JOBAPI) ---

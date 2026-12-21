@@ -8,11 +8,13 @@ export interface TaskFilter {
     category?: string;
     status?: string;
     dueBefore?: string;   // ISO date string
+    scope?: string;       // exact Actor name match
 }
 
 export class TaskService {
     private _providers: ITaskProvider[] = [];
     private _cache: DomainCache<Task[]>;
+    private _updateListeners = new Set<() => void>();
 
     constructor() {
         this._cache = new DomainCache<Task[]>(
@@ -20,9 +22,24 @@ export class TaskService {
         );
     }
 
+    /** vscode-free update event fired after refresh, setTask, modifyTask, deleteTask, or provider change. */
+    onDidUpdate(listener: () => void): { dispose(): void } {
+        this._updateListeners.add(listener);
+        return {
+            dispose: () => { this._updateListeners.delete(listener); },
+        };
+    }
+
+    private _emitUpdate(): void {
+        for (const listener of this._updateListeners) {
+            try { listener(); } catch { /* listener errors must not break caching */ }
+        }
+    }
+
     addProvider(p: ITaskProvider): void {
         this._providers.push(p);
         this._cache.invalidate();
+        this._emitUpdate();
     }
 
     removeProvider(p: ITaskProvider): boolean {
@@ -30,6 +47,7 @@ export class TaskService {
         if (index < 0) { return false; }
         this._providers.splice(index, 1);
         this._cache.invalidate();
+        this._emitUpdate();
         return true;
     }
 
@@ -47,9 +65,10 @@ export class TaskService {
                 return false;
             }
             if (filter.status && t.status !== filter.status) { return false; }
-            if (filter.dueBefore && t.dueDate && t.dueDate > filter.dueBefore) {
+            if (filter.dueBefore && (!t.dueDate || t.dueDate > filter.dueBefore)) {
                 return false;
             }
+            if (filter.scope !== undefined && t.scope !== filter.scope) { return false; }
             return true;
         });
     }
@@ -59,6 +78,7 @@ export class TaskService {
         const result = await targets[0].setTask(task);
         this._cache.invalidate();
         await this._cache.refresh();
+        this._emitUpdate();
         return result;
     }
 
@@ -70,8 +90,9 @@ export class TaskService {
         }
         // Invalidate synchronously so next get() re-fetches; refresh in background
         this._cache.invalidate();
-        this._cache.refresh().catch(e =>
-            console.error(`[TaskService] background refresh after modifyTask failed: ${e}`)
+        this._cache.refresh().then(
+            () => this._emitUpdate(),
+            e => console.error(`[TaskService] background refresh after modifyTask failed: ${e}`),
         );
     }
 
@@ -80,13 +101,15 @@ export class TaskService {
             await p.deleteTask(id);
         }
         this._cache.invalidate();
-        this._cache.refresh().catch(e =>
-            console.error(`[TaskService] background refresh after deleteTask failed: ${e}`)
+        this._cache.refresh().then(
+            () => this._emitUpdate(),
+            e => console.error(`[TaskService] background refresh after deleteTask failed: ${e}`),
         );
     }
 
     async refresh(): Promise<void> {
         await this._cache.refresh();
+        this._emitUpdate();
     }
 
     private _targets(provider?: string): ITaskProvider[] {

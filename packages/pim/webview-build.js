@@ -29,6 +29,19 @@ const builds = [
         entryPoints: [path.join(__dirname, 'webview', 'calendar.css')],
         outfile: path.join(__dirname, 'out', 'webview', 'calendar.css'),
     },
+    {
+        ...baseOptions,
+        format: 'iife',
+        platform: 'browser',
+        target: 'es2020',
+        entryPoints: [path.join(__dirname, 'webview', 'tasks.ts')],
+        outfile: path.join(__dirname, 'out', 'webview', 'tasks.js'),
+    },
+    {
+        ...baseOptions,
+        entryPoints: [path.join(__dirname, 'webview', 'tasks.css')],
+        outfile: path.join(__dirname, 'out', 'webview', 'tasks.css'),
+    },
 ];
 
 Promise.all(builds.map(options => esbuild.build(options)))

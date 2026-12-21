@@ -228,18 +228,33 @@ Outlook Design Specifications
    :id: SPEC_OLK_TASKPROVIDER
    :status: implemented
    :details: REQ_OLK_TASKPROVIDER
-   :links: SPEC_PIM_ITASKPROVIDER; SPEC_OLK_COMBRIDGE
+   :links: SPEC_PIM_ITASKPROVIDER; SPEC_OLK_COMBRIDGE; SPEC_OLK_WORKER; SPEC_OLK_SCOPEMODE
 
    **Description:**
    File ``packages/pim-outlook-com/src/OutlookTaskProvider.ts`` implements
-   ``ITaskProvider`` using PowerShell COM automation (same technique as
-   ``OutlookCategoryProvider``).
+   ``TaskFacet`` (``ITaskProvider``) using the shared persistent PowerShell
+   ``ComWorker`` (``SPEC_OLK_WORKER``), matching ``OutlookCategoryProvider``
+   (``SPEC_OLK_COMBRIDGE``).
 
    **COM execution pattern:**
 
-   All COM calls use
-   ``child_process.execFile('powershell', ['-NoProfile', '-Command', script])``
-   with a timeout of 15 000 ms.
+   ``OutlookTaskProvider`` receives the provider's shared ``ComWorker`` and
+   ``Log`` from ``OutlookProvider.ts`` (``new OutlookTaskProvider(log,
+   worker)``). All COM calls invoke ``worker.request(script, input)``, reusing
+   the kept ``$ol`` session with ``ComWorker``'s dynamic timeouts (30 s attach /
+   60 s start / 60 s background) and passing all inputs as JSON in ``$in`` (no
+   string interpolation into script text).
+
+   **Actor ``scope`` mapping:**
+
+   Imports ``CATEGORY_PREFIX`` (``'* '``) from ``OutlookScopeSync.ts`` (single
+   source of truth from K153). On read, ``scope`` is the trimmed rest of the
+   first category starting with ``CATEGORY_PREFIX`` (case-sensitive; legacy
+   ``'Jarvis: '`` categories are left untouched and ignored). On ``setTask`` /
+   ``modifyTask`` when ``changes.scope`` is provided, existing
+   ``CATEGORY_PREFIX`` entries are replaced by ``CATEGORY_PREFIX + scope`` (or
+   removed when ``scope === ''``) while preserving all personal categories in
+   order.
 
    **getTasks() PowerShell script:**
 

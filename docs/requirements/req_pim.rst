@@ -330,7 +330,8 @@ PIM Requirements
      (string), ``dueDate?`` (ISO date string), ``status`` (enum of 5 values),
      ``priority`` (enum of 3 values), ``isComplete`` (boolean), ``completedDate?``
      (read-only string), ``body?`` (optional string, on-demand only),
-     ``categories`` (string[]), and ``source`` (string)
+     ``categories`` (string[]), ``scope?`` (Actor name the User assigned,
+     omitted when none), and ``source`` (string)
    * AC-7: ``completedDate`` SHALL be read-only — it is a side-effect of
      setting ``isComplete: true``; providers MUST NOT accept direct writes to it
 
@@ -357,7 +358,7 @@ PIM Requirements
      ``removeProvider``, invalidating the cache on both
    * AC-2: ``getTasks(filter?)`` SHALL return cached data; cache-miss SHALL
      trigger a refresh; filters: ``category`` (string), ``status`` (string),
-     ``dueBefore`` (ISO date string)
+     ``dueBefore`` (ISO date string), ``scope`` (exact Actor name)
    * AC-3: ``setTask`` / ``modifyTask`` / ``deleteTask`` SHALL delegate to the
      **first registered provider** and immediately call ``cache.invalidate()`` + ``cache.refresh()``
      (single-provider by design in v1; multi-provider fan-out deferred)
@@ -366,36 +367,72 @@ PIM Requirements
      helper (analogous to ``syncCategoryRefreshJob()``) that registers a
      ``"Jarvis: Task Refresh"`` heartbeat job when providers are available and
      ``scanInterval > 0``
+   * AC-6: ``TaskService`` SHALL expose a ``vscode``-free ``onDidUpdate`` event
+     firing once after tasks are refreshed, created, modified, deleted, or when
+     providers change, so the Task View, Actor Tree ``Tasks`` subfolder, and
+     task indicators stay in sync.
 
 
-.. req:: Task Editor (Custom Editor)
+.. req:: Task View and Editor Panel
    :id: REQ_PIM_TASKEDITOR
    :status: implemented
    :priority: mandatory
    :implements: US_PIM_TASKS
-   :links: REQ_PIM_TASKSERVICE
+   :links: REQ_PIM_TASKSERVICE; REQ_ENG_ACTORCHILDREN
 
    **Description:**
-   The extension SHALL provide a ``TaskEditorProvider`` that opens a Custom
-   Editor when the user clicks a task tree node, enabling inline task editing.
+   ``enthali.jarvis-pim`` SHALL provide a redesigned Task View webview panel
+   (``jarvis.pim.tasks``) matching the User-approved binding oracle
+   ``task-prototype/index.html`` using VS Code ``--vscode-*`` theme tokens,
+   opened in two entry modes: globally via ``Jarvis: Open Tasks``
+   (``jarvis.openTasks``) with ``List Context`` expanded, or focused on a
+   specific task (from an Actor's ``Tasks`` subfolder or via
+   ``jarvis_pim_task`` ``open``) with ``List Context`` collapsed and
+   toggleable.
 
    **Acceptance Criteria:**
 
-   * AC-1: The editor SHALL be a VS Code Custom Editor (``CustomEditorProvider``),
-     NOT a Webview panel
-   * AC-2: Editable fields: ``subject`` (text input), ``body`` (textarea),
-     ``dueDate`` (date picker — leaving empty is supported; clearing an existing
-     date is not supported in v1), ``status`` (dropdown), ``priority`` (dropdown),
-     ``categories`` (multi-select from ``CategoryService.getCategories()`` cache)
-   * AC-3: Read-only display fields: ``source`` (provider badge),
-     ``completedDate`` (shown as read-only text whenever the task is completed,
-     displaying ``—`` when the completed date value is empty)
-   * AC-4: An "Open in Outlook" button is **not implemented in v1**; task
-     editing stays entirely inside the VS Code custom editor
-   * AC-5: Field changes SHALL auto-save via ``TaskService.modifyTask()`` →
-     provider → cache invalidate + immediate refresh; ``status``, ``priority``,
-     ``dueDate``, and ``categories`` save immediately on DOM ``change``;
-     ``subject`` and ``body`` use a 300 ms debounce on DOM ``input``
+   * AC-1: Global ``Jarvis: Open Tasks`` SHALL open or reveal the singleton
+     Task View panel with ``List Context`` expanded; opening a specific task
+     from an Actor's ``Tasks`` subfolder or via ``jarvis_pim_task`` ``open``
+     SHALL focus that task with ``List Context`` collapsed (toggleable via
+     ``◧ List Context``).
+   * AC-2: Default status filter SHALL be ``All`` (open, overdue, due soon, and
+     completed all visible initially). The top Hybrid Filter Bar SHALL offer
+     searchable ``Categories`` and ``Actors`` multi-select popovers (with ``★``
+     pin toggle on Actors), pinned/busiest quick-pills, ``Reset``, and
+     ``<shown> / <total> shown``, with **zero horizontal scrollbar** at any
+     width (``ResizeObserver`` trims overflowing quick-pills).
+   * AC-3: The list pane SHALL default to ``By Actor`` grouping (collapsible
+     ``* <Actor>`` headers with overdue badge + item count; ``Personal (no
+     scope)`` at bottom) with a 1-click toggle to a flat list, plus task search
+     and status pills.
+   * AC-4: The editor pane SHALL show completion circle toggle (syncing
+     ``isComplete`` ↔ ``status: 'completed'``), inline editable ``subject``,
+     live urgency badge, ``dueDate`` picker with quick presets (``Today``,
+     ``Tomorrow``, ``+3d``, ``+7d``, ``Clear``), 5-value ``Status`` select,
+     3-way segmented ``Priority`` (``Low``/``Normal``/``High``), independent
+     ``Actor Scope Tag`` dropdown vs. ``Personal Categories`` clickable chips,
+     ``Notes / Body`` textarea, read-only ``completedDate`` when completed, and
+     ``Ask <Actor>`` (Jarvis SVG icon) + ``Open chat`` actions (disabled when
+     no ``scope`` is set).
+   * AC-5: Editing SHALL track dirty state with a footer (``● Unsaved changes``,
+     ``Save Changes`` / ``Ctrl+S``, ``Revert``, ``Delete`` with confirmation);
+     switching rows while dirty auto-saves silently without losing edits.
+     ``completedDate`` SHALL never be written directly.
+   * AC-6: Theme chrome SHALL inherit VS Code ``--vscode-*`` variables (no
+     separate Dark/Light theme toggle, no hardcoded sample tasks, no simulated
+     toast). Recurrence and attachments are out of scope.
+   * AC-7: When ``JarvisCoreApi.registerActorChildren`` is present, PIM SHALL
+     register a ``Tasks`` subfolder under each Actor showing that Actor's tasks
+     (matched by exact ``scope``); clicking a task opens the Task View in
+     task-focused mode.
+   * AC-8: Setting ``jarvis.pim.tasks.autoSaveDelaySeconds`` (integer,
+     ``0``–``300``, default ``0``) under the ``"Jarvis PIM"`` settings group
+     SHALL control timed auto-save in the Task View: ``0`` disables timed
+     auto-save (saving remains manual via ``Save Changes`` / ``Ctrl+S`` and on
+     row switch), and ``1``–``300`` saves dirty edits automatically that many
+     seconds after the last change without requiring a window reload.
 
 
 .. req:: Task Management Tool (LM/MCP)
@@ -411,17 +448,20 @@ PIM Requirements
 
    **Acceptance Criteria:**
 
-   * AC-1: The tool SHALL accept ``action: "get" | "set" | "modify" | "delete"``
-   * AC-2: ``get`` SHALL accept optional ``category`` (string), ``status``
-     (string), ``dueBefore`` (ISO date), and ``includeBody`` (boolean,
-     default ``false``) parameters
+   * AC-1: The tool SHALL accept ``action: "get" | "set" | "modify" | "delete" | "open"``
+   * AC-2: ``get`` SHALL accept optional ``category`` (string), ``scope``
+     (exact Actor name), ``status`` (string), ``dueBefore`` (ISO date), and
+     ``includeBody`` (boolean, default ``false``) parameters
    * AC-3: ``set`` SHALL accept ``subject``, ``body``, ``dueDate``, ``priority``,
-     ``isComplete``, ``categories``, and optional ``provider`` parameters;
-     **due date deletion (setting to empty) is not supported in v1** — the field
-     can only be set or changed, not cleared
+     ``isComplete``, ``categories``, ``scope``, and optional ``provider`` parameters;
+     clearing ``dueDate`` via empty string is allowed
    * AC-4: ``modify`` SHALL accept ``id`` (required) plus any subset of the
-     writable ``Task`` fields; ``completedDate`` SHALL be rejected if supplied
-   * AC-5: ``delete`` SHALL accept ``id`` (required)
+     writable ``Task`` fields (including ``scope``); ``completedDate`` SHALL be
+     rejected if supplied
+   * AC-5: ``delete`` SHALL accept ``id`` (required); ``open`` SHALL accept
+     ``id`` (optional: when supplied, opens the Task View focused on that task
+     with ``List Context`` collapsed; when omitted, opens globally with ``List
+     Context`` expanded)
    * AC-6: Without ``provider`` the operation targets the **first registered provider**
      (single-provider by design in v1); multi-provider fan-out is deferred
    * AC-7: The tool SHALL be registered once through the engine's tool registry
@@ -952,8 +992,12 @@ PIM Requirements
      unchanged read SHALL set or remove none (``REQ_EXP_REACTIVECACHE`` AC-4).
    * AC-6: An Actor node SHALL show at most one icon, by this priority: the activity
      state of the chat other than Idle (``REQ_COM_STATE`` AC-5), then the mark of a
-     recording (red, ``REQ_REC_BUTTON`` AC-3), then the follow-up flag icon, then the unread-mail
-     icon (``REQ_ENG_ACTORINDICATOR`` AC-2). Without any of them the node shows no icon.
+     recording (red, ``REQ_REC_BUTTON`` AC-3), then the four indicator tiers via
+     ``indicateActor`` (``REQ_ENG_ACTORINDICATOR`` AC-2): follow-up flag
+     (``flag``, priority ``4``), incomplete task overdue or due today
+     (``checklist``, priority ``3``), unread mail (``mail``, priority ``2``),
+     and incomplete task due in 1–3 days (``checklist``, priority ``1``).
+     Without any of them the node shows no icon.
    * AC-7: Each source keeps its own entry. When a higher-priority icon ends, the next one still
      present SHALL be shown at the next tree refresh, and the node SHALL NOT be left without an
      icon while a lower-priority icon still applies.

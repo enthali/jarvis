@@ -41,7 +41,7 @@ In the editor window, the ACTORS view takes activity from the Agent Host: a red 
 By default, Actors in the ACTORS view are sorted alphabetically (root Actors first, and within each `@<worktree>` group). The sort button in the ACTORS view title bar cycles through three modes and remembers the choice per workspace across VS Code restarts:
 
 1. **Alphabetical** (`Sort: Alphabetical — Click for Priority + Alphabetical`): alphabetical order within root Actors and within each `@<worktree>` group.
-2. **Priority + Alphabetical** (`Sort: Priority + Alphabetical — Click for Priority + Last Active`): priority-first ordering—Error, Waiting, Working, recording or other add-on marks, add-on indicators (with higher-priority indicators such as [Jarvis PIM](pim.md) follow-up flags ahead of unread mail), and then Idle—with alphabetical order on ties.
+2. **Priority + Alphabetical** (`Sort: Priority + Alphabetical — Click for Priority + Last Active`): priority-first ordering—Error, Waiting, Working, recording or other add-on marks, add-on indicators (with higher-priority indicators such as [Jarvis PIM](pim.md) follow-up flags ahead of overdue tasks, and those ahead of unread mail), and then Idle—with alphabetical order on ties.
 3. **Priority + Last Active** (`Sort: Priority + Last Active — Click for Alphabetical`): the same priority tiers, breaking ties by most recent session activity descending (and alphabetically when timestamps are equal or absent).
 
 ### Actor Context and recent files

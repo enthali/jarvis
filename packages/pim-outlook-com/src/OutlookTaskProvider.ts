@@ -1,34 +1,9 @@
 // Implementation: SPEC_OLK_TASKPROVIDER
 // Requirements: REQ_OLK_TASKPROVIDER
 
-import * as vscode from 'vscode';
-import * as childProcess from 'child_process';
-import type { Task, TaskFacet, TaskStatus, TaskPriority } from 'jarvis-pim';
-
-function escapePs(s: string): string {
-    return s.replace(/'/g, "''");
-}
-
-function runPowerShell(script: string, log: vscode.LogOutputChannel): Promise<string> {
-    return new Promise((resolve, reject) => {
-        childProcess.execFile(
-            'powershell',
-            ['-NoProfile', '-Command', script],
-            { timeout: 15000 },
-            (error, stdout, stderr) => {
-                if (error) {
-                    log.error(`[Outlook] PowerShell error: ${error.message}`);
-                    reject(error);
-                    return;
-                }
-                if (stderr) {
-                    log.warn(`[Outlook] PowerShell stderr: ${stderr}`);
-                }
-                resolve(stdout);
-            }
-        );
-    });
-}
+import type { Task, TaskFacet, TaskPriority, TaskStatus } from 'jarvis-pim';
+import type { ComWorker, Log } from './ComRunner';
+import { CATEGORY_PREFIX } from './OutlookScopeSync';
 
 function mapStatus(outlookStatus: number): TaskStatus {
     switch (outlookStatus) {
@@ -68,53 +43,53 @@ function mapPriorityToOutlook(priority: TaskPriority): number {
     }
 }
 
-function buildPatchStatements(changes: Partial<Task>): string {
-    const lines: string[] = [];
-    // completedDate is never written
-    if (changes.subject !== undefined) {
-        lines.push(`$task.Subject = '${escapePs(changes.subject)}'`);
-    }
-    if (changes.dueDate !== undefined) {
-        if (changes.dueDate === '') {
-            // Clear due date — set to Outlook's "none" sentinel (year 4501)
-            lines.push(`$task.DueDate = [DateTime]::MaxValue`);
-        } else {
-            lines.push(`$task.DueDate = [DateTime]::Parse('${escapePs(changes.dueDate)}')`);
+export function extractTaskScope(categories: readonly string[]): string | undefined {
+    for (const c of categories) {
+        if (c.startsWith(CATEGORY_PREFIX)) {
+            const rest = c.slice(CATEGORY_PREFIX.length).trim();
+            if (rest) { return rest; }
         }
     }
-    if (changes.status !== undefined) {
-        lines.push(`$task.Status = ${mapStatusToOutlook(changes.status)}`);
-    }
-    if (changes.priority !== undefined) {
-        lines.push(`$task.Importance = ${mapPriorityToOutlook(changes.priority)}`);
-    }
-    if (changes.isComplete !== undefined) {
-        lines.push(`$task.Complete = $${changes.isComplete ? 'true' : 'false'}`);
-    }
-    if (changes.body !== undefined) {
-        lines.push(`$task.Body = '${escapePs(changes.body)}'`);
-    }
-    if (changes.categories !== undefined) {
-        const catStr = escapePs((changes.categories as string[]).join(', '));
-        lines.push(`$task.Categories = '${catStr}'`);
-    }
-    if (lines.length > 0) {
-        lines.push('$task.Save()');
-    }
-    return lines.join('\n');
+    return undefined;
 }
 
-export class OutlookTaskProvider implements TaskFacet {
-    readonly source = 'outlook';
+export function applyTaskScope(categories: readonly string[], scope: string): string[] {
+    const kept = categories.filter(c => !c.startsWith(CATEGORY_PREFIX));
+    const trimmed = scope.trim();
+    if (trimmed) {
+        return [`${CATEGORY_PREFIX}${trimmed}`, ...kept];
+    }
+    return kept;
+}
 
-    constructor(private _log: vscode.LogOutputChannel) {}
+function splitCategories(raw: unknown): string[] {
+    if (!raw) { return []; }
+    return String(raw)
+        .split(/[,;]/)
+        .map(c => c.trim())
+        .filter(c => c.length > 0);
+}
 
-    async getTasks(): Promise<Task[]> {
-        if (process.platform !== 'win32') {
-            return [];
-        }
-        const script = `
-$ol = New-Object -ComObject Outlook.Application
+const PATCH_TASK_HELPERS = `
+function ApplyTaskPatch($task, $patch) {
+    if ($null -ne $patch.subject) { $task.Subject = [string]$patch.subject }
+    if ($null -ne $patch.dueDate) {
+        $d = [string]$patch.dueDate
+        if ($d -eq '') { $task.DueDate = [DateTime]::MaxValue }
+        else { $task.DueDate = [DateTime]::Parse($d, [Globalization.CultureInfo]::InvariantCulture) }
+    }
+    if ($null -ne $patch.status) { $task.Status = [int]$patch.status }
+    if ($null -ne $patch.priority) { $task.Importance = [int]$patch.priority }
+    if ($null -ne $patch.isComplete) { $task.Complete = [bool]$patch.isComplete }
+    if ($null -ne $patch.body) { $task.Body = [string]$patch.body }
+    if ($null -ne $patch.categories) {
+        $task.Categories = (@($patch.categories) -join ', ')
+    }
+    $task.Save()
+}
+`;
+
+export const GET_TASKS_SCRIPT = `
 $ns = $ol.GetNamespace('MAPI')
 $tasks = $ns.GetDefaultFolder(13).Items
 $result = @()
@@ -137,8 +112,62 @@ foreach ($t in $tasks) {
         Body          = $t.Body
     }
 }
-$result | ConvertTo-Json -Compress`;
-        const output = await runPowerShell(script, this._log);
+ConvertTo-Json -InputObject @($result) -Compress`;
+
+export const SET_TASK_SCRIPT = `${PATCH_TASK_HELPERS}
+$task = $ol.CreateItem(3)
+ApplyTaskPatch $task $in
+[string]$task.EntryID`;
+
+export const MODIFY_TASK_SCRIPT = `${PATCH_TASK_HELPERS}
+$ns = $ol.GetNamespace('MAPI')
+$task = $ns.GetItemFromID([string]$in.id)
+if ($null -ne $in.patch.scope -and $null -eq $in.patch.categories) {
+    $raw = [string]$task.Categories
+    $cats = @()
+    if ($raw) { $cats = @($raw -split '[,;]' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }) }
+    $prefix = [string]$in.prefix
+    $kept = @($cats | Where-Object { -not $_.StartsWith($prefix, [StringComparison]::Ordinal) })
+    $s = ([string]$in.patch.scope).Trim()
+    if ($s) { $kept = @($prefix + $s) + $kept }
+    $task.Categories = ($kept -join ', ')
+}
+ApplyTaskPatch $task $in.patch`;
+
+export const DELETE_TASK_SCRIPT = `
+$ns = $ol.GetNamespace('MAPI')
+$task = $ns.GetItemFromID([string]$in.id)
+if ($task) { $task.Delete() }`;
+
+function buildPatchPayload(changes: Partial<Task>): Record<string, unknown> {
+    const patch: Record<string, unknown> = {};
+    // completedDate is never written
+    if (changes.subject !== undefined) { patch.subject = changes.subject; }
+    if (changes.dueDate !== undefined) { patch.dueDate = changes.dueDate; }
+    if (changes.status !== undefined) { patch.status = mapStatusToOutlook(changes.status); }
+    if (changes.priority !== undefined) { patch.priority = mapPriorityToOutlook(changes.priority); }
+    if (changes.isComplete !== undefined) { patch.isComplete = changes.isComplete; }
+    if (changes.body !== undefined) { patch.body = changes.body; }
+    if (changes.categories !== undefined) {
+        patch.categories = changes.scope !== undefined
+            ? applyTaskScope(changes.categories, changes.scope)
+            : [...changes.categories];
+    } else if (changes.scope !== undefined) {
+        patch.scope = changes.scope;
+    }
+    return patch;
+}
+
+export class OutlookTaskProvider implements TaskFacet {
+    readonly source = 'outlook';
+
+    constructor(private _log: Log, private _worker: ComWorker) {}
+
+    async getTasks(): Promise<Task[]> {
+        if (process.platform !== 'win32') {
+            return [];
+        }
+        const output = await this._worker.request(GET_TASKS_SCRIPT, {});
         const trimmed = output.trim();
         if (!trimmed || trimmed === 'null') {
             return [];
@@ -153,24 +182,24 @@ $result | ConvertTo-Json -Compress`;
             CompletedDate: unknown; Categories: unknown; Body: unknown;
         }> = Array.isArray(raw) ? raw : [raw];
 
-        const tasks = items.map(item => ({
-            id: String(item.Id),
-            subject: String(item.Subject ?? ''),
-            dueDate: item.DueDate ? String(item.DueDate) : undefined,
-            status: mapStatus(Number(item.Status)),
-            priority: mapPriority(Number(item.Priority)),
-            isComplete: Boolean(item.IsComplete),
-            completedDate: item.CompletedDate ? String(item.CompletedDate) : undefined,
-            categories: item.Categories
-                ? String(item.Categories).split(', ').filter(c => c.trim().length > 0)
-                : [],
-            source: this.source,
-            body: item.Body ? String(item.Body) : ''
-        }));
-        this._log.info(`[Outlook] getTasks: ${tasks.length} tasks loaded`);
-        tasks.forEach(t => this._log.debug(
-            `[Outlook] task: "${t.subject}" categories=[${t.categories.join(', ')}] isComplete=${t.isComplete}`
-        ));
+        const tasks = items.map(item => {
+            const categories = splitCategories(item.Categories);
+            const scope = extractTaskScope(categories);
+            return {
+                id: String(item.Id),
+                subject: String(item.Subject ?? ''),
+                dueDate: item.DueDate ? String(item.DueDate) : undefined,
+                status: mapStatus(Number(item.Status)),
+                priority: mapPriority(Number(item.Priority)),
+                isComplete: Boolean(item.IsComplete),
+                completedDate: item.CompletedDate ? String(item.CompletedDate) : undefined,
+                categories,
+                ...(scope !== undefined ? { scope } : {}),
+                source: this.source,
+                body: item.Body ? String(item.Body) : '',
+            };
+        });
+        this._log.info?.(`[Outlook] getTasks: ${tasks.length} tasks loaded`);
         return tasks;
     }
 
@@ -178,17 +207,12 @@ $result | ConvertTo-Json -Compress`;
         if (process.platform !== 'win32') {
             throw new Error('Windows + Outlook Classic required');
         }
-        const patchStatements = buildPatchStatements(task);
-        const script = `
-$ol = New-Object -ComObject Outlook.Application
-$ns = $ol.GetNamespace('MAPI')
-$task = $ol.CreateItem(3)
-${patchStatements}
-$id = $task.EntryID
-Write-Output $id`;
-        const output = await runPowerShell(script, this._log);
+        const baseCats = task.categories ?? [];
+        const finalCats = task.scope !== undefined ? applyTaskScope(baseCats, task.scope) : [...baseCats];
+        const patch = buildPatchPayload({ ...task, categories: finalCats });
+        const output = await this._worker.request(SET_TASK_SCRIPT, patch);
         const id = output.trim();
-        // Return a Task object representing the newly created task
+        const scope = extractTaskScope(finalCats);
         return {
             id,
             subject: String(task.subject ?? ''),
@@ -196,8 +220,9 @@ Write-Output $id`;
             status: task.status ?? 'notStarted',
             priority: task.priority ?? 'normal',
             isComplete: task.isComplete ?? false,
-            categories: task.categories ?? [],
-            source: this.source
+            categories: finalCats,
+            ...(scope !== undefined ? { scope } : {}),
+            source: this.source,
         };
     }
 
@@ -205,32 +230,20 @@ Write-Output $id`;
         if (process.platform !== 'win32') {
             throw new Error('Windows + Outlook Classic required');
         }
-        const safeId = escapePs(id);
-        const patchStatements = buildPatchStatements(changes);
-        if (!patchStatements) {
-            this._log.info('[Outlook] modifyTask: no changes to apply');
+        const patch = buildPatchPayload(changes);
+        if (Object.keys(patch).length === 0) {
+            this._log.info?.('[Outlook] modifyTask: no changes to apply');
             return;
         }
-        this._log.info(`[Outlook] modifyTask: applying changes: ${JSON.stringify(Object.keys(changes))}`);
-        const script = `
-$ol = New-Object -ComObject Outlook.Application
-$ns = $ol.GetNamespace('MAPI')
-$task = $ns.GetItemFromID('${safeId}')
-${patchStatements}`;
-        await runPowerShell(script, this._log);
-        this._log.info('[Outlook] modifyTask: done');
+        this._log.info?.(`[Outlook] modifyTask: applying changes: ${JSON.stringify(Object.keys(changes))}`);
+        await this._worker.request(MODIFY_TASK_SCRIPT, { id, patch, prefix: CATEGORY_PREFIX });
+        this._log.info?.('[Outlook] modifyTask: done');
     }
 
     async deleteTask(id: string): Promise<void> {
         if (process.platform !== 'win32') {
             throw new Error('Windows + Outlook Classic required');
         }
-        const safeId = escapePs(id);
-        const script = `
-$ol = New-Object -ComObject Outlook.Application
-$ns = $ol.GetNamespace('MAPI')
-$task = $ns.GetItemFromID('${safeId}')
-if ($task) { $task.Delete() }`;
-        await runPowerShell(script, this._log);
+        await this._worker.request(DELETE_TASK_SCRIPT, { id });
     }
 }

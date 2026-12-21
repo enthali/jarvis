@@ -256,7 +256,7 @@ describe('SPEC_ACTOR_MAIL: ActorMailStatus reads', () => {
         expect(shown('id1')).toBe('flag');
         expect(shown('id2')).toBe('mail');
         expect(indicateActor.mock.calls.map((call) => [call[1].id, call[2]])).toEqual([
-            ['flag', 2], ['flag', 2], ['mail', 1],
+            ['flag', 4], ['flag', 4], ['mail', 2],
         ]);
     });
 
