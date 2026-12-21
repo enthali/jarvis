@@ -1,6 +1,6 @@
 # Change Contract: pim-calendar-allowlist-and-reactive-cache
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -27,8 +27,8 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew1 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew1 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -47,7 +47,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ e6345546 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ e6345546 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 5880bb9d |
 
 ## Records
 
@@ -120,6 +120,7 @@ Impact query: `python C:\workspace\actor-context\jarvis\skills\syspilot.impact-p
 | Tester | DOM/CSP grep (`packages/pim/webview/calendar.ts`) & domain walkthrough (`CalendarService.ts`, `CalendarTool.ts`, `CalendarViewProvider.ts`, `calendar.ts`, `package.json`, tests) | Zero `innerHTML`/`outerHTML`/`eval`/`document.write`/remote URLs (only SVG namespace URI). Verified `unset` vs `[]` allowlist, colon-preserving key parse, `open`/`setVisible`/`visible`/explicit-calendar bypass, `SWR` + single content-fingerprinted `onDidUpdate`, zero-extra-call `buildSilentUpdate`, and `renderAll()` leaves open popovers/dropdowns/drawer untouched. Live EDH walkthrough not run. | e6345546 |
 | Quality | `analyze_mece.py <NEED> --scope same-document` and `analyze_trace.py <NEED> --direction both --depth 2` across all 6 changed Needs (`REQ_PIM_CALENDAR`, `REQ_PIM_CALENDARTOOL`, `REQ_PIM_CALENDARVIEW`, `SPEC_PIM_CALENDAR`, `SPEC_PIM_CALENDARTOOL`, `SPEC_PIM_CALENDARVIEW`) + semantic review of diff (`ef0dffc9..e6345546`) | Full for stated scope: 0 MECE findings, 0 Trace findings, 0 unresolved targets; US → REQ → SPEC → code → tests → user docs semantically consistent (aligned at `61ccd5e7`). | e6345546 |
 | Quality | `python scripts/check_contract_needs.py --contract docs/changes/pim-calendar-allowlist-and-reactive-cache.md --base ef0dffc9f9fb54ae6ca950b6b20acc5627ca0173` | Exit 0, zero findings. | e5df7312 |
+| Project Manager | `check_contract_needs.py` (exit 0), squash-merge `feature/pim-calendar-allowlist-and-reactive-cache` into `development` (`5880bb9d`), `contract_stats.py` (`.syspilot/stats/pim-calendar-allowlist-and-reactive-cache-stat.md`), push `origin/development`, detach `Crew1` onto `development`, release locks | Pass (`USER REVIEW REQUIRED`: DDR-1 allowlist unset=`@Default`/`[]`=none, DDR-2 60 s round-robin polling up to 8 windows; T1-1/T1-2 non-blocking) | 5880bb9d |
 
 ### Findings & Final Approval
 
