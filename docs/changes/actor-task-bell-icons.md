@@ -1,9 +1,9 @@
 # Change Contract: actor-task-bell-icons
 
-**Status:** open<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-21<br>
 **Assigned crew:** Crew1<br>
@@ -22,6 +22,7 @@
 | 2026-12-21 21:41 | Quality | Tester | Acceptance Testing is still open; handing over to Tester@Crew1 for Acceptance Testing (domain checks, adversarial walkthroughs, UI/doc wording check, full Vitest suite gate) before Quality Review. |
 | 2026-12-21 21:41 | Tester | Quality | Acceptance Testing done @ f3af9a1b (code bdf0b29f): build, lint (0 warnings), `check_contract_needs.py` (exit 0), grep/diff/doc wording check (`bell-dot` orange / `bell` icons, `checklist` kept on `jarvis.openTasks` and `jarvis_pim_task`), and full Vitest gate (130/130 files, 2167 passed, 3 skipped; zero flakes). Live EDH visual check not run by Tester. Next: Quality Review. |
 | 2026-12-21 21:45 | Quality | Project Manager | Quality Review `proceed`. All 5 Quality-owned Goals checked; MECE/Trace (2 Needs, 0 findings, 0 unresolved) and semantic review passed; `check_contract_needs.py` exit 0. Next: Integration & Closure. |
+| 2026-12-21T20:44Z | Project Manager | — | Closed: squash `d4d8c073` on `development`, statistics recorded, pushed to `origin/development`. |
 
 ## Resources
 
@@ -47,7 +48,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ f3af9a1b |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ f3af9a1b |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ d4d8c073 |
 
 ## Records
 
