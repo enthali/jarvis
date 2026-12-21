@@ -428,8 +428,9 @@ PIM Requirements
      scope)`` at bottom) with a 1-click toggle to a flat list, plus task search
      and status pills.
    * AC-4: The editor pane SHALL show completion circle toggle (syncing
-     ``isComplete`` ↔ ``status: 'completed'``), inline editable ``subject``,
-     live urgency badge, ``dueDate`` picker with quick presets (``Today``,
+     ``isComplete`` ↔ ``status: 'completed'``), inline editable word-wrapping
+     multi-line ``subject`` field that auto-sizes to its content while keeping
+     the stored subject single-line (no literal newlines), live urgency badge, ``dueDate`` picker with quick presets (``Today``,
      ``Tomorrow``, ``+3d``, ``+7d``, ``Clear``), 5-value ``Status`` select,
      3-way segmented ``Priority`` (``Low``/``Normal``/``High``), independent
      ``Actor Scope Tag`` dropdown vs. ``Personal Categories`` clickable chips,

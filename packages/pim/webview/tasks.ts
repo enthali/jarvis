@@ -4,8 +4,8 @@
 
 import { categoryColor, categoryKey, isScopeCategory } from './calendarLayout';
 import {
-    addDays, compareTasks, groupTasksByActor, matchesTaskFilter, personalCategoriesOf,
-    scopeOfTask, statusCounts, taskUrgency, todayLocalDate,
+    addDays, autoSizeHeightPx, compareTasks, groupTasksByActor, matchesTaskFilter,
+    normalizeTaskSubject, personalCategoriesOf, scopeOfTask, statusCounts, taskUrgency, todayLocalDate,
     type LayoutTask, type TaskPriorityValue, type TaskStatusFilter, type TaskStatusValue,
 } from './taskLayout';
 
@@ -556,8 +556,16 @@ function createNewTask(): void {
     state.selectedId = undefined;
     setDirty(true);
     renderAll();
-    const subj = editorScroll.querySelector<HTMLInputElement>('.task-subject-input');
+    const subj = editorScroll.querySelector<HTMLTextAreaElement>('.task-subject-input');
     subj?.focus();
+}
+
+function resizeSubjectEl(node: HTMLTextAreaElement): void {
+    node.style.height = 'auto';
+    const next = autoSizeHeightPx(node.scrollHeight);
+    if (next > 0) {
+        node.style.height = `${next}px`;
+    }
 }
 
 function renderEditor(): void {
@@ -584,13 +592,28 @@ function renderEditor(): void {
     });
 
     const subjWrap = el('div', 'task-subject-wrap');
-    const subjInput = el('input', `task-subject-input${draft.isComplete ? ' completed' : ''}`);
-    subjInput.setAttribute('type', 'text');
+    const subjInput = el('textarea', `task-subject-input${draft.isComplete ? ' completed' : ''}`);
+    subjInput.setAttribute('rows', '1');
     subjInput.setAttribute('placeholder', 'Task title...');
-    subjInput.value = draft.subject;
+    subjInput.value = normalizeTaskSubject(draft.subject);
+    subjInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            subjInput.blur();
+        }
+    });
     subjInput.addEventListener('input', () => {
         if (!draft) { return; }
-        draft.subject = subjInput.value;
+        const normalized = normalizeTaskSubject(subjInput.value);
+        if (normalized !== subjInput.value) {
+            const start = subjInput.selectionStart ?? normalized.length;
+            const delta = subjInput.value.length - normalized.length;
+            subjInput.value = normalized;
+            const pos = Math.max(0, start - delta);
+            subjInput.setSelectionRange(pos, pos);
+        }
+        draft.subject = normalized;
+        resizeSubjectEl(subjInput);
         setDirty(true);
     });
     const badges = el('div', 'task-header-badges');
@@ -783,6 +806,7 @@ function renderEditor(): void {
     card.append(bodySection);
 
     editorScroll.append(card);
+    resizeSubjectEl(subjInput);
 }
 
 function listDisplayLabel(entry: TaskListEntry, multiAccount: boolean): string {
@@ -1051,6 +1075,11 @@ btnDelete.addEventListener('click', () => {
 document.addEventListener('click', e => {
     if (openPopover && !popoverEl.contains(e.target as Node)) { closePopover(); }
 });
+window.addEventListener('resize', () => {
+    const subj = editorScroll.querySelector<HTMLTextAreaElement>('.task-subject-input');
+    if (subj) { resizeSubjectEl(subj); }
+});
+
 window.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         if (dirty && draft) {

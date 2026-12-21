@@ -209,4 +209,17 @@ export function formatAskTaskMessage(task: Pick<LayoutTask, 'subject' | 'dueDate
     return `Review task: ${task.subject || '(No subject)'} (${parts.join(', ')})`;
 }
 
+/** Collapses literal line breaks (CRLF/CR/LF) to single spaces so task subjects remain single-line strings. */
+export function normalizeTaskSubject(raw: string): string {
+    return raw.replace(/(?:\r\n|\r|\n)+/g, ' ');
+}
+
+/** Computes a non-negative auto-size textarea height in pixels from scrollHeight. */
+export function autoSizeHeightPx(scrollHeight: number, minHeight = 0): number {
+    if (!Number.isFinite(scrollHeight) || scrollHeight <= 0) {
+        return Math.max(0, minHeight);
+    }
+    return Math.max(minHeight, Math.ceil(scrollHeight));
+}
+
 export { categoryKey, isScopeCategory };

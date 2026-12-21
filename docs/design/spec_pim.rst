@@ -1374,7 +1374,14 @@ PIM Design Specifications
      visible initially), task rows with completion circle toggle and urgency
      badge.
    * **Editor Pane:** completion circle toggle (syncs ``isComplete`` ↔
-     ``status: 'completed'``), inline editable ``subject``, live urgency badge
+     ``status: 'completed'``), inline editable ``subject`` rendered as a
+     word-wrapping, auto-sizing multi-line ``<textarea>`` (``rows="1"``,
+     ``resize: none``, ``overflow: hidden``; height recomputed via
+     ``scrollHeight`` on initial render, task switch, input, and resize;
+     ``Enter`` prevented/blurs and pasted/input literal newlines normalized to
+     single spaces so Outlook subjects remain single-line; completed styling,
+     dirty tracking, placeholder ``"Task title..."``, and auto-save debounce
+     preserved), live urgency badge
      (``Overdue by Xd``, ``Due Today``, ``Due in Xd``, ``Due YYYY-MM-DD``,
      ``No due date``, ``Completed``), ``dueDate`` input + presets (``Today``,
      ``Tomorrow``, ``+3d``, ``+7d``, ``Clear``), 5-value ``Status`` select,

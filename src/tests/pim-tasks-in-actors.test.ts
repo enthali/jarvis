@@ -16,7 +16,8 @@ import {
     handleTaskMessage, normalizeAutoSaveDelaySeconds, type TaskHostMessage,
 } from '../../packages/pim/src/TaskViewProvider';
 import {
-    groupTasksByActor, matchesTaskFilter, personalCategoriesOf, taskUrgency,
+    autoSizeHeightPx, groupTasksByActor, matchesTaskFilter, normalizeTaskSubject,
+    personalCategoriesOf, taskUrgency,
 } from '../../packages/pim/webview/taskLayout';
 
 const root = path.resolve(__dirname, '../..');
@@ -248,6 +249,25 @@ describe('SPEC_PIM_TASKSERVICE / taskLayout / TaskViewProvider', () => {
         expect(ts.replaceAll('http://www.w3.org/2000/svg', '')).not.toMatch(/innerHTML|https?:\/\//i);
         expect(css).not.toMatch(/https?:\/\//i);
         expect(host).toMatch(/default-src 'none'/);
+    });
+
+    it('K168: normalizes newlines in task subject and auto-sizes wrapping title textarea', () => {
+        expect(normalizeTaskSubject('Hello\nWorld')).toBe('Hello World');
+        expect(normalizeTaskSubject('Line 1\r\nLine 2\r\r\nLine 3')).toBe('Line 1 Line 2 Line 3');
+        expect(normalizeTaskSubject('Single line')).toBe('Single line');
+        expect(autoSizeHeightPx(0)).toBe(0);
+        expect(autoSizeHeightPx(Number.NaN, 24)).toBe(24);
+        expect(autoSizeHeightPx(51.2)).toBe(52);
+
+        const ts = fs.readFileSync(path.join(root, 'packages/pim/webview/tasks.ts'), 'utf8');
+        const css = fs.readFileSync(path.join(root, 'packages/pim/webview/tasks.css'), 'utf8');
+        expect(ts).toContain("el('textarea', `task-subject-input");
+        expect(ts).toContain('querySelector<HTMLTextAreaElement>(\'.task-subject-input\')');
+        expect(ts).not.toContain('querySelector<HTMLInputElement>(\'.task-subject-input\')');
+        expect(ts).toContain("subjInput.setAttribute('rows', '1')");
+        expect(ts).toContain("e.key === 'Enter'");
+        expect(css).toMatch(/\.task-subject-input\s*\{[^}]*resize:\s*none/s);
+        expect(css).toMatch(/\.task-subject-input\s*\{[^}]*overflow:\s*hidden/s);
     });
 });
 
