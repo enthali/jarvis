@@ -2,6 +2,17 @@ import type { SessionSummary } from './protocol';
 
 type SessionEvent = { method: string; params: Record<string, unknown> };
 
+/**
+ * Stable fingerprint of the session list fields that affect `publishTools()`
+ * (session URIs and working directories), ignoring unrelated state changes (K164).
+ */
+export function sessionListFingerprint(sessions: readonly SessionSummary[]): string {
+    return sessions
+        .map(s => `${s.resource ?? ''}\0${s.workingDirectory ?? ''}`)
+        .sort()
+        .join('\n');
+}
+
 export class SessionState {
     private readonly sessions = new Map<string, SessionSummary>();
     private readonly listeners = new Set<(sessions: SessionSummary[]) => void>();

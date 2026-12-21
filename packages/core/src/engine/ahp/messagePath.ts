@@ -168,6 +168,7 @@ export class MessagePath {
     private readonly publishing = new Map<string, Promise<void>>();
     private readonly announcedIds = new Map<string, Set<string>>();
     private readonly jarvisQueuedIds = new Set<string>();
+    private readonly mismatchWarned = new Set<string>();
     private readonly toolsByName: Map<string, AhpToolSpec>;
     private readonly toolCallCompleteListeners = new Set<(chat: string) => void>();
     private readonly userPromptListeners = new Set<(event: UserPromptEvent) => void>();
@@ -182,6 +183,7 @@ export class MessagePath {
     /** Called after each connection: the host removes the tools of a client about 33 s after it has gone, so they are published again. */
     attach(link: HostLink): void {
         this.link = link;
+        this.mismatchWarned.clear();
     }
 
     detach(): void {
@@ -806,7 +808,12 @@ export class MessagePath {
                     this.calls.set(a.toolCallId, { toolCallId: a.toolCallId, chat: channel, turnId: a.turnId, toolName: a.toolName, input: a.toolInput, executed: false });
                     this.log('info', `tool call ${a.toolName} started on ${channel}`);
                 } else if (this.toolsByName.has(a.toolName)) {
-                    this.log('warn', `tool call ${a.toolName} on ${channel} goes to client ${a.contributor?.clientId ?? '?'}, not to this client ${link.clientId}`);
+                    const foreignId = a.contributor?.clientId ?? '?';
+                    const key = `${channel}\0${a.toolName}\0${foreignId}`;
+                    if (!this.mismatchWarned.has(key)) {
+                        this.mismatchWarned.add(key);
+                        this.log('warn', `tool call ${a.toolName} on ${channel} goes to client ${foreignId}, not to this client ${link.clientId} (may belong to a pre-reconnect session or another VS Code window)`);
+                    }
                 }
                 break;
             case 'chat/toolCallReady': {

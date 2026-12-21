@@ -78,7 +78,7 @@ confirm** are assumptions that no run has checked yet.
 
 .. spec:: Agent Host Discovery and Recording
    :id: SPEC_COM_AHPDISCOVERY
-   :status: verified
+   :status: implemented
    :details: REQ_COM_AGENTHOST
    :links: SPEC_COM_CLIENTMODULE
 
@@ -136,6 +136,35 @@ confirm** are assumptions that no run has checked yet.
    new entry. When the connection to the host is lost, the client repeats
    steps 1 to 4 (``REQ_COM_AGENTHOST`` AC-5). **To confirm:** a restart against
    the real host.
+
+   **Keepalive and liveness (K164; verified in VS Code 1.150.0 ``agentHostMain.js``):**
+   Agent Host 1.150.0's ``ProtocolServer`` enforces a 30 s client-liveness
+   timeout (``[ProtocolServer] Client liveness: no data from <clientId> for
+   30000ms; closing transport``), resetting its timer on ``onDidReceiveData``
+   and ``onMessage`` (``recordInboundTraffic()``). It also sends reverse
+   JSON-RPC ``ping`` requests (``method: "ping"``, with ``id``) and explicitly
+   handles client-to-server ``ping`` by answering ``{ jsonrpc: "2.0", id,
+   result: null }``. Accordingly, ``AhpConnection`` (``connection.ts``):
+
+   * answers host reverse ``ping`` requests with ``{ jsonrpc: "2.0", id,
+     result: null }`` instead of ``-32601``;
+   * sends a JSON-RPC ``ping`` request (``params: {}``) whenever no outbound
+     frame was sent for ``keepaliveIntervalMs`` (default ``10 000`` ms; ``0``
+     disables in isolated tests);
+   * fails and terminates the transport if no reply/inbound frame arrives within
+     ``keepaliveTimeoutMs`` (default ``15 000`` ms), avoiding Windows
+     named-pipe hangs (38 s until ``write EPIPE``);
+   * clears keepalive timers in ``finish()`` and ``close()``.
+
+   **Stable per-instance ``clientId`` across reconnects (K164):**
+   ``ProtocolServer._clients`` keys clients by ``clientId`` and places a
+   disconnected client into ``grace`` state so reconnects with the same
+   ``clientId`` resume cleanly. ``AhpClient`` (``client.ts``) generates one
+   ``clientId = 'jarvis-core-' + randomUUID()`` per client instance (overridable
+   via ``AhpClientOptions.clientId`` for tests) and reuses it across every
+   reconnect of that window, instead of generating a new UUID inside
+   ``record()``. Two VS Code windows opening the same workspace still receive
+   distinct ``clientId`` values, preserving multi-window isolation.
 
    **Recording (``REQ_COM_AGENTHOST`` AC-2 and AC-3):** After ``initialize``
    the client logs, at level info:
@@ -226,7 +255,20 @@ confirm** are assumptions that no run has checked yet.
    ``activeClientSet`` for each existing session that ``SPEC_COM_BINDING``
    finds for an Actor of the workspace. It repeats the publication after each
    connection to the Agent Host, because the Agent Host removes the tools about
-   33 seconds after the client has disconnected. The model of a session that is
+   33 seconds after the client has disconnected, and after ``actorScanner``
+   scans. Once ``AhpConnection`` keepalive is active (K164,
+   ``SPEC_COM_AHPDISCOVERY``), ``onSessionsChanged`` in ``extension.ts`` MUST
+   trigger ``publishTools()`` only when the relevant session-list fingerprint
+   (session URIs and working directories) changes — not on every unrelated
+   session state update — avoiding unnecessary ``publishTools()`` storms.
+
+   **Mismatched ``clientId`` diagnostics (K164):** When ``chat/toolCallStart``
+   arrives for a Jarvis tool name whose ``contributor.clientId`` differs from
+   the active ``link.clientId``, the message path continues to ignore the
+   foreign call (never executes another client's call) and logs a single
+   rate-limited ``warn`` per ``(chat, toolName, foreignClientId)`` tuple (reset
+   on ``attach()``) noting whether it may belong to a pre-reconnect session or
+   another VS Code window. The model of a session that is
    open in the Agents window saw the tool and called it (User run in the session
    "Research spike W-B", 2026-10-28).
 

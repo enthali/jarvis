@@ -39,6 +39,7 @@ import { ensureActorAgent, setActorAgentLogger } from './engine/actors/actorAgen
 import { createActorHandler } from './engine/actors/actorRuntime';
 import { registerJarvisYamlSchemaContributor } from './engine/core/yamlSchemaContributor';
 import { AhpClient, userDataDirFromGlobalStorage, desktopUserDataDir } from './engine/ahp';
+import { sessionListFingerprint } from './engine/ahp/sessionState';
 import type { ActorChatRequest } from './engine/ahp/messagePath';
 import { createActorMessageTools } from './engine/sessions/actorMessageTools';
 import { createAnnouncer } from './engine/sessions/actorAnnouncements';
@@ -420,11 +421,16 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             } : undefined,
         });
         actorTreeProvider.setAutomations(ahpClient.automations);
+        let lastSessionsFingerprint: string | undefined;
         context.subscriptions.push(
             { dispose: () => ahpClient?.dispose() },
             { dispose: ahpClient.onSessionsChanged(sessions => {
                 activity.update(sessions);
-                void ahpClient?.publishTools();
+                const nextFingerprint = sessionListFingerprint(sessions);
+                if (nextFingerprint !== lastSessionsFingerprint) {
+                    lastSessionsFingerprint = nextFingerprint;
+                    void ahpClient?.publishTools();
+                }
             }) },
             actorScanner.onDidScan(() => { void ahpClient?.publishTools(); }),
         );

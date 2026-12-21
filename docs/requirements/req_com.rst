@@ -27,7 +27,7 @@ Actor Communication Requirements
 
 .. req:: Jarvis AHP Client Records What the Agent Host Offers
    :id: REQ_COM_AGENTHOST
-   :status: verified
+   :status: implemented
    :priority: required
    :implements: US_COM_SEND
    :links: REQ_COM_CLIENT; REQ_COM_LOG
@@ -56,6 +56,13 @@ Actor Communication Requirements
    * AC-6: The client finds and connects to the Agent Host also when VS Code
      runs as a VS Code Server (a remote window, for example in a GitHub
      Codespace). The behaviour on the desktop does not change.
+   * AC-7: The client SHALL keep the AHP transport alive across idle periods
+     longer than the Agent Host's 30 s client-liveness timeout, SHALL answer
+     reverse ``ping`` requests from the host, and SHALL detect dead transports
+     promptly instead of waiting for a later write failure.
+   * AC-8: Across reconnects within the same window, the client SHALL reuse a
+     stable per-instance ``clientId`` (while distinct windows keep distinct
+     identifiers so multi-window isolation is preserved).
 
 .. req:: Jarvis AHP Client Logging
    :id: REQ_COM_LOG

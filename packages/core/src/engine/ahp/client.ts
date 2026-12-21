@@ -35,6 +35,8 @@ export interface AhpClientOptions {
     retryMaxDelayMs?: number;
     connectTimeoutMs?: number;
     requestTimeoutMs?: number;
+    keepaliveIntervalMs?: number;
+    keepaliveTimeoutMs?: number;
     isPidAlive?: (pid: number) => boolean;
     automationsWorkspace?: string;
     automationAckTimeoutMs?: number;
@@ -66,6 +68,7 @@ export class AhpClient {
     private startTimer: NodeJS.Immediate | undefined;
     private readonly path: MessagePath | undefined;
     private readonly sessions = new SessionState();
+    private readonly clientId = `jarvis-core-${randomUUID()}`;
     readonly automations: AhpAutomationsPort;
     private readonly automationAdapter: AhpAutomationsAdapter;
 
@@ -252,6 +255,8 @@ export class AhpClient {
             conn = await AhpConnection.connect(entry, {
                 connectTimeoutMs: this.options.connectTimeoutMs,
                 requestTimeoutMs: this.options.requestTimeoutMs,
+                keepaliveIntervalMs: this.options.keepaliveIntervalMs,
+                keepaliveTimeoutMs: this.options.keepaliveTimeoutMs,
                 onNotification: (method, params) => this.onNotification(method, params),
             });
         } catch (err) {
@@ -278,7 +283,7 @@ export class AhpClient {
     private async record(conn: AhpConnection, entry: AgentHostEntry): Promise<void> {
         this.sessions.begin();
         const offered = [...new Set([entry.protocolVersion, ...FALLBACK_VERSIONS])];
-        const clientId = `jarvis-core-${randomUUID()}`;
+        const clientId = this.clientId;
         const init = await conn.request<InitializeResult>('initialize', {
             channel: ROOT,
             protocolVersions: offered,

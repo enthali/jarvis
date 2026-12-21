@@ -1218,7 +1218,7 @@ describe('SPEC_COM_TOOLS: publication', () => {
         await until(() => lines.some(l => l.includes('tools published to 2 of 2 existing Actor chat(s)')), 'publication summary logged');
     });
 
-    it('publishes again after each connection, with the new client id (the host drops the tools about 33 s after a disconnect)', async () => {
+    it('publishes again after each connection, reusing the stable per-instance client id (ADR-2, K164)', async () => {
         const host = await new RichHost().start();
         host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
         const { client } = await connected(host, { actors: ['Developer'] });
@@ -1228,7 +1228,7 @@ describe('SPEC_COM_TOOLS: publication', () => {
         await until(() => host.clientIds.length === 2 && client.isConnected(), 'reconnected');
         await until(() => host.ofType('session/activeClientSet').length === 2, 'second publication');
         expect(host.ofType('session/activeClientSet')[1].action.activeClient.clientId).toBe(host.clientIds[1]);
-        expect(host.clientIds[1]).not.toBe(host.clientIds[0]);
+        expect(host.clientIds[1]).toBe(host.clientIds[0]);
     });
 
     it('does not let two subscriptions to one channel cancel each other (publication racing with a delivery)', async () => {
