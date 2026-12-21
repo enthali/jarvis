@@ -31,6 +31,10 @@ describe('REQ_ACTOR_MEMORYLEARNING AC-1/AC-2, SPEC_ACTOR_MEMORYLEARNING AC-1: th
         expect(body.trim()).toBe(['# Actor Memory Discipline', '', ...EXISTING, LEARN, CONSOLIDATE].join('\n'));
     });
 
+    it('stays Git-agnostic: the whole file has no git, pull, push or commit word', () => {
+        expect(memory).not.toMatch(/\b(git|pull|push|commit)\b/i);
+    });
+
     it('adds no workflow: neither new rule names a tool, a file, a command, a template or a step list', () => {
         for (const rule of [LEARN, CONSOLIDATE]) {
             expect(rule).not.toMatch(/`|\bstep\b|\btemplate\b|\bchecklist\b|\bjarvis_|\bcommit\b|\bpush\b/i);
