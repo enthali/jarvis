@@ -119,6 +119,12 @@
         }
       ]
     },
+    "viewsWelcome": [
+      {
+        "view": "jarvisTasks",
+        "contents": "No unassigned (personal) tasks found.\nTasks assigned to an Actor appear under that Actor's Tasks folder.\n[Open Task View](command:jarvis.openTasks)"
+      }
+    ],
     "commands": [
       {
         "command": "jarvis.openCalendar",

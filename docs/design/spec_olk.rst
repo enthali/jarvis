@@ -263,9 +263,19 @@ Outlook Design Specifications
      ``DefaultItemType -eq 3`` (``olTaskItem``), using ``accountHandle(StoreID)``
      (reusing ``Handles.ts`` from K140). Inaccessible stores or shared folders
      are skipped with a per-folder ``try/catch`` (never failing discovery).
-   * ``getTasks(query?)`` skips folders excluded by ``query.listKeys`` /
-     ``query.account`` / ``query.list`` at the COM call and populates
-     ``account`` and ``list`` on every returned ``Task``.
+   * ``getTasks(query?)`` ensures ``_storeIdByAccount`` / ``storeHandles`` are
+     populated (calling ``listTaskLists()`` if empty when ``query.account`` or
+     ``query.listKeys`` is given) before sending a filtered request on a cold
+     start, skips folders excluded by ``query.listKeys`` / ``query.account`` /
+     ``query.list`` at the COM call, counts/logs item-read exceptions (returned
+     as a skipped count or logged at ``warn`` instead of an empty
+     ``catch { }``), and populates ``account`` and ``list`` on every returned
+     ``Task``.
+   * **Verified classic Outlook COM boundary (K165):** only MAPI task folders
+     under ``GetDefaultFolder(13)`` of each store in ``$ns.Stores`` are
+     accessible. Cloud-only shared Microsoft To Do lists are not exposed by
+     classic Outlook COM (``$ns.Stores``, root scan, ``olModuleTasks``,
+     ``olModuleToDo``) and require a separate Microsoft Graph provider.
    * ``setTask(task)`` targets the specified ``account``/``list`` folder when
      provided (falling back to the default tasks folder when omitted).
    * ``modifyTask`` and ``deleteTask`` continue resolving by ``EntryID``

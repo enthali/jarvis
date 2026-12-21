@@ -652,7 +652,12 @@ PIM Design Specifications
 
    * The ``refreshFn`` is injected by ``CategoryService`` and calls all
      providers' ``getCategories()`` sequentially, merging results
-   * ``invalidate()`` clears data; next ``get()`` returns ``undefined`` —
+   * ``invalidate()`` clears data and increments ``_generation`` and clears
+     ``_pending`` so an in-flight refresh neither stores stale data nor blocks a
+     new refresh;
+   * ``refresh()`` deduplicates concurrent calls for the same ``_generation``
+     via ``_pending``, clearing ``_pending`` when settled (resolving or
+     rejecting) only if it is still the active promise.
      the caller (``CategoryService.getCategories()``) auto-refreshes on
      cache miss
    * Thread safety is not required — VS Code extension host is single-threaded
@@ -1424,16 +1429,24 @@ PIM Design Specifications
      last edit, and manual save, revert, delete, row switch, or changing the
      setting cancels the pending timer.
    * AC-7: ``Lists`` popover sits leftmost in the single-row Hybrid Filter Bar
-     (no horizontal scrollbar), reads/writes workspace setting
-     ``jarvis.pim.tasks.visible`` (unset = all active, explicit ``[]`` = none),
+     (no horizontal scrollbar), reads workspace setting
+     ``jarvis.pim.tasks.visible`` via ``.inspect('visible')``
+     (``workspaceFolderValue ?? workspaceValue ?? globalValue`` so unset returns
+     ``undefined`` rather than VS Code's synthesized ``[]``), writes via
+     ``setLists`` (keeping optimistic UI badge coherent with the host round-trip
+     when all lists are enabled via ``keys: null`` or disabled via ``[]``),
      shows default lists first (``Default``, account suffix only when multiple
-     accounts exist) and custom/shared lists alphabetically below.
+     accounts exist) and custom/shared lists alphabetically below. Changing
+     ``jarvis.pim.tasks.visible`` triggers a single refresh via
+     ``taskService.invalidate()`` without a redundant second fetch in
+     ``onDidChangeConfiguration``.
    * AC-8: ``ACTORS`` view header shows ``$(checklist)`` bound to
      ``jarvis.openTasks`` (group ``navigation@4``); ``TASKS`` sidebar view
      ``jarvisTasks`` (``when: "jarvis.pim.hasTaskProviders"``) lists only
      unassigned tasks (``!task.scope``, no fake ``"Unassigned"`` Actor), opens
-     the focused Task View on click, and enables K154's ``jarvis.refreshTasks``
-     title-bar icon.
+     the focused Task View on click, enables K154's ``jarvis.refreshTasks``
+     title-bar icon, and contributes a ``viewsWelcome`` empty-state hint in
+     ``packages/pim/package.json``.
 
 
 .. spec:: jarvis_pim_task Tool

@@ -28,7 +28,9 @@ export function readAutoSaveDelaySeconds(): number {
 }
 
 export function readVisibleTaskListsConfig(): readonly string[] | undefined {
-    const raw = vscode.workspace.getConfiguration('jarvis.pim.tasks').get<unknown>('visible');
+    const cfg = vscode.workspace.getConfiguration('jarvis.pim.tasks');
+    const inspected = typeof cfg.inspect === 'function' ? cfg.inspect<unknown>('visible') : undefined;
+    const raw = inspected?.workspaceFolderValue ?? inspected?.workspaceValue ?? inspected?.globalValue;
     if (raw === undefined) { return undefined; }
     if (!Array.isArray(raw)) { return undefined; }
     return raw.filter((v): v is string => typeof v === 'string');
@@ -360,10 +362,8 @@ export function registerTaskView(
                 post({ type: 'config', autoSaveDelaySeconds: readAutoSaveDelaySeconds() });
             }
             if (event.affectsConfiguration(TASKS_VISIBLE_SETTING)) {
+                // invalidate() emits onDidUpdate, which triggers pushTasks once when visible
                 taskService.invalidate();
-                if (panel.visible) {
-                    void pushTasks(taskService, post, deps);
-                }
             }
         });
         panel.onDidDispose(() => {

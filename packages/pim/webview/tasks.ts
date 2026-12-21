@@ -1074,6 +1074,7 @@ window.addEventListener('message', event => {
         knownActors = msg.actors;
         if (Array.isArray(msg.lists)) {
             knownLists = msg.lists;
+            if (openPopover === 'lists') { renderListsPopover(); }
         }
         providerCount = msg.providers;
         if (!draftIsNew) {

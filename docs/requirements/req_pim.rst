@@ -197,6 +197,11 @@ PIM Requirements
      configured scan interval
    * AC-5: The cache SHALL be generic (``DomainCache<T>``) so it can be reused
      for future PIM domains (Tasks, Calendar, Contacts)
+   * AC-6: Concurrent ``refresh()`` calls while a refresh of the same
+     generation is already in flight SHALL share that single promise instead of
+     triggering duplicate backend calls; if ``invalidate()`` runs before the
+     in-flight promise settles, its result SHALL NOT be stored and a new
+     ``refresh()`` SHALL start a fresh call.
 
 
 .. req:: Category Service
@@ -450,16 +455,21 @@ PIM Requirements
      seconds after the last change without requiring a window reload.
    * AC-9: The Task View Hybrid Filter Bar SHALL offer a ``Lists`` multi-select
      popover (leftmost, single row, no horizontal scrollbar) reading and writing
-     workspace setting ``jarvis.pim.tasks.visible`` (default lists first,
-     custom/shared alphabetically below; unset = all active, explicit ``[]`` =
-     none).
+     workspace setting ``jarvis.pim.tasks.visible`` via ``.inspect('visible')``
+     (explicit ``workspaceFolderValue ?? workspaceValue ?? globalValue``, never
+     ``.get()`` which synthesizes ``[]`` for an unset array setting; default
+     lists first, custom/shared alphabetically below; unset = all active,
+     explicit ``[]`` = none). Checking the last remaining list so all lists are
+     active SHALL clear the setting (``keys: null`` -> unset) without wiping UI
+     selection.
    * AC-10: Unassigned (personal, no ``scope``) tasks SHALL have two direct
      entrypoints with no fake ``"Unassigned"`` Actor: (a) a ``$(checklist)``
      button in the ``ACTORS`` view header opening ``Jarvis: Open Tasks``; and
      (b) a ``TASKS`` sidebar view (``jarvisTasks``, visible while at least one
      task provider is registered) listing personal/unassigned tasks (click opens
      the Task View focused on that task) with a working ``jarvis.refreshTasks``
-     title-bar icon.
+     title-bar icon and a ``viewsWelcome`` empty-state hint clarifying that the
+     sidebar shows unassigned (personal, no-scope) tasks.
 
 
 .. req:: Task Management Tool (LM/MCP)

@@ -9,6 +9,10 @@ read-only calendar access (`calendars`, `list` with recurring-series expansion
 and `* <Actor>` category `scope`, `get`, `reveal`; never writes or sends)
 for `#jarvis_pim_calendar`.
 
+Tasks come from the task lists of classic Outlook (including custom and shared
+folders). Shared Microsoft To Do lists that exist only in the cloud are not
+visible to classic Outlook COM and are therefore not offered.
+
 Requires the `enthali.jarvis-pim` extension. Enable the providers with
 `jarvis.outlook.enabled` (mail and calendar need no separate setting);
 categories and tasks have independent toggles, and changes take effect

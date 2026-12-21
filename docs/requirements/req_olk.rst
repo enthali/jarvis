@@ -207,8 +207,12 @@ Outlook Requirements
    * AC-7: ``listTaskLists`` SHALL discover each store's default tasks folder
      (``@Default``) and accessible custom/shared task folders (``DefaultItemType
      == 3``), skipping inaccessible folders without failing the whole call;
-     ``getTasks`` SHALL read only requested/allowed folders when filtered, and
-     ``setTask`` SHALL create in the targeted folder when specified.
+     ``getTasks`` SHALL ensure store handles are populated before filtering on
+     a cold start (no prior ``listTaskLists`` call required), read only
+     requested/allowed folders when filtered, count and log skipped item-read
+     exceptions instead of swallowing them silently, and ``setTask`` SHALL
+     create in the targeted folder when specified. Cloud-only shared Microsoft
+     To Do lists are outside classic Outlook COM and are not exposed here.
 
 
 .. req:: Tasks Feature Sub-Toggle

@@ -134,6 +134,7 @@ $filterList = if ($in -and $in.list) { [string]$in.list } else { '' }
 $storeMap = if ($in -and $in.storeHandles) { $in.storeHandles } else { $null }
 $allowed = if ($in -and $null -ne $in.allowedPairs) { @($in.allowedPairs) } else { $null }
 $result = New-Object System.Collections.ArrayList
+$skipped = 0
 foreach ($s in $ns.Stores) {
     $storeId = ''
     try { $storeId = [string]$s.StoreID } catch { continue }
@@ -148,7 +149,7 @@ foreach ($s in $ns.Stores) {
             if ($allowed -notcontains $pair) { continue }
         }
         $items = $null
-        try { $items = $tf.folder.Items } catch { continue }
+        try { $items = $tf.folder.Items } catch { $skipped++; continue }
         foreach ($t in $items) {
             try {
                 $due = if ($t.DueDate -and $t.DueDate.Year -ne 4501) {
@@ -170,11 +171,13 @@ foreach ($s in $ns.Stores) {
                     StoreId       = $storeId
                     List          = $listName
                 })
-            } catch { }
+            } catch {
+                $skipped++
+            }
         }
     }
 }
-ConvertTo-Json -InputObject @($result) -Compress`;
+ConvertTo-Json -InputObject ([pscustomobject]@{ items = @($result); skipped = $skipped }) -Compress`;
 
 export const SET_TASK_SCRIPT = `${TASK_FOLDERS_HELPERS}${PATCH_TASK_HELPERS}
 $ns = $ol.GetNamespace('MAPI')
@@ -274,6 +277,9 @@ export class OutlookTaskProvider implements TaskFacet {
         if (process.platform !== 'win32') {
             return [];
         }
+        if ((query?.account || query?.listKeys) && this._storeIdByAccount.size === 0) {
+            await this.listTaskLists();
+        }
         const input: Record<string, unknown> = {};
         if (query?.account) { input.account = query.account; }
         if (query?.list) { input.list = query.list; }
@@ -297,12 +303,23 @@ export class OutlookTaskProvider implements TaskFacet {
         // strip U+0000–U+001F except tab (\x09), LF (\x0A), CR (\x0D)
         const sanitized = trimmed.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, ' ');
         const raw = JSON.parse(sanitized);
+        const isEnvelope = raw !== null && typeof raw === 'object' && !Array.isArray(raw) && Array.isArray((raw as { items?: unknown }).items);
+        const skipped = isEnvelope ? Number((raw as { skipped?: unknown }).skipped ?? 0) : 0;
+        if (skipped > 0) {
+            this._log.warn(`[Outlook] getTasks: skipped ${skipped} unreadable task/folder item(s)`);
+        }
+        const sourceItems = isEnvelope ? (raw as { items: unknown[] }).items : (Array.isArray(raw) ? raw : [raw]);
         const items: Array<{
             Id: unknown; Subject: unknown; DueDate: unknown;
             Status: unknown; Priority: unknown; IsComplete: unknown;
             CompletedDate: unknown; Categories: unknown; Body: unknown;
             StoreId?: unknown; List?: unknown;
-        }> = Array.isArray(raw) ? raw : [raw];
+        }> = sourceItems as Array<{
+            Id: unknown; Subject: unknown; DueDate: unknown;
+            Status: unknown; Priority: unknown; IsComplete: unknown;
+            CompletedDate: unknown; Categories: unknown; Body: unknown;
+            StoreId?: unknown; List?: unknown;
+        }>;
 
         const tasks = items.map(item => {
             const categories = splitCategories(item.Categories);

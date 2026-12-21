@@ -4,12 +4,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
+import * as vscode from 'vscode';
 import type { ITaskProvider, Task } from '../../packages/pim/src/ITaskProvider';
+import { DomainCache } from '../../packages/pim/src/DomainCache';
 import {
     isTaskListVisible, parseVisibleTaskListKey, TaskService,
 } from '../../packages/pim/src/TaskService';
 import { TaskTreeProvider } from '../../packages/pim/src/TaskTreeProvider';
-import { handleTaskMessage, type TaskHostMessage } from '../../packages/pim/src/TaskViewProvider';
+import {
+    handleTaskMessage, readVisibleTaskListsConfig, type TaskHostMessage,
+} from '../../packages/pim/src/TaskViewProvider';
 
 const root = path.resolve(__dirname, '../..');
 
@@ -136,6 +140,62 @@ describe('K157: task list allowlist (unset = all active, explicit [] = none)', (
         expect(tool.inputSchema.properties.action.enum).toEqual(['get', 'set', 'modify', 'delete', 'open', 'lists', 'setVisible']);
         expect(tool.modelDescription.length).toBeLessThanOrEqual(400);
         expect(tool.modelDescription.startsWith('jarvis_pim:')).toBe(true);
+        expect(pim.contributes.viewsWelcome).toContainEqual(
+            expect.objectContaining({ view: 'jarvisTasks' }),
+        );
+    });
+
+    it('K165: readVisibleTaskListsConfig uses inspect() so unset returns undefined and explicit [] is preserved', () => {
+        let inspected: { globalValue?: unknown; workspaceValue?: unknown; workspaceFolderValue?: unknown } = {};
+        const spy = vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({
+            get: () => [],
+            inspect: () => inspected,
+        } as unknown as vscode.WorkspaceConfiguration);
+        try {
+            inspected = {};
+            expect(readVisibleTaskListsConfig()).toBeUndefined();
+
+            inspected = { globalValue: [] };
+            expect(readVisibleTaskListsConfig()).toEqual([]);
+
+            inspected = { globalValue: ['p:a:G'], workspaceValue: ['p:a:W'] };
+            expect(readVisibleTaskListsConfig()).toEqual(['p:a:W']);
+
+            inspected = { globalValue: ['p:a:G'], workspaceValue: ['p:a:W'], workspaceFolderValue: [] };
+            expect(readVisibleTaskListsConfig()).toEqual([]);
+        } finally {
+            spy.mockRestore();
+        }
+    });
+
+    it('K165: DomainCache.refresh() deduplicates concurrent calls while preserving invalidate() generation semantics', async () => {
+        let calls = 0;
+        let resolveFirst!: (v: string[]) => void;
+        let resolveSecond!: (v: string[]) => void;
+        const cache = new DomainCache<string[]>(() => {
+            calls++;
+            return new Promise<string[]>(resolve => {
+                if (calls === 1) { resolveFirst = resolve; }
+                else { resolveSecond = resolve; }
+            });
+        });
+
+        const p1 = cache.refresh();
+        const p2 = cache.refresh();
+        expect(calls).toBe(1);
+        expect(p1).toBe(p2);
+
+        cache.invalidate();
+        const p3 = cache.refresh();
+        expect(calls).toBe(2);
+
+        resolveFirst(['stale']);
+        await p1;
+        expect(cache.get()).toBeUndefined();
+
+        resolveSecond(['fresh']);
+        expect(await p3).toEqual(['fresh']);
+        expect(cache.get()).toEqual(['fresh']);
     });
 });
 
@@ -185,6 +245,52 @@ describe('SPEC_OLK_TASKPROVIDER (K157): OutlookTaskProvider listTaskLists and ta
 
             await provider.setTask({ subject: 'Note', account: lists[1].account, list: 'Ideas' });
             expect(calls[1]).toMatchObject({ storeId: 'STORE-1', list: 'Ideas' });
+        } finally {
+            worker.dispose();
+        }
+    });
+
+    it.skipIf(process.platform !== 'win32')('K165: cold-start filtered getTasks populates storeHandles first and logs skipped items', async () => {
+        const cp = await import('child_process');
+        const execFile = vi.mocked(cp.execFile);
+        execFile.mockReset();
+
+        const scriptsSeen: string[] = [];
+        const inputsSeen: Record<string, unknown>[] = [];
+        execFile.mockImplementation((file, args, options, cb) => {
+            if (file === 'tasklist') {
+                (cb as (err: unknown, out?: string) => void)(null, '"OUTLOOK.EXE","1234"');
+                return {} as never;
+            }
+            const script = String((args as string[])[2] ?? '');
+            const input = JSON.parse(String((options as { env?: Record<string, string> })?.env?.JARVIS_PIM_INPUT ?? '{}'));
+            scriptsSeen.push(script);
+            inputsSeen.push(input);
+            if (scriptsSeen.length === 1) {
+                (cb as (err: unknown, out?: string) => void)(null, JSON.stringify([
+                    { storeId: 'STORE-COLD', list: '@Default', isDefault: true },
+                ]));
+            } else {
+                (cb as (err: unknown, out?: string) => void)(null, JSON.stringify({
+                    items: [{ Id: 't1', Subject: 'Cold', DueDate: null, Status: 0, Priority: 1, IsComplete: false, CompletedDate: null, Categories: '', Body: '', StoreId: 'STORE-COLD', List: '@Default' }],
+                    skipped: 2,
+                }));
+            }
+            return {} as never;
+        });
+
+        const { ComWorker } = await import('../../packages/pim-outlook-com/src/ComRunner');
+        const { LIST_TASK_LISTS_SCRIPT, GET_TASKS_SCRIPT, OutlookTaskProvider } = await import('../../packages/pim-outlook-com/src/OutlookTaskProvider');
+        const warn = vi.fn();
+        const worker = new ComWorker({ warn });
+        const provider = new OutlookTaskProvider({ warn, info: vi.fn() }, worker);
+        try {
+            const tasks = await provider.getTasks({ listKeys: ['outlook:adeadbeef:@Default'] });
+            expect(scriptsSeen[0]).toBe(LIST_TASK_LISTS_SCRIPT);
+            expect(scriptsSeen[1]).toBe(GET_TASKS_SCRIPT);
+            expect(inputsSeen[1].storeHandles).toBeDefined();
+            expect(tasks).toHaveLength(1);
+            expect(warn).toHaveBeenCalledWith(expect.stringContaining('skipped 2'));
         } finally {
             worker.dispose();
         }
