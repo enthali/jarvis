@@ -1,6 +1,6 @@
 # Change Contract: kanban-workspace-enable-toggle
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
@@ -28,8 +28,8 @@
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew2 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew2 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -48,7 +48,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ 32bd1aa8 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 3602c908 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ b736219b |
 
 ## Records
 
@@ -104,6 +104,7 @@ Impact query (fresh build, `get_need_links.py --flat --no-build`, both direction
 | Quality | Strict Sphinx HTML/per-ID build passed. All 59 distinct IDs returned by the recorded Impact query have dispositions. Same-document MECE and both-directions, depth-1 Trace covered the 75 recorded Needs (302 distinct examined objects); no structural findings or unresolved edges. Six Needs had no same-document peer and the export contains no structured coverage data. Reviewed the toggle boundary: Kanban gates registration and passes `enabled` to Core, which still owns per-asset cleanup; board data and tool behavior when enabled are unchanged. | pass — architecture scope | 558dd380 |
 | Quality | `npx vitest run src/tests/kanban-enable-acceptance.test.ts src/tests/kanban-enable-toggle.test.ts src/tests/worktree-asset-provisioning-journey.test.ts --testTimeout=15000` passed (40 tests in 3 files). Runtime code, manifests and tests are unchanged since the full suite at `3602c908`; the amended sandbox guest script parses with no PowerShell errors. Installed VS Code 1.150.0 source passes the tool contribution's `when` through to the tool lists feeding Configure Tools; the Core disposable removes both the VS Code handler and the Core registry entry. | pass (partial host evidence — no live picker, custom-editor walkthrough, or check at VS Code 1.144) | 558dd380 |
 | Quality | `npm run lint` and `python scripts/check_contract_needs.py --contract docs/changes/kanban-workspace-enable-toggle.md --base 0b24c92b` passed. No implementation or test changes since the lint run. | pass | 873e4244 |
+| Project Manager | `check_contract_needs.py` (exit 0 with `User Validation: n/a`), squash-merge `feature/kanban-workspace-enable-toggle` into `development` (`b736219b`), `contract_stats.py` (`.syspilot/stats/kanban-workspace-enable-toggle-stat.md`), push `origin/development`, detach `Crew2` onto `development`, release locks | Pass (`USER REVIEW REQUIRED`: `autoProvision` dropped, not aliased) | b736219b |
 
 ### Findings & Final Approval
 
