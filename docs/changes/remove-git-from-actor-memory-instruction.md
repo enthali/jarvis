@@ -1,9 +1,9 @@
 # Change Contract: remove-git-from-actor-memory-instruction
 
-**Status:** open<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-21<br>
 **Assigned crew:** Crew2<br>
@@ -21,6 +21,7 @@
 | 2026-12-21T16:37Z | Technical Writer | Admin | User Documentation recorded `n/a` (test-only regression pin @ 705b1f74; `core.md`, `getting-started.md`, and `README.md` already state that the four bundled Core instruction files including `jarvis-actor.memory.instructions.md` are Git-agnostic with no Git commit/push rules, `packages/core/README.md` has no stale Git wording, and `DOC_CORE` / `DOC_GETTING_STARTED` `:includes:` remain accurate). Routing to Admin because `Infrastructure Impact` is still open before Quality review. |
 | 2026-12-21T16:50Z | Admin | Quality | Infrastructure Impact done @ 15ca7d2f: `none` (empty infra diff; lint, compile, 6 suites, strict Sphinx, needs check pass). Stale line 6 of `actor-context-sync.instructions.md` confirmed but not edited (User-waiver process document; PM/User decision open, fix proposed in the table). Review. |
 | 2026-12-21T16:42Z | Quality | Project Manager | Technical review passed for the test-only change. The bundled guidance is unchanged and already Git-agnostic. USER REVIEW REQUIRED: the source of the reported Git instruction is unverified; the separate project instruction cleanup remains out of scope. |
+| 2026-12-21T16:45Z | Project Manager | — | Closed: squash `ba846c46` on `development` (includes User-approved `fold_into_k147` removal of the stale `Never push unless instructed.` override clause in `.github/instructions/actor-context-sync.instructions.md`), statistics recorded, pushed to `origin/development`. |
 
 ## Resources
 
@@ -46,7 +47,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | n/a (test-only regression pin; `core.md`, `getting-started.md`, `README.md`, and `DOC_CORE`/`DOC_GETTING_STARTED` already document the bundled memory instructions as Git-agnostic) |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 705b1f74 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ ba846c46 |
 
 ## Records
 
