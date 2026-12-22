@@ -95,14 +95,14 @@ describe('K70: the Outlook setting is jarvis.outlook.enabled everywhere it is sp
     });
 });
 
-describe('K56: the agent file child of an Actor shows the bare file name', () => {
+describe('K56/K170: the Actor tree has no Agent file child and no "Agent File:" label', () => {
     it('no specification, story or journey names an "Agent File:" label', () => {
         expect(sources.filter(s => s.text.includes('Agent File:')).map(s => s.rel)).toEqual([]);
     });
 
-    it('the tree provider labels the child with the basename, as SPEC_ACTOR_FILES says', () => {
+    it('the tree provider lists no agent file child, as SPEC_ACTOR_FILES says', () => {
         const src = read('packages/core/src/engine/actors/actorTreeProvider.ts');
-        expect(src).toMatch(/const label = agentFile\.split\(\/\[\\\\\/\]\/\)\.pop\(\)/);
+        expect(src).not.toContain('agentFile');
         expect(src).not.toContain('Agent File:');
     });
 });

@@ -371,32 +371,27 @@ Actor User Stories
    :links: US_ACTOR_TREE; US_ACTOR_ACTORS
 
    **As a** Jarvis User,
-   **I want** each Actor node in the ACTORS tree to expand into an "Agent"
-   category (when the Actor's own agent is found by the Actor name) and a "Context" category showing every
-   file actually present in the Actor's own folder, recursively,
+   **I want** each Actor node in the ACTORS tree to expand into a "Context"
+   category showing every file actually present in the Actor's own folder,
+   recursively,
    **so that** I can browse and open any file that belongs to that Actor
    directly from the tree, without leaving it, and without the list being
    artificially limited to a fixed set of "known" files.
 
    **Acceptance Criteria:**
 
-   * AC-1: Every Actor node is expandable and shows its category child nodes,
-     each independently collapsible:
+   * AC-1: Every Actor node is expandable and shows its "Context" category
+     child node, independently collapsible. The tree has no "Agent" node: the
+     Actor's agent file is not listed under the Actor.
 
-     a. **"Agent"** — shown only when the Actor's own agent is found by
-        the Actor name
-        (``US_ACTOR_ACTORS`` AC-6). Contains exactly one synthetic
-        child, labelled with the bare file name (``<filename>``), pointing at that
-        ``.github/agents/<file>.agent.md``.
-     b. **"Context"** — always shown (every Actor has at least its own
+     a. **"Context"** — always shown (every Actor has at least its own
         ``actor.yaml``). Contains a live, recursive listing of every file and
         subfolder actually present in the Actor's own folder, sorted
         alphabetically (files and folders interleaved in one alphabetical
         order, not folders-first), including hidden (dot-prefixed) entries.
         Subfolders are themselves expandable and recurse the same way.
 
-   * AC-2: ``.md`` files (in either category, including ``context.md`` and
-     the Agent category's ``*.agent.md`` synthetic node) open as rendered
+   * AC-2: ``.md`` files (including ``context.md``) open as rendered
      **Markdown Preview**, not the raw text editor.
    * AC-3: Non-``.md`` files open in VS Code's standard **preview mode**
      (single click reuses the same preview tab; double-click, or editing,
@@ -428,36 +423,36 @@ Actor User Stories
 
    **As a** Jarvis User,
    **I want** each Actor in the ACTORS tree to list the files it recently
-   touched, grouped by day directly beside its Context node,
+   touched, grouped by day in its own nodes,
    **so that** I can review what an Actor worked on — for example after an
    unattended run — and open those files directly without searching for them.
 
    **Acceptance Criteria:**
 
-   * AC-1: Expanding an Actor shows its Context node followed directly by a
-     Touched node (with its own icon and file count, containing all touched
-     files in the window) and per-day date nodes for calendar days with touched
-     files (newest day first, today expanded, earlier days collapsed, with a
-     calendar icon and file count); when more than five days have touched
-     files, only the five most recent days appear directly under the Actor and
-     all earlier days are grouped under a single collapsed Older node showing
-     the count of older days (when five or fewer days exist, no Older node
-     appears). Each view can be toggled independently.
-   * AC-2: Only files that still exist and were touched within the configured
-     day window appear; missing files and files outside the window are
-     omitted, and qualifying history remains available after a VS Code
-     restart.
+   * AC-1: Expanding an Actor shows, after its other child nodes, at most two
+     recent-file nodes, both collapsed and with a calendar icon:
+     today's date node (shown only when files were touched today, with a
+     "Today" marker and the file count) and an Older node (shown only when
+     earlier days have touched files, with the count of those days). Older
+     holds every earlier day with touched files, newest first, each collapsed
+     with a calendar icon and file count. There is no flat Touched node, and
+     no setting switches the nodes off or limits the number of days.
+   * AC-2: Only files that still exist appear; missing files are omitted,
+     every earlier day in the Actor's chat history is reachable under Older
+     (today is shown in its own node, never under Older), days dated after
+     today (for example from a clock change) are not shown, and qualifying
+     history remains available after a VS Code restart.
    * AC-3: Hovering over a recent file shows the time and kind (view, edit, or
      create) of each recorded touch.
    * AC-4: Clicking a recent file opens it with VS Code's standard file
      handling so file icons, Git decorations, and custom editors apply;
      right-clicking offers Open With, Reveal in Explorer, and Reveal in File
      Explorer.
-   * AC-5: Under both the Touched node and each date node, files inside the
-     Actor's working folder are organized into a relative folder tree with
-     compact single-child folder paths, files outside the working folder are
-     grouped under an External node, and files inside the Actor's own context
-     folder can optionally be hidden (since they are available under Context).
+   * AC-5: Under today's node and each earlier day, files inside the Actor's
+     working folder are organized into a relative folder tree with compact
+     single-child folder paths, files outside the working folder are grouped
+     under an External node, and files inside the Actor's own context folder
+     are shown like any other file.
    * AC-6: While an active Actor node is expanded, newly completed file
      actions update its recent files live.
    * AC-7: Only structured file actions are listed; files changed solely

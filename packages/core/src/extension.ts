@@ -257,10 +257,6 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         {
             readActorChatHistory: async (name, folder) => ahpClient?.readActorChatHistory(name, folder),
             workingFolder: workingFolderOf,
-            days: () => vscode.workspace.getConfiguration('jarvis.actors').get<number>('recentFilesDays', 7),
-            showTouched: () => vscode.workspace.getConfiguration('jarvis.actors').get<boolean>('recentFilesShowTouched', true),
-            showByDate: () => vscode.workspace.getConfiguration('jarvis.actors').get<boolean>('recentFilesShowByDate', true),
-            hideContext: () => vscode.workspace.getConfiguration('jarvis.actors').get<boolean>('recentFilesHideContext', true),
             now: () => Date.now(),
         },
         {

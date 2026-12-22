@@ -46,11 +46,11 @@ By default, Actors in the ACTORS view are sorted alphabetically (root Actors fir
 
 ### Actor Context and recent files
 
-Expanding an Actor in the ACTORS view shows its `Agent` node (when its agent file exists), its `Context` node (renamed from `Files`, listing the Actor's context folder), and—when enabled—a `Touched` node (collapsed by default) plus up to 5 of the most recent active per-day `YYYY-MM-DD` nodes directly under the Actor (today expanded, older days collapsed). When more than 5 active days exist within `jarvis.actors.recentFilesDays`, all earlier days are grouped newest-first inside a single collapsed `Older` node showing the count of older days; 5 or fewer active days show no `Older` node.
+Expanding an Actor in the ACTORS view shows its `Context` node (renamed from `Files`, listing the Actor's context folder) and at most two recent-file nodes, both collapsed by default with a calendar icon: today's local date node (`YYYY-MM-DD`, description `Today · <n> file(s)`, shown only when today has at least one touched file) and an `Older` node (description `<n> day(s)`, shown only when earlier days exist, expanding to every earlier active local day newest-first as collapsed `YYYY-MM-DD` nodes with no day cap).
 
 - **History source.** Recent files are read lazily when you expand a node from the Actor's Agent Host session history (surviving VS Code restarts without hooks or a separate cache) and update live while open.
-- **Filtering and layout.** Only files that still exist on disk within the last `jarvis.actors.recentFilesDays` local calendar days (default `7`) appear. Files are grouped in a compact relative folder tree from the Actor's working folder, with an `External` group for files outside it; by default (`jarvis.actors.recentFilesHideContext: true`), files inside the Actor's own context folder are omitted because they already live under `Context`. Toggle `Touched` and the per-day nodes independently with `jarvis.actors.recentFilesShowTouched` and `jarvis.actors.recentFilesShowByDate`.
-- **Actions and tooltips.** Hovering a file shows a tooltip with the time and kind of each action (`view`, `edit`, `create`). Clicking opens the file with VS Code's standard editor handling, and right-clicking offers **Open With...**, **Reveal in Explorer**, and **Reveal in File Explorer**.
+- **Filtering and layout.** All touched files that still exist on disk appear, including files inside the Actor's own context folder (one entry per file per day, with no configuration settings needed). Files are grouped in a compact relative folder tree from the Actor's working folder, with an `External` group for files outside it.
+- **Actions and tooltips.** Hovering a file shows a tooltip with the time and kind of each action (`view`, `edit`, `create`) on that day. Clicking opens the file with VS Code's standard editor handling, and right-clicking offers **Open With...**, **Reveal in Explorer**, and **Reveal in File Explorer**.
 - **Known limit.** Only structured file tools (`view`, `edit`, `create`) are recorded; files changed only through shell commands do not appear.
 
 ### Actor-Skills
@@ -149,13 +149,13 @@ In the Windows Sandbox on 2026-11-03, the User observed that Actor chats, messag
 - Message Flow (**Jarvis: Open Message Flow** and **Jarvis: Open Message Log**) can be opened in the Agents window via the Command Palette, restores per session when previously opened, and refreshes on workspace-folder changes while open (see the [Message Flow guide](flow.md)).
 - Jarvis features offered through the status bar or a tree do not work there: ACTORS activity/mail markers, the PIM mail notification in the tree, and Recorder, which has no UI that can be triggered there. A solution is on the roadmap; there is no plan yet. These editor-window features are not removed from Jarvis.
 - Project-owned prompts, skills and agents must use the changed message-tool inputs above; remove `senderSession` and `destination` from send and receive calls.
-- Recently Touched Files (the hook-based category) was removed in 0.32.0 and replaced by Agent Host-backed `Touched` and per-day recent-file nodes under each Actor. Old `.jarvis/state/touched-files/` data and any old `chat.hookFilesLocations` entry in `.vscode/settings.json` remain on disk.
+- Recently Touched Files (the hook-based category) was removed in 0.32.0 and replaced by Agent Host-backed today and `Older` recent-file nodes under each Actor. Old `.jarvis/state/touched-files/` data and any old `chat.hookFilesLocations` entry in `.vscode/settings.json` remain on disk.
 - The MCP server stays off unless `jarvis.mcp.enabled` is explicitly `true`, including after an upgrade without a stored setting.
 - The manual Agent Host scenarios and upgrade cleanup of a project still containing old hook files were not run in the validation of 0.32.0, and no later run is recorded. The observed Sandbox results do not turn those procedures into test passes.
 
 ## Upgrading from a hook-based version
 
-Jarvis no longer installs or listens for agent hooks and does not require an external `node` command for Actor tool calls. The hook-based **Recently Touched Files** category, its diff/remove/cleanup actions and its time-window setting were removed in 0.32.0; recent-file browsing now comes from Agent Host session history under each Actor's `Touched` and per-day nodes (see "Actor Context and recent files" above). Actor activity still comes from the Agent Host; recording and mail indicators in the editor window are unchanged.
+Jarvis no longer installs or listens for agent hooks and does not require an external `node` command for Actor tool calls. The hook-based **Recently Touched Files** category, its diff/remove/cleanup actions and its time-window setting were removed in 0.32.0; recent-file browsing now comes from Agent Host session history under each Actor's today (`YYYY-MM-DD`) and `Older` nodes (see "Actor Context and recent files" above). Actor activity still comes from the Agent Host; recording and mail indicators in the editor window are unchanged.
 
 On activation, Jarvis removes only these files from `.github/hooks/` in the first workspace folder, if present:
 
@@ -183,10 +183,6 @@ Automatic cleanup needs no setting, but covers only the first workspace folder a
 |---------|---------|-------------|
 | `jarvis.actors.folder` | `.jarvis/actors` | Workspace-relative or absolute folder containing new actor folders. |
 | `jarvis.actors.openSessionOnCreate` | `true` | Open the new actor's chat right after creating it. Turn off to keep your current chat in focus, for example when creating several actors in a row. |
-| `jarvis.actors.recentFilesDays` | `7` | Number of local calendar days included in recent Actor file history (minimum `1`). |
-| `jarvis.actors.recentFilesShowTouched` | `true` | Show all recent files touched by an Actor under **Touched**. |
-| `jarvis.actors.recentFilesShowByDate` | `true` | Show recent Actor files grouped by local calendar day. |
-| `jarvis.actors.recentFilesHideContext` | `true` | Hide files from the Actor's own context folder in recent file nodes. |
 | `jarvis.actors.autoApprove` | `false` | When on, Jarvis sets Allow All (`autoApprove`) on the chat sessions of your Actors when it creates them and, once per connection, when it opens them or delivers a message, so they run tool calls without asking you. Off changes nothing, and switching it off does not undo sessions that already have it. |
 | `jarvis.actors.sandboxOff` | `false` | When on, Jarvis turns the sandbox off (`sandboxEnabled: off`) for the chat sessions of your Actors in the same way. Off changes nothing, and switching it off does not undo sessions that already have it. |
 | `jarvis.actor.provision.kernel` | `true` | Provision `jarvis-actor.kernel.instructions.md` (Actor Kernel behavioral rules). Unchecking removes any Jarvis-managed copy. |

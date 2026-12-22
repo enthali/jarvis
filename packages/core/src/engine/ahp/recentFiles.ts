@@ -105,40 +105,20 @@ function dayKey(timestampMs: number): string {
     return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
 }
 
-function startOfToday(nowMs: number): number {
-    const now = new Date(nowMs);
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-}
-
-function visibleTouches(
-    touches: readonly RecentFileTouch[],
-    options: { nowMs: number; days: number; existingPaths: ReadonlySet<string>; hideFolder?: string; platform?: NodeJS.Platform },
-): RecentFileTouch[] {
-    const platform = options.platform ?? process.platform;
-    const today = startOfToday(options.nowMs);
-    const earliest = new Date(today);
-    earliest.setDate(earliest.getDate() - Math.max(1, Math.floor(options.days)) + 1);
-    const existing = new Set([...options.existingPaths].map(file => pathKey(file, platform)));
-    const hidden = options.hideFolder ? pathKey(options.hideFolder, platform) : undefined;
-    return touches.filter(touch => {
-        const key = pathKey(touch.filePath, platform);
-        return touch.timestampMs >= earliest.getTime()
-            && key && existing.has(key)
-            && (!hidden || (key !== hidden && !key.startsWith(`${hidden}${path.sep}`)));
-    });
-}
-
 export function groupRecentFilesByDay(
     touches: readonly RecentFileTouch[],
-    options: { nowMs: number; days: number; existingPaths: ReadonlySet<string>; hideFolder?: string; platform?: NodeJS.Platform },
+    options: { nowMs: number; existingPaths: ReadonlySet<string>; platform?: NodeJS.Platform },
 ): RecentDayGroup[] {
     const platform = options.platform ?? process.platform;
     const todayKey = dayKey(options.nowMs);
+    const existing = new Set([...options.existingPaths].map(file => pathKey(file, platform)));
     const groups = new Map<string, Map<string, RecentFileEntry>>();
-    for (const touch of visibleTouches(touches, options)) {
-        const day = dayKey(touch.timestampMs);
-        const files = groups.get(day) ?? new Map<string, RecentFileEntry>();
+    for (const touch of touches) {
         const key = pathKey(touch.filePath, platform);
+        if (!key || !existing.has(key)) { continue; }
+        const day = dayKey(touch.timestampMs);
+        if (day > todayKey) { continue; }
+        const files = groups.get(day) ?? new Map<string, RecentFileEntry>();
         const entry = files.get(key) ?? { filePath: touch.filePath, touches: [] };
         entry.touches.push({ timestampMs: touch.timestampMs, kind: touch.kind });
         files.set(key, entry);
@@ -151,23 +131,6 @@ export function groupRecentFilesByDay(
             .map(file => ({ ...file, touches: [...file.touches].sort((a, b) => a.timestampMs - b.timestampMs) }))
             .sort((a, b) => a.filePath.localeCompare(b.filePath, undefined, { sensitivity: 'base' })),
     }));
-}
-
-export function groupRecentFilesFlat(
-    touches: readonly RecentFileTouch[],
-    options: { nowMs: number; days: number; existingPaths: ReadonlySet<string>; hideFolder?: string; platform?: NodeJS.Platform },
-): RecentFileEntry[] {
-    const platform = options.platform ?? process.platform;
-    const files = new Map<string, RecentFileEntry>();
-    for (const touch of visibleTouches(touches, options)) {
-        const key = pathKey(touch.filePath, platform);
-        const entry = files.get(key) ?? { filePath: touch.filePath, touches: [] };
-        entry.touches.push({ timestampMs: touch.timestampMs, kind: touch.kind });
-        files.set(key, entry);
-    }
-    return [...files.values()]
-        .map(file => ({ ...file, touches: file.touches.sort((a, b) => a.timestampMs - b.timestampMs) }))
-        .sort((a, b) => b.touches.at(-1)!.timestampMs - a.touches.at(-1)!.timestampMs);
 }
 
 export function buildFileTree(

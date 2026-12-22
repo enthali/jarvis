@@ -229,27 +229,6 @@
             "default": true,
             "description": "Open the new Actor's chat right after creating it. Turn off to keep your current chat in focus, e.g. when creating several Actors in a row."
           },
-          "jarvis.actors.recentFilesDays": {
-            "type": "integer",
-            "default": 7,
-            "minimum": 1,
-            "description": "Number of local calendar days included in recent Actor file history."
-          },
-          "jarvis.actors.recentFilesShowTouched": {
-            "type": "boolean",
-            "default": true,
-            "description": "Show all recent files touched by an Actor under Touched."
-          },
-          "jarvis.actors.recentFilesShowByDate": {
-            "type": "boolean",
-            "default": true,
-            "description": "Show recent Actor files grouped by local calendar day."
-          },
-          "jarvis.actors.recentFilesHideContext": {
-            "type": "boolean",
-            "default": true,
-            "description": "Hide files from the Actor's own context folder in recent file nodes."
-          },
           "jarvis.actors.autoApprove": {
             "type": "boolean",
             "default": false,

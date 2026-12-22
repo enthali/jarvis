@@ -39,27 +39,6 @@ Configuration Design Specifications
               "default": true,
               "description": "Open the new Actor's chat right after creating it. Turn off to keep your current chat in focus, e.g. when creating several Actors in a row."
             },
-            "jarvis.actors.recentFilesDays": {
-              "type": "integer",
-              "default": 7,
-              "minimum": 1,
-              "description": "Number of local calendar days (including today) shown for an Actor's recent files."
-            },
-            "jarvis.actors.recentFilesShowTouched": {
-              "type": "boolean",
-              "default": true,
-              "description": "Show a Touched node under each Actor containing all files touched within the configured day window."
-            },
-            "jarvis.actors.recentFilesShowByDate": {
-              "type": "boolean",
-              "default": true,
-              "description": "Show per-day date nodes (calendar icon, today expanded) under each Actor."
-            },
-            "jarvis.actors.recentFilesHideContext": {
-              "type": "boolean",
-              "default": true,
-              "description": "Hide files inside the Actor's own context folder from Touched and date nodes (they remain available under Context)."
-            },
             "jarvis.scanInterval": {
               "type": "number",
               "default": 2,

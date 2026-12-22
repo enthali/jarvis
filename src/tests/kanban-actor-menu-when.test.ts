@@ -34,11 +34,9 @@ function matchesWhen(whenClause: string, viewItem: string): boolean {
 }
 
 const filesNodeValues = [
-    'jarvisActorFileCategory:agent',
     'jarvisActorFileCategory:context',
     'jarvisActorFile',
     'jarvisActorFileFolder',
-    'jarvisActorRecentTouched',
     'jarvisActorRecentDay',
     'jarvisActorRecentFolder',
     'jarvisActorRecentFile',
@@ -51,12 +49,12 @@ describe('REQ_KAN_UX AC-6: Add Kanban Board menu entry on actor nodes only', () 
     });
 
     it('control: the Context and recent-file contextValues are produced by actorTreeProvider.ts', () => {
-        expect(treeSrc).toMatch(/category:\s*'agent'\s*\|\s*'context'\s*;/);
+        expect(treeSrc).toMatch(/category:\s*'context'\s*;/);
         expect(treeSrc).toContain('jarvisActorFileCategory:${element.category}');
         for (const literal of ["'jarvisActorFile'", "'jarvisActorFile:transcript'", "'jarvisActorFileFolder'"]) {
             expect(treeSrc).toContain(literal);
         }
-        for (const literal of ["'jarvisActorRecentTouched'", "'jarvisActorRecentDay'", "'jarvisActorRecentFolder'", "'jarvisActorRecentFile'"]) {
+        for (const literal of ["'jarvisActorRecentDay'", "'jarvisActorRecentFolder'", "'jarvisActorRecentFile'"]) {
             expect(treeSrc).toContain(literal);
         }
     });

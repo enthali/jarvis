@@ -788,43 +788,41 @@ Actor Requirements
    :links: REQ_ACTOR_TREE; REQ_ACTOR_AGENT_DISCOVERY; REQ_ACTOR_WHOAMI; REQ_MSG_EDITORPLACEMENT
 
    **Description:**
-   Actor nodes SHALL be expandable into an "Agent" category (conditional),
-   a "Context" category (always) that recursively mirrors the Actor's own
-   folder, followed directly by the Actor's recent-file nodes (governed by
-   ``REQ_ACTOR_RECENTFILES``).
+   Actor nodes SHALL be expandable into a "Context" category (always) that
+   recursively mirrors the Actor's own folder, followed by the Actor's other
+   children and finally its recent-file nodes (governed by
+   ``REQ_ACTOR_RECENTFILES``). The tree
+   SHALL NOT show an "Agent" category.
 
    **Acceptance Criteria:**
 
    * AC-1: Every Actor node SHALL have ``collapsibleState = Collapsed``.
-   * AC-2: An Actor node's children SHALL be, in order: an "Agent" category
-     node (only when AC-4 holds), a "Context" category node (always), an
-     optional "Automations" category node (``REQ_ACTOR_AUTOMATIONS``), an
-     optional "Touched" node (``REQ_ACTOR_RECENTFILES``), and optional
-     per-day date nodes — up to the five most recent active days directly,
-     followed by a single collapsed "Older" node for any earlier active days
-     (``REQ_ACTOR_RECENTFILES``). "Agent", "Context", and "Automations" SHALL
-     be ``Collapsed`` and independently expandable.
+   * AC-2: An Actor node's children SHALL be, in order: a "Context" category
+     node (always), an optional "Automations" category node
+     (``REQ_ACTOR_AUTOMATIONS``), the folders contributed by installed
+     add-ons (for example Tasks, unchanged), an optional date node for today,
+     and an optional collapsed "Older" node for all earlier active days
+     (``REQ_ACTOR_RECENTFILES``). "Context" and "Automations" SHALL be
+     ``Collapsed`` and independently expandable.
    * AC-3: The "Context" category SHALL list the Actor folder recursively:
      every file and subfolder, sorted alphabetically (files and folders
      interleaved), including hidden (dot-prefixed) entries. Subfolders SHALL
      be expandable and recurse by the same rule.
-   * AC-4: The "Agent" category SHALL be shown if and only if the Actor's
-     own agent is found by the Actor name
-     (``REQ_ACTOR_WHOAMI`` AC-1), that is, an agent file whose identity
-     equals the Actor name exists. It SHALL contain exactly one child
-     ``<filename>`` (the bare file name, no prefix) pointing at that file. Otherwise the
-     category is omitted (fail-open, no error).
+   * AC-4: An Actor node SHALL NOT have an "Agent" category or any child for
+     the Actor's agent file, whether or not an agent file whose identity
+     equals the Actor name exists (``REQ_ACTOR_WHOAMI`` AC-1); agent
+     discovery itself is unchanged (``REQ_ACTOR_AGENT_DISCOVERY``).
    * AC-5: File and folder children SHALL show their full absolute path
      (forward slashes) as tooltip.
    * AC-6: Clicking a file child SHALL open it: ``.md`` files
-     (case-insensitive, including ``context.md`` and ``*.agent.md``) as
+     (case-insensitive, including ``context.md``) as
      rendered Markdown Preview; other files in VS Code's standard preview
      mode. Both SHALL target the Docs column (column 2,
      ``REQ_MSG_EDITORPLACEMENT`` AC-2) on first open; a file already open in
      another column SHALL be focused in place (``REQ_MSG_EDITORPLACEMENT``
      AC-4).
-   * AC-7: ``contextValue`` SHALL be ``jarvisActorFileCategory:agent`` /
-     ``jarvisActorFileCategory:context`` for the categories,
+   * AC-7: ``contextValue`` SHALL be ``jarvisActorFileCategory:context``
+     for the Context category,
      ``jarvisActorFileFolder`` for folders (``Collapsed``),
      ``jarvisActorFile:transcript`` for transcript files (``*.txt`` under a
      ``transcripts/`` path segment, case-insensitive, ``collapsibleState = None``),
@@ -834,7 +832,7 @@ Actor Requirements
      Full Path** (absolute path of the file), and **Copy File Name** (bare
      file name). These commands SHALL NOT appear in the Command Palette.
    * AC-9: File children SHALL be shown whether or not the file still exists
-     at click time; the "Agent" existence check is evaluated per rescan.
+     at click time.
    * AC-10: The "Context" listing SHALL be recomputed on every expansion (no
      scanner cache) and refresh with the wider tree (periodic rescan or
      ``jarvis.rescan``); a dedicated file-system watcher is not required.
@@ -845,71 +843,61 @@ Actor Requirements
    :status: implemented
    :priority: optional
    :implements: US_ACTOR_RECENTFILES
-   :links: REQ_ACTOR_TREE; REQ_ACTOR_FILES_TREE; REQ_COM_CLIENT; REQ_CFG_GROUPS
+   :links: REQ_ACTOR_TREE; REQ_ACTOR_FILES_TREE; REQ_COM_CLIENT
 
    **Description:**
    Expanding an Actor node in the ACTORS tree SHALL lazily read the Actor's
-   AHP session history and append recent-file nodes directly after the
-   "Context" category node — a "Touched" node for the full window and/or
-   per-day date nodes, each independently toggleable — displaying existing
-   files touched by structured file tools. No hooks and no Jarvis-owned cache
-   or store SHALL be introduced.
+   AHP session history and append at most two recent-file nodes after all
+   other children of the Actor node ("Context", "Automations" when present,
+   and add-on contributed folders) — a node for today's date and one "Older" node holding every
+   earlier active day, both collapsed — displaying existing files touched by
+   structured file tools. The nodes are always on: no setting SHALL switch
+   them off, narrow the range of days, or hide files of the Actor's own
+   context folder. No hooks and no Jarvis-owned cache or store SHALL be
+   introduced.
 
    **Acceptance Criteria:**
 
    * AC-1: Expanding an Actor node SHALL read the Actor's session history
      lazily from the Agent Host in read-only mode (never creating a chat or
-     restoring an archived chat) whenever at least one of
-     ``jarvis.actors.recentFilesShowTouched`` or
-     ``jarvis.actors.recentFilesShowByDate`` is enabled. When both toggles are
-     disabled, the Agent Host is disconnected, the Actor has no chat, or no
-     qualifying existing files exist, no recent-file nodes SHALL be appended
-     and no error SHALL be raised.
+     restoring an archived chat). When the Agent Host is disconnected, the
+     Actor has no chat, or no qualifying existing files exist, no
+     recent-file nodes SHALL be appended and no error SHALL be raised.
    * AC-2: Only structured file-tool calls (``view``, ``edit``, ``create``)
      carrying a valid ``path`` string in ``toolInput`` SHALL be extracted;
      malformed ``toolInput``, missing or non-string ``path``, and non-file or
      shell-command tool calls SHALL be skipped silently without failing the
      tree. Best-effort shell-command parsing SHALL NOT be performed.
-   * AC-3: Visibility SHALL be controlled by two independent boolean settings
-     using the same data source and filters within the window of
-     ``jarvis.actors.recentFilesDays`` (integer, default ``7``, minimum
-     ``1``; today and the preceding ``N - 1`` local calendar days):
+   * AC-3: The nodes SHALL use the same data source for the whole chat
+     history, with no day limit, and SHALL be:
 
-     a. ``jarvis.actors.recentFilesShowTouched`` (boolean, default ``true``):
-        appends a single node labelled ``Touched`` directly after ``Context``
-        (omitted when no qualifying existing files exist), using the
-        ``history`` codicon, a file-count description, and
-        ``collapsibleState = Collapsed``, containing all unique qualifying
-        files touched in the window.
-     b. ``jarvis.actors.recentFilesShowByDate`` (boolean, default ``true``):
-        appends per-day date nodes (``YYYY-MM-DD``, newest day first) after
-        ``Touched`` (or directly after ``Context`` / ``Automations`` when
-        ``Touched`` is hidden), using the ``calendar`` codicon, a file-count
-        description (including ``Today`` for today's date), and
-        ``collapsibleState = Expanded`` for today and ``Collapsed`` for
-        earlier days. Days with no remaining existing files SHALL be omitted.
-        When more than five active days exist within the window, only the five
-        most recent active days SHALL appear directly under the Actor node
-        (preserving ``Today`` expanded state), and all remaining older active
-        days (still ordered newest first, each ``Collapsed``) SHALL be grouped
-        under a single collapsed ``Older`` node whose description shows the
-        count of older days (``N day`` / ``N days``). When five or fewer active
-        days exist, all active days SHALL appear directly with no ``Older``
-        node. The five-day threshold is fixed and SHALL NOT introduce a new
-        user setting or transient filter state.
+     a. A date node for today's local calendar day, labelled ``YYYY-MM-DD``,
+        with the description ``Today · N file(s)``, the ``calendar`` codicon,
+        and ``collapsibleState = Collapsed``. It SHALL be omitted when no
+        existing file was touched today.
+     b. A single ``Older`` node after today's node (or in its place
+        when today's node is omitted), with the
+        ``calendar`` codicon, ``collapsibleState = Collapsed``, and a
+        description showing the count of earlier active days (``N day`` /
+        ``N days``). It SHALL contain one node per earlier local calendar day
+        that has at least one existing touched file, newest first, each
+        labelled ``YYYY-MM-DD`` with the description ``N file(s)``, the
+        ``calendar`` codicon, and ``collapsibleState = Collapsed``. It SHALL
+        be omitted when no earlier active day exists. The number of days is
+        not capped. Days dated after today SHALL NOT be shown anywhere
+        (the stored history is not changed).
+     c. No flat ``Touched`` node and no other date node SHALL appear directly
+        under the Actor node, and no setting SHALL control these nodes.
 
    * AC-4: Each candidate file path SHALL be checked for existence on disk on
-     expansion; missing files SHALL be omitted. When
-     ``jarvis.actors.recentFilesHideContext`` (boolean, default ``true``) is
-     enabled, files located inside the Actor's own context folder
-     (``actor.folder``) SHALL be omitted.
+     expansion; missing files SHALL be omitted. Files located inside the
+     Actor's own context folder SHALL be shown like any other file.
    * AC-5: Multiple touches of the same file (case-insensitive on Windows)
-     within a day (date nodes) or across the window (``Touched``) SHALL
-     collapse to one file node whose plain-string tooltip lists the full file
-     path followed by each recorded touch in chronological order with 24-hour
-     local time (``HH:MM`` in date nodes; ``YYYY-MM-DD HH:MM`` in ``Touched``)
-     and action kind (``view``, ``edit``, ``create``).
-   * AC-6: Under both ``Touched`` and each date node, files inside the
+     within a day SHALL collapse to one file node whose plain-string tooltip
+     lists the full file path followed by each recorded touch in
+     chronological order with 24-hour local time (``HH:MM``) and action kind
+     (``view``, ``edit``, ``create``).
+   * AC-6: Under today's node and each earlier day node, files inside the
      Actor's working folder SHALL be arranged in a relative folder tree with
      compact single-child folder chains (for example ``src/engine/actors``),
      and existing files outside the Actor's working folder SHALL be grouped
