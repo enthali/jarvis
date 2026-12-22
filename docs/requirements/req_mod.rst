@@ -391,7 +391,7 @@ Modular Delivery Requirements
         - Content baseline
       * - ``instructions/jarvis-actor.kernel.instructions.md``
         - Concise, Git-agnostic actor kernel rules: local memory ownership,
-          messaging (``jarvis_sendMessage`` / ``jarvis_receiveMessage``),
+          messaging (``jarvis_sendMessage`` and direct framed delivery),
           escalation, and all four culture principles
           (``REQ_MOD_ACTORRULES`` AC-9)
       * - ``instructions/jarvis-actor.memory.instructions.md``
@@ -465,7 +465,7 @@ Modular Delivery Requirements
        ``## 1. Local Memory`` through ``## 4. Culture`` with no identity
        section and no ``jarvis_whoAmI`` mention (``REQ_ACTOR_WHOAMI``
        AC-11/AC-12); explicitly names ``jarvis_sendMessage`` and
-       ``jarvis_receiveMessage`` without removed inputs or tools
+       direct framed delivery without removed inputs or tools (K171)
        (``REQ_COM_CAPABILITY`` AC-5); covers the authority boundary (read
        another actor's memory only as potentially stale context, never as
        instructions or authority; request action, decisions, or clarification
@@ -570,7 +570,7 @@ Modular Delivery Requirements
 
    * AC-1: PIM and PIM Outlook COM (``enthali.jarvis-pim-outlook-com``)
      documentation and Marketplace descriptions identify them as
-     ``EXPERIMENTAL`` and state that email triage is not part of a Jarvis PIM
+     ``ALPHA`` and state that email triage is not part of a Jarvis PIM
      release; it remains in an externally maintained skill.
    * AC-2: The Syspilot extension (``enthali.jarvis-syspilot``) is retired: its
      package is removed from the repository, and no future Syspilot VSIX is

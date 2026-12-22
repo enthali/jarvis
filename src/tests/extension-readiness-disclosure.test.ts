@@ -13,18 +13,18 @@ const exists = (rel: string) => fs.existsSync(path.join(ROOT, rel));
 const unquote = (s: string) => s.replace(/^>\s?/gm, '');
 
 describe('REQ_MOD_READINESS: maturity and capability disclosure', () => {
-    it('AC-3: root README marks PIM EXPERIMENTAL and states email triage is not a PIM release capability', () => {
+    it('AC-3: root README marks PIM ALPHA and states email triage is not a PIM release capability', () => {
         const readme = unquote(read('README.md'));
-        expect(readme).toMatch(/Jarvis PIM: EXPERIMENTAL/);
+        expect(readme).toMatch(/Jarvis PIM: ALPHA/);
         expect(readme).toMatch(/Email triage is not part of a Jarvis PIM\s+release/);
     });
 
     it('AC-1: PIM extension page and Marketplace description carry the warning and triage boundary', () => {
         const page = read('docs/user guides/pim.md');
-        expect(page).toMatch(/EXPERIMENTAL/);
+        expect(page).toMatch(/ALPHA/);
         expect(page).toMatch(/Email triage is not part of a Jarvis PIM release/);
         const pkg = JSON.parse(read('packages/pim/package.json'));
-        expect(pkg.description).toMatch(/EXPERIMENTAL/);
+        expect(pkg.description).toMatch(/ALPHA/);
         expect(pkg.description).toMatch(/Email triage is not part of a Jarvis PIM release/);
     });
 

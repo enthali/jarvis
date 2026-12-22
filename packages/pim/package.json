@@ -1,7 +1,7 @@
 {
   "name": "jarvis-pim",
   "displayName": "Jarvis PIM",
-  "description": "EXPERIMENTAL — Jarvis PIM provides provider-agnostic category, task, read-only mail and Actor mail integration. Email triage is not part of a Jarvis PIM release; it remains in an externally maintained skill.",
+  "description": "ALPHA — Jarvis PIM provides provider-agnostic category, task, read-only mail and Actor mail integration. Email triage is not part of a Jarvis PIM release; it remains in an externally maintained skill.",
   "version": "0.44.0",
   "publisher": "enthali",
   "repository": {

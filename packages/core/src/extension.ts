@@ -21,7 +21,7 @@ import {
 import { isScheduledHeartbeat } from './engine/ahp/automations';
 import { JarvisEngine } from './engine/core/coreApi';
 import type { JarvisCoreApi } from './engine/core/types';
-import { deleteMessage, appendMessage, appendMessageRecord, archiveMessage, consumeMessages, hasArchivedBatchId, lookupBatchIds, popMessage, readArchive, readDeliveryPaused, pauseDelivery, resumeDelivery, readQueue, markNotified, migrateLegacyMessageStore, setMessageStoreLogger } from './engine/sessions/messageQueue';
+import { deleteMessage, appendMessage, appendMessageRecord, archiveMessage, consumeMessages, hasArchivedBatchId, lookupBatchIds, readArchive, readDeliveryPaused, pauseDelivery, resumeDelivery, readQueue, markNotified, migrateLegacyMessageStore, setMessageStoreLogger } from './engine/sessions/messageQueue';
 import { createCancelReminderHandler, createListRemindersHandler, createSetReminderHandler } from './apps/session/reminderRuntime';
 import { archiveCompletedAutomation } from './apps/session/messageActivity';
 import { DEFAULT_INIT_PROMPT } from './engine/sessions/actorStartupPrompt';
@@ -403,7 +403,6 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
                 tools: [...createActorMessageTools({
                     scanner: actorScanner,
                     appendMessage: (destination, sender, text) => appendMessage(resolveMessagesPath(), destination, sender, text),
-                    popMessage: destination => popMessage(resolveMessagesPath(), destination, messagesLogging()),
                     ensureChat: async actor => (await ahpClient!.ensureActorChat(await resolveActorForChat(actor))).session,
                     changed: () => messageProvider.reload(),
                     log: text => log.info(`[MSG] ${text}`),

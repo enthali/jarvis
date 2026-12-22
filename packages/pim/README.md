@@ -1,6 +1,6 @@
 # Jarvis PIM
 
-> **EXPERIMENTAL.** Email triage is not part of a Jarvis PIM release; it
+> **ALPHA.** Email triage is not part of a Jarvis PIM release; it
 > remains in an externally maintained skill. Jarvis PIM never sends or deletes mail.
 
 Jarvis Personal Information Manager — provider-agnostic categories, tasks,

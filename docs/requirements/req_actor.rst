@@ -686,12 +686,12 @@ Actor Requirements
      unchanged by that caller: any worktree Actor ALWAYS as ``name@worktree``
      (regardless of caller), a root Actor seen by a worktree Actor as
      ``name@``, and a root Actor seen by a root Actor as the bare ``name``.
-     This SHALL hold for the sender returned by ``jarvis_receiveMessage`` and
+     This SHALL hold for the sender in direct delivery preambles and
      for the Actors returned by ``jarvis_listActors``. Each returned address
      can be passed unchanged to ``jarvis_sendMessage``. A sender that is no
      Actor is returned as stored. In a workspace without worktree Actors every
      returned value equals the one returned before.
-   * AC-7: A reply to the sender returned by ``jarvis_receiveMessage`` SHALL reach
+   * AC-7: A reply to the sender in a direct delivery preamble SHALL reach
      the Actor that sent the message, also when the location of the replying Actor
      has an Actor of the same name.
    * AC-8: The Actor of a chat SHALL be the Actor whose canonical name
@@ -714,7 +714,7 @@ Actor Requirements
      (using the source workspace's ``id`` when its basename collides with
      another registered workspace) so the receiver can reply unchanged via
      ``jarvis_sendMessage``. Cross-workspace ``sender`` values containing ``:``
-     SHALL be returned unchanged by ``jarvis_receiveMessage``.
+     SHALL be preserved unchanged in direct delivery preambles.
 
 .. req:: Actor Node Context Menu
    :id: REQ_ACTOR_CONTEXTACTIONS

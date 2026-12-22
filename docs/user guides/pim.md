@@ -2,7 +2,7 @@
 
 Jarvis PIM (`enthali.jarvis-pim`) is the provider-agnostic Personal Information Manager for categories, tasks, Actor mail indicators, mail handling for Actors (never sending or deleting), and read-only calendar access for Actors. It requires [Jarvis Core](core.md) and exports `JarvisPimApi` so separate provider extensions can register capabilities dynamically. Classic Outlook COM integration lives in the companion extension **Jarvis PIM Outlook COM** (`enthali.jarvis-pim-outlook-com`), which depends on `enthali.jarvis-pim`.
 
-> **EXPERIMENTAL.** Email triage is not part of a Jarvis PIM release; it remains in an externally maintained skill. Jarvis PIM never sends or deletes mail.
+> **ALPHA.** Email triage is not part of a Jarvis PIM release; it remains in an externally maintained skill. Jarvis PIM never sends or deletes mail.
 
 ## Categories
 

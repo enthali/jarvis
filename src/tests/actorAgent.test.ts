@@ -310,7 +310,7 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
         for (const text of [kernel, memory, authoring]) { expect(text).toContain('applyTo: "**"'); }
 
         for (const invariant of [
-            'jarvis_sendMessage', 'jarvis_receiveMessage', '**RECEIVE:**', 'remaining === 0',
+            'jarvis_sendMessage', '**RECEIVE:**',
             'preserve each sender', '**SEND:**', '**RESPOND:**',
             'Escalate blockers', 'Do not improvise',
             "Never change another actor's state directly",

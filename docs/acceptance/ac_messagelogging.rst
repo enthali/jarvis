@@ -34,8 +34,8 @@ is recorded NOT RUN, not PASS.
       chat).
 
    2. **When** the tester first deletes ``msg-2`` with the trash icon in the
-      Messages view and then has ``TestTarget`` receive the remaining pending
-      message (``msg-1``) with ``jarvis_receiveMessage``
+      Messages view and then resumes/triggers direct delivery so ``TestTarget``
+      receives the remaining pending message (``msg-1``)
       **Then** ``archive/`` contains one ``TestSender`` → ``TestTarget`` entry
       with ``msg-1`` and no entry with ``msg-2``.
 

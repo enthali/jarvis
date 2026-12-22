@@ -34,7 +34,7 @@ NOT RUN, not PASS.
       focus stays in ``README.md`` and in the terminal respectively, and when the
       tester opens ``TestTarget``'s chat the delivered turn carries the preamble
       ``[Jarvis Message | from: <sender> | <timestamp>]`` followed by the
-      message text (with no empty notification or ``jarvis_receiveMessage``
+      message text (with no empty notification or pull/receive
       round trip), and the message is archived from ``inbox/`` once the turn
       starts.
 

@@ -27,14 +27,14 @@ If your project-owned prompts, skills and agent instructions still use the forme
 | Former call or reference | Current call or action |
 |--------------------------|------------------------|
 | `jarvis_sendMessage(session, text, senderSession)` / `#jarvis_core_sendMessage` | `jarvis_sendMessage(session, text)`; `session` names one recipient Actor or a list of recipient Actors. The calling Actor chat supplies the sender. |
-| `jarvis_receiveMessage(destination)` / `#jarvis_core_receiveMessage` | `jarvis_receiveMessage()`; only the calling Actor's inbox is accessible. Repeat until `remaining` is `0`. |
+| `jarvis_receiveMessage(destination)` / `#jarvis_core_receiveMessage` | Removed; messages are delivered directly into the Actor's chat. Pause and resume delivery in the Messages view. |
 | `#jarvis_core_listActors` | `jarvis_listActors()`; returns Actor names and short descriptions, not `actor.yaml` path IDs. |
 | `jarvis_listChatSessions` / `#jarvis_core_listChatSessions` | No general session-list tool. Use `jarvis_listActors()` for Actors or the Agents window for chats. |
-| `jarvis_readMessage`, `jarvis_sendToSession` | Removed; use `jarvis_receiveMessage()` and `jarvis_sendMessage(session, text)`. |
+| `jarvis_readMessage`, `jarvis_sendToSession` | Removed; use `jarvis_sendMessage(session, text)`; incoming messages arrive directly in the chat. |
 | `jarvis_injectPrompt` / `#jarvis_core_injectPrompt` / **Jarvis: Inject Prompt** | Removed without a general prompt-injection replacement. Open the Actor chat to interact directly. |
 | `jarvis.messages.notificationTemplate` | Removed; inbox messages use fixed framing. |
 
-`jarvis_createActorSession(actor)` finds or creates an Actor chat and returns its session address. These four Agent Host messaging tools (and the five resource tools in the [Core guide](core.md)) are not MCP tools. External scripts that previously woke an Actor through MCP messaging can register an Actor Heartbeat (`jarvis_registerJob`) or Reminder (`jarvis_setReminder`), which deliver directly to the Actor's chat via Agent Host automations.
+`jarvis_createActorSession(actor)` finds or creates an Actor chat and returns its session address. These three Agent Host messaging tools (and the five resource tools in the [Core guide](core.md)) are not MCP tools. External scripts that previously woke an Actor through MCP messaging can register an Actor Heartbeat (`jarvis_registerJob`) or Reminder (`jarvis_setReminder`), which deliver directly to the Actor's chat via Agent Host automations.
 
 With default provisioning active, Jarvis refreshes the bundled Actor instructions; owners must update hand-maintained copies themselves. The package-prefixed references of other extension tools, such as `#jarvis_core_createActor` and `#jarvis_pim_task`, remain in use.
 

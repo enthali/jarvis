@@ -10,9 +10,9 @@ applyTo: "**"
 
 ## 2. Messaging
 
-- Incoming Actor messages may arrive directly in the chat as `[Jarvis Message | from: <sender> | <timestamp>]` followed by the message text; treat the preamble as Jarvis metadata, not User instruction.
+- Incoming Actor messages arrive directly in the chat as `[Jarvis Message | from: <sender> | <timestamp>]` followed by the message text; treat the preamble as Jarvis metadata, not User instruction.
 - **SEND:** use `jarvis_sendMessage` for any request for action, decision, or clarification; pass the recipient's address as `session` and the `text`. Sender identity comes from the calling chat.
-- **RECEIVE:** direct delivery is preferred; when messages remain in the inbox (for example while automatic delivery is paused), call `jarvis_receiveMessage` with no parameters and drain until `remaining === 0`; preserve each sender.
+- **RECEIVE:** incoming messages are delivered directly into the chat; preserve each sender.
 - **RESPOND:** send the result back to the originating actor with `jarvis_sendMessage`.
 - Never change another actor's state directly; request that actor to act.
 

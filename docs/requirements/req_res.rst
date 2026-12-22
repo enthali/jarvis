@@ -97,7 +97,7 @@ Resource Mutex Requirements
    * AC-2: Because the wake-up uses the standard inbox queue, autodelivery,
      per-Actor pause state, persistence across reload, and message archiving
      SHALL apply identically to other Jarvis messages, and the promoted Actor
-     SHALL read the wake-up message via ``jarvis_receiveMessage``.
+     SHALL process the direct framed Resource wake-up message.
 
 
 .. req:: Resource State Persistence And Operation Logging
@@ -169,8 +169,8 @@ Resource Mutex Requirements
    * AC-2: The static rules instruction SHALL clearly explain the mutex
      principle and workflow: acquiring a declared resource before touching it,
      exclusive ownership, ending the turn cleanly and staying idle on
-     ``queued`` (never polling), reading the ``Resource`` wake-up message with
-     ``jarvis_receiveMessage``, reliably releasing the resource once work is
+     ``queued`` (never polling), processing the direct ``Resource`` wake-up
+     message, reliably releasing the resource once work is
      committed or aborted, and concise guidance for cross-actor pools of
      interchangeable resources: request pool members one by one and stop as
      soon as one is acquired; go idle only after every pool member has returned

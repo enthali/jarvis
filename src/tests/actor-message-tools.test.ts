@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import {
-    createActorMessageTools, TOOL_CREATE_SESSION, TOOL_FIND, TOOL_RECEIVE, TOOL_SEND,
+    createActorMessageTools, TOOL_CREATE_SESSION, TOOL_FIND, TOOL_SEND,
     type ActorMessageToolDeps,
 } from '../../packages/core/src/engine/sessions/actorMessageTools';
 import { ActorScanner, canonicalAddress } from '../../packages/core/src/engine/actors/actorScanner';
@@ -32,12 +32,6 @@ function harness(actors = ['Architect', 'Developer', 'Twin', 'Twin', 'Twin2']): 
     h.deps = {
         scanner: scannerOf(actors),
         appendMessage: (destination, sender, text) => { h.inbox.push({ destination, sender, text, timestamp: `t${h.inbox.length}` }); },
-        popMessage: destination => {
-            const i = h.inbox.findIndex(m => m.destination === destination);
-            if (i === -1) { return { message: null, remaining: 0 }; }
-            const [m] = h.inbox.splice(i, 1);
-            return { message: m, remaining: h.inbox.filter(x => x.destination === destination).length };
-        },
         ensureChat: async actor => { h.chats.push(actor.address!); return `copilotcli:/${actor.address}`; },
         changed: () => { h.changed++; },
         log: text => h.logs.push(text),
@@ -48,12 +42,12 @@ function harness(actors = ['Architect', 'Developer', 'Twin', 'Twin', 'Twin2']): 
 const ctx = (title: string, workingFolder = ROOT) => ({ session: `copilotcli:/${title}`, title, workingFolder, chat: 'ahp-chat:/x' });
 const toolOf = (h: Harness, name: string) => createActorMessageTools(h.deps).find(t => t.name === name)!;
 
-describe('SPEC_COM_TOOLS: the four tools', () => {
-    it('publishes the four specified names and no deprecated tools', () => {
+describe('SPEC_COM_TOOLS: the three tools', () => {
+    it('publishes the three specified names and no deprecated or removed tools', () => {
         const names = createActorMessageTools(harness().deps).map(t => t.name);
-        expect(names).toEqual([TOOL_SEND, TOOL_RECEIVE, TOOL_FIND, TOOL_CREATE_SESSION]);
-        expect(names.sort()).toEqual(['jarvis_createActorSession', 'jarvis_listActors', 'jarvis_receiveMessage', 'jarvis_sendMessage']);
-        const old = ['jarvis_sendToActor', 'jarvis_receiveFromActor', 'jarvis_findActors', 'jarvis_sendToSession', 'jarvis_readMessage', 'jarvis_listChatSessions'];
+        expect(names).toEqual([TOOL_SEND, TOOL_FIND, TOOL_CREATE_SESSION]);
+        expect(names.sort()).toEqual(['jarvis_createActorSession', 'jarvis_listActors', 'jarvis_sendMessage']);
+        const old = ['jarvis_receiveMessage', 'jarvis_sendToActor', 'jarvis_receiveFromActor', 'jarvis_findActors', 'jarvis_sendToSession', 'jarvis_readMessage', 'jarvis_listChatSessions'];
         for (const n of old) { expect(names).not.toContain(n); }
     });
 
@@ -61,7 +55,6 @@ describe('SPEC_COM_TOOLS: the four tools', () => {
         const tools = createActorMessageTools(harness().deps);
         const props = (n: string) => Object.keys((tools.find(t => t.name === n)!.inputSchema as { properties: object }).properties);
         expect(props(TOOL_SEND)).toEqual(['session', 'text']);
-        expect(props(TOOL_RECEIVE)).toEqual([]);
         expect(props(TOOL_FIND)).toEqual(['workspace', 'includeYaml']);
         expect(props(TOOL_CREATE_SESSION)).toEqual(['actor']);
         for (const tool of tools) {
@@ -217,34 +210,6 @@ describe('jarvis_sendMessage', () => {
     });
 });
 
-describe('jarvis_receiveMessage (REQ_COM_CAPABILITY AC-2, AC-3)', () => {
-    it('returns the oldest waiting message of the calling Actor with sender and time, and the number still waiting', async () => {
-        const h = harness();
-        await toolOf(h, TOOL_SEND).handler(ctx('Developer'), { session: 'Architect', text: 'one' });
-        await toolOf(h, TOOL_SEND).handler(ctx('Developer'), { session: 'Architect', text: 'two' });
-        const r = await toolOf(h, TOOL_RECEIVE).handler(ctx('Architect'), {});
-        expect(JSON.parse(r.text)).toEqual({ message: { sender: 'Developer', text: 'one', timestamp: 't0' }, remaining: 1 });
-        expect(JSON.parse((await toolOf(h, TOOL_RECEIVE).handler(ctx('Architect'), {})).text).remaining).toBe(0);
-        expect(JSON.parse((await toolOf(h, TOOL_RECEIVE).handler(ctx('Architect'), {})).text)).toEqual({ message: null, remaining: 0 });
-    });
-
-    it('rejects unexpected input without reading or changing the caller inbox', async () => {
-        const h = harness();
-        await toolOf(h, TOOL_SEND).handler(ctx('Developer'), { session: 'Architect', text: 'for the Architect' });
-        const r = await toolOf(h, TOOL_RECEIVE).handler(ctx('Developer'), { destination: 'Architect', session: 'Architect', actor: 'Architect' });
-        expect(r.isError).toBe(true);
-        expect(r.text).toContain('"destination", "session", "actor"');
-        expect(r.text).toContain('jarvis_receiveMessage takes no arguments; call it with {}');
-        expect(h.inbox).toHaveLength(1);
-        expect(h.changed).toBe(1);
-        expect(JSON.parse((await toolOf(h, TOOL_RECEIVE).handler(ctx('Architect'), {})).text).message.text).toBe('for the Architect');
-    });
-
-    it('fails for a chat that is no Actor chat', async () => {
-        expect((await toolOf(harness(), TOOL_RECEIVE).handler(ctx('Someone'), {})).isError).toBe(true);
-    });
-});
-
 describe('jarvis_listActors and jarvis_createActorSession', () => {
     it('lists the Actors with name and summary', async () => {
         const r = await toolOf(harness(['A', 'B']), TOOL_FIND).handler(ctx('Anything'), {});
@@ -360,8 +325,8 @@ describe('SPEC_ACTOR_ADDRESS in the tools: bare name, name@ and name@worktree', 
         const h = harness(actors);
         await toolOf(h, TOOL_SEND).handler(ctx('Developer'), { session: 'Developer@wt', text: 'a' });
         await toolOf(h, TOOL_SEND).handler(ctx('Tester@wt', wtFolder), { session: 'Developer', text: 'b' });
-        const got = JSON.parse((await toolOf(h, TOOL_RECEIVE).handler(ctx('Developer@wt', wtFolder), {})).text);
-        expect(got.message.sender).toBe('Developer@');
+        const got = h.inbox.find(m => m.destination === 'Developer@wt')!;
+        expect(h.deps.scanner.relativeAddress(got.sender, 'wt')).toBe('Developer@');
         const listed = JSON.parse((await toolOf(h, TOOL_FIND).handler(ctx('Developer@wt', wtFolder), {})).text).actors.map((a: { name: string }) => a.name);
         expect(listed).toEqual(['Architect@', 'Developer@', 'Developer@wt', 'Tester@wt']);
     });

@@ -1632,7 +1632,7 @@ Actor Design Specifications
    returned as ``name@worktree`` regardless of ``from`` (matching its tree
    label, tab title and agent name); a root Actor is returned as ``name@`` when
    ``from`` is a worktree and as bare ``name`` when ``from`` is the root. This
-   is the form of ``jarvis_receiveMessage`` ``sender``, of the ``name`` of each
+   is the form of the direct delivery preamble ``sender``, of the ``name`` of each
    ``jarvis_listActors`` entry, and of the valid-addresses error list
    (``SPEC_COM_TOOLS``). Local bare-name resolution in ``resolveAddress`` stays
    in place so a worktree Actor can still address its own team by bare name

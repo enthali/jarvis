@@ -2,7 +2,7 @@
 // Requirements: REQ_COM_CAPABILITY, US_COM_SENDER, US_COM_FIND
 // No `vscode` import: the handlers run in the extension host but everything they reach arrives as arguments.
 //
-// The four message tools the Jarvis AHP client publishes to the chats of the Actors. The sender and the
+// The three message tools the Jarvis AHP client publishes to the chats of the Actors. The sender and the
 // inbox of a call are the Actor of the calling chat, taken from the session title and working folder that the
 // client read from the session state; no tool takes either from its input. Addresses are those of SPEC_ACTOR_ADDRESS.
 
@@ -32,7 +32,6 @@ export interface ActorMessageToolDeps {
     scanner: Pick<ActorScanner, 'actors' | 'resolveAddress' | 'relativeAddress' | 'actorOfChat'>;
     /** `destination` and `sender` are canonical addresses. */
     appendMessage(destination: string, sender: string, text: string): void;
-    popMessage(destination: string): { message: { sender: string; text: string; timestamp: string } | null; remaining: number };
     /** Finds or creates the chat of an Actor and returns its session address. */
     ensureChat(actor: ActorEntry): Promise<string>;
     /** The inbox changed: the Messages view reads it again. */
@@ -44,7 +43,6 @@ export interface ActorMessageToolDeps {
 
 export const TOOL_CREATE_SESSION = 'jarvis_createActorSession';
 export const TOOL_SEND = 'jarvis_sendMessage';
-export const TOOL_RECEIVE = 'jarvis_receiveMessage';
 export const TOOL_FIND = 'jarvis_listActors';
 
 const fail = (text: string): ToolResult => ({ text, isError: true });
@@ -309,24 +307,6 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
                 }
                 if (localWrite) { deps.changed(); }
                 return failed ? fail(outcomes.join('\n')) : ok(outcomes.join('\n'));
-            },
-        },
-        {
-            name: TOOL_RECEIVE,
-            title: 'Receive Message from Inbox',
-            description: 'jarvis_core: Takes no arguments; call it with {}. Returns and removes the oldest message waiting for the Actor of this chat, with sender and time, and the number of messages still waiting. Call it until remaining is 0.',
-            inputSchema: { type: 'object', additionalProperties: false, properties: {} },
-            handler: async (ctx, input) => {
-                const unexpected = rejectUnexpectedArguments(TOOL_RECEIVE, input, []);
-                if (unexpected) { return unexpected; }
-                const caller = callerActor(ctx);
-                if (isResult(caller)) { return caller; }
-                const got = deps.popMessage(caller.address);
-                deps.changed();
-                deps.log(`receiveMessage: "${caller.address}", remaining=${got.remaining}`);
-                return ok(JSON.stringify(got.message
-                    ? { message: { sender: deps.scanner.relativeAddress(got.message.sender, caller.worktree), text: got.message.text, timestamp: got.message.timestamp }, remaining: got.remaining }
-                    : { message: null, remaining: 0 }));
             },
         },
         {

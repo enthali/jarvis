@@ -152,8 +152,8 @@ Message Queue Requirements
    * AC-8: If ``jarvis.mcp.enabled`` is ``false``, the MCP server SHALL not
      start and the status bar item SHALL not be shown
    * AC-9: The message tools of the Jarvis AHP client (``jarvis_sendMessage``,
-     ``jarvis_receiveMessage``, ``jarvis_listActors``,
-     ``jarvis_createActorSession``; ``SPEC_COM_TOOLS``) SHALL NOT be registered as
+     ``jarvis_listActors``, ``jarvis_createActorSession``; ``SPEC_COM_TOOLS``)
+     SHALL NOT be registered as
      MCP tools; their sender comes from the calling chat, which an MCP client does
      not have (``US_MSG_MCPSERVER`` AC-7)
 

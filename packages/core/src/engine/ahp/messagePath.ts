@@ -101,7 +101,7 @@ export class NotConnectedError extends Error {
 
 /** The announcement text is defined here and nowhere else; it carries no sender text (REQ_COM_NOTIFY AC-2). */
 export function announcementText(): string {
-    return '[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).';
+    return '[Jarvis Message Service] You have new message(s) waiting in your inbox.';
 }
 
 export function formatDeliveryBatch(messages: DeliveryMessage[], formatSender: (sender: string) => string): string {

@@ -104,7 +104,7 @@ Message Queue Design Specifications
      ``inbox/<id>`` to ``archive/<id>``; if ``archive`` is ``false``, unlinks
      ``inbox/<id>``; removes the claim marker in ``finally``. Skips failed
      claims and ``ENOENT`` silently (idempotent when a message was already
-     consumed via ``jarvis_receiveMessage``, deleted, or archived on turn
+     consumed via ``popMessage``, deleted, or archived on turn
      start), and returns the ``id``s actually consumed. Used by direct batch
      delivery (``SPEC_COM_INBOX``, ``SPEC_COM_INJECT``) on ``chat/turnStarted``
      (``queued`` mode) or after ``chat/pendingMessageSet`` acceptance

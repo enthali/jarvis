@@ -331,8 +331,8 @@ Resource Mutex Design Specifications
       Explains exclusive resource locking,
       calling ``jarvis_acquireResource(resource, reason?)`` before touching a
       declared resource, ending the turn cleanly and staying idle on
-      ``queued`` (never polling), reading the ``Resource`` wake-up message via
-      ``jarvis_receiveMessage``, calling ``jarvis_releaseResource(resource)``
+      ``queued`` (never polling), processing the direct ``Resource`` wake-up
+      message, calling ``jarvis_releaseResource(resource)``
       after committing or aborting work, and concise guidance for cross-actor
       pools of interchangeable resources: request pool members one by one and
       stop as soon as one is acquired; go idle only after every pool member has

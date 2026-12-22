@@ -80,7 +80,7 @@ describe('SPEC_RES_VIEW: Resources sidebar tree', () => {
         );
         expect(staticRules).toContain('applyTo: "**"');
         expect(staticRules).toContain('never poll');
-        expect(staticRules).toContain('jarvis_receiveMessage');
+        expect(staticRules).toContain('direct Resource wake-up in the chat');
         expect(staticRules).toContain('jarvis_releaseResource');
         expect(staticRules).toContain('request members one by one and stop as soon as one is acquired');
         expect(staticRules).toContain('if a member returns `queued`, keep trying the remaining unrequested members before going idle');

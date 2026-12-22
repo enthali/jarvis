@@ -17,7 +17,7 @@ function setup(dir: string, files: Record<string, string | undefined>, others: {
     for (const [name, text] of Object.entries(files)) { if (text !== undefined) { fs.writeFileSync(path.join(dir, name + '.yaml'), text); } }
     const log = { scans: 0, resolves: 0 };
     const deps = {
-        scanner, appendMessage: () => undefined, popMessage: () => ({ message: null, remaining: 0 }),
+        scanner, appendMessage: () => undefined,
         ensureChat: async () => '', changed: () => undefined, log: () => undefined,
         workspaces: {
             self: () => undefined, list: () => others,

@@ -103,22 +103,25 @@ Actor Communication Requirements
    :implements: US_COM_SEND; US_COM_SENDER; US_COM_FIND; US_COM_AUTHORITY
 
    **Description:**
-   Every Actor chat SHALL be able to send messages, receive its waiting messages
-   and obtain the list of Actors through Jarvis.
+   Every Actor chat SHALL be able to send messages and obtain the list of
+   Actors through Jarvis; incoming messages arrive via direct framed delivery
+   (``REQ_COM_NOTIFY``) without a pull/receive tool (K171).
 
    **Decided:**
    The ability reaches the chat as tools that the Jarvis AHP client publishes to
-   the Actor chats (User, 2026-10-28; ``SPEC_COM_TOOLS``).
+   the Actor chats (User, 2026-10-28; ``SPEC_COM_TOOLS``). ``jarvis_receiveMessage``
+   was removed in K171 (2026-12-22); direct framed delivery is the sole
+   delivery path.
 
    **Acceptance Criteria:**
 
    * AC-1: The ability is available in an Actor chat whichever VS Code window
      shows that chat, the editor window or the Agents window.
-   * AC-2: Receiving returns the oldest waiting message with its sender and
-     time, and the number of messages still waiting. A message that has been
-     returned is no longer waiting.
-   * AC-3: The content of a message reaches an Actor only as the result of
-     receiving (``US_COM_AUTHORITY`` AC-1 and AC-2).
+   * AC-2: Incoming messages reach the calling Actor via direct framed delivery
+     with sender and timestamp (``REQ_COM_NOTIFY``); no pull/receive tool is
+     registered (K171).
+   * AC-3: The content of a message reaches an Actor only with the Jarvis
+     preamble of ``REQ_COM_NOTIFY`` AC-1 (``US_COM_AUTHORITY`` AC-1 and AC-2).
    * AC-4: Jarvis approves the calls of its own tools itself, because the editor
      offers the User no approval for the tool of another client (User,
      2026-10-28). What reaches an Actor stays under the control of the User
@@ -164,10 +167,8 @@ Actor Communication Requirements
      identical notes and pings needed by several Actors.
    * AC-11: Every message tool SHALL declare no additional input properties and
      SHALL reject calls carrying any unexpected argument key before performing
-     any state change (never popping a message from an inbox, queuing a
-     message, or creating a chat). The error SHALL name the unexpected key(s)
-     and the accepted parameter(s) (or ``{}`` for receiving, which takes no
-     arguments).
+     any state change (never queuing a message or creating a chat). The error
+     SHALL name the unexpected key(s) and the accepted parameter(s).
    * AC-12: ``jarvis_listActors`` SHALL accept an optional boolean
      ``includeYaml``. When it is omitted or ``false`` the result SHALL be exactly
      the result without the parameter. When it is ``true`` and no ``workspace``
@@ -184,7 +185,7 @@ Actor Communication Requirements
 
 .. req:: Direct Batch Message Delivery
    :id: REQ_COM_NOTIFY
-   :status: approved
+   :status: implemented
    :priority: required
    :implements: US_COM_DELIVERY; US_COM_AUTHORITY
    :links: REQ_COM_CAPABILITY
@@ -211,9 +212,8 @@ Actor Communication Requirements
    * AC-3: When automatic delivery is paused for the Actor
      (``REQ_MSG_AUTODELIVER_CONFIG``), nothing is delivered to its chat
      automatically and ``notified`` SHALL NOT be set (``US_COM_DELIVERY`` AC-2).
-     Waiting messages remain in ``inbox/`` until the Actor reads them via
-     ``jarvis_receiveMessage``, the User triggers manual delivery, or automatic
-     delivery is resumed.
+     Waiting messages remain in ``inbox/`` until the User triggers manual
+     delivery or automatic delivery is resumed.
    * AC-4: Delivery SHALL NEVER replace or destroy a running turn
      (``turnStarted`` is never used on an existing chat). Delivery mode SHALL be
      configurable via ``jarvis.messages.deliveryMode`` (``"queued"`` default, or
@@ -254,10 +254,10 @@ Actor Communication Requirements
      confirms acceptance of the steering ``chat/pendingMessageSet``; an
      acknowledgement timeout or rejection SHALL leave the inbox records intact
      and SHALL NOT report confirmed delivery.
-   * AC-8: ``jarvis_receiveMessage`` SHALL remain registered as a passive legacy
-     tool with unchanged schema and atomic pop semantics
-     (``REQ_COM_CAPABILITY`` AC-11) for manual inbox draining (such as when
-     automatic delivery is paused).
+   * AC-8: ``jarvis_receiveMessage`` is removed (K171); direct framed delivery
+     is the sole delivery path, and Pause/Play stays strictly under human
+     control in the Messages view (``jarvis.pauseDelivery`` /
+     ``jarvis.resumeDelivery``).
 
 .. req:: Only Jarvis Writes Into an Actor Chat
    :id: REQ_COM_INJECT

@@ -1087,8 +1087,8 @@ describe('SPEC_COM_INBOX / SPEC_COM_INJECT: the announcement (REQ_COM_NOTIFY)', 
         expect(queued).toHaveLength(1);
         expect(queued[0].channel).toBe(dev.chat);
         expect(queued[0].action.message.text).toBe(announcementText());
-        expect(queued[0].action.message.text).toBe('[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).');
-        expect(queued[0].action.message.text).toContain('jarvis_receiveMessage');
+        expect(queued[0].action.message.text).toBe('[Jarvis Message Service] You have new message(s) waiting in your inbox.');
+        expect(queued[0].action.message.text).not.toContain('jarvis_receiveMessage');
         expect(queued[0].action.message.agent).toEqual({ uri: AGENT_URI('Developer') });
     });
 
@@ -1103,7 +1103,7 @@ describe('SPEC_COM_INBOX / SPEC_COM_INJECT: the announcement (REQ_COM_NOTIFY)', 
     });
 
     it('the announcement text is fixed and carries no count or sender text', () => {
-        expect(announcementText()).toBe('[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).');
+        expect(announcementText()).toBe('[Jarvis Message Service] You have new message(s) waiting in your inbox.');
         expect(announcementText()).not.toMatch(/sender|from:/i);
         expect(announcementText()).not.toMatch(/\d+ new/);
     });
@@ -1127,7 +1127,7 @@ describe('SPEC_COM_INBOX / SPEC_COM_INJECT: the announcement (REQ_COM_NOTIFY)', 
         dev.queuedMessages.push({
             id: 'id-from-previous-process',
             kind: 'queued',
-            message: { text: '[Jarvis Message Service] Call jarvis_receiveMessage to receive your new message(s).' },
+            message: { text: '[Jarvis Message Service] You have new message(s) waiting in your inbox.' },
         });
         host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
         const { client } = await connected(host);

@@ -295,18 +295,19 @@ confirm** are assumptions that no run has checked yet.
    :links: US_COM_SENDER; US_COM_FIND; US_COM_SEND; SPEC_COM_CLIENTMODULE; SPEC_COM_INBOX; SPEC_COM_BINDING; SPEC_ACTOR_ADDRESS; SPEC_MSG_WSREGISTRY; SPEC_MSG_AUDITLOG
 
    **Description:**
-   The client publishes four tools to the sessions of the Actors of its
+   The client publishes three tools to the sessions of the Actors of its
    workspace. The Agent Host offers them to the model as tools of a client
    (``session/activeClientSet``, ``FI-2026-10-27-ahp-message-path-spike``).
 
-   **Names:** ``jarvis_sendMessage``, ``jarvis_receiveMessage``,
-   ``jarvis_listActors`` and ``jarvis_createActorSession``. The first three keep
-   the names of the old API, with the new function described below (User,
+   **Names:** ``jarvis_sendMessage``, ``jarvis_listActors`` and
+   ``jarvis_createActorSession`` (the pull/receive tool was removed in K171;
+   direct framed delivery is the sole delivery path). The first two keep the
+   names of the old API, with the new function described below (User,
    2026-10-28: the prefix ``jarvis_`` keeps them apart from the native
    ``send_message``, and existing instructions and skills keep working with
    fewer changes). The old family is replaced in the same step: the extension no
    longer registers tools of these names itself (``jarvis_sendMessage``,
-   ``jarvis_receiveMessage``, ``jarvis_listActors``), and the deprecated stubs
+   ``jarvis_listActors``), and the deprecated stubs
    (``jarvis_readMessage``, ``jarvis_sendToSession``) and
    ``jarvis_listChatSessions`` and ``jarvis_injectPrompt`` are removed. Only one
    publisher per name remains in a window. A name that two clients publish has
@@ -415,18 +416,6 @@ confirm** are assumptions that no run has checked yet.
      recipient produces the exact single line as before); the tool returns
      ``isError: true`` if and only if at least one recipient's inbox write
      failed.
-   * ``jarvis_receiveMessage`` without parameters (``properties: {}``,
-     ``additionalProperties: false``; its description explicitly states that it
-     takes no arguments and is called with ``{}``). It returns the oldest
-     waiting message of the calling Actor with sender and time, and the number
-     of messages still waiting, atomically claiming it from ``inbox/`` to
-     ``archive/`` (or unlinking when logging is off; ``SPEC_MSG_QUEUESTORE``).
-     An Actor can only read its own inbox: the entries whose ``destination`` is
-     the canonical address of the caller. The ``sender`` is returned as
-     ``relativeAddress(sender, <worktree of the caller>)`` (preserving
-     cross-workspace ``sender:workspace`` values unchanged), so a reply with
-     ``jarvis_sendMessage`` reaches the true sender (``REQ_ACTOR_ADDRESS`` AC-6,
-     AC-7, AC-10).
    * ``jarvis_listActors`` with optional ``workspace`` (string) and optional
      ``includeYaml`` (boolean). When
      ``workspace`` is omitted, it returns the local workspace's Actors
@@ -457,17 +446,15 @@ confirm** are assumptions that no run has checked yet.
      created in the local workspace. Otherwise it finds or creates the chat of
      that Actor (``SPEC_COM_BINDING``) and returns its session address.
 
-   **Strict input validation (all four tools):** Every message tool declares
+   **Strict input validation (all three tools):** Every message tool declares
    ``additionalProperties: false`` in its ``inputSchema``, and its handler
    rejects any own enumerable key outside its declared properties
-   (``jarvis_receiveMessage``: none; ``jarvis_sendMessage``: ``session``,
-   ``text``; ``jarvis_listActors``: ``workspace``, ``includeYaml``;
-   ``jarvis_createActorSession``: ``actor``) before performing any side effect
-   (``popMessage``, ``appendMessage``, ``archiveMessage``, ``ensureChat``,
-   ``scanActors``, or ``changed``). The error returns ``isError: true``, names
-   the unexpected key(s), and states the accepted parameter(s) — or for
-   ``jarvis_receiveMessage``, that it takes no arguments and must be called with
-   ``{}``. Rejecting unexpected keys on ``jarvis_sendMessage`` (including
+   (``jarvis_sendMessage``: ``session``, ``text``; ``jarvis_listActors``:
+   ``workspace``, ``includeYaml``; ``jarvis_createActorSession``: ``actor``)
+   before performing any side effect (``appendMessage``, ``archiveMessage``,
+   ``ensureChat``, ``scanActors``, or ``changed``). The error returns
+   ``isError: true``, names the unexpected key(s), and states the accepted
+   parameter(s). Rejecting unexpected keys on ``jarvis_sendMessage`` (including
    ``sender``, ``senderSession``, or ``from``) strengthens ``US_COM_SENDER``
    AC-1 by refusing spoofed or hallucinated inputs outright rather than
    silently ignoring them.
@@ -481,8 +468,7 @@ confirm** are assumptions that no run has checked yet.
    title of that session and whose working folder is the working folder of that
    session (``SPEC_COM_BINDING``, ``SPEC_ACTOR_ADDRESS`` Caller); the session
    state that the client has subscribed to delivers the working directory. A tool never takes a sender or
-   an inbox name from its input, and ``jarvis_receiveMessage`` has no
-   ``destination`` parameter any more. In the run of the User in the Agents window the client
+   an inbox name from its input. In the run of the User in the Agents window the client
    named the calling session correctly, while the model had been told to claim
    to be the Architect.
 
@@ -519,7 +505,7 @@ confirm** are assumptions that no run has checked yet.
      ``jarvis_createActorSession`` are resolved with ``resolveAddress`` from the
      location of the caller; a bare name never reaches an Actor of another
      location.
-   * AC-2: The ``sender`` that ``jarvis_receiveMessage`` returns and the ``name``
+   * AC-2: The ``sender`` in direct delivery preambles and the ``name``
      of each entry of ``jarvis_listActors`` are in the return form of
      ``relativeAddress`` for the caller (worktree Actors as ``name@worktree``;
      root Actors as ``name@`` from a worktree and bare ``name`` from the root),
@@ -550,19 +536,16 @@ confirm** are assumptions that no run has checked yet.
      and pings needed by several Actors.
    * AC-9: Every message tool's ``inputSchema`` sets
      ``additionalProperties: false``, and every handler rejects any own
-     enumerable key outside its declared properties (``jarvis_receiveMessage``:
-     none; ``jarvis_sendMessage``: ``session``, ``text``;
-     ``jarvis_listActors``: ``workspace``, ``includeYaml``;
-     ``jarvis_createActorSession``: ``actor``) with ``isError: true`` naming the unexpected key(s) and allowed
-     parameter(s) (or ``{}`` for ``jarvis_receiveMessage``), before performing
-     any inbox read/write, archive write, or chat creation.
-   * AC-10: Calling ``jarvis_receiveMessage`` with any argument leaves all
-     waiting messages in the inbox (without calling ``popMessage`` or
-     ``changed``) so a subsequent call with ``{}`` receives the oldest waiting
-     message; calling ``jarvis_sendMessage`` with spoofed sender keys
-     (``sender``, ``senderSession``, ``from``) or other unexpected keys fails
-     with ``isError: true`` without queuing any message (``US_COM_SENDER``
-     AC-1).
+     enumerable key outside its declared properties (``jarvis_sendMessage``:
+     ``session``, ``text``; ``jarvis_listActors``: ``workspace``,
+     ``includeYaml``; ``jarvis_createActorSession``: ``actor``) with
+     ``isError: true`` naming the unexpected key(s) and allowed parameter(s),
+     before performing any inbox write, archive write, or chat creation.
+   * AC-10: The removed pull/receive tool (K171) is no longer registered by
+     ``createActorMessageTools`` or published to Actor chats; calling
+     ``jarvis_sendMessage`` with spoofed sender keys (``sender``,
+     ``senderSession``, ``from``) or other unexpected keys fails with
+     ``isError: true`` without queuing any message (``US_COM_SENDER`` AC-1).
    * AC-11: ``jarvis_listActors`` with ``includeYaml: true`` returns for every
      local Actor ``name``, ``summary`` and ``yaml`` equal to the current text of
      its ``actor.yaml`` (a change made after the last scan is visible); with
@@ -579,7 +562,7 @@ confirm** are assumptions that no run has checked yet.
 
 .. spec:: Inbox and Direct Batch Delivery
    :id: SPEC_COM_INBOX
-   :status: approved
+   :status: implemented
    :details: REQ_COM_NOTIFY; REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_QUEUE
    :links: SPEC_ACTOR_ADDRESS; US_COM_DELIVERY; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE; SPEC_MSG_QUEUESTORE
 
@@ -680,10 +663,9 @@ confirm** are assumptions that no run has checked yet.
    5. An Actor listed in ``delivery-paused.json`` gets no automatic delivery,
       no chat creation, and no ``notified: true`` flag unless the User asks for
       manual delivery (``REQ_COM_NOTIFY`` AC-3). Its messages wait in ``inbox/``
-      until the Actor calls ``jarvis_receiveMessage``, the User triggers manual
-      delivery, or automatic delivery is resumed.
-   6. ``jarvis_receiveMessage`` remains registered as a passive legacy tool
-      (``SPEC_COM_TOOLS``). If an Actor or User consumes or deletes a message
+      until the User triggers manual delivery or automatic delivery is
+      resumed.
+   6. If the User deletes a message
       from ``inbox/`` while a batch is waiting, ``consumeMessages`` safely skips
       already-missing IDs.
 
@@ -698,9 +680,9 @@ confirm** are assumptions that no run has checked yet.
    ``packages/core/assets/instructions/jarvis-actor.resources.instructions.md``
    state that incoming Actor messages (including ``Resource`` wake-up messages)
    are delivered directly into the chat with the
-   ``[Jarvis Message | from: <sender> | <timestamp>]`` preamble, while
-   ``jarvis_receiveMessage`` remains available for manual inbox draining (for
-   example when automatic delivery is paused).
+   ``[Jarvis Message | from: <sender> | <timestamp>]`` preamble.
+   Manual Pause/Play stays strictly under human control in the Messages view
+   (K171; no pull/receive tool is registered).
 
    **Record:** The history of ``REQ_COM_RECORD`` uses ``archive/`` populated on
    receipt/consumption when ``jarvis.messages.logging`` is ``true``

@@ -1,6 +1,6 @@
 # Jarvis PIM Outlook COM
 
-EXPERIMENTAL — supplies classic Outlook COM category, task, mail, and
+ALPHA — supplies classic Outlook COM category, task, mail, and
 read-only calendar providers to Jarvis PIM: Actor mail indicators and mail
 handling (read, search subject/sender, read conversations and `@Sent` items
 read-only, save attachments read-only without executing them, flag, file, reply

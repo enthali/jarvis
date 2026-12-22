@@ -141,7 +141,7 @@ Modular Delivery Design Specifications
    * AC-3: Activation checks ``pimApi?.version === 2`` and logs an error
      without throwing if unavailable or incompatible.
    * AC-4: Follows ``SPEC_REL_PKGCONTRACT`` (``build.js``, ``icon``,
-     ``README.md`` marked ``EXPERIMENTAL``, ``LICENSE``, ``.vscodeignore``) and
+     ``README.md`` marked ``ALPHA``, ``LICENSE``, ``.vscodeignore``) and
      ``SPEC_MOD_ADDON_ONBOARDING``.
    * AC-5: When ``enthali.jarvis-pim-outlook-com`` is not installed, zero
      Outlook settings or COM calls exist (per ``REQ_MOD_ZEROTRACE``).
@@ -242,7 +242,7 @@ Modular Delivery Design Specifications
    **Acceptance Criteria:**
 
    * AC-1: PIM and PIM Outlook COM (``enthali.jarvis-pim-outlook-com``) are
-     prominently marked ``EXPERIMENTAL``; their materials do not imply that
+     prominently marked ``ALPHA``; their materials do not imply that
      Jarvis PIM provides email triage or includes the external email-triage
      skill in a PIM release.
    * AC-2: The Syspilot package is removed from the repository, and future

@@ -29,8 +29,8 @@ NOT RUN, not PASS.
       ``Test2`` with their summaries; the Messages view shows ``TestTarget (2)`` and
       nothing is written into the chat of ``TestTarget`` by itself.
 
-   2. **When** the tester has ``TestTarget`` call ``jarvis_receiveMessage`` twice
-      **Then** the calls return ``Hello A`` and ``Hello B`` from ``TestSender``, and the
+   2. **When** the tester resumes or triggers direct delivery for ``TestTarget``
+      **Then** ``Hello A`` and ``Hello B`` arrive directly framed from ``TestSender``, and the
       Messages view shows no waiting message for ``TestTarget``.
 
    3. **When** the tester has ``TestSender`` send one message to ``TestTarget``
@@ -51,7 +51,7 @@ NOT RUN, not PASS.
       one arrival-ordered batch, each framed with the Jarvis message preamble
       ``[Jarvis Message | from: <sender> | <timestamp>]`` on the first line followed by
       its text (so ``Do the dishes`` is attributed to ``TestSender`` and never appears as
-      an unframed prompt of the User), without requiring a ``jarvis_receiveMessage``
+      an unframed prompt of the User), without requiring any pull/receive tool
       call, and once the turn starts the delivered messages are archived and cleared from
       the Messages view.
 
@@ -69,12 +69,9 @@ NOT RUN, not PASS.
       **Then** both calls report an error that names ``Missing Actor`` or the duplicate
       recipient respectively, and every waiting count remains unchanged.
 
-   7. **When** the tester queues one real message for ``TestTarget``, has the
-      ``TestTarget`` chat call ``jarvis_receiveMessage`` once with an invented
-      ``message`` argument and then call it with ``{}``
-      **Then** the first call reports that ``jarvis_receiveMessage`` takes no arguments
-      and names ``message`` without changing the waiting count; the second call returns
-      the real waiting message, never the invented argument.
+   7. **When** the tester checks the published message tools for ``TestTarget``
+      **Then** no pull/receive tool is registered (K171); only ``jarvis_sendMessage``,
+      ``jarvis_listActors``, and ``jarvis_createActorSession`` are available.
 
 .. ac:: The Messages view filters to pending destinations and resets on window reload
    :id: AC_MSG_PENDING_FILTER_JOURNEY

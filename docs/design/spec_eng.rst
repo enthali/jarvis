@@ -298,7 +298,7 @@ Engine Design Specifications
 
 .. spec:: Language Model Tool Manifest Namespace
    :id: SPEC_ENG_TOOLREF
-   :status: approved
+   :status: implemented
    :details: REQ_ENG_TOOLREF
    :links: SPEC_ENG_REGISTER_TOOL
 
@@ -339,8 +339,9 @@ Engine Design Specifications
                jarvis_kanban_updateKanbanFields
       pim      jarvis_pim_category            jarvis_pim_task
 
-   **Message tools:** ``jarvis_sendMessage``, ``jarvis_receiveMessage``,
-   ``jarvis_listActors`` and ``jarvis_createActorSession`` have no manifest entry.
+   **Message tools:** ``jarvis_sendMessage``, ``jarvis_listActors`` and
+   ``jarvis_createActorSession`` have no manifest entry (K171 removed the
+   pull/receive tool).
    The Jarvis AHP client publishes them to Actor chats (``SPEC_COM_TOOLS``), so
    they have no ``toolReferenceName`` and are not part of this table.
 
