@@ -1,9 +1,9 @@
 # Process Change Contract: change-md-prototype-3-rules
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/process-change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Admin<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-23<br>
 **Operation Mode:** autonomous<br>
@@ -15,6 +15,7 @@
 | 2026-12-22T23:23Z | Project Manager | Admin | User approved `Intent & Release` (`checked @ 0d88a496`) in `autonomous` mode to mirror Syspilot K48 prototype in Jarvis's `docs/Jarvis Contracts/change.md` (only file changed). Next: apply the three rules, run checks (strict Sphinx, `scripts/check_contract_needs.py` / tests reading `change.md`), perform required consultation with affected process owners (`Architect`, `Developer`, `Quality`, `Technical Writer`, `Tester`), and hand to `Quality@Crew1`. |
 | 2026-12-22T23:29Z | Admin | Quality | Changed process documents `done @ f2454d5d`: three prototype rules applied to `change.md` (Look-back with the corrected `If findings remain open` opening); strict Sphinx, 33 script tests, 4 vitest files green; five consultations answered, no blocking concern, wording notes recorded. Next: Quality same-kind review (fill `### Quality Review`) and check. Outcome: handed to Quality. |
 | 2026-12-22T23:31Z | Quality | Project Manager | Quality Review `proceed` @ `f2454d5d`: `Changed process documents` checked @ `f2454d5d`. Same-kind review against the 6 listed peers confirms only the two intended prototype deviations against `contract-documents.md` and no contradiction across `release.md`, `process-change.md`, `model-considerations.md`, `update.md`, or `contract-handling.instructions.md`; strict Sphinx (exit 0) and 33 `check_contract_needs` tests green on `e71d87ff`. Ready for `User Validation`. |
+| 2026-12-22T23:33Z | Project Manager | — | User accepted `User Validation` (`checked @ f2454d5d`). Squash-integrated onto `development` at `60e2756a`, pushed to `origin/development`, detached `Crew1` to `development` (branch retained), and released `development` + `Crew1`. Trial active for tomorrow's Changes; decision on promoting into Syspilot `v0.14.0` tomorrow evening. |
 
 ## Intent
 
@@ -42,8 +43,8 @@
 |---|---|---|---|---|
 | **Intent & Release** | Project Manager | Intent, integration target, mode, and affected paths are recorded and released by User. | User | checked @ 0d88a496 |
 | **Changed process documents** | Admin | Every included path, rationale, check, and required consultation disposition is recorded. | Quality | checked @ f2454d5d |
-| **User Validation** | Project Manager | Quality's direct proceed and evidence are presented; User accepts the observable outcome. | User | open |
-| **Integration & Closure** | Project Manager | Integration target and actual commit are recorded; all other active Goals are checked. | — | open |
+| **User Validation** | Project Manager | Quality's direct proceed and evidence are presented; User accepts the observable outcome. | User | checked @ f2454d5d |
+| **Integration & Closure** | Project Manager | Integration target and actual commit are recorded; all other active Goals are checked. | — | done @ 60e2756a |
 
 ## Records
 
@@ -51,7 +52,7 @@
 
 **Target:** `enthali/jarvis` / `development` (squash-integrated, pushed; `Crew1` released at closure)<br>
 **Working branch:** `feature/change-md-prototype-3-rules` (in `C:\workspace\jarvis.worktrees\Crew1`)<br>
-**Integration commit:** {sha after it exists}
+**Integration commit:** `60e2756a` (closed; pushed to `origin/development`)
 
 ### Changed Process Documents
 
