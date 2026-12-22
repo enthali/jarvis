@@ -1,9 +1,9 @@
 # Update Contract: syspilot-tool-dev-a4d75e6
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** [Governing References](#governing-references). Read the selected reference first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-22<br>
 **Assigned crew:** Crew1<br>
@@ -22,13 +22,14 @@
 | 2026-12-22T07:49Z | Quality | Admin | Checked `Apply Update` and `Revalidation` (`checked @ 19f270b0`); no blocking findings (D-1 Part-2 `Read it first` info note acknowledged). Next: `Verified Baseline` (D-8 `.syspilot/project.toml` update to `a4d75e65` and `update.md`), then hand back to Quality for check. |
 | 2026-12-22T07:49Z | Admin | Quality | Verified Baseline done @ d4691b31: `.syspilot/project.toml` records `source_tag = ""`, `source_commit = a4d75e653b4002517ba982035c48da91408bf8fc` and `update.md` in `installed_contracts` (D-8); TOML parses, `baseline_status` stays `verified`, other keys unchanged. Next: check `Verified Baseline`, then hand to Project Manager for closure. |
 | 2026-12-22T07:50Z | Quality | Project Manager | Checked `Verified Baseline` (`checked @ d4691b31`); `.syspilot/project.toml` matches D-8 (`source_tag = ""`, `source_commit = a4d75e653b4002517ba982035c48da91408bf8fc`, `update.md` in `installed_contracts`, `baseline_status = "verified"`). All prior Goals checked; ready for `Integration & Closure`. |
+| 2026-12-22T07:52Z | Project Manager | — | Squash-integrated onto `development` at `dd7a7b37`, pushed to `origin/development`, detached `Crew1` to `development`, deleted local branch `update/syspilot-tool-dev-a4d75e6`, and released `development` + `Crew1`. Syspilot 0.14 feedback F-3..F-12 sent to `Project Manager:syspilot`; follow-ups K172 and K173 logged in backlog. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew1` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew1` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -45,7 +46,7 @@
 | **Apply Update** | Developer | Approved decisions are applied against the target, deviations have reasons, dependent checks are migrated, and historical records remain unchanged. | Quality | checked @ 19f270b0 |
 | **Revalidation** | Tester | Agreed checks pass; failures and exact-base comparisons are recorded and unresolved failures block. | Quality | checked @ 19f270b0 |
 | **Verified Baseline** | Admin | After Apply Update and Revalidation are checked and agreed checks succeed, the installed baseline records the exact verified target pin and approved selections. | Quality | checked @ d4691b31 |
-| **Integration & Closure** | Project Manager | All other Goals are checked; integration, remote disposition and resource release are recorded. | — | open |
+| **Integration & Closure** | Project Manager | All other Goals are checked; integration, remote disposition and resource release are recorded. | — | done @ dd7a7b37 |
 
 ## Records
 
@@ -132,3 +133,4 @@ For an approved read-only pair:
 
 | Verified baseline commit | Integration / remote disposition | Resource release | Evidence |
 |---|---|---|---|
+| `a4d75e653b4002517ba982035c48da91408bf8fc` (untagged, `source_tag = ""`, `tool-dev`, `baseline_status = "verified"` in `.syspilot/project.toml`) | Squash-integrated onto `development` at `dd7a7b37` and pushed to `origin/development`; local branch `update/syspilot-tool-dev-a4d75e6` deleted (no remote branch existed); `actor-context` D-6 committed/pushed at `f8d251c` (`origin/main`). | `Crew1` detached to `development` and released; `development` released. | All prior Goals checked (`2673751c`, `750dec16`, `19f270b0`, `19f270b0`, `d4691b31`); 33 unit tests OK, strict Sphinx exit `0`, `git check-ignore` rc `1`, local & advisory `syspilot.needs-check` exit `0` on K168; Syspilot `0.14` feedback F-3..F-12 sent to `Project Manager:syspilot`; follow-ups K172 and K173 logged. |
