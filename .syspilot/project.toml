@@ -1,10 +1,10 @@
 schema_version = 1
 source_repo = "https://github.com/enthali/syspilot"
-source_tag = "v0.13.0"
-source_commit = "28fe097b15cfb40fc6d00ea75d33d77427ec427f"
+source_tag = ""
+source_commit = "a4d75e653b4002517ba982035c48da91408bf8fc"
 flight_profile = "tool-dev"
 project_name = "Jarvis"
 release_branch = "main"
 integration_branch = "development"
-installed_contracts = ["contract-documents.md", "change.md", "release.md", "process-change.md", "model-considerations.md"]
+installed_contracts = ["contract-documents.md", "change.md", "update.md", "release.md", "process-change.md", "model-considerations.md"]
 baseline_status = "verified"

@@ -22,6 +22,6 @@ applyTo: "**"
   escalate. Questions and escalations transfer no responsibility.
 - Prefer committed single-writer consistency over uninterrupted notification.
 - **Contract-scoped memory:** knowledge that applies to one Contract kind
-  (`change`, `process-change`, `release`, `model-considerations`) lives in
+  (`change`, `process-change`, `release`, `model-considerations`, `update`) lives in
   `memory/contract-<kind>.md` in the actor's directory, linked once from its
   `context.md`.
