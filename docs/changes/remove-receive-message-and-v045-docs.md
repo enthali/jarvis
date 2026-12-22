@@ -1,9 +1,9 @@
 # Change Contract: remove-receive-message-and-v045-docs
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-22<br>
 **Assigned crew:** Crew1<br>
@@ -24,13 +24,14 @@ eopened; Architect to add their dispositions and the intended spelling to ### Im
 | 2026-12-22T09:42Z | Quality | Tester | Routing open `Acceptance Testing` to `Tester@Crew1` before Quality Review. |
 | 2026-12-22T09:44Z | Tester | Quality | Acceptance Testing `done @ 22f3d912`: build, lint (0 warnings), strict Sphinx (exit 0), `check_contract_needs.py` (exit 0), repo-wide greps (only intentional removal/absence refs to `jarvis_receiveMessage`, 0 `TOOL_RECEIVE`, 0 PIM `EXPERIMENTAL`, all 6 PIM labels `ALPHA`, "never sends or deletes mail" preserved), Hewitt citation check, and full Vitest gate (130/131 with 1 unrelated Windows `EPERM` rename flake in `kanban-tool-validation-acceptance.test.ts`, rerun 86/86 passed) all green. Next: Quality Review. |
 | 2026-12-22T09:50Z | Quality | Project Manager | Quality Review `proceed` @ `22f3d912` (`USER REVIEW REQUIRED`): checked `Architecture & Specification` (`dc0b47ee`), `Infrastructure Impact` (`ce3678d2`), `Implementation` (`677b8cbe`), `User Documentation` (`22f3d912`), and `Acceptance Testing` (`22f3d912`). MECE (`same-document`), Trace (`both`, depth 2), clean Sphinx build, Impact query (185/185), and `check_contract_needs.py` (exit 0) clean; `User Validation` is `n/a (not requested; validated before Release)`. Ready for `Integration & Closure`. |
+| 2026-12-22T09:51Z | Project Manager | — | Squash-integrated onto `development` at `334bc10d`, pushed to `origin/development`, detached `Crew1` to `development` (feature branch retained), recorded local contract stats, and released `development` + `Crew1`. K171 marked `Done`; `v0.45.0-pre` Release Contract is now ready to initialize (all 36 Changes since `v0.44.0-pre` landed). |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew1` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew1` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -49,7 +50,7 @@ eopened; Architect to add their dispositions and the intended spelling to ### Im
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. Note: discuss and confirm the Hewitt-paper link wording directly with the User before finalizing. | Quality | checked @ 22f3d912 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 22f3d912 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 334bc10d |
 
 ## Records
 
