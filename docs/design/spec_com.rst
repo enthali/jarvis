@@ -76,6 +76,74 @@ confirm** are assumptions that no run has checked yet.
    **Tools:** In step 1 the client provides no tools. In the message path step
    it publishes the tools of ``SPEC_COM_TOOLS``.
 
+   **Dedicated worker process (K169, ``REQ_COM_CLIENT`` AC-3/AC-5):**
+
+   * **Runtime mechanism:** ``child_process.fork()`` spawns a dedicated Node
+     child process running the bundled worker entry ``out/ahpWorker.js`` with
+     ``env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }`` (matching
+     ``packages/recorder/src/engine.ts``) and ``stdio: ['ignore', 'ignore',
+     'pipe', 'ipc']``. This provides true OS process isolation, native Node
+     IPC without a custom named-pipe server on Windows/macOS/Linux, and a clean
+     boundary for potential future remote-host features.
+   * **Process boundary:** The worker (``workerMain.ts``, importing zero
+     ``vscode`` APIs) owns registry discovery (``registry.ts``), the WebSocket
+     transport and JSON-RPC framing (``connection.ts``), keepalive ``ping``
+     (10 s / 15 s) and reverse-``ping`` replies, reconnect backoff (1 s to
+     8 s), stable per-instance ``clientId`` (supplied by the parent so it
+     survives worker restarts), and ``initialize`` / paginated
+     ``listSessions`` recording (emitted back as IPC ``log`` events). The
+     extension-host facade (``AhpClient`` in ``client.ts``, backed by
+     ``workerClient.ts``) retains ``MessagePath``, ``SessionState``,
+     ``AhpAutomationsAdapter``, and all local callback closures, exposing the
+     unchanged public ``AhpClient`` interface. Production defaults to
+     ``workerMode: 'process'``; ``workerMode: 'inline'`` remains available for
+     isolated unit tests that inject ``isPidAlive`` or run in-process.
+   * **Typed IPC protocol (``workerProtocol.ts``):**
+
+     - Parent to worker: ``start`` (config including ``clientId`` and queue
+       limits), ``rpc.request`` (``id``, ``method``, ``params``, optional
+       ``timeoutMs``), ``rpc.dispatch`` (``channel``, ``clientSeq``,
+       ``action``), ``ack`` (monotonic ``seq``), ``shutdown``.
+     - Worker to parent: ``ready`` (``connectionId``, ``initResult``,
+       ``sessions``, ``cutOff``), ``disconnected`` (``connectionId``,
+       ``reason``), ``rpc.response`` (``id``, ``result`` or serialized error),
+       ``notification`` (``seq``, ``method``, ``params``), ``log`` (``seq``,
+       ``severity``, ``text``), ``shutdown.complete``.
+   * **Bounded buffering and timeouts:** While the parent extension host is
+     temporarily unresponsive, the worker buffers unacknowledged outbound
+     ``notification`` and ``log`` events in an ordered FIFO queue bounded by
+     ``ipcQueueMax`` (default ``1000``) and ``ipcQueueMaxAgeMs`` (default
+     ``300 000`` ms, well above observed >46 s stalls). On overflow, oldest
+     ``log`` entries are dropped first; only if still full are oldest
+     ``notification`` entries dropped, incrementing a dropped counter and
+     emitting a ``warn`` log on resume. Parent-side IPC RPC promises time out
+     at ``requestTimeoutMs + 5 000`` ms so a hung worker never wedges callers.
+   * **Crash recovery and clean shutdown:** On unexpected worker exit while not
+     disposed, the parent rejects all pending IPC RPCs, marks ``ready = false``,
+     detaches ``MessagePath`` and ``AhpAutomationsAdapter``, clears
+     ``SessionState``, logs the exit code/signal and buffered stderr, and
+     respawns with exponential backoff (1 s to 8 s, reset on ``ready``)
+     reusing the same ``clientId``. On ``dispose()``, the parent sends
+     ``shutdown``, waits up to ``shutdownTimeoutMs`` (default ``2 000`` ms),
+     then calls ``child.kill()``. The worker listens to
+     ``process.on('disconnect')`` to close its WebSocket and call
+     ``process.exit(0)`` immediately, preventing orphaned processes even on
+     parent crash or ``SIGKILL``.
+   * **Entry resolution and VSIX bundling:** ``packages/core/build.js`` builds
+     both ``out/extension.js`` and standalone ``out/ahpWorker.js`` (CJS,
+     ``node20``, ``ws`` bundled, no ``vscode`` external).
+     ``packages/core/.vscodeignore`` already ships ``out/**``, so
+     ``vsce package --no-dependencies`` includes ``out/ahpWorker.js``. At
+     runtime, the worker script path resolves ``options.workerScriptPath``,
+     then ``path.join(__dirname, 'ahpWorker.js')`` (bundled VSIX), then
+     ``path.join(__dirname, 'workerMain.js')`` (``tsc`` / test output).
+   * **Stall-simulation verification oracle:** An integration test runs the
+     real built worker against a fake Agent Host (pipe/TCP) while blocking the
+     parent event loop synchronously past the 30 s client-liveness window,
+     verifying that worker keepalive pings continue on schedule without
+     disconnect, queued inbound notifications deliver in order once unblocked,
+     and ``dispose()`` leaves no orphaned worker process.
+
 .. spec:: Agent Host Discovery and Recording
    :id: SPEC_COM_AHPDISCOVERY
    :status: implemented

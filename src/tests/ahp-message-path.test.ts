@@ -256,6 +256,7 @@ async function connected(host: RichHost, over: {
         userDataDir: makeUserData(host),
         log: (sev, text) => lines.push(`${sev} ${text}`),
         isPidAlive: () => true,
+        workerMode: 'inline',
         retryBaseDelayMs: 20, retryMaxDelayMs: 60, connectTimeoutMs: 1500, requestTimeoutMs: 1500,
         messagePath: {
             actors: () => (over.actors ?? ['Developer', 'Architect']).map(name => ({ name, address: name, workingFolder: WORKSPACE })),
@@ -1374,7 +1375,7 @@ describe('SPEC_COM_CLIENTMODULE: without a connection', () => {
         const host = await new RichHost().start();
         host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
         const lines: string[] = [];
-        const client = new AhpClient({ userDataDir: makeUserData(host), log: (s, t) => lines.push(`${s} ${t}`), isPidAlive: () => true, retryBaseDelayMs: 20 });
+        const client = new AhpClient({ userDataDir: makeUserData(host), log: (s, t) => lines.push(`${s} ${t}`), isPidAlive: () => true, workerMode: 'inline', retryBaseDelayMs: 20 });
         cleanups.push(() => client.dispose());
         client.start();
         await until(() => client.isConnected(), 'connected');

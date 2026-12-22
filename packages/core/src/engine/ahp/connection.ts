@@ -124,8 +124,11 @@ export class AhpConnection {
     }
 
     /** Sends an action on a channel (`dispatchAction`, a notification). Returns the client sequence number the host echoes in `origin`. */
-    dispatch(channel: string, action: object): number {
-        const clientSeq = ++this.clientSeq;
+    dispatch(channel: string, action: object, explicitClientSeq?: number): number {
+        const clientSeq = explicitClientSeq ?? ++this.clientSeq;
+        if (explicitClientSeq !== undefined && explicitClientSeq > this.clientSeq) {
+            this.clientSeq = explicitClientSeq;
+        }
         if (this.closed) { return clientSeq; }
         this.resetKeepaliveTimer();
         this.ws.send(JSON.stringify({ jsonrpc: '2.0', method: 'dispatchAction', params: { channel, clientSeq, action } }), () => undefined);

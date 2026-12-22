@@ -3,7 +3,7 @@ Actor Communication Requirements
 
 .. req:: Jarvis AHP Client
    :id: REQ_COM_CLIENT
-   :status: approved
+   :status: implemented
    :priority: mandatory
    :implements: US_COM_SEND; US_COM_NAME
    :rationale: Derived from the architecture (the client is embedded in each window); it has no user story of its own.
@@ -14,16 +14,25 @@ Actor Communication Requirements
    is an external system. A VS Code instance is one main process, identified by
    VS Code product and user data folder; all its windows share one Agent Host.
    The client runs inside the Jarvis extension of a window and serves the Actors
-   of the workspace of that window.
+   of the workspace of that window. Its AHP transport, framing, reconnect, and
+   keepalive execute in a dedicated worker process isolated from the VS Code
+   extension-host event loop so synchronous extension-host stalls do not starve
+   keepalive or disconnect the transport (K169).
 
    **Acceptance Criteria:**
 
    * AC-1: Each window in which Jarvis is active has its own Jarvis AHP Client.
    * AC-2: The Jarvis AHP Client does not depend on the VS Code API.
    * AC-3: The client starts when Jarvis activates in the window and ends when
-     Jarvis deactivates.
+     Jarvis deactivates, terminating its worker process cleanly with no
+     orphaned process.
    * AC-4: Ending the client loses nothing. Data that must outlive it stays in
      the files that hold the Inbox.
+   * AC-5: AHP transport, framing, reconnect, stable per-instance ``clientId``,
+     and keepalive ``ping``/reverse-``ping`` SHALL run in a dedicated worker
+     process isolated from the extension-host event loop, buffering inbound
+     messages safely while the extension host is temporarily unresponsive and
+     recovering automatically if the worker exits unexpectedly (K169).
 
 .. req:: Jarvis AHP Client Records What the Agent Host Offers
    :id: REQ_COM_AGENTHOST
@@ -57,12 +66,15 @@ Actor Communication Requirements
      runs as a VS Code Server (a remote window, for example in a GitHub
      Codespace). The behaviour on the desktop does not change.
    * AC-7: The client SHALL keep the AHP transport alive across idle periods
-     longer than the Agent Host's 30 s client-liveness timeout, SHALL answer
-     reverse ``ping`` requests from the host, and SHALL detect dead transports
-     promptly instead of waiting for a later write failure.
-   * AC-8: Across reconnects within the same window, the client SHALL reuse a
-     stable per-instance ``clientId`` (while distinct windows keep distinct
-     identifiers so multi-window isolation is preserved).
+     and extension-host stalls longer than the Agent Host's 30 s
+     client-liveness timeout (running keepalive in the dedicated worker process,
+     K169), SHALL answer reverse ``ping`` requests from the host, SHALL buffer
+     inbound messages while the extension host is blocked and deliver them once
+     resumed, and SHALL detect dead transports promptly instead of waiting for
+     a later write failure.
+   * AC-8: Across reconnects and worker restarts within the same window, the
+     client SHALL reuse a stable per-instance ``clientId`` (while distinct
+     windows keep distinct identifiers so multi-window isolation is preserved).
 
 .. req:: Jarvis AHP Client Logging
    :id: REQ_COM_LOG

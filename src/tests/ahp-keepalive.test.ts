@@ -135,8 +135,8 @@ describe('K164: distinct multi-window clientIds, rate-limited mismatch warn, pub
             connectionToken: 'tok',
             endpoint: srv.entry.endpoint,
         }));
-        const c1 = new AhpClient({ userDataDir: dir, log: () => {}, isPidAlive: () => true, keepaliveIntervalMs: 0 });
-        const c2 = new AhpClient({ userDataDir: dir, log: () => {}, isPidAlive: () => true, keepaliveIntervalMs: 0 });
+        const c1 = new AhpClient({ userDataDir: dir, log: () => {}, isPidAlive: () => true, keepaliveIntervalMs: 0, workerMode: 'inline' });
+        const c2 = new AhpClient({ userDataDir: dir, log: () => {}, isPidAlive: () => true, keepaliveIntervalMs: 0, workerMode: 'inline' });
         try {
             c1.start();
             c2.start();
