@@ -1,9 +1,9 @@
 # Change Contract: ahp-worker-process
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-22<br>
 **Assigned crew:** Crew1<br>
@@ -22,13 +22,14 @@
 | 2026-12-22T08:55Z | Quality | Tester | Routing open `Acceptance Testing` to `Tester@Crew1` before Quality Review. |
 | 2026-12-22T08:58Z | Tester | Quality | Acceptance Testing `done @ e31fce5d`: build, minified bundle (`out/ahpWorker.js` 64.5 kb, 0 `require('vscode')`), `vsce ls`, lint (0 warnings), `check_contract_needs.py` (exit 0), adversarial walkthrough, and full Vitest gate (131/131 files, 2172 passed, 3 skipped, zero flakes) passed. Logged 2 Minor non-blocking observations (`T1-1`, `T1-2`). Next: Quality Review. |
 | 2026-12-22T09:05Z | Quality | Project Manager | Quality Review `proceed` @ `e31fce5d`: checked `Architecture & Specification` (`b6a814d8`), `Infrastructure Impact` (`e524e8d1`), `Implementation` (`e31fce5d`), and `Acceptance Testing` (`e31fce5d`). MECE (`same-document`), Trace (`both`, depth 2), clean Sphinx build, Impact query (118/118), and `check_contract_needs.py` (exit 0) clean; `T1-1`/`T1-2` acknowledged as non-blocking. Ready for `Integration & Closure`. |
+| 2026-12-22T09:06Z | Project Manager | — | Squash-integrated onto `development` at `ecc882db`, pushed to `origin/development`, detached `Crew1` to `development` (feature branch retained), recorded contract statistics, and released `development` + `Crew1`. K169 marked `Done`; live EDH Reload deferred to `v0.45.0-pre` Release validation. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew1` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew1` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -47,7 +48,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | n/a: 3d1c5285 (internal AHP transport isolation; no user-visible change) |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ e31fce5d |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ ecc882db |
 
 ## Records
 
