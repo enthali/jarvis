@@ -16,6 +16,16 @@ It governs every versioned source, specification, or documentation change.
   creates the feature branch in `<repo>.worktrees/<crew>`, leaves the main
   checkout on `development`, and acquires the integration lock only to
   integrate and push. Crew Actors never acquire their own crew lock.
+- **Look-back:** If findings remain open in review round 3, before handing
+  back, Quality shall commission a fresh subagent with the Intent, the handover
+  log, the findings history, and the current diff, asking: What is the actual
+  problem? Do we know the root cause? Is there a simpler way, including dropping
+  a part or a requirement? Quality revises its findings accordingly and records
+  the outcome as a `Look-back:` row in Findings.
+- **Retained findings:** Resolved findings stay in `### Findings & Final
+  Approval`, marked `resolved @ <sha>` in their row rather than removed (squash
+  integration does not reliably preserve cited commits; temporary prototype
+  deviation from `contract-documents.md`'s replace-in-place Records note).
 
 ## Template (Part 2)
 
@@ -55,6 +65,7 @@ It governs every versioned source, specification, or documentation change.
 |---|---|---|---|---|
 | **Intent & Release** | Project Manager | Goal, Value, Scope, Observable Outcome, mode, and feature branch are recorded; User releases the Contract. | User | open |
 | **Architecture & Specification** | Architect | The project's impact skill script is authoritative for discovered Need IDs: `### Impact` records the query and a disposition for every reported ID, with directly identified artifacts outside the script's reach recorded separately. Affected Needs/artifacts and architecture match the settled intent; strict docs and graph checks pass. | Quality | open / n/a (reason) |
+| **Design Review** | Developer | Before implementing, at most three simpler alternatives (criterion: simplicity) are recorded in `### Design Review`, each with what it drops, or "none"; Architect decides each. | Architect | open / n/a (reason) |
 | **Infrastructure Impact** | Admin | `### Infrastructure & Tooling` records directly confirmed changes or no-change assessments for affected infrastructure and tooling. | Quality | open / n/a (reason) |
 | **Implementation** | Developer | Code/templates realize the specification. | Quality | open / n/a (reason) |
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | open / n/a (reason) |
@@ -80,6 +91,11 @@ Impact query: {start IDs; direction; depth}
 
 | Decision | Rationale | Commit |
 |---|---|---|
+
+### Design Review
+
+| Suggestion | Drops | Architect decision | Reason | Commit |
+|---|---|---|---|---|
 
 ### Infrastructure & Tooling
 
