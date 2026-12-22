@@ -1,9 +1,9 @@
 # Change Contract: actor-tree-cleanup-touched-and-agent
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-22<br>
 **Assigned crew:** Crew2<br>
@@ -29,13 +29,14 @@
 | 2026-12-22T10:40Z | Architect | Quality | Round 3 F4 resolved @ `3f15af98`: SPEC_ACTOR_FILES description and SPEC_ACTOR_RECENTFILES AC-5 refer to AC-1 order; Impact count corrected to 20. Architecture & Specification `done @ 3f15af98`. |
 | 2026-12-22T09:15Z | Quality | Architect | Round 3: F4 remains open because the Actor File Children description still contradicts its updated AC-1. Refer to AC-1 from that description and the recent-files criteria; no product change is needed. |
 | 2026-12-22T09:18Z | Quality | Project Manager | Round 4: proceed to Integration & Closure. F1–F4 dispositioned and all five Quality-checked Goals verified. Carry the deferred live identity check into pre-`v0.45.0-pre` Release User Validation. |
+| 2026-12-22T09:21Z | Project Manager | — | Squash-integrated onto `development` at `a83a3927`, pushed to `origin/development`, detached `Crew2` to `development` (feature branch retained), recorded local contract stats, and released `development` + `Crew2`. K170 marked `Done`; live `AC_ACTOR_FILES_JOURNEY` step 2 deferred to `v0.45.0-pre` Release validation. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew2` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew2` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -54,7 +55,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ 1c542e88 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 1c542e88 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ a83a3927 |
 
 ## Records
 
