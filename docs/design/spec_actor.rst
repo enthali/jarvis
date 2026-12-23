@@ -620,6 +620,24 @@ Actor Design Specifications
           files: RecentFileEntry[];
       }
 
+      export interface RecentMonthGroup {
+          kind: 'month';
+          monthKey: string;       // YYYY-MM in local time
+          days: RecentDayGroup[]; // newest first
+      }
+
+      export interface RecentYearGroup {
+          kind: 'year';
+          yearKey: string;        // YYYY in local time
+          months: RecentMonthGroup[]; // newest first
+      }
+
+      export interface OlderHierarchy {
+          currentMonthDays: RecentDayGroup[]; // newest first
+          earlierMonths: RecentMonthGroup[];  // current year, newest first
+          earlierYears: RecentYearGroup[];    // prior years, newest first
+      }
+
       export interface RecentFolderNode {
           kind: 'folder';
           label: string;          // compacted relative segments (e.g. 'src/engine/actors') or 'External'
@@ -639,6 +657,10 @@ Actor Design Specifications
           touches: readonly RecentFileTouch[],
           options: { nowMs: number; existingPaths: ReadonlySet<string>; platform?: NodeJS.Platform },
       ): RecentDayGroup[];
+      export function groupOlderDays(
+          olderDays: readonly RecentDayGroup[],
+          nowMs: number,
+      ): OlderHierarchy;
       export function buildFileTree(
           files: readonly RecentFileEntry[],
           workingFolder: string,
@@ -671,6 +693,16 @@ Actor Design Specifications
      ascending by ``timestampMs``, sorts days newest first, and drops days
      with no remaining files. ``isToday`` compares the day with the local day
      of ``nowMs``. ``groupRecentFilesFlat`` is removed (no ``Touched`` node).
+   * **Older month/year grouping (``groupOlderDays``):** Computes the local
+     calendar ``currentYear = YYYY`` and ``currentMonth = YYYY-MM`` from
+     ``nowMs`` (even when today itself has no touched files). Partitions the
+     non-today ``olderDays`` (already sorted newest first) into:
+     ``currentMonthDays`` (``dayKey.slice(0, 7) === currentMonth``),
+     ``earlierMonths`` (same year, earlier month, grouped by ``YYYY-MM`` newest
+     first), and ``earlierYears`` (earlier year, grouped by ``YYYY`` newest
+     first, then ``YYYY-MM`` newest first). Days within each month stay sorted
+     newest first. Single-day months and single-month years are still wrapped
+     once a month/year boundary is crossed.
    * **Compact folder tree (``buildFileTree``):** Used under every date node. Partitions files into paths inside ``workingFolder``
      (relative tree) and paths outside ``workingFolder`` (``External``). In
      the relative tree, consecutive single-child folder nodes with no direct
@@ -712,7 +744,13 @@ Actor Design Specifications
         - ``jarvisActorRecentDay``; ``label`` = ``YYYY-MM-DD``; ``description`` = ``"Today · N file(s)"`` (today) or ``"N file(s)"`` (inside ``Older``); ``iconPath`` = ``new vscode.ThemeIcon('calendar')``
       * - ``actorRecentOlder``
         - ``Collapsed``
-        - ``jarvisActorRecentOlder``; ``label`` = ``"Older"``; ``description`` = ``"N day"`` / ``"N days"``; ``iconPath`` = ``new vscode.ThemeIcon('calendar')``; children = ``ActorRecentDayNode[]`` (newest day first, each ``Collapsed``)
+        - ``jarvisActorRecentOlder``; ``label`` = ``"Older"``; ``description`` = ``"N day"`` / ``"N days"`` (total older days across nested months/years); ``iconPath`` = ``new vscode.ThemeIcon('calendar')``; children = ``currentMonthDays``, then ``earlierMonths`` (``ActorRecentMonthNode``), then ``earlierYears`` (``ActorRecentYearNode``), all newest first
+      * - ``actorRecentMonth``
+        - ``Collapsed``
+        - ``jarvisActorRecentMonth``; ``label`` = ``YYYY-MM``; ``description`` = ``"N day"`` / ``"N days"``; ``iconPath`` = ``new vscode.ThemeIcon('calendar')``; children = ``ActorRecentDayNode[]`` (newest first, each ``Collapsed``)
+      * - ``actorRecentYear``
+        - ``Collapsed``
+        - ``jarvisActorRecentYear``; ``label`` = ``YYYY``; ``description`` = ``"N month"`` / ``"N months"``; ``iconPath`` = ``new vscode.ThemeIcon('calendar')``; children = ``ActorRecentMonthNode[]`` (newest first, each ``Collapsed``)
       * - ``actorRecentFolder``
         - ``Collapsed``
         - ``jarvisActorRecentExternal`` (``isExternal``) or ``jarvisActorRecentFolder``; ``label`` = compacted relative path or ``"External"``; folder icon
@@ -725,11 +763,15 @@ Actor Design Specifications
      checks existence of candidate paths with ``fs.promises.access``, and
      groups with ``groupRecentFilesByDay``. The day whose ``isToday`` is true
      becomes one ``actorRecentDay`` node (children built via
-     ``buildFileTree``), appended only when it exists; every other day
-     (day key before today's) becomes an ``actorRecentDay`` child of one ``actorRecentOlder`` node
-     (``{ kind: 'actorRecentOlder', count, children }``, ``count`` = number
-     of older days), appended after today's node only when at least one
-     older day exists. Neither the constant ``RECENT_DAYS_DIRECT_LIMIT`` nor
+     ``buildFileTree``), appended only when it exists; the remaining days
+     (day keys before today's) are partitioned via ``groupOlderDays(older, options.nowMs)``
+     into one ``actorRecentOlder`` node (``{ kind: 'actorRecentOlder', count, children }``,
+     ``count`` = total number of older days across nested months and years)
+     whose children are ``currentMonthDays`` (``actorRecentDay``),
+     ``earlierMonths`` (``actorRecentMonth`` containing ``actorRecentDay``
+     children), and ``earlierYears`` (``actorRecentYear`` containing
+     ``actorRecentMonth`` children), all newest first, appended after today's
+     node only when at least one older day exists. Neither the constant ``RECENT_DAYS_DIRECT_LIMIT`` nor
      the settings ``jarvis.actors.recentFilesDays``,
      ``recentFilesShowTouched``, ``recentFilesShowByDate`` and
      ``recentFilesHideContext`` exist any more
@@ -767,8 +809,14 @@ Actor Design Specifications
      description ``Today · N file(s)``, omitted when today has no existing
      file) followed by ``actorRecentOlder`` (label ``Older``, description
      ``N day`` / ``N days``, ``contextValue = jarvisActorRecentOlder``,
-     omitted when no earlier day exists) whose children are every earlier
-     ``actorRecentDay`` newest first, each ``Collapsed`` and uncapped. No
+     omitted when no earlier day exists) whose children follow
+     ``groupOlderDays`` newest first: current-month ``actorRecentDay`` nodes,
+     then earlier current-year ``actorRecentMonth`` nodes (``YYYY-MM``,
+     ``contextValue = jarvisActorRecentMonth``, description
+     ``N day`` / ``N days``), then earlier-year ``actorRecentYear`` nodes
+     (``YYYY``, ``contextValue = jarvisActorRecentYear``, description
+     ``N month`` / ``N months``) containing their ``actorRecentMonth`` nodes,
+     all ``Collapsed`` and uncapped. No
      ``actorRecentTouched`` node exists and no other day node appears
      directly under the Actor. ``actorRecentFile`` nodes set ``resourceUri``,
      open via ``vscode.open``, carry ``contextValue = jarvisActorRecentFile``,

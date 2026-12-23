@@ -878,14 +878,26 @@ Actor Requirements
      b. A single ``Older`` node after today's node (or in its place
         when today's node is omitted), with the
         ``calendar`` codicon, ``collapsibleState = Collapsed``, and a
-        description showing the count of earlier active days (``N day`` /
-        ``N days``). It SHALL contain one node per earlier local calendar day
-        that has at least one existing touched file, newest first, each
-        labelled ``YYYY-MM-DD`` with the description ``N file(s)``, the
-        ``calendar`` codicon, and ``collapsibleState = Collapsed``. It SHALL
-        be omitted when no earlier active day exists. The number of days is
-        not capped. Days dated after today SHALL NOT be shown anywhere
-        (the stored history is not changed).
+        description showing the total count of earlier active days (``N day`` /
+        ``N days``). It SHALL contain every earlier local calendar day that
+        has at least one existing touched file, newest first, with each day
+        labelled ``YYYY-MM-DD`` (description ``N file(s)``, ``calendar``
+        codicon, ``collapsibleState = Collapsed``), grouped as follows relative
+        to the local calendar date of today:
+
+        - Earlier days in the current month appear directly under ``Older``.
+        - Earlier days in earlier months of the current year are grouped under
+          collapsible ``YYYY-MM`` month nodes (``calendar`` codicon, description
+          ``N day`` / ``N days``), ordered newest month first.
+        - Earlier days in earlier years are grouped under collapsible ``YYYY``
+          year nodes (``calendar`` codicon, description ``N month`` /
+          ``N months``) containing their ``YYYY-MM`` month nodes, ordered newest
+          year and newest month first.
+
+        All month and year nodes start collapsed. ``Older`` SHALL be omitted
+        when no earlier active day exists. The number of days is not capped.
+        Days dated after today SHALL NOT be shown anywhere (the stored history
+        is not changed).
      c. No flat ``Touched`` node and no other date node SHALL appear directly
         under the Actor node, and no setting SHALL control these nodes.
 

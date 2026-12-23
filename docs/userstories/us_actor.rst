@@ -435,8 +435,11 @@ Actor User Stories
      "Today" marker and the file count) and an Older node (shown only when
      earlier days have touched files, with the count of those days). Older
      holds every earlier day with touched files, newest first, each collapsed
-     with a calendar icon and file count. There is no flat Touched node, and
-     no setting switches the nodes off or limits the number of days.
+     with a calendar icon and file count: earlier days in the current month
+     appear directly under Older; earlier months in the current year group
+     their days by month; earlier years group their months by year (all
+     collapsed by default). There is no flat Touched node, and no setting
+     switches the nodes off or limits the number of days.
    * AC-2: Only files that still exist appear; missing files are omitted,
      every earlier day in the Actor's chat history is reachable under Older
      (today is shown in its own node, never under Older), days dated after

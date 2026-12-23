@@ -7,7 +7,7 @@ import { ActorScanner, ActorEntry } from './actorScanner';
 import { listFolder, ActorFileNode, ActorFileFolderNode } from './actorFiles';
 import type { ActorActivityState } from './actorActivity';
 import {
-    buildFileTree, extractRecentFileTouches, groupRecentFilesByDay,
+    buildFileTree, extractRecentFileTouches, groupOlderDays, groupRecentFilesByDay,
     type RecentFileEntry, type RecentFileLeaf, type RecentFolderNode,
 } from '../ahp/recentFiles';
 import type { ActorChildItem, ActorChildProvider, JarvisActor } from '../core/types';
@@ -39,9 +39,23 @@ export interface ActorRecentDayNode {
     count: number;
 }
 
+export interface ActorRecentMonthNode {
+    kind: 'actorRecentMonth';
+    monthKey: string;
+    children: ActorRecentDayNode[];
+    count: number;
+}
+
+export interface ActorRecentYearNode {
+    kind: 'actorRecentYear';
+    yearKey: string;
+    children: ActorRecentMonthNode[];
+    count: number;
+}
+
 export interface ActorRecentOlderNode {
     kind: 'actorRecentOlder';
-    children: ActorRecentDayNode[];
+    children: (ActorRecentDayNode | ActorRecentMonthNode | ActorRecentYearNode)[];
     count: number;
 }
 
@@ -96,6 +110,8 @@ export type ActorTreeNode =
     | ActorFileNode
     | ActorFileFolderNode
     | ActorRecentDayNode
+    | ActorRecentMonthNode
+    | ActorRecentYearNode
     | ActorRecentOlderNode
     | ActorRecentContentNode
     | ActorAutomationsNode
@@ -329,6 +345,8 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
             return listFolder(element.folderPath);
         }
         if (element.kind === 'actorRecentDay'
+            || element.kind === 'actorRecentMonth'
+            || element.kind === 'actorRecentYear'
             || element.kind === 'actorRecentOlder'
             || element.kind === 'actorRecentFolder') {
             return element.children;
@@ -430,22 +448,45 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
         await Promise.all([...new Set(touches.map(touch => touch.filePath))].map(async filePath => {
             try { await fs.promises.access(filePath); existingPaths.add(filePath); } catch { /* missing */ }
         }));
+        const nowMs = this._recent.now();
         const options = {
-            nowMs: this._recent.now(),
+            nowMs,
             existingPaths,
             platform: process.platform,
         };
-        const days = groupRecentFilesByDay(touches, options).map(day => ({
-            kind: 'actorRecentDay' as const,
+        const groupedDays = groupRecentFilesByDay(touches, options);
+        const toDayNode = (day: typeof groupedDays[number]): ActorRecentDayNode => ({
+            kind: 'actorRecentDay',
             dayKey: day.dayKey,
             isToday: day.isToday,
             count: day.files.length,
             children: this._recentTree(day.files, workingFolder),
-        }));
-        const result: ActorTreeNode[] = days.filter(day => day.isToday);
-        const older = days.filter(day => !day.isToday);
+        });
+        const result: ActorTreeNode[] = groupedDays.filter(day => day.isToday).map(toDayNode);
+        const older = groupedDays.filter(day => !day.isToday);
         if (older.length > 0) {
-            result.push({ kind: 'actorRecentOlder', count: older.length, children: older });
+            const hierarchy = groupOlderDays(older, nowMs);
+            const olderChildren: (ActorRecentDayNode | ActorRecentMonthNode | ActorRecentYearNode)[] = [
+                ...hierarchy.currentMonthDays.map(toDayNode),
+                ...hierarchy.earlierMonths.map(month => ({
+                    kind: 'actorRecentMonth' as const,
+                    monthKey: month.monthKey,
+                    count: month.days.length,
+                    children: month.days.map(toDayNode),
+                })),
+                ...hierarchy.earlierYears.map(year => ({
+                    kind: 'actorRecentYear' as const,
+                    yearKey: year.yearKey,
+                    count: year.months.length,
+                    children: year.months.map(month => ({
+                        kind: 'actorRecentMonth' as const,
+                        monthKey: month.monthKey,
+                        count: month.days.length,
+                        children: month.days.map(toDayNode),
+                    })),
+                })),
+            ];
+            result.push({ kind: 'actorRecentOlder', count: older.length, children: olderChildren });
         }
         return result;
     }
@@ -510,6 +551,20 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
             item.description = `${element.isToday ? 'Today · ' : ''}${element.count} ${element.count === 1 ? 'file' : 'files'}`;
             item.iconPath = new vscode.ThemeIcon('calendar');
             item.contextValue = 'jarvisActorRecentDay';
+            return item;
+        }
+        if (element.kind === 'actorRecentMonth') {
+            const item = new vscode.TreeItem(element.monthKey, vscode.TreeItemCollapsibleState.Collapsed);
+            item.description = `${element.count} ${element.count === 1 ? 'day' : 'days'}`;
+            item.iconPath = new vscode.ThemeIcon('calendar');
+            item.contextValue = 'jarvisActorRecentMonth';
+            return item;
+        }
+        if (element.kind === 'actorRecentYear') {
+            const item = new vscode.TreeItem(element.yearKey, vscode.TreeItemCollapsibleState.Collapsed);
+            item.description = `${element.count} ${element.count === 1 ? 'month' : 'months'}`;
+            item.iconPath = new vscode.ThemeIcon('calendar');
+            item.contextValue = 'jarvisActorRecentYear';
             return item;
         }
         if (element.kind === 'actorRecentOlder') {

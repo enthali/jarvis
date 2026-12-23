@@ -22,6 +22,24 @@ export interface RecentDayGroup {
     files: RecentFileEntry[];
 }
 
+export interface RecentMonthGroup {
+    kind: 'month';
+    monthKey: string;
+    days: RecentDayGroup[];
+}
+
+export interface RecentYearGroup {
+    kind: 'year';
+    yearKey: string;
+    months: RecentMonthGroup[];
+}
+
+export interface OlderHierarchy {
+    currentMonthDays: RecentDayGroup[];
+    earlierMonths: RecentMonthGroup[];
+    earlierYears: RecentYearGroup[];
+}
+
 export interface RecentFolderNode {
     kind: 'folder';
     label: string;
@@ -131,6 +149,54 @@ export function groupRecentFilesByDay(
             .map(file => ({ ...file, touches: [...file.touches].sort((a, b) => a.timestampMs - b.timestampMs) }))
             .sort((a, b) => a.filePath.localeCompare(b.filePath, undefined, { sensitivity: 'base' })),
     }));
+}
+
+export function groupOlderDays(
+    olderDays: readonly RecentDayGroup[],
+    nowMs: number,
+): OlderHierarchy {
+    const now = new Date(nowMs);
+    const currentYear = String(now.getFullYear());
+    const currentMonth = `${currentYear}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+    const sorted = [...olderDays].sort((a, b) => b.dayKey.localeCompare(a.dayKey));
+    const currentMonthDays: RecentDayGroup[] = [];
+    const earlierMonthsMap = new Map<string, RecentDayGroup[]>();
+    const earlierYearsMap = new Map<string, Map<string, RecentDayGroup[]>>();
+
+    for (const day of sorted) {
+        const yearKey = day.dayKey.slice(0, 4);
+        const monthKey = day.dayKey.slice(0, 7);
+        if (monthKey === currentMonth) {
+            currentMonthDays.push(day);
+        } else if (yearKey === currentYear) {
+            const list = earlierMonthsMap.get(monthKey) ?? [];
+            list.push(day);
+            earlierMonthsMap.set(monthKey, list);
+        } else {
+            const months = earlierYearsMap.get(yearKey) ?? new Map<string, RecentDayGroup[]>();
+            const list = months.get(monthKey) ?? [];
+            list.push(day);
+            months.set(monthKey, list);
+            earlierYearsMap.set(yearKey, months);
+        }
+    }
+
+    const earlierMonths: RecentMonthGroup[] = [...earlierMonthsMap.entries()]
+        .sort(([a], [b]) => b.localeCompare(a))
+        .map(([monthKey, days]) => ({ kind: 'month', monthKey, days }));
+
+    const earlierYears: RecentYearGroup[] = [...earlierYearsMap.entries()]
+        .sort(([a], [b]) => b.localeCompare(a))
+        .map(([yearKey, monthsMap]) => ({
+            kind: 'year',
+            yearKey,
+            months: [...monthsMap.entries()]
+                .sort(([a], [b]) => b.localeCompare(a))
+                .map(([monthKey, days]) => ({ kind: 'month', monthKey, days })),
+        }));
+
+    return { currentMonthDays, earlierMonths, earlierYears };
 }
 
 export function buildFileTree(

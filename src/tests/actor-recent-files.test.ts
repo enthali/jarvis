@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import {
-    buildFileTree, extractRecentFileTouches, groupRecentFilesByDay,
+    buildFileTree, extractRecentFileTouches, groupOlderDays, groupRecentFilesByDay,
 } from '../../packages/core/src/engine/ahp/recentFiles';
 import { ActorTreeProvider } from '../../packages/core/src/engine/actors/actorTreeProvider';
 import type { ActorTreeScanner } from '../../packages/core/src/engine/actors/actorTreeProvider';
@@ -160,7 +160,7 @@ describe('SPEC_ACTOR_RECENTFILES: pure extraction and grouping', () => {
             expect(children.map(node => node.kind)).toEqual(['actorFileCategory', 'actorRecentOlder']);
         });
 
-        it('keeps every earlier day under Older without a day cap, all collapsed with the calendar icon', async () => {
+        it('keeps every earlier day under Older without a day cap, grouped by month once crossing a boundary', async () => {
             const provider = providerFor(dayTurns(30), path.dirname(__filename));
 
             const children = await provider.getChildren({ kind: 'actor', id: actor.id });
@@ -176,16 +176,106 @@ describe('SPEC_ACTOR_RECENTFILES: pure extraction and grouping', () => {
                 contextValue: 'jarvisActorRecentOlder',
             });
             expect((olderItem.iconPath as { id: string }).id).toBe('calendar');
-            const days = await provider.getChildren(older);
-            expect(days).toHaveLength(29);
-            const expectedDayKeys = Array.from({ length: 29 }, (_, index) => {
-                const d = new Date(2026, 11, 8 - index, 12, 0);
-                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-            });
-            expect(days.map(day => (day as { dayKey: string }).dayKey)).toEqual(expectedDayKeys);
-            const dayItem = provider.getTreeItem(days[0]);
+            const olderChildren = await provider.getChildren(older);
+            // 2026-12-08..01 directly under Older, then 2026-11 month node holding 21 days (2026-11-30..10)
+            expect(olderChildren.map(node => node.kind)).toEqual([
+                'actorRecentDay', 'actorRecentDay', 'actorRecentDay', 'actorRecentDay',
+                'actorRecentDay', 'actorRecentDay', 'actorRecentDay', 'actorRecentDay',
+                'actorRecentMonth',
+            ]);
+            const decDays = olderChildren.slice(0, 8);
+            expect(decDays.map(day => (day as { dayKey: string }).dayKey)).toEqual([
+                '2026-12-08', '2026-12-07', '2026-12-06', '2026-12-05',
+                '2026-12-04', '2026-12-03', '2026-12-02', '2026-12-01',
+            ]);
+            const dayItem = provider.getTreeItem(decDays[0]);
             expect(dayItem).toMatchObject({ description: '1 file', collapsibleState: vscode.TreeItemCollapsibleState.Collapsed });
             expect((dayItem.iconPath as { id: string }).id).toBe('calendar');
+
+            const novNode = olderChildren[8];
+            const novItem = provider.getTreeItem(novNode);
+            expect(novItem).toMatchObject({
+                label: '2026-11',
+                description: '21 days',
+                collapsibleState: vscode.TreeItemCollapsibleState.Collapsed,
+                contextValue: 'jarvisActorRecentMonth',
+            });
+            expect((novItem.iconPath as { id: string }).id).toBe('calendar');
+            const novDays = await provider.getChildren(novNode);
+            expect(novDays).toHaveLength(21);
+            expect((novDays[0] as { dayKey: string }).dayKey).toBe('2026-11-30');
+            expect((novDays[20] as { dayKey: string }).dayKey).toBe('2026-11-10');
+        });
+
+        it('groups older days into currentMonthDays, earlierMonths, and earlierYears across month/year boundaries', async () => {
+            const makeDay = (dayKey: string) => ({ dayKey, isToday: false, files: [] });
+            // Same-month only stays flat
+            expect(groupOlderDays([makeDay('2026-12-01'), makeDay('2026-12-08')], now)).toEqual({
+                currentMonthDays: [makeDay('2026-12-08'), makeDay('2026-12-01')],
+                earlierMonths: [],
+                earlierYears: [],
+            });
+
+            // Single-day earlier month + single-month prior year + multi-month older year
+            const jan1Now = new Date(2027, 0, 1, 9, 0).getTime();
+            const hierarchy = groupOlderDays([
+                makeDay('2025-03-02'),
+                makeDay('2025-11-15'),
+                makeDay('2025-11-20'),
+                makeDay('2026-12-31'),
+            ], jan1Now);
+            expect(hierarchy.currentMonthDays).toEqual([]);
+            expect(hierarchy.earlierMonths).toEqual([]);
+            expect(hierarchy.earlierYears).toEqual([
+                {
+                    kind: 'year',
+                    yearKey: '2026',
+                    months: [{ kind: 'month', monthKey: '2026-12', days: [makeDay('2026-12-31')] }],
+                },
+                {
+                    kind: 'year',
+                    yearKey: '2025',
+                    months: [
+                        { kind: 'month', monthKey: '2025-11', days: [makeDay('2025-11-20'), makeDay('2025-11-15')] },
+                        { kind: 'month', monthKey: '2025-03', days: [makeDay('2025-03-02')] },
+                    ],
+                },
+            ]);
+
+            // TreeProvider rendering for no-today + year/month nodes (singular & plural descriptions)
+            const turns = [
+                { startedAt: new Date(2026, 11, 5, 12, 0).getTime(), parts: [{ toolName: 'view', toolInput: { path: __filename } }] },
+                { startedAt: new Date(2026, 10, 30, 12, 0).getTime(), parts: [{ toolName: 'view', toolInput: { path: __filename } }] },
+                { startedAt: new Date(2025, 11, 31, 12, 0).getTime(), parts: [{ toolName: 'view', toolInput: { path: __filename } }] },
+            ];
+            const provider = providerFor(turns, path.dirname(__filename));
+            const children = await provider.getChildren({ kind: 'actor', id: actor.id });
+            expect(children.map(n => n.kind)).toEqual(['actorFileCategory', 'actorRecentOlder']);
+            const older = children[1];
+            expect(provider.getTreeItem(older).description).toBe('3 days');
+            const olderChildren = await provider.getChildren(older);
+            expect(olderChildren.map(n => n.kind)).toEqual(['actorRecentDay', 'actorRecentMonth', 'actorRecentYear']);
+            expect(provider.getTreeItem(olderChildren[1])).toMatchObject({
+                label: '2026-11',
+                description: '1 day',
+                collapsibleState: vscode.TreeItemCollapsibleState.Collapsed,
+                contextValue: 'jarvisActorRecentMonth',
+            });
+            const yearNode = olderChildren[2];
+            expect(provider.getTreeItem(yearNode)).toMatchObject({
+                label: '2025',
+                description: '1 month',
+                collapsibleState: vscode.TreeItemCollapsibleState.Collapsed,
+                contextValue: 'jarvisActorRecentYear',
+            });
+            expect((provider.getTreeItem(yearNode).iconPath as { id: string }).id).toBe('calendar');
+            const yearMonths = await provider.getChildren(yearNode);
+            expect(yearMonths).toHaveLength(1);
+            expect(provider.getTreeItem(yearMonths[0])).toMatchObject({
+                label: '2025-12',
+                description: '1 day',
+                contextValue: 'jarvisActorRecentMonth',
+            });
         });
 
         it('uses singular "1 day" on Older when exactly one earlier active day exists', async () => {
