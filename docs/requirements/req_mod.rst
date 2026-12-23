@@ -587,3 +587,31 @@ Modular Delivery Requirements
      retained, and existing installations are not removed. Previously published
      GitHub assets and permanent removal of the extension ID are not changed by
      this requirement.
+
+
+.. req:: Deferred Jarvis Tool Lookup Guidance
+   :id: REQ_MOD_TOOLSEARCH
+   :status: implemented
+   :priority: required
+   :implements: US_MOD_TOOLSEARCH
+   :links: REQ_MOD_ACTORRULES; REQ_PIM_MAILSKILL; REQ_KAN_SKILLCONTENT
+
+   **Description:**
+   The bundled guidance an Actor reads for Jarvis messaging, mail and Kanban
+   boards SHALL tell the Actor to search for a required ``jarvis_*`` tool with
+   ``tool_search_tool`` when the tool is not currently loaded, and to report it
+   unavailable only when that search does not find it. The advice is delivered
+   through the existing provisioning of those assets, without a new asset,
+   setting or tool.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``jarvis-actor.kernel.instructions.md`` states the rule in one bullet
+     naming ``jarvis_*`` and ``tool_search_tool``
+   * AC-2: The ``jarvis-pim-mail`` skill and the ``jarvis-kanban.board`` skill
+     each state the rule in one concise sentence naming ``tool_search_tool``
+     and the tools of that skill
+   * AC-3: Each statement puts the search before any report that the tool is
+     unavailable
+   * AC-4: The three kernel, memory and authoring instruction files together
+     stay within their 5,000-byte limit (``REQ_MOD_ACTORRULES``)

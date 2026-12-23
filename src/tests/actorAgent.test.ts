@@ -316,9 +316,15 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
             "Never change another actor's state directly",
             'involve the user', 'No blame', 'Respect collaborators', 'Reflect before responding',
             'potentially stale context', 'constructive dissent', 'reasoning and evidence', 'even without certainty',
+            'jarvis_*', 'tool_search_tool',
         ]) {
             expect(kernel, invariant).toContain(invariant);
         }
+        const messagingSection = kernel.slice(kernel.indexOf('## 2. Messaging'), kernel.indexOf('## 3. Escalation'));
+        const toolSearchBullets = messagingSection.split(/\r?\n/).filter(line => line.startsWith('- ') && line.includes('tool_search_tool') && line.includes('jarvis_*'));
+        expect(toolSearchBullets).toHaveLength(1);
+        expect(toolSearchBullets[0].indexOf('tool_search_tool')).toBeLessThan(toolSearchBullets[0].indexOf('unavailable'));
+        expect(kernel.split('tool_search_tool')).toHaveLength(2);
         for (const invariant of [
             'Memory first', 'add a qualifying answer that is missing', 'at least two weeks',
             'watch items', 'lessons/patterns that change future work', 'one concise line', 'replace outdated entries',

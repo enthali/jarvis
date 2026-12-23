@@ -6,6 +6,8 @@ description: "Jarvis Kanban Board — convention-based kanban boards for actors,
 
 ## Tools
 
+These Kanban tools may be deferred when many tools are loaded; if a required tool is not in your tool list, search for it with `tool_search_tool` before reporting it unavailable.
+
 | Tool | Purpose |
 |------|---------|
 | `jarvis_createKanbanBoard` | Create a new board for an Actor |

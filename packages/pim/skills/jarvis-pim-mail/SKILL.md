@@ -41,7 +41,7 @@ The default walkthrough of open mail, neutral in language. Use it when no overla
 
 ## Tool Reference
 
-`jarvis_pim_mail` may be deferred when many tools are loaded. If it is not in your tool list, fetch it through tool search before you report it as missing.
+`jarvis_pim_mail` may be deferred when many tools are loaded. If it is not in your tool list, fetch it through tool search (`tool_search_tool`) before you report it as missing.
 
 ### Actions
 

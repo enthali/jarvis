@@ -912,3 +912,43 @@ Modular Delivery Design Specifications
    * AC-8: Provisioning, orphan cleanup, or de-provisioning in one target
      folder uses only that target's manifest key and never removes or alters
      assets in the workspace root or in another worktree.
+
+
+.. spec:: Deferred Jarvis Tool Lookup Wording
+   :id: SPEC_MOD_TOOLSEARCH
+   :status: implemented
+   :details: REQ_MOD_TOOLSEARCH
+   :links: SPEC_MOD_ACTORRULES; SPEC_PIM_MAILSKILL; SPEC_KAN_SKILLCONTENT
+
+   **Description:**
+   Three bundled assets carry the same rule in their own place; no code, setting
+   or tool changes, and delivery stays ``SPEC_MOD_SKILL_PROVISION``.
+
+   * ``packages/core/assets/instructions/jarvis-actor.kernel.instructions.md``:
+     one bullet in ``## 2. Messaging``, since Actor messaging is the first
+     ``jarvis_*`` tool use of every Actor: when a required ``jarvis_*`` tool is
+     not currently loaded, run ``tool_search_tool`` for it before reporting it
+     unavailable. The four headings stay; the bullet is about 150 bytes, which
+     keeps the three instruction files within 5,000 bytes.
+   * ``packages/pim/skills/jarvis-pim-mail/SKILL.md``: one sentence at the start
+     of ``## Tool Reference``, naming the ``jarvis_pim_mail`` tool.
+   * ``packages/kanban/assets/skills/jarvis-kanban.board/SKILL.md``: one sentence
+     at the start of ``## Tools``, naming the Kanban tools listed there.
+
+   The skills and the kernel repeat the rule on purpose: a skill can be read
+   without the kernel's section, and each is provisioned independently
+   (``REQ_MOD_SKILL_OPTOUT``). The two skill specifications keep their section
+   lists; the sentence sits inside an existing section.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The kernel file contains exactly one bullet naming ``tool_search_tool``
+     and ``jarvis_*``, under ``## 2. Messaging``, and keeps its four numbered
+     headings
+   * AC-2: The ``jarvis-pim-mail`` skill and the ``jarvis-kanban.board`` skill each
+     contain one sentence naming ``tool_search_tool``, ahead of their first tool
+     usage detail
+   * AC-3: In each of the three files the search instruction precedes any text
+     telling the Actor to report a tool as unavailable
+   * AC-4: The combined size of the kernel, memory and authoring instruction files
+     is at most 5,000 bytes
