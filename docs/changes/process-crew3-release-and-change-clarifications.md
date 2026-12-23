@@ -1,9 +1,9 @@
 # Process Change Contract: crew3-release-and-change-clarifications
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/process-change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Admin<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-23<br>
 **Operation Mode:** autonomous<br>
@@ -15,6 +15,7 @@
 | 2026-12-23T14:18Z | Project Manager | Admin@Crew3 | User approved `Intent & Release` (`checked @ 434f74c6`) at `2026-12-23T14:18Z`, `Operation Mode: autonomous`. Next: `Changed process documents` (update all 3 documents, run required consultations with affected owners, hand to `Quality@Crew3`). |
 | 2026-12-23T14:25Z | Admin@Crew3 | Quality@Crew3 | `Changed process documents` done @ 68776fe4: 3 documents updated, Project Manager consultation `proceed` (note applied), strict docs build passed. Next: Quality review of the 3 documents against same-kind peers. |
 | 2026-12-23T14:35Z | Quality@Crew3 | Project Manager | Review proceed, Changed process documents checked @ 3e35bead. Next: User Validation. |
+| 2026-12-23T14:25Z | Project Manager | — | User accepted `User Validation` (`checked @ d52c1314`) at `2026-12-23T14:25Z`. Squash-integrated onto `development` (`5cbe01ad`, branch retained), pushed, detached `Crew3`, and released `Crew3`. |
 
 ## Intent
 
@@ -28,8 +29,8 @@
 |---|---|---|---|---|
 | **Intent & Release** | Project Manager | Intent, integration target, mode, and affected paths are recorded and released by User. | User | checked @ 434f74c6 |
 | **Changed process documents** | Admin@Crew3 | Every included path, rationale, check, and required consultation disposition is recorded. | Quality@Crew3 | checked @ 3e35bead |
-| **User Validation** | Project Manager | Quality's direct proceed and evidence are presented; User accepts the observable outcome. | User | open |
-| **Integration & Closure** | Project Manager | Integration target and actual commit are recorded; all other active Goals are checked. | — | open |
+| **User Validation** | Project Manager | Quality's direct proceed and evidence are presented; User accepts the observable outcome. | User | checked @ d52c1314 |
+| **Integration & Closure** | Project Manager | Integration target and actual commit are recorded; all other active Goals are checked. | — | done @ 5cbe01ad |
 
 ## Records
 
@@ -37,7 +38,7 @@
 
 **Target:** `enthali/jarvis` `development` (pushed to `origin/development`)<br>
 **Working branch:** `process/crew3-release-and-change-clarifications` (in `Crew3` worktree, holding `Crew3`)<br>
-**Integration commit:** {sha after it exists}
+**Integration commit:** `5cbe01ad`
 
 ### Changed Process Documents
 
