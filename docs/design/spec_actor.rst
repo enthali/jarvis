@@ -566,7 +566,7 @@ Actor Design Specifications
 
    * AC-1: An Actor node's children are "Context", the optional
      ``Automations`` node, the add-on contributed folders, then the Actor's
-     recent-file nodes (today's date node, then ``Older``,
+     recent-file nodes (``Today``, then ``Older``,
      ``SPEC_ACTOR_RECENTFILES``), in this order; no "Agent" node is ever
      produced.
    * AC-2: "Context" and every subfolder are listed by ``readdir`` on each
@@ -589,9 +589,9 @@ Actor Design Specifications
    **Description:**
    Appends at most two recent-file nodes as the last children of an expanded Actor
    node (after ``Context``, ``Automations`` and add-on folders,
-   ``SPEC_ACTOR_FILES``) — a date node for today and
+   ``SPEC_ACTOR_FILES``) — a ``Today`` node and
    one ``Older`` node holding every earlier active day, both ``Collapsed``
-   with the ``calendar`` icon — by reading the Actor's AHP session history
+   with the ``folder-library`` icon — by reading the Actor's AHP session history
    lazily on Actor expansion and updating live on ``chat/toolCallComplete``.
    The nodes have no settings: the whole history is used, and files of the
    Actor's own context folder are included.
@@ -741,10 +741,10 @@ Actor Design Specifications
         - ``contextValue`` / rendering
       * - ``actorRecentDay``
         - ``Collapsed``
-        - ``jarvisActorRecentDay``; ``label`` = ``YYYY-MM-DD``; ``description`` = ``"Today · N file(s)"`` (today) or ``"N file(s)"`` (inside ``Older``); ``iconPath`` = ``new vscode.ThemeIcon('calendar')``
+        - ``jarvisActorRecentDay``; today: ``label`` = ``"Today"``, ``description`` = ``"N file(s)"``, ``tooltip`` = ``YYYY-MM-DD``, ``iconPath`` = ``new vscode.ThemeIcon('folder-library')``; inside ``Older``: ``label`` = ``YYYY-MM-DD``, ``description`` = ``"N file(s)"``, ``iconPath`` = ``new vscode.ThemeIcon('calendar')``
       * - ``actorRecentOlder``
         - ``Collapsed``
-        - ``jarvisActorRecentOlder``; ``label`` = ``"Older"``; ``description`` = ``"N day"`` / ``"N days"`` (total older days across nested months/years); ``iconPath`` = ``new vscode.ThemeIcon('calendar')``; children = ``currentMonthDays``, then ``earlierMonths`` (``ActorRecentMonthNode``), then ``earlierYears`` (``ActorRecentYearNode``), all newest first
+        - ``jarvisActorRecentOlder``; ``label`` = ``"Older"``; ``description`` = ``"N day"`` / ``"N days"`` (total older days across nested months/years); ``iconPath`` = ``new vscode.ThemeIcon('folder-library')``; children = ``currentMonthDays``, then ``earlierMonths`` (``ActorRecentMonthNode``), then ``earlierYears`` (``ActorRecentYearNode``), all newest first
       * - ``actorRecentMonth``
         - ``Collapsed``
         - ``jarvisActorRecentMonth``; ``label`` = ``YYYY-MM``; ``description`` = ``"N day"`` / ``"N days"``; ``iconPath`` = ``new vscode.ThemeIcon('calendar')``; children = ``ActorRecentDayNode[]`` (newest first, each ``Collapsed``)
@@ -805,9 +805,9 @@ Actor Design Specifications
    * AC-5: Under an Actor, after the children ordered by
      ``SPEC_ACTOR_FILES`` AC-1 (``Context``, ``Automations`` when present,
      add-on folders), at most two recent-file nodes appear, both ``Collapsed`` with
-     codicon ``calendar``: today's ``actorRecentDay`` (label ``YYYY-MM-DD``,
-     description ``Today · N file(s)``, omitted when today has no existing
-     file) followed by ``actorRecentOlder`` (label ``Older``, description
+     codicon ``folder-library``: today's ``actorRecentDay`` (label ``Today``,
+     description ``N file(s)``, tooltip ``YYYY-MM-DD``, omitted when today has
+     no existing file) followed by ``actorRecentOlder`` (label ``Older``, description
      ``N day`` / ``N days``, ``contextValue = jarvisActorRecentOlder``,
      omitted when no earlier day exists) whose children follow
      ``groupOlderDays`` newest first: current-month ``actorRecentDay`` nodes,

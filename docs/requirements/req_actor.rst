@@ -800,7 +800,7 @@ Actor Requirements
    * AC-2: An Actor node's children SHALL be, in order: a "Context" category
      node (always), an optional "Automations" category node
      (``REQ_ACTOR_AUTOMATIONS``), the folders contributed by installed
-     add-ons (for example Tasks, unchanged), an optional date node for today,
+     add-ons (for example Tasks, unchanged), an optional ``Today`` node,
      and an optional collapsed "Older" node for all earlier active days
      (``REQ_ACTOR_RECENTFILES``). "Context" and "Automations" SHALL be
      ``Collapsed`` and independently expandable.
@@ -849,7 +849,7 @@ Actor Requirements
    Expanding an Actor node in the ACTORS tree SHALL lazily read the Actor's
    AHP session history and append at most two recent-file nodes after all
    other children of the Actor node ("Context", "Automations" when present,
-   and add-on contributed folders) — a node for today's date and one "Older" node holding every
+   and add-on contributed folders) — a "Today" node and one "Older" node holding every
    earlier active day, both collapsed — displaying existing files touched by
    structured file tools. The nodes are always on: no setting SHALL switch
    them off, narrow the range of days, or hide files of the Actor's own
@@ -871,13 +871,14 @@ Actor Requirements
    * AC-3: The nodes SHALL use the same data source for the whole chat
      history, with no day limit, and SHALL be:
 
-     a. A date node for today's local calendar day, labelled ``YYYY-MM-DD``,
-        with the description ``Today · N file(s)``, the ``calendar`` codicon,
-        and ``collapsibleState = Collapsed``. It SHALL be omitted when no
+     a. A node for today's local calendar day, labelled ``Today``, with the
+        description ``N file(s)``, a tooltip showing the full ``YYYY-MM-DD``
+        date, the ``folder-library`` codicon, and
+        ``collapsibleState = Collapsed``. It SHALL be omitted when no
         existing file was touched today.
      b. A single ``Older`` node after today's node (or in its place
         when today's node is omitted), with the
-        ``calendar`` codicon, ``collapsibleState = Collapsed``, and a
+        ``folder-library`` codicon, ``collapsibleState = Collapsed``, and a
         description showing the total count of earlier active days (``N day`` /
         ``N days``). It SHALL contain every earlier local calendar day that
         has at least one existing touched file, newest first, with each day

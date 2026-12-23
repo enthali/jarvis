@@ -100,12 +100,13 @@ describe('SPEC_ACTOR_RECENTFILES: pure extraction and grouping', () => {
             const today = children[1];
             const todayItem = provider.getTreeItem(today);
             expect(todayItem).toMatchObject({
-                label: '2026-12-09',
-                description: 'Today · 1 file',
+                label: 'Today',
+                description: '1 file',
+                tooltip: '2026-12-09',
                 collapsibleState: vscode.TreeItemCollapsibleState.Collapsed,
                 contextValue: 'jarvisActorRecentDay',
             });
-            expect((todayItem.iconPath as { id: string }).id).toBe('calendar');
+            expect((todayItem.iconPath as { id: string }).id).toBe('folder-library');
             const folder = (await provider.getChildren(today))[0];
             const file = (await provider.getChildren(folder))[0];
             const fileItem = provider.getTreeItem(file);
@@ -175,7 +176,7 @@ describe('SPEC_ACTOR_RECENTFILES: pure extraction and grouping', () => {
                 collapsibleState: vscode.TreeItemCollapsibleState.Collapsed,
                 contextValue: 'jarvisActorRecentOlder',
             });
-            expect((olderItem.iconPath as { id: string }).id).toBe('calendar');
+            expect((olderItem.iconPath as { id: string }).id).toBe('folder-library');
             const olderChildren = await provider.getChildren(older);
             // 2026-12-08..01 directly under Older, then 2026-11 month node holding 21 days (2026-11-30..10)
             expect(olderChildren.map(node => node.kind)).toEqual([
@@ -189,7 +190,8 @@ describe('SPEC_ACTOR_RECENTFILES: pure extraction and grouping', () => {
                 '2026-12-04', '2026-12-03', '2026-12-02', '2026-12-01',
             ]);
             const dayItem = provider.getTreeItem(decDays[0]);
-            expect(dayItem).toMatchObject({ description: '1 file', collapsibleState: vscode.TreeItemCollapsibleState.Collapsed });
+            expect(dayItem).toMatchObject({ label: '2026-12-08', description: '1 file', collapsibleState: vscode.TreeItemCollapsibleState.Collapsed });
+            expect(dayItem.tooltip).toBeUndefined();
             expect((dayItem.iconPath as { id: string }).id).toBe('calendar');
 
             const novNode = olderChildren[8];
@@ -309,7 +311,11 @@ describe('SPEC_ACTOR_RECENTFILES: pure extraction and grouping', () => {
 
             const children = await provider.getChildren({ kind: 'actor', id: actor.id });
             const today = children.find(node => node.kind === 'actorRecentDay')!;
-            expect(provider.getTreeItem(today).description).toBe('Today · 1 file');
+            expect(provider.getTreeItem(today)).toMatchObject({
+                label: 'Today',
+                description: '1 file',
+                tooltip: '2026-12-09',
+            });
             const leaves = await provider.getChildren(today);
             expect(leaves).toHaveLength(1);
             expect(provider.getTreeItem(leaves[0]).tooltip).toBe(`${filePath}\n09:05 view\n14:30 edit`);

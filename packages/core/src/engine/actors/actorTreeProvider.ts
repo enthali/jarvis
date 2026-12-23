@@ -545,11 +545,12 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
         }
         if (element.kind === 'actorRecentDay') {
             const item = new vscode.TreeItem(
-                element.dayKey,
+                element.isToday ? 'Today' : element.dayKey,
                 vscode.TreeItemCollapsibleState.Collapsed,
             );
-            item.description = `${element.isToday ? 'Today · ' : ''}${element.count} ${element.count === 1 ? 'file' : 'files'}`;
-            item.iconPath = new vscode.ThemeIcon('calendar');
+            item.description = `${element.count} ${element.count === 1 ? 'file' : 'files'}`;
+            if (element.isToday) { item.tooltip = element.dayKey; }
+            item.iconPath = new vscode.ThemeIcon(element.isToday ? 'folder-library' : 'calendar');
             item.contextValue = 'jarvisActorRecentDay';
             return item;
         }
@@ -570,7 +571,7 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
         if (element.kind === 'actorRecentOlder') {
             const item = new vscode.TreeItem('Older', vscode.TreeItemCollapsibleState.Collapsed);
             item.description = `${element.count} ${element.count === 1 ? 'day' : 'days'}`;
-            item.iconPath = new vscode.ThemeIcon('calendar');
+            item.iconPath = new vscode.ThemeIcon('folder-library');
             item.contextValue = 'jarvisActorRecentOlder';
             return item;
         }

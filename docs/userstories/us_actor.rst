@@ -430,9 +430,11 @@ Actor User Stories
    **Acceptance Criteria:**
 
    * AC-1: Expanding an Actor shows, after its other child nodes, at most two
-     recent-file nodes, both collapsed and with a calendar icon:
-     today's date node (shown only when files were touched today, with a
-     "Today" marker and the file count) and an Older node (shown only when
+     recent-file nodes, both collapsed and with the same library-shelf icon,
+     distinct from the calendar icon of the dated rows:
+     a node labelled "Today" (shown only when files were touched today, with
+     the file count; the full date appears on hover, so a narrow sidebar never
+     truncates a date) and an Older node (shown only when
      earlier days have touched files, with the count of those days). Older
      holds every earlier day with touched files, newest first, each collapsed
      with a calendar icon and file count: earlier days in the current month
