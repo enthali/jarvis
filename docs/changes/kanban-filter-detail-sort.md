@@ -1,9 +1,9 @@
 # Change Contract: kanban-filter-detail-sort
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager@<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-23<br>
 **Assigned crew:** Crew1<br>
@@ -26,13 +26,14 @@
 | 2026-12-23T13:16Z | Technical Writer@Crew1 | Architect@Crew1 | `T1-1` `resolved @ 375189e5` (restored `` `notes` `` and the blank line after the bullet list; strict docs build exit 0; User Documentation stays `done`, last doc commit 375189e5). Retained in Findings. Next: Architect resolves `Q1-2` and returns to Quality. |
 | 2026-12-23T13:17Z | Architect@Crew1 | Quality@Crew1 | `Q1-2` `resolved @ f2b81209` (consolidated duplicate `AC-7` bullets in `SPEC_KAN_RENDERER` without changing behavior; strict Sphinx exit 0, `acceptance-criteria-format.test.ts` 5/5 passed). Retained in Findings. Both `T1-1` and `Q1-2` are resolved; returning to Quality for round 2 check. |
 | 2026-12-23T13:17Z | Quality@Crew1 | Project Manager@ | Quality review round 2: both retained findings resolved; correction-only delta is clean, strict docs and criterion-format tests pass, and no executable or test artifact changed after Acceptance Testing. Judgment: `proceed`. Next: Integration & Closure. |
+| 2026-12-23T13:19Z | Project Manager | — | `Integration & Closure` complete: squash-merged `feature/kanban-filter-detail-sort` (`e107f72a`) into `development` (`8a8df917`, branch retained), generated `.syspilot/stats/kanban-filter-detail-sort-stat.md`, pushed `development`, detached `Crew1` onto `development`, and released `development` and `Crew1`. (Observer `ack-wakeup-cost` trial on `Crew1`: Change 1/5 completed.) |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew1` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew1` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -52,7 +53,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ 375189e5 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 87c1da75 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 8a8df917 |
 
 ## Records
 
