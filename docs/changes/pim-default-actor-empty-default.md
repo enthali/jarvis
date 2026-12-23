@@ -1,9 +1,9 @@
 # Change Contract: pim-default-actor-empty-default
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-23<br>
 **Assigned crew:** Crew1<br>
@@ -24,13 +24,14 @@
 | 2026-12-23T08:24Z | Quality | Tester | Routing open `Acceptance Testing` to `Tester@Crew1` before Quality Review. |
 | 2026-12-23T08:27Z | Tester | Quality | Acceptance Testing `done @ d8cf5216`: K174 code/manifest/doc diffs and stray-reference greps clean (0 stray `DEFAULT_ACTOR_NAME`, `default: ""` with `Jarvis`/`Inbox` examples, runtime fallback `''`), build, lint (0 warnings), strict Sphinx (exit 0), `check_contract_needs.py` (exit 0), and full Vitest gate (131/131 files, 2171 passed, 3 skipped, zero flakes) all green. Next: Quality Review. |
 | 2026-12-23T08:30Z | Quality | Project Manager | Quality Review `proceed` @ `d8cf5216` (`USER REVIEW REQUIRED`): checked `Architecture & Specification` (`504cf40c`), `Infrastructure Impact` (`cbc6ce91`), `Implementation` (`b9b052cf`), `User Documentation` (`d8cf5216`), and `Acceptance Testing` (`d8cf5216`). MECE (`same-document`), Trace (`both`, depth 2), clean Sphinx build, Impact query (103/103), and `check_contract_needs.py` (exit 0) clean; `User Validation` is `n/a (not requested; validated before Release)`. Ready for `Integration & Closure`. |
+| 2026-12-23T08:30Z | Project Manager | — | Squash-integrated onto `development` at `b64637ce`, pushed to `origin/development`, detached `Crew1` to `development` (feature branch retained), recorded local contract stats, and released `development` + `Crew1`. K174 marked `Done`. First live trial of the 3-rule `change.md` prototype (`Design Review` accepted & removed `DEFAULT_ACTOR_NAME`). |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew1` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew1` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -50,7 +51,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ d8cf5216 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ d8cf5216 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ b64637ce |
 
 ## Records
 
