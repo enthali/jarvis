@@ -1,9 +1,9 @@
 # Change Contract: tool-search-guidance-for-deferred-tools
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-23<br>
 **Assigned crew:** Crew2<br>
@@ -25,13 +25,14 @@
 | 2026-12-23T14:20Z | Quality@Crew2 | Architect@Crew2 | Round 1: reopen Architecture & Specification to align the new story with the guidance-only observable outcome and correct two evidence counts. No runtime change requested. |
 | 2026-12-23T15:40Z | Architect | Quality@Crew2 | Round 1 answered: Architecture & Specification `done @ 20028ee6`. F1 story ACs reworded to the guidance Actors receive; F2 Impact count 38 and byte baseline wording fixed. Spec-only; no Developer or Tester change. |
 | 2026-12-23T14:23Z | Quality@Crew2 | Project Manager | Round 2: proceed to Integration & Closure. F1 and F2 resolved; the approval covers bundled guidance, not live model behavior. |
+| 2026-12-23T14:25Z | Project Manager | — | `Integration & Closure` complete: squash-merged `feature/tool-search-guidance-for-deferred-tools` (`195f34d9`) into `development` (`99a43a8c`, branch retained), generated `.syspilot/stats/tool-search-guidance-for-deferred-tools-stat.md`, pushed `development`, detached `Crew2` onto `development`, and released `development` and `Crew2`. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew2` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew2` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -51,7 +52,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | n/a (bundled instruction/skill wording only; no user-facing guide, README, or DOC_* Need affected) |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ b16ea4ea |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 99a43a8c |
 
 ## Records
 
