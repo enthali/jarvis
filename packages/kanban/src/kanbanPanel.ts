@@ -31,6 +31,9 @@ function renderHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
     const scriptUri = webview.asWebviewUri(
         vscode.Uri.joinPath(extensionUri, 'out', 'webview', 'kanban.js')
     );
+    const styleUri = webview.asWebviewUri(
+        vscode.Uri.joinPath(extensionUri, 'out', 'webview', 'kanban.css')
+    );
     const csp = `default-src 'none'; img-src ${webview.cspSource}; style-src ${webview.cspSource} 'unsafe-inline'; script-src ${webview.cspSource};`;
     return `<!DOCTYPE html>
 <html lang="en">
@@ -38,10 +41,7 @@ function renderHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="${csp}">
   <title>Kanban Board</title>
-  <style>
-    html, body { height: 100%; margin: 0; padding: 0; background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); font-family: var(--vscode-font-family); }
-    #kanban-root { width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
-  </style>
+  <link rel="stylesheet" href="${styleUri}">
 </head>
 <body>
   <div id="kanban-root"></div>

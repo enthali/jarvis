@@ -48,12 +48,51 @@ const defaultColors = [
 let currentBoard: BoardData | undefined;
 let filterText = '';
 
+// Status visibility, sort order, and read-only detail pane state (SPEC_KAN_RENDERER):
+// strictly in-memory in the webview, never persisted or sent to the host.
+type SortOrder = 'desc' | 'asc';
+let hiddenStatuses = new Set<string>();
+let statusPopoverOpen = false;
+let sortOrder: SortOrder = 'desc';
+let selectedItemKey: string | null = null;
+
 // Lane state (SPEC_KAN_LANES): kept by the open page only, never sent anywhere.
 type LaneBy = { kind: 'none' } | { kind: 'field'; field: string } | { kind: 'labels' };
 let laneBy: LaneBy = { kind: 'none' };
 let collapsed = new Set<string>();
 
-interface Lane { id: string; name: string; cards: BoardItem[] }
+interface KeyedItem {
+    key: string;
+    order: number;
+    item: BoardItem;
+}
+
+interface Lane { id: string; name: string; cards: KeyedItem[] }
+
+function itemKey(item: BoardItem, index: number): string {
+    return typeof item.id === 'number' && Number.isFinite(item.id) ? `id:${item.id}` : `idx:${index}`;
+}
+
+function numericId(item: BoardItem): number | undefined {
+    return typeof item.id === 'number' && Number.isFinite(item.id) ? item.id : undefined;
+}
+
+/** SPEC_KAN_RENDERER Sort Order: numeric id asc/desc, non-numeric ids last, stable YAML tie-break. */
+function sortKeyedItems(entries: KeyedItem[]): KeyedItem[] {
+    return entries.slice().sort((a, b) => {
+        const ai = numericId(a.item);
+        const bi = numericId(b.item);
+        if (ai !== undefined && bi !== undefined) {
+            if (ai !== bi) {
+                return sortOrder === 'desc' ? bi - ai : ai - bi;
+            }
+            return a.order - b.order;
+        }
+        if (ai !== undefined) { return -1; }
+        if (bi !== undefined) { return 1; }
+        return a.order - b.order;
+    });
+}
 
 function stringLabels(item: BoardItem): string[] {
     return Array.isArray(item.labels) ? [...new Set(item.labels.filter((l): l is string => typeof l === 'string'))] : [];
@@ -71,7 +110,7 @@ function compareCodePoints(a: string, b: string): number {
 }
 
 /** SPEC_KAN_LANES step 3: option lanes are always drawn; label, Uncategorized and Unlabelled lanes only while they hold a card. */
-function buildLanes(board: BoardData, shown: BoardItem[]): Lane[] {
+function buildLanes(board: BoardData, shown: KeyedItem[]): Lane[] {
     if (laneBy.kind === 'field') {
         const by = laneBy.field;
         const field = board.fields.find(f => f.name === by)!;
@@ -79,15 +118,15 @@ function buildLanes(board: BoardData, shown: BoardItem[]): Lane[] {
         const lanes: Lane[] = options.map(name => ({
             id: 'option:' + name,
             name,
-            cards: shown.filter(i => i[field.name] === name),
+            cards: shown.filter(entry => entry.item[field.name] === name),
         }));
-        const rest = shown.filter(i => typeof i[field.name] !== 'string' || !options.includes(i[field.name] as string));
+        const rest = shown.filter(entry => typeof entry.item[field.name] !== 'string' || !options.includes(entry.item[field.name] as string));
         if (rest.length > 0) { lanes.push({ id: 'uncategorized', name: 'Uncategorized', cards: rest }); }
         return lanes;
     }
-    const names = [...new Set(shown.flatMap(stringLabels))].sort(compareCodePoints);
-    const lanes: Lane[] = names.map(name => ({ id: 'label:' + name, name, cards: shown.filter(i => stringLabels(i).includes(name)) }));
-    const rest = shown.filter(i => stringLabels(i).length === 0);
+    const names = [...new Set(shown.flatMap(entry => stringLabels(entry.item)))].sort(compareCodePoints);
+    const lanes: Lane[] = names.map(name => ({ id: 'label:' + name, name, cards: shown.filter(entry => stringLabels(entry.item).includes(name)) }));
+    const rest = shown.filter(entry => stringLabels(entry.item).length === 0);
     if (rest.length > 0) { lanes.push({ id: 'unlabelled', name: 'Unlabelled', cards: rest }); }
     return lanes;
 }
@@ -109,16 +148,46 @@ function matchesFilter(item: BoardItem, _board: BoardData): boolean {
     return haystack.includes(q);
 }
 
-function renderBoard(board: BoardData): void {
+interface RenderOptions {
+    restoreFilterFocus?: boolean;
+    focusId?: string;
+}
+
+function statusColor(options: FieldOption[], name: string): string {
+    const idx = options.findIndex(o => o.name === name);
+    if (idx < 0) { return defaultColors[0]; }
+    return options[idx].color || defaultColors[idx % defaultColors.length];
+}
+
+function renderBoard(board: BoardData, opts: RenderOptions = {}): void {
     currentBoard = board;
 
     const statusField = board.fields.find(f => f.name === 'status');
     if (!statusField || !statusField.options) {
-        root.innerHTML = '<p style="padding:16px;color:var(--vscode-errorForeground);">No "status" field defined.</p>';
+        root.innerHTML = '<p class="kanban-error">No "status" field defined.</p>';
         return;
     }
 
+    const declaredStatusNames = new Set(statusField.options.map(o => o.name));
+    // Prune stale removed status names while keeping newly added statuses visible by default.
+    for (const name of [...hiddenStatuses]) {
+        if (!declaredStatusNames.has(name)) {
+            hiddenStatuses.delete(name);
+        }
+    }
+
     const otherFields = board.fields.filter(f => f.name !== 'status');
+    const keyedItems: KeyedItem[] = board.items.map((item, order) => ({
+        key: itemKey(item, order),
+        order,
+        item,
+    }));
+
+    // Keep detail pane open across refreshes if the selected item still exists; otherwise close it.
+    const selectedEntry = selectedItemKey ? keyedItems.find(e => e.key === selectedItemKey) : undefined;
+    if (selectedItemKey && !selectedEntry) {
+        selectedItemKey = null;
+    }
 
     // A selected field the board no longer declares falls back to None (SPEC_KAN_LANES step 1).
     const laneFields = board.fields.filter(f => f.type === 'single_select' && f.name !== 'status');
@@ -132,69 +201,145 @@ function renderBoard(board: BoardData): void {
         ['labels', 'Labels'],
     ];
 
-    // Filter bar
+    const visibleOptions = statusField.options.filter(o => !hiddenStatuses.has(o.name));
+    const totalStatuses = statusField.options.length;
+    const isStatusFiltered = hiddenStatuses.size > 0;
+    const filteredEntries = sortKeyedItems(
+        keyedItems.filter(entry => matchesFilter(entry.item, board))
+    );
+
+    const statusBadge = isStatusFiltered
+        ? `<span class="kanban-filter-badge">${visibleOptions.length}/${totalStatuses}</span>`
+        : '';
+
+    const popoverHtml = statusPopoverOpen ? renderStatusPopover(statusField.options, keyedItems) : '';
+
+    // Filter & control header
     let html = `
-    <div style="padding:8px 16px;border-bottom:1px solid var(--vscode-panel-border);display:flex;align-items:center;gap:8px;">
-        <span style="font-weight:bold;font-size:14px;">${escapeHtml(board.title)}</span>
-        <input id="kanban-filter" type="text" placeholder="Filter items..."
-            value="${escapeHtml(filterText)}"
-            style="flex:1;max-width:400px;padding:3px 8px;font-size:12px;
-            background:var(--vscode-input-background);color:var(--vscode-input-foreground);
-            border:1px solid var(--vscode-input-border);border-radius:3px;outline:none;">
-        <label style="font-size:12px;display:flex;align-items:center;gap:4px;">Lanes
-            <select id="kanban-lanes" style="font-size:12px;background:var(--vscode-dropdown-background);
-                color:var(--vscode-dropdown-foreground);border:1px solid var(--vscode-dropdown-border);">
+    <div class="kanban-header">
+        <span class="kanban-title">${escapeHtml(board.title)}</span>
+        <input id="kanban-filter" class="kanban-filter-input" type="text" placeholder="Filter items..."
+            value="${escapeHtml(filterText)}">
+        <div class="kanban-status-wrap">
+            <button id="kanban-status-filter" class="kanban-btn${isStatusFiltered ? ' filtered' : ''}" type="button"
+                aria-haspopup="true" aria-expanded="${statusPopoverOpen ? 'true' : 'false'}">
+                <span>Status</span>${statusBadge}<span class="kanban-caret">▾</span>
+            </button>
+            ${popoverHtml}
+        </div>
+        <label class="kanban-control-group">Sort
+            <select id="kanban-sort" class="kanban-select">
+                <option value="desc"${sortOrder === 'desc' ? ' selected' : ''}>Newest first</option>
+                <option value="asc"${sortOrder === 'asc' ? ' selected' : ''}>Oldest first</option>
+            </select>
+        </label>
+        <label class="kanban-control-group">Lanes
+            <select id="kanban-lanes" class="kanban-select">
                 ${laneChoices.map(([v, label]) => `<option value="${escapeHtml(v)}"${v === laneValue ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}
             </select>
         </label>
     </div>
     `;
 
-    if (laneBy.kind !== 'none') {
-        html += renderLanes(board, statusField.options, otherFields);
+    // Main body: board area + optional read-only card detail pane
+    html += '<div class="kanban-body">';
+    if (visibleOptions.length === 0) {
+        html += '<div class="kanban-empty-state">All status columns are hidden. Use the Status filter to show columns.</div>';
+    } else if (laneBy.kind !== 'none') {
+        html += renderLanes(board, visibleOptions, statusField.options, otherFields, filteredEntries);
     } else {
-    // Columns container
-    html += '<div style="display:flex;gap:12px;padding:12px 16px;flex:1;min-height:0;box-sizing:border-box;overflow-x:auto;overflow-y:hidden;">';
+        html += '<div class="kanban-columns">';
+        for (const option of visibleOptions) {
+            const color = statusColor(statusField.options, option.name);
+            const columnItems = filteredEntries.filter(entry => entry.item.status === option.name);
 
-    for (let i = 0; i < statusField.options.length; i++) {
-        const option = statusField.options[i];
-        const color = option.color || defaultColors[i % defaultColors.length];
-        const columnItems = board.items.filter(item =>
-            item.status === option.name && matchesFilter(item, board)
-        );
+            html += `
+            <div class="kanban-column">
+                <div class="kanban-column-header" style="border-bottom-color:${escapeHtml(color)};">
+                    <span>${escapeHtml(option.name)}</span>
+                    <span class="kanban-column-count">${columnItems.length}</span>
+                </div>
+                <div class="kanban-column-body">`;
 
-        html += `
-        <div style="min-width:250px;max-width:320px;flex:1;display:flex;flex-direction:column;
-            background:var(--vscode-sideBar-background);border-radius:6px;overflow:hidden;">
-            <div style="padding:8px 12px;font-weight:bold;font-size:13px;display:flex;justify-content:space-between;
-                border-bottom:3px solid ${escapeHtml(color)};">
-                <span>${escapeHtml(option.name)}</span>
-                <span style="opacity:0.7;font-size:11px;">${columnItems.length}</span>
-            </div>
-            <div style="flex:1;overflow-y:auto;padding:6px;">`;
-
-        if (columnItems.length === 0) {
-            html += '<div style="padding:12px;text-align:center;opacity:0.5;font-size:12px;">No items</div>';
-        } else {
-            for (const item of columnItems) {
-                html += renderCard(item, otherFields);
+            if (columnItems.length === 0) {
+                html += '<div class="kanban-empty-column">No items</div>';
+            } else {
+                for (const entry of columnItems) {
+                    html += renderCard(entry, otherFields);
+                }
             }
+
+            html += '</div></div>';
         }
-
-        html += '</div></div>';
+        html += '</div>';
     }
 
+    if (selectedEntry) {
+        html += renderDetailPane(selectedEntry, statusField.options, otherFields);
+    }
     html += '</div>';
-    }
+
     root.innerHTML = html;
 
-    const laneSelect = document.getElementById('kanban-lanes') as HTMLSelectElement;
-    laneSelect.addEventListener('change', () => {
-        const v = laneSelect.value;
-        laneBy = v === 'none' ? { kind: 'none' } : v === 'labels' ? { kind: 'labels' } : { kind: 'field', field: v.slice('field:'.length) };
-        collapsed = new Set();
-        if (currentBoard) { renderBoard(currentBoard); }
-    });
+    const statusBtn = document.getElementById('kanban-status-filter') as HTMLButtonElement | null;
+    if (statusBtn) {
+        statusBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            statusPopoverOpen = !statusPopoverOpen;
+            if (currentBoard) { renderBoard(currentBoard, { focusId: 'kanban-status-filter' }); }
+        });
+    }
+
+    const popover = document.getElementById('kanban-status-popover');
+    if (popover) {
+        popover.addEventListener('click', (e) => {
+            e.stopPropagation();
+        });
+        root.querySelectorAll<HTMLInputElement>('[data-status-toggle]').forEach(cb => {
+            cb.addEventListener('change', () => {
+                const name = cb.dataset.statusToggle!;
+                if (cb.checked) {
+                    hiddenStatuses.delete(name);
+                } else {
+                    hiddenStatuses.add(name);
+                }
+                if (currentBoard) { renderBoard(currentBoard); }
+            });
+        });
+        const allBtn = document.getElementById('kanban-status-all');
+        if (allBtn) {
+            allBtn.addEventListener('click', () => {
+                hiddenStatuses = new Set();
+                if (currentBoard) { renderBoard(currentBoard); }
+            });
+        }
+        const noneBtn = document.getElementById('kanban-status-none');
+        if (noneBtn) {
+            noneBtn.addEventListener('click', () => {
+                hiddenStatuses = new Set(statusField.options!.map(o => o.name));
+                if (currentBoard) { renderBoard(currentBoard); }
+            });
+        }
+    }
+
+    const sortSelect = document.getElementById('kanban-sort') as HTMLSelectElement | null;
+    if (sortSelect) {
+        sortSelect.addEventListener('change', () => {
+            sortOrder = sortSelect.value === 'asc' ? 'asc' : 'desc';
+            if (currentBoard) { renderBoard(currentBoard, { focusId: 'kanban-sort' }); }
+        });
+    }
+
+    const laneSelect = document.getElementById('kanban-lanes') as HTMLSelectElement | null;
+    if (laneSelect) {
+        laneSelect.addEventListener('change', () => {
+            const v = laneSelect.value;
+            laneBy = v === 'none' ? { kind: 'none' } : v === 'labels' ? { kind: 'labels' } : { kind: 'field', field: v.slice('field:'.length) };
+            collapsed = new Set();
+            if (currentBoard) { renderBoard(currentBoard, { focusId: 'kanban-lanes' }); }
+        });
+    }
+
     root.querySelectorAll<HTMLElement>('[data-lane]').forEach(el => {
         el.addEventListener('click', () => {
             const id = el.dataset.lane!;
@@ -203,56 +348,117 @@ function renderBoard(board: BoardData): void {
         });
     });
 
-    // Attach filter listener
-    const filterInput = document.getElementById('kanban-filter') as HTMLInputElement;
+    root.querySelectorAll<HTMLElement>('[data-item-key]').forEach(el => {
+        const toggle = (): void => {
+            const key = el.dataset.itemKey!;
+            selectedItemKey = selectedItemKey === key ? null : key;
+            if (currentBoard) { renderBoard(currentBoard); }
+        };
+        el.addEventListener('click', toggle);
+        el.addEventListener('keydown', (e: KeyboardEvent) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggle();
+            }
+        });
+    });
+
+    const closeBtn = document.getElementById('kanban-detail-close');
+    if (closeBtn) {
+        closeBtn.addEventListener('click', () => {
+            selectedItemKey = null;
+            if (currentBoard) { renderBoard(currentBoard); }
+        });
+    }
+
+    // Attach filter listener — only restore focus when typing in the filter input itself,
+    // never stealing focus from popover, cards, or other toolbar controls.
+    const filterInput = document.getElementById('kanban-filter') as HTMLInputElement | null;
     if (filterInput) {
         filterInput.addEventListener('input', () => {
             filterText = filterInput.value;
-            if (currentBoard) { renderBoard(currentBoard); }
+            if (currentBoard) { renderBoard(currentBoard, { restoreFilterFocus: true }); }
         });
-        // Restore focus and cursor position after re-render
-        filterInput.focus();
-        filterInput.setSelectionRange(filterInput.value.length, filterInput.value.length);
+        if (opts.restoreFilterFocus) {
+            filterInput.focus();
+            filterInput.setSelectionRange(filterInput.value.length, filterInput.value.length);
+        }
+    }
+
+    if (opts.focusId) {
+        document.getElementById(opts.focusId)?.focus();
     }
 }
 
-/** SPEC_KAN_LANES step 4: one header row of columns, then every lane with one cell per column. */
-function renderLanes(board: BoardData, options: FieldOption[], otherFields: FieldDef[]): string {
-    const shown = board.items.filter(item => options.some(o => o.name === item.status) && matchesFilter(item, board));
-    const lanes = buildLanes(board, shown);
-    const grid = `display:grid;grid-template-columns:repeat(${options.length},minmax(250px,1fr));gap:12px;`;
-
-    let html = '<div style="padding:12px 16px;flex:1;min-height:0;box-sizing:border-box;overflow:auto;">';
-    html += `<div style="${grid}margin-bottom:8px;">`;
-    options.forEach((option, i) => {
+function renderStatusPopover(options: FieldOption[], allItems: KeyedItem[]): string {
+    const rows = options.map((option, i) => {
         const color = option.color || defaultColors[i % defaultColors.length];
-        const total = shown.filter(item => item.status === option.name).length;
+        const checked = !hiddenStatuses.has(option.name);
+        const count = allItems.filter(entry => entry.item.status === option.name).length;
+        return `
+        <label class="kanban-pop-row">
+            <input type="checkbox" data-status-toggle="${escapeHtml(option.name)}"${checked ? ' checked' : ''}>
+            <span class="kanban-pop-swatch" style="background:${escapeHtml(color)};"></span>
+            <span class="kanban-pop-name">${escapeHtml(option.name)}</span>
+            <span class="kanban-pop-count">${count}</span>
+        </label>`;
+    }).join('');
+
+    return `
+    <div id="kanban-status-popover" class="kanban-popover" role="dialog" aria-label="Status columns">
+        <div class="kanban-pop-head">
+            <span class="kanban-pop-title">Status columns</span>
+            <div class="kanban-pop-actions">
+                <button id="kanban-status-all" class="kanban-btn kanban-btn-sm" type="button">All</button>
+                <button id="kanban-status-none" class="kanban-btn kanban-btn-sm" type="button">None</button>
+            </div>
+        </div>
+        <div class="kanban-pop-list">${rows}</div>
+    </div>`;
+}
+
+/** SPEC_KAN_LANES step 4: one header row of columns, then every lane with one cell per column. */
+function renderLanes(
+    board: BoardData,
+    visibleOptions: FieldOption[],
+    allOptions: FieldOption[],
+    otherFields: FieldDef[],
+    filteredEntries: KeyedItem[]
+): string {
+    const visibleNames = new Set(visibleOptions.map(o => o.name));
+    const shown = filteredEntries.filter(entry => visibleNames.has(entry.item.status));
+    const lanes = buildLanes(board, shown);
+    const gridStyle = `grid-template-columns:repeat(${visibleOptions.length},minmax(250px,1fr));`;
+
+    let html = '<div class="kanban-lanes">';
+    html += `<div class="kanban-lane-grid kanban-lane-header-row" style="${gridStyle}">`;
+    for (const option of visibleOptions) {
+        const color = statusColor(allOptions, option.name);
+        const total = shown.filter(entry => entry.item.status === option.name).length;
         html += `
-        <div style="padding:8px 12px;font-weight:bold;font-size:13px;display:flex;justify-content:space-between;
-            background:var(--vscode-sideBar-background);border-radius:6px 6px 0 0;border-bottom:3px solid ${escapeHtml(color)};">
+        <div class="kanban-lane-header-cell" style="border-bottom-color:${escapeHtml(color)};">
             <span>${escapeHtml(option.name)}</span>
-            <span style="opacity:0.7;font-size:11px;">${total}</span>
+            <span class="kanban-column-count">${total}</span>
         </div>`;
-    });
+    }
     html += '</div>';
 
     for (const lane of lanes) {
         const isCollapsed = collapsed.has(lane.id);
         html += `
-        <div style="margin-bottom:12px;">
-            <div data-lane="${escapeHtml(lane.id)}" style="cursor:pointer;font-weight:bold;font-size:13px;padding:4px 0;
-                border-bottom:1px solid var(--vscode-panel-border);">
-                ${isCollapsed ? '▸' : '▾'} ${escapeHtml(lane.name)} <span style="opacity:0.7;font-size:11px;font-weight:normal;">(${lane.cards.length})</span>
+        <div class="kanban-lane">
+            <div class="kanban-lane-header" data-lane="${escapeHtml(lane.id)}">
+                ${isCollapsed ? '▸' : '▾'} ${escapeHtml(lane.name)} <span class="kanban-lane-count">(${lane.cards.length})</span>
             </div>`;
         if (!isCollapsed) {
-            html += `<div style="${grid}padding-top:6px;">`;
-            for (const option of options) {
-                const cell = lane.cards.filter(item => item.status === option.name);
-                html += '<div style="background:var(--vscode-sideBar-background);border-radius:6px;padding:6px;">';
+            html += `<div class="kanban-lane-grid kanban-lane-cells" style="${gridStyle}">`;
+            for (const option of visibleOptions) {
+                const cell = lane.cards.filter(entry => entry.item.status === option.name);
+                html += '<div class="kanban-lane-cell">';
                 if (cell.length === 0) {
-                    html += '<div style="padding:12px;text-align:center;opacity:0.5;font-size:12px;">No items</div>';
+                    html += '<div class="kanban-empty-column">No items</div>';
                 } else {
-                    for (const item of cell) { html += renderCard(item, otherFields); }
+                    for (const entry of cell) { html += renderCard(entry, otherFields); }
                 }
                 html += '</div>';
             }
@@ -263,19 +469,19 @@ function renderLanes(board: BoardData, options: FieldOption[], otherFields: Fiel
     return html + '</div>';
 }
 
-function renderCard(item: BoardItem, otherFields: FieldDef[]): string {
+function renderCard(entry: KeyedItem, otherFields: FieldDef[]): string {
+    const item = entry.item;
+    const isSelected = selectedItemKey === entry.key;
     let html = `
-    <div style="background:var(--vscode-editor-background);border:1px solid var(--vscode-panel-border);
-        border-radius:4px;padding:8px 10px;margin-bottom:6px;">
-        <div style="font-weight:bold;font-size:13px;margin-bottom:4px;">${item.id != null ? `<span style="opacity:0.6;font-weight:normal;">#${item.id}</span> · ` : ''}${escapeHtml(item.name)}</div>`;
+    <div class="kanban-card${isSelected ? ' selected' : ''}" data-item-key="${escapeHtml(entry.key)}"
+        tabindex="0" role="button" aria-pressed="${isSelected ? 'true' : 'false'}">
+        <div class="kanban-card-title">${item.id != null ? `<span class="kanban-card-id">#${item.id}</span> · ` : ''}${escapeHtml(item.name)}</div>`;
 
     // Labels
     if (item.labels && item.labels.length > 0) {
-        html += '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px;">';
+        html += '<div class="kanban-labels">';
         for (const label of item.labels) {
-            html += `<span style="font-size:10px;padding:1px 6px;border-radius:8px;
-                background:var(--vscode-badge-background);color:var(--vscode-badge-foreground);">
-                ${escapeHtml(label)}</span>`;
+            html += `<span class="kanban-label">${escapeHtml(label)}</span>`;
         }
         html += '</div>';
     }
@@ -284,17 +490,68 @@ function renderCard(item: BoardItem, otherFields: FieldDef[]): string {
     for (const field of otherFields) {
         const val = item[field.name];
         if (typeof val === 'string' && val) {
-            html += `<div style="font-size:11px;opacity:0.8;">${escapeHtml(field.name)}: ${escapeHtml(val)}</div>`;
+            html += `<div class="kanban-card-field">${escapeHtml(field.name)}: ${escapeHtml(val)}</div>`;
         }
     }
 
     // Notes — truncated to 30 chars with full text as hover tooltip
     if (item.notes) {
         const truncated = item.notes.length > 30 ? item.notes.slice(0, 30) + '…' : item.notes;
-        html += `<div style="font-size:11px;margin-top:4px;opacity:0.7;white-space:pre-wrap;" title="${escapeHtml(item.notes)}">${escapeHtml(truncated)}</div>`;
+        html += `<div class="kanban-card-notes" title="${escapeHtml(item.notes)}">${escapeHtml(truncated)}</div>`;
     }
 
     html += '</div>';
+    return html;
+}
+
+function renderDetailPane(entry: KeyedItem, statusOptions: FieldOption[], otherFields: FieldDef[]): string {
+    const item = entry.item;
+    const color = statusColor(statusOptions, item.status);
+
+    let html = `
+    <aside class="kanban-detail" aria-label="Card details">
+        <div class="kanban-detail-head">
+            <span class="kanban-detail-id">${item.id != null ? `#${escapeHtml(String(item.id))}` : 'No ID'}</span>
+            <button id="kanban-detail-close" class="kanban-detail-close" type="button" title="Close details" aria-label="Close details">×</button>
+        </div>
+        <h2 class="kanban-detail-title">${escapeHtml(item.name)}</h2>
+        <span class="kanban-status-pill">
+            <span class="kanban-status-pill-dot" style="background:${escapeHtml(color)};"></span>
+            <span>${escapeHtml(item.status)}</span>
+        </span>`;
+
+    if (item.labels && item.labels.length > 0) {
+        html += `
+        <div class="kanban-detail-section">
+            <span class="kanban-detail-section-label">Labels</span>
+            <div class="kanban-labels">
+                ${item.labels.map(label => `<span class="kanban-label">${escapeHtml(label)}</span>`).join('')}
+            </div>
+        </div>`;
+    }
+
+    const declaredRows = otherFields
+        .map(field => [field.name, item[field.name]] as const)
+        .filter(([, val]) => typeof val === 'string' && val.length > 0);
+    if (declaredRows.length > 0) {
+        html += `
+        <div class="kanban-detail-section">
+            <span class="kanban-detail-section-label">Fields</span>
+            <dl class="kanban-detail-fields">
+                ${declaredRows.map(([name, val]) => `<dt>${escapeHtml(name)}</dt><dd>${escapeHtml(val as string)}</dd>`).join('')}
+            </dl>
+        </div>`;
+    }
+
+    if (item.notes) {
+        html += `
+        <div class="kanban-detail-section">
+            <span class="kanban-detail-section-label">Notes</span>
+            <div class="kanban-detail-notes">${escapeHtml(item.notes)}</div>
+        </div>`;
+    }
+
+    html += '</aside>';
     return html;
 }
 
@@ -307,12 +564,32 @@ function escapeHtml(s: string): string {
         .replace(/'/g, '&#039;');
 }
 
+// Dismiss popover on outside click
+document.addEventListener('click', () => {
+    if (statusPopoverOpen) {
+        statusPopoverOpen = false;
+        if (currentBoard) { renderBoard(currentBoard); }
+    }
+});
+
+// Escape closes status popover first, then the read-only detail pane
+document.addEventListener('keydown', (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') { return; }
+    if (statusPopoverOpen) {
+        statusPopoverOpen = false;
+        if (currentBoard) { renderBoard(currentBoard, { focusId: 'kanban-status-filter' }); }
+    } else if (selectedItemKey !== null) {
+        selectedItemKey = null;
+        if (currentBoard) { renderBoard(currentBoard); }
+    }
+});
+
 // Listen for messages from the extension host
 window.addEventListener('message', event => {
     const msg = event.data;
     if (msg?.type === 'board') {
         renderBoard(msg.payload as BoardData);
     } else if (msg?.type === 'error') {
-        root.innerHTML = `<p style="padding:16px;color:var(--vscode-errorForeground);">${escapeHtml(msg.message)}</p>`;
+        root.innerHTML = `<p class="kanban-error">${escapeHtml(msg.message)}</p>`;
     }
 });

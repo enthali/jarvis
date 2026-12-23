@@ -199,17 +199,31 @@ Kanban Design Specifications
    :links: SPEC_KAN_SCHEMA
 
    **Description:**
-   A VS Code Webview Panel that renders a kanban board from a parsed YAML
-   file. The renderer is a single HTML page with embedded CSS and JS,
-   built by ``webview-build.js`` (same pattern as ``packages/flow``).
+   A VS Code Webview Panel / Custom Readonly Editor that renders a kanban board
+   from a parsed YAML file. The renderer loads bundled JS and a dedicated CSS
+   stylesheet (``out/webview/kanban.js`` and ``out/webview/kanban.css``), built
+   by ``webview-build.js`` (same pattern as ``packages/pim``).
 
    **Architecture:**
 
-   * **Extension side** (``src/kanbanPanel.ts``): reads and parses the YAML
-     file, posts the board data to the webview via ``webview.postMessage``.
-     Watches the file for changes and re-posts on save.
+   * **Extension side** (``src/kanbanPanel.ts`` and ``src/kanbanEditorProvider.ts``):
+     reads and parses the YAML file, posts the board data to the webview via
+     ``webview.postMessage``, and loads both ``out/webview/kanban.js`` and
+     ``out/webview/kanban.css`` (with CSP ``style-src ${webview.cspSource} 'unsafe-inline'``
+     so dynamic YAML column accent colors continue to work). Both hosts share
+     the exact same stylesheet and root layout rules (fixing the prior
+     ``overflow: auto`` divergence on ``kanbanEditorProvider.ts``).
+   * **Webview build** (``webview-build.js``): bundles ``webview/kanban.ts`` to
+     ``out/webview/kanban.js`` and ``webview/kanban.css`` to
+     ``out/webview/kanban.css`` (required because ``webview/`` is excluded from
+     the VSIX by ``.vscodeignore``).
    * **Webview side** (``webview/kanban.ts`` + ``webview/kanban.css``):
-     receives board data, renders columns and cards, handles filter UI.
+     receives board data, renders header controls, columns/lanes, cards, and
+     the read-only card detail pane, using VS Code theme tokens and the
+     Calendar/Tasks visual style (``packages/pim/webview/tasks.css`` and
+     ``calendar.css`` conventions: crisp toolbar, ``color-mix`` active states,
+     rounded popovers/badges, subtle shadows, dark/light/high-contrast
+     ``color-scheme``).
 
    **Rendering rules:**
 
@@ -240,24 +254,79 @@ Kanban Design Specifications
      "No items" placeholder.
    * Filter state is local to the webview instance (not persisted).
    * Grouping the filtered cards into lanes is specified by ``SPEC_KAN_LANES``; the
-     text filter is applied first.
+     text filter and status column visibility filter are applied first.
+
+   **Status Column Visibility Filter** (``kanban-filter-detail-sort`` CR):
+
+   * Module state: ``hiddenStatuses = new Set<string>()`` (in-memory only, never
+     persisted or sent to the host). Using a hidden set ensures newly added
+     statuses in a refreshed board appear visible by default; stale names are
+     ignored/pruned on render.
+   * Header control: multi-select trigger button ``#kanban-status-filter``
+     (showing active styling and ``visible/total`` badge when filtered) toggling
+     popover ``#kanban-status-popover`` styled after ``.task-popover``.
+   * Popover lists one checkbox row per declared ``status`` option in YAML order
+     (with optional color swatch and card count), plus ``All`` and ``None`` quick
+     actions. Dismisses on outside click or ``Escape``.
+   * ``visibleOptions = statusField.options.filter(o => !hiddenStatuses.has(o.name))``.
+     When ``visibleOptions`` is empty, render an empty-state message inside the
+     board body (e.g. ``"All status columns are hidden. Use the Status filter to show columns."``).
+
+   **Sort Order** (``kanban-filter-detail-sort`` CR):
+
+   * Module state: ``sortOrder: 'desc' | 'asc' = 'desc'`` (default descending by
+     ``id``; in-memory only, never persisted or sent to the host).
+   * Header control: ``<select id="kanban-sort">`` offering descending (newest
+     first, default) and ascending (oldest first).
+   * Comparator: numeric ``id`` compared by ``b.id - a.id`` (``desc``) or
+     ``a.id - b.id`` (``asc``). Cards without a numeric ``id`` always sort after
+     cards with a numeric ``id`` in both directions. Ties preserve original YAML
+     array order (stable sort). Never mutates ``board.items``. Applied in both
+     standard columns and swimlane cells.
+
+   **Read-Only Card Detail Pane** (``kanban-filter-detail-sort`` CR):
+
+   * Module state: ``selectedItemKey: string | null = null`` (keyed by
+     ``id:<id>`` when numeric ``id`` is present, fallback to array index).
+     In-memory only; never persisted or sent to the host.
+   * Activation: each rendered card carries ``data-item-key``,
+     ``tabindex="0"``, and ``role="button"``; click or ``Enter``/``Space``
+     toggles selection. Re-clicking the selected card, clicking close button
+     ``#kanban-detail-close``, or pressing ``Escape`` clears selection and
+     closes the pane.
+   * Content: read-only ``<aside class="kanban-detail">`` showing ``#id``
+     (when present), full wrapped ``name``, colored ``status`` pill, all
+     ``labels``, all declared non-empty field values (same declared-field rule
+     as cards), and full untruncated ``notes`` (``white-space: pre-wrap;
+     overflow-wrap: anywhere``). Card previews in columns/lanes keep their
+     existing 30-char truncation with hover tooltip (AC-7).
+   * Refresh handling: if a subsequent ``board`` message still contains the
+     selected item, keep the pane open and re-render it with updated data; if
+     removed, clear ``selectedItemKey`` and close the pane.
+   * Layout: ``.kanban-body`` is a horizontal flex row (``flex: 1; min-height: 0;
+     display: flex; overflow: hidden``) containing the board area (``flex: 1;
+     min-width: 0; min-height: 0``) and optional ``.kanban-detail``
+     (``width: 320px; max-width: 45%; flex-shrink: 0; overflow-y: auto``).
+     Both scroll independently inside their own bounds, preserving AC-8.
 
    **Layout** (``kanban-pinned-horizontal-scrollbar`` CR): the page is a column
    of fixed height, so the view never scrolls as a whole and the scrollbars belong
-   to the board areas:
+   to the board areas (defined in ``webview/kanban.css``):
 
-   * ``html`` and ``body`` fill the view; ``#kanban-root`` (``src/kanbanPanel.ts``)
-     is a flex column with ``height: 100%`` and ``overflow: hidden``.
-   * The header (title, filter, selector) keeps its natural height. The area below
-     it (the columns container, or the lanes container with lanes) takes the rest
-     with ``flex: 1``, ``min-height: 0`` and ``box-sizing: border-box``; it has no
-     height computed from a fixed header height (the former
+   * ``html`` and ``body`` fill the view; ``#kanban-root`` is a flex column with
+     ``width: 100%``, ``height: 100%``, and ``overflow: hidden``.
+   * The header (title, filter, status filter, sort, lanes selector) keeps its
+     natural height. The ``.kanban-body`` wrapper below it takes the rest with
+     ``flex: 1``, ``min-height: 0``, ``display: flex``, and ``overflow: hidden``;
+     it has no height computed from a fixed header height (the former
      ``calc(100% - 50px)``).
-   * Columns container: ``overflow-x: auto`` and ``overflow-y: hidden``; each
-     column scrolls vertically on its own, so the horizontal scrollbar lies at the
-     bottom edge of the area.
-   * Lanes container: ``overflow: auto``; the lanes scroll vertically and horizontally
-     as one grid, with the status header row.
+   * Columns container: ``flex: 1``, ``min-width: 0``, ``min-height: 0``,
+     ``box-sizing: border-box``, ``overflow-x: auto``, and ``overflow-y: hidden``;
+     each column scrolls vertically on its own, so the horizontal scrollbar lies
+     at the bottom edge of the area.
+   * Lanes container: ``flex: 1``, ``min-width: 0``, ``min-height: 0``,
+     ``box-sizing: border-box``, and ``overflow: auto``; the lanes scroll
+     vertically and horizontally as one grid, with the status header row.
 
    **File watching:**
 
@@ -280,16 +349,33 @@ Kanban Design Specifications
    * AC-5: Uses VS Code theme colors (dark/light/high-contrast).
    * AC-6: Cards display ``#id`` prefix before the item name.
    * AC-7: ``notes`` text longer than 30 characters SHALL be truncated with
-     an ellipsis (``…``) on the card; the full text SHALL be visible in a
-     tooltip on hover.
-   * AC-7: Notes field is truncated to max 30 characters in card display,
-     with "…" appended if longer. Full text shown as native browser tooltip
-     (HTML ``title`` attribute). Underlying data is not modified.
+     an ellipsis (``…``) on the card; the full text SHALL be shown as a native
+     browser tooltip (HTML ``title`` attribute) on hover. Underlying data is
+     not modified.
    * AC-8: (``kanban-pinned-horizontal-scrollbar`` CR) The page has no vertical
      scrollbar of its own, in the standard and the lanes layout. With columns wider
      than the view, the horizontal scrollbar is at the bottom edge of the view and
      a column taller than the view scrolls inside itself; in the lanes layout the
      lanes area scrolls and the page does not.
+   * AC-9: (``kanban-filter-detail-sort`` CR) ``hiddenStatuses`` toggles status
+     columns dynamically in both standard and swimlane views without modifying
+     the board file or messaging the host; newly added statuses appear visible
+     on refresh; hiding all statuses displays the empty-state message.
+   * AC-10: (``kanban-filter-detail-sort`` CR) ``sortOrder`` defaults to
+     ``'desc'`` (highest numeric ``id`` first), switches to ``'asc'``, places
+     cards without numeric ``id`` last in both directions, preserves YAML order
+     on ties, and applies in both standard and swimlane views without mutating
+     ``board.items``.
+   * AC-11: (``kanban-filter-detail-sort`` CR) Clicking or keyboard-activating a
+     card opens the read-only ``.kanban-detail`` pane showing full untruncated
+     ``notes`` and declared fields (leaving card previews truncated per AC-7);
+     closing works via ``#kanban-detail-close``, ``Escape``, or re-clicking the
+     selected card; refreshes update open details or close the pane if the card
+     is removed.
+   * AC-12: (``kanban-filter-detail-sort`` CR) Both ``kanbanPanel.ts`` and
+     ``kanbanEditorProvider.ts`` load ``out/webview/kanban.css`` built by
+     ``webview-build.js``, sharing Calendar/Tasks theme styling and AC-8 layout
+     rules.
 
 
 .. spec:: Convention-Based Board Discovery
@@ -888,8 +974,9 @@ Kanban Design Specifications
       filter input. If ``laneBy`` names a field that is not among the choices of the
       board just received, set ``laneBy`` to ``none``.
    2. ``none``: render as before, columns with their cards.
-   3. Otherwise compute the shown cards ``V`` (cards with a declared ``status`` that
-      pass the text filter) and the lanes:
+   3. Otherwise compute the shown cards ``V`` (cards with a visible declared
+      ``status`` per ``SPEC_KAN_RENDERER`` that pass the text filter, ordered by
+      ``sortOrder``) and the lanes:
 
       * ``field``: one lane per declared option, in declared order, holding the cards
         of ``V`` whose value equals the option name; a lane of

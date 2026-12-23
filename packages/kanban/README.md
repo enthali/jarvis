@@ -12,7 +12,9 @@ Boards are discovered automatically via convention:
 - `*.kanban.yaml` — named boards
 
 The board view is read-only. Its header offers read-only swimlanes (by another
-`single_select` field or by labels), and a board opened as an editor tab has a
+`single_select` field or by labels), a **Status** filter that hides or shows
+columns, a **Sort** selector (**Newest first** by default), and a click-to-open
+read-only card detail pane with the full notes. A board opened as an editor tab has a
 **Refresh Kanban Board** button in its title bar.
 
 ## Tools

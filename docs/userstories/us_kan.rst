@@ -32,6 +32,12 @@ Kanban User Stories
    * AC-7: When the board on screen may be out of date, I can bring it up to
      date with what the file contains right now, in one step, instead of
      closing and reopening it.
+   * AC-8: I can hide or show individual statuses to focus on the columns I
+     care about, without changing the board file.
+   * AC-9: I can reorder cards between newest first and oldest first, with
+     newest first as the default.
+   * AC-10: I can inspect any card's complete details and full untruncated
+     notes in a read-only view without modifying the board file.
 
 
 .. story:: Group a Large Board into Lanes

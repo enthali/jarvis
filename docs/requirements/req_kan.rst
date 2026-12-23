@@ -61,13 +61,13 @@ Kanban Requirements
 
    **Description:**
    The extension SHALL render a kanban board as a read-only webview panel,
-   visually consistent with the existing Message Flow and Message Log
-   webviews.
+   styled with VS Code theme colors consistent with the Calendar and Tasks
+   webviews (and the existing Message Flow and Message Log webviews).
 
    **Acceptance Criteria:**
 
-   * AC-1: The renderer SHALL display one column per ``status`` field option,
-     in the order defined in the YAML.
+   * AC-1: The renderer SHALL display one column per visible ``status`` field
+     option, in the order defined in the YAML.
    * AC-2: Each item SHALL appear as a card in the column matching its
      ``status`` value.
    * AC-3: Cards SHALL display the item ``name``. Labels, notes, and other
@@ -85,12 +85,37 @@ Kanban Requirements
    * AC-6: Column header colors SHALL use the ``color`` property from the
      status field options when specified.
    * AC-7: The renderer SHALL use VS Code theme colors and be visually
-     consistent with the existing webviews.
+     consistent with the Calendar, Tasks, and existing webviews.
    * AC-8: (``kanban-pinned-horizontal-scrollbar`` CR) The board SHALL fit the
      height of its view, with or without lanes, so that no scrollbar of the
      whole view appears: when the columns are wider than the view, the horizontal
      scrollbar SHALL stay at the bottom edge of the view, and a column or lane
      area taller than the remaining height SHALL scroll within itself.
+   * AC-9: (``kanban-filter-detail-sort`` CR) The renderer SHALL provide a
+     dynamic multi-select status column filter in the board header that lets
+     the user hide or show individual ``status`` options without modifying the
+     board file or sending host messages. All declared statuses start visible.
+     The filter SHALL apply to both standard column and swimlane views and
+     remain in memory only for the lifetime of the open webview (surviving
+     board refreshes). Newly added statuses in a refreshed board SHALL appear
+     visible by default. If every status is hidden, the renderer SHALL show a
+     clear empty-state message instead of blank space.
+   * AC-10: (``kanban-filter-detail-sort`` CR) The renderer SHALL provide a
+     sort order control in the board header to order cards by numeric ``id``
+     ascending or descending, defaulting to descending (newest first). Cards
+     without a numeric ``id`` SHALL appear after cards with a numeric ``id`` in
+     both directions, with ties preserving YAML order. The sort order SHALL
+     apply to both standard column and swimlane views without mutating board
+     data or writing to the board file.
+   * AC-11: (``kanban-filter-detail-sort`` CR) Clicking or keyboard-activating
+     a card SHALL open a read-only detail pane displaying the card's ``id``
+     (when present), full ``name``, ``status``, ``labels``, declared non-empty
+     field values, and full untruncated ``notes``. The card list preview keeps
+     its existing truncation rule. The detail pane SHALL match the Calendar and
+     Tasks visual style, scroll independently without breaking AC-8, close via
+     a close control, ``Escape``, or re-clicking the selected card, and stay
+     strictly read-only. If a board refresh updates the selected card, the pane
+     SHALL show the updated data; if the card is removed, the pane SHALL close.
 
 
 .. req:: Convention-Based Board Discovery
@@ -412,15 +437,18 @@ Kanban Requirements
      SHALL show the cards of each status column in a cell under that column, drawn
      as the cards of ``REQ_KAN_RENDERER`` AC-3 and AC-3a. A lane SHALL be
      collapsible; a collapsed lane shows its header only.
-   * AC-6: The status column headers SHALL be shown once above all lanes, each with
+   * AC-6: The status column headers SHALL be shown once above all visible
+     lanes for visible status options (``REQ_KAN_RENDERER`` AC-9), each with
      the number of distinct cards the column holds. A card that appears in several
      lanes SHALL count once, because the sum over the lanes would report three
      cards for a column that holds one.
    * AC-7: The lanes of the options of a selected field SHALL always be shown, also
      when empty, because the declared options are the structure of that field. A
      label lane, ``Uncategorized`` and ``Unlabelled`` SHALL be shown only while at
-     least one card the text filter lets through belongs to it. The text filter
-     (``REQ_KAN_RENDERER`` AC-4) applies first, then the cards are placed in lanes.
+     least one card passing the text filter and belonging to a visible status
+     column belongs to it. The text filter (``REQ_KAN_RENDERER`` AC-4) and status
+     visibility filter (``REQ_KAN_RENDERER`` AC-9) apply first, then the cards
+     are placed in lanes and ordered per ``REQ_KAN_RENDERER`` AC-10.
    * AC-8: The selection and the collapsed lanes SHALL be kept in the open tab only:
      they SHALL survive a refresh and every update of the board from its file, and
      SHALL be gone when the board is opened again. They SHALL NOT be written to the
