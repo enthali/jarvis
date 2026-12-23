@@ -1,5 +1,22 @@
 # Release Notes
 
+## v0.45.1 (Pre-Release) - Default PIM Actor Is Now Opt-In
+
+*2026-12-23*
+
+### Changes
+
+- **No more surprise `Jarvis` actor:** Jarvis PIM no longer creates a default actor on its own. `jarvis.pim.defaultActor` is now empty by default, so fresh workspaces and workspaces that do not use PIM triage get no new actor folder. This changes the default from 0.45.0.
+- **Opt in when you want it:** Set `jarvis.pim.defaultActor` to a name, for example `Jarvis` or `Inbox`, and PIM creates that actor with its starter triage workflow if it is missing, and sends it mail sorting findings as before.
+
+### Limits
+
+- A `Jarvis` actor that an earlier version already created stays as it is; Jarvis does not remove or change it. If you want to keep using it for triage, set `jarvis.pim.defaultActor` to `Jarvis`.
+- Jarvis PIM remains ALPHA: mail is draft-only (no send or delete), and Calendar is read-only.
+- Shared Microsoft To Do lists that live only in the cloud are not available through classic Outlook COM.
+- This is a pre-release: please report anything unexpected.
+
+---
 ## v0.45.0 (Pre-Release) - Calendar and Tasks in Jarvis PIM, a Steadier Agent Host Connection, and Quick-Send Buttons
 
 *2026-12-23*
