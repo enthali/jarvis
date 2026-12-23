@@ -174,13 +174,18 @@ describe('SPEC_PIM_CALENDARTOOL: runCalendarTool', () => {
         expect(await runCalendarTool(registry, { action: 'calendars' }, NOW)).toMatchObject({ calendars: [{ provider: 'p', account: 'acc', calendar: '@Default', isDefault: true, visible: true }] });
     });
 
-    it('declares a read-only manifest tool of at most 400 characters that never names the mail application', () => {
+    it('declares the Slice A manifest tool of at most 400 characters that never names the mail application', () => {
         const manifest = JSON.parse(fs.readFileSync(path.join(root, 'packages/pim/package.json'), 'utf8'));
         const tool = manifest.contributes.languageModelTools.find((t: { name: string }) => t.name === 'jarvis_pim_calendar');
-        expect(tool.inputSchema.properties.action.enum).toEqual(['list', 'get', 'calendars', 'reveal', 'open', 'setVisible']);
+        expect(tool.inputSchema.properties.action.enum).toEqual([
+            'list', 'get', 'calendars', 'reveal', 'open', 'setVisible',
+            'create', 'update', 'delete', 'setScope', 'setCategories',
+        ]);
+        expect(tool.inputSchema.properties.undoId).toBeUndefined();
         expect(tool.modelDescription.length).toBeLessThanOrEqual(400);
-        expect(tool.modelDescription).toMatch(/read-only/i);
+        expect(tool.modelDescription).toMatch(/without participants/i);
         expect(tool.modelDescription).toContain('data');
+        expect(tool.modelDescription).not.toMatch(/read-only|never creates|undo/i);
         expect(JSON.stringify(tool)).not.toMatch(/outlook/i);
     });
 });
@@ -199,9 +204,12 @@ describe('SPEC_OLK_CALENDAR: Outlook calendar facet', () => {
         end: '2026-12-16T11:00:00+01:00', allDay: false, organizer: 'Ann', recurring: true, busyStatus: 2, responseStatus: 3, sensitivity: 2, scope: 'Test1', ...over,
     });
 
-    it('offers the calendar with four capabilities while the provider is enabled', () => {
+    it('offers the calendar with Slice A read and write capabilities while the provider is enabled', () => {
         const provider = createOutlookProvider({ mail: true, tasks: false, categories: false }, { warn: () => {} });
-        expect(provider.capabilities.calendar).toEqual(['calendars', 'list', 'get', 'reveal']);
+        expect(provider.capabilities.calendar).toEqual([
+            'calendars', 'list', 'get', 'reveal',
+            'create', 'update', 'delete', 'setScope', 'setCategories',
+        ]);
         expect(provider.calendar).toBeDefined();
         provider.dispose();
     });

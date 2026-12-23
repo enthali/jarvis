@@ -511,7 +511,7 @@ Outlook Requirements
      way. The provider SHALL still contain no call that sends a mail.
 
 
-.. req:: Outlook COM Calendar Read
+.. req:: Outlook COM Calendar Read and Slice A Write
    :id: REQ_OLK_CALENDAR
    :status: implemented
    :priority: required
@@ -522,13 +522,15 @@ Outlook Requirements
    While ``jarvis.outlook.enabled`` is ``true``, the Outlook COM provider
    SHALL offer the ``calendar`` facet of ``REQ_PIM_CALENDAR`` over the Outlook
    calendars of every store, through the persistent worker of
-   ``REQ_OLK_WORKER``. It SHALL only read: no appointment is created, changed,
-   answered, moved, deleted or sent, and no meeting is accepted or declined.
+   ``REQ_OLK_WORKER``, supporting reading and Slice A writes (create, update,
+   delete, setScope, setCategories) for appointments without participants. It
+   SHALL NOT edit participants, respond to meetings, or send invitations.
 
    **Acceptance Criteria:**
 
-   * AC-1: The provider SHALL list ``calendars``, ``list``, ``get`` and
-     ``reveal`` in ``capabilities.calendar`` and SHALL offer no other calendar
+   * AC-1: The provider SHALL list ``calendars``, ``list``, ``get``, ``reveal``,
+     ``create``, ``update``, ``delete``, ``setScope``, and ``setCategories`` in
+     ``capabilities.calendar`` and SHALL offer no send, invite, or respond
      operation. The facet SHALL appear and disappear with the provider
      (``REQ_OLK_ENABLE``) and SHALL have no setting of its own.
    * AC-2: A store SHALL offer ``@Default`` (its default calendar folder) and
@@ -554,9 +556,14 @@ Outlook Requirements
    * AC-7: ``background: true`` with no running Outlook, and a non-Windows
      platform, SHALL fail with ``unavailable``; a ``listEvents`` that exceeds
      60 s SHALL fail with ``timeout``.
-   * AC-8: The operations SHALL leave every appointment, its categories, the
+   * AC-8: Read operations SHALL leave every appointment, its categories, the
      calendar folders and the Master Category List as they were, and no
-     input value SHALL appear in a script text or a log line.
+     input value SHALL appear in a script text or a log line. Write operations
+     (Slice A) SHALL call ``Save()`` (never ``Send()`` or ``Display()``),
+     check ``LastModificationTime`` against ``expectedModified`` (failing with
+     ``staleRef`` on mismatch), reject ``update``/``delete`` when the item has
+     participants (``needsUserInteraction``), re-read the item after save before
+     returning, and pass all input strictly via JSON ``$in``.
    * AC-9: An event SHALL carry the names of all its Outlook categories
      (``categories``), whether it has attachments (``hasAttachments``), whether
      it is an online meeting (``onlineMeeting``) and up to 10 display names of its

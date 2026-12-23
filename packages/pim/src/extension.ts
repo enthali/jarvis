@@ -58,6 +58,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
 
     await vscode.commands.executeCommand('setContext', 'jarvis.pim.hasCategoryProviders', false);
     await vscode.commands.executeCommand('setContext', 'jarvis.pim.hasTaskProviders', false);
+    await vscode.commands.executeCommand('setContext', 'jarvis.pim.hasCalendarProviders', false);
 
     // --- Categories & Tasks tree views (PIM-owned, NOT engine-driven) ---
     context.subscriptions.push(
@@ -449,13 +450,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
             void vscode.commands.executeCommand('setContext', 'jarvis.pim.hasTaskProviders', taskService.hasProviders());
             taskTreeProvider.refresh();
         };
+        const syncCalendars = (): void => {
+            void vscode.commands.executeCommand('setContext', 'jarvis.pim.hasCalendarProviders', registry.calendarProviders().length > 0);
+        };
         if (categories) { syncCategories(); }
         if (tasks) { syncTasks(); }
+        if (guarded.calendar) { syncCalendars(); }
         let disposed = false;
         return new vscode.Disposable(() => {
             if (disposed) { return; }
             disposed = true;
             registry.remove(guarded);
+            if (guarded.calendar) { syncCalendars(); }
             if (tasks) {
                 taskService.removeProvider(tasks);
                 syncTasks();

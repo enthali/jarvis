@@ -24,6 +24,8 @@ export interface CalendarEventsQuery {
     to: string;
 }
 
+export type CalendarMeetingStatus = 'nonMeeting' | 'meeting' | 'received' | 'canceled' | 'receivedAndCanceled';
+
 export interface CalendarEvent {
     ref: ItemRef;
     calendar: string;
@@ -42,6 +44,10 @@ export interface CalendarEvent {
     onlineMeeting?: boolean; // provider recognises an online meeting
     hasAttachments?: boolean;
     attendees?: string[];   // at most 10 display names (required and optional); [] when none
+    reminderMinutes?: number | null;   // integer minutes >= 0 or null (disabled)
+    meetingStatus?: CalendarMeetingStatus;
+    hasParticipants?: boolean;
+    lastModified?: string;  // ISO-8601 modification timestamp for optimistic concurrency
 }
 
 export interface CalendarAttendee {
@@ -60,10 +66,51 @@ export interface CalendarEventDetail extends Omit<CalendarEvent, 'attendees'> {
 
 export interface CalendarEventList { items: CalendarEvent[]; truncated: boolean }
 
-/** Read-only by design: no member writes, answers or sends. */
+export interface CalendarWriteOptions extends CallOptions {
+    /** Optimistic concurrency guard: must match the live item's `lastModified`. */
+    expectedModified?: string;
+}
+
+export interface CalendarEventCreateInput {
+    account?: string;
+    calendar?: string;
+    subject: string;
+    start: string;
+    end: string;
+    allDay?: boolean;
+    location?: string;
+    body?: string;
+    busyStatus?: CalendarEvent['busyStatus'];
+    sensitivity?: CalendarEvent['sensitivity'];
+    reminderMinutes?: number | null;
+    categories?: string[];
+    scope?: string | null;
+}
+
+export interface CalendarEventUpdatePatch {
+    subject?: string;
+    start?: string;
+    end?: string;
+    allDay?: boolean;
+    location?: string;
+    body?: string;
+    busyStatus?: CalendarEvent['busyStatus'];
+    sensitivity?: CalendarEvent['sensitivity'];
+    reminderMinutes?: number | null;
+    categories?: string[];
+    scope?: string | null;
+    expectedModified?: string;
+}
+
+/** Calendar facet: read operations plus optional Slice A writes for appointments without participants (no send/invite/respond). */
 export interface CalendarFacet {
     listCalendars(account: string | undefined, options?: CallOptions): Promise<CalendarInfo[]>;
     listEvents(query: CalendarEventsQuery, options?: CallOptions): Promise<CalendarEventList>;
     getEvent(ref: ItemRef, options?: CallOptions): Promise<CalendarEventDetail>;
     revealEvent(ref: ItemRef, options?: CallOptions): Promise<void>;
+    createEvent?(input: CalendarEventCreateInput, options?: CallOptions): Promise<CalendarEventDetail>;
+    updateEvent?(ref: ItemRef, patch: CalendarEventUpdatePatch, options?: CallOptions): Promise<CalendarEventDetail>;
+    deleteEvent?(ref: ItemRef, options?: CalendarWriteOptions): Promise<void>;
+    setEventScope?(ref: ItemRef, scope: string | null, options?: CalendarWriteOptions): Promise<CalendarEventDetail>;
+    setEventCategories?(ref: ItemRef, categories: string[], options?: CalendarWriteOptions): Promise<CalendarEventDetail>;
 }

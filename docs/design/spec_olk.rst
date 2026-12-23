@@ -1059,12 +1059,18 @@ Outlook Design Specifications
    **Description:**
    ``packages/pim-outlook-com/src/OutlookCalendarFacet.ts`` implements
    ``CalendarFacet`` of ``SPEC_PIM_CALENDAR`` and ``OutlookProvider.ts`` lists
-   ``calendars``, ``list``, ``get`` and ``reveal`` in ``capabilities.calendar``
+   ``calendars``, ``list``, ``get``, ``reveal``, ``create``, ``update``,
+   ``delete``, ``setScope``, and ``setCategories`` in ``capabilities.calendar``
    of provider ``outlook``. Execution, Outlook attach and start, the account
    handle, the error mapping and the diagnostics rules are those of
    ``SPEC_OLK_MAILREAD`` and ``SPEC_OLK_WORKER``; every call runs one fixed
    operation script in the persistent worker with its input as one JSON
-   document. There is no setting of its own: the facet exists while
+   document. Write scripts call ``Save()`` (never ``Send()`` or ``Display()``),
+   verify ``LastModificationTime`` against ``expectedModified`` (``staleRef``),
+   reject ``update``/``delete`` on items with participants
+   (``needsUserInteraction``), and re-read the item after save. Read model
+   adds ``reminderMinutes``, ``meetingStatus``, ``hasParticipants``, and
+   ``lastModified``. There is no setting of its own: the facet exists while
    ``jarvis.outlook.enabled`` is ``true``.
 
    The added display fields (``categories``, ``hasAttachments``, ``attendees``,

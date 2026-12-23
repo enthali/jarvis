@@ -825,8 +825,12 @@ html, body {
 }
 
 /* --- Event Details Drawer (prototype field layout) --- */
+body.vscode-dark, body.vscode-high-contrast { color-scheme: dark; }
+body.vscode-light { color-scheme: light; }
+
 .cal-detail-pane {
-    width: 340px;
+    width: 380px;
+    max-width: 45vw;
     flex-shrink: 0;
     border-left: 1px solid var(--vscode-panel-border);
     background: var(--vscode-sideBar-background);
@@ -878,6 +882,12 @@ html, body {
     gap: 10px;
 }
 
+.cal-field-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
 .cal-field-label {
     font-size: 10.5px;
     font-weight: 600;
@@ -909,6 +919,276 @@ html, body {
     gap: 6px;
     font-size: 11.5px;
     color: var(--vscode-descriptionForeground);
+}
+
+.cal-field-input,
+.cal-field-textarea {
+    width: 100%;
+    padding: 5px 8px;
+    border-radius: 5px;
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+    background: var(--vscode-input-background);
+    color: var(--vscode-input-foreground);
+    font: inherit;
+    font-size: 12px;
+}
+
+.cal-detail-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.cal-detail-hint {
+    font-size: 11px;
+    color: var(--vscode-descriptionForeground);
+}
+
+.cal-btn-danger {
+    color: #f87171;
+}
+
+/* Accepted 0dcbc7d unified Calendar write panel (docked & floating overlay) */
+.cal-main { position: relative; }
+.cal-detail-pane.jv-pane {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    width: clamp(300px, 40%, 380px);
+    min-width: 300px;
+}
+.cal-detail-pane.jv-pane.overlay {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 15;
+    width: min(560px, calc(100% - 40px));
+    min-width: 0;
+    border-left: 1px solid var(--vscode-panel-border);
+    background: var(--vscode-sideBar-background);
+    box-shadow: -14px 0 36px rgba(0, 0, 0, 0.55);
+}
+.jv-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--vscode-panel-border);
+    background: var(--vscode-sideBar-background);
+    flex: none;
+    white-space: nowrap;
+}
+.jv-bar textarea.jv-title {
+    flex: 1 1 0;
+    min-width: 0;
+    resize: none;
+    overflow: hidden;
+    white-space: pre-wrap;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--vscode-foreground);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 4px 6px;
+}
+.jv-bar textarea.jv-title:not(:disabled):hover,
+.jv-bar textarea.jv-title:not(:disabled):focus {
+    border-color: var(--vscode-panel-border);
+    outline: none;
+}
+.jv-actions {
+    display: flex;
+    flex-wrap: wrap;
+    flex-basis: 100%;
+    align-items: center;
+    gap: 8px;
+}
+.jv-actions button {
+    min-height: 30px;
+    padding: 4px 12px;
+    font-size: 12.5px;
+}
+.jv-actions .jv-actor {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-color: var(--vscode-focusBorder);
+}
+.jv-grow { flex: 1; }
+.jv-status { color: var(--vscode-descriptionForeground); font-size: 12px; }
+.jv-status.jv-unsaved { color: #f14c4c; font-weight: 600; }
+.jv-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.jv-when { display: flex; gap: 6px; align-items: center; }
+.jv-when > .cal-field-input { flex: 1; min-width: 0; }
+.jv-time { display: flex; gap: 4px; flex: none; width: 112px; align-items: center; }
+.jv-time input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
+.jv-globe {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--vscode-panel-border);
+    border-radius: 5px;
+    color: var(--vscode-descriptionForeground);
+}
+.jv-timing {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+.jv-timing > .cal-field-input { width: auto; }
+.jv-timing .cal-allday-check-row { margin: 0; white-space: nowrap; }
+.jv-rem-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--vscode-charts-yellow, #cca700);
+}
+.jv-rem-wrap .cal-field-input { width: auto; }
+.jv-sep {
+    width: 100%;
+    margin: 4px 0;
+    border: none;
+    border-top: 1px solid var(--vscode-panel-border);
+}
+.jv-input {
+    width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+    color: var(--vscode-input-foreground);
+    background: var(--vscode-editor-background);
+    border: 1px solid var(--vscode-panel-border);
+    border-radius: 4px;
+    padding: 4px 6px;
+}
+button.jv-multi {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 29px;
+    text-align: left;
+    cursor: pointer;
+}
+.jv-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.jv-tag {
+    padding: 0 8px;
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--cat);
+    color: var(--cat-text);
+}
+.jv-catpop {
+    position: fixed;
+    z-index: 45;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    background: var(--vscode-editorWidget-background);
+    border: 1px solid var(--vscode-panel-border);
+    border-radius: 6px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.jv-catpop .cal-allday-check-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 4px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+}
+.jv-catpop .cal-allday-check-row:hover { background: var(--vscode-list-hoverBackground); }
+.jv-dot-cat { width: 10px; height: 10px; border-radius: 50%; background: var(--cat); flex-shrink: 0; }
+.jv-clock {
+    position: fixed;
+    z-index: 45;
+    width: 240px;
+    padding: 10px;
+    background: var(--vscode-editorWidget-background);
+    border: 1px solid var(--vscode-panel-border);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    user-select: none;
+}
+.jv-clock-head {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    font-size: 24px;
+    margin-bottom: 6px;
+}
+.jv-clock-head button {
+    background: none;
+    border: none;
+    border-radius: 6px;
+    padding: 0 6px;
+    font: inherit;
+    color: var(--vscode-descriptionForeground);
+    cursor: pointer;
+}
+.jv-clock-head button.on {
+    color: var(--vscode-foreground);
+    background: var(--vscode-list-activeSelectionBackground);
+}
+.jv-clock svg { display: block; width: 220px; height: 220px; cursor: pointer; margin: 0 auto; }
+.jv-clock .face { fill: var(--vscode-editor-background); }
+.jv-clock .hand { stroke: var(--vscode-button-background); stroke-width: 2; }
+.jv-clock .knob { fill: var(--vscode-button-background); }
+.jv-clock text {
+    fill: var(--vscode-foreground);
+    font-size: 13px;
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+}
+.jv-clock text.inner { font-size: 11px; fill: var(--vscode-descriptionForeground); }
+.jv-clock text.sel { fill: var(--vscode-button-foreground); }
+
+.cal-field-input:focus,
+.cal-field-textarea:focus {
+    outline: 1px solid var(--vscode-focusBorder);
+}
+
+.cal-field-textarea {
+    resize: vertical;
+    min-height: 72px;
+}
+
+.cal-day-add,
+.cal-month-add {
+    border: none;
+    background: transparent;
+    color: var(--vscode-descriptionForeground);
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+    line-height: 1;
+    padding: 1px 4px;
+    border-radius: 4px;
+}
+
+.cal-day-add:hover,
+.cal-month-add:hover {
+    background: var(--vscode-list-hoverBackground);
+    color: var(--vscode-foreground);
+}
+
+.cal-month-head-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
 }
 
 .cal-field-notes {
@@ -960,8 +1240,9 @@ html, body {
     border-top: 1px solid var(--vscode-panel-border);
     padding: 10px 14px;
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 8px;
+    gap: 6px;
     flex-shrink: 0;
 }
 

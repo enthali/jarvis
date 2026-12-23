@@ -456,11 +456,10 @@ PIM User Stories
    :links: US_PIM_PROVIDER_API; US_PIM_MAILREAD
 
    **As an** Actor,
-   **I want** to see what is in my User's calendar for a day or a week,
-   including the appointments of recurring series and the ones my User has
-   assigned to me,
-   **so that** I know my User's commitments and free time when I plan, answer
-   or prepare, without being able to change the calendar or invite anyone.
+   **I want** to read my User's calendar and create, update, tag, categorize,
+   and delete appointments without participants,
+   **so that** I can plan directly in my User's calendar without switching to
+   Outlook and without ever sending an invitation to anyone.
 
    **Acceptance Criteria:**
 
@@ -480,9 +479,13 @@ PIM User Stories
    * AC-5: I can ask only for the appointments my User has assigned to me, and I
      can narrow a list by words of the subject or the location.
    * AC-6: I can open an appointment on my User's screen.
-   * AC-7: Reading never changes the calendar: I cannot create, change, move,
-     delete, accept or decline an appointment, and I cannot send an invitation
-     or any other message.
+   * AC-7: (``pim-calendar-write-appointments`` Slice A) I can create, update,
+     tag, categorize, and delete any appointment without participants. Every
+     completed write is final (no Undo). Created appointments take effect
+     immediately in the calendar without opening any view or moving focus, carry
+     my Actor identity tag, and check for duplicates before creating. Stale
+     edits fail rather than overwriting newer changes. I cannot add
+     participants or send invitations.
    * AC-8: When one account or integration fails, I still receive the results of
      the others, together with the failure; a request that cannot finish in time
      is reported as such, never presented as a complete result.
@@ -541,9 +544,15 @@ PIM User Stories
      source fails (the others still show) and when no calendar source is
      installed, the tab says so; an incomplete list is never presented as
      complete.
-   * AC-11: The tab never creates, changes, moves, deletes or answers an event.
-   * AC-12: The tab follows my VS Code theme and, in layout and interaction,
-     matches the approved calendar prototype, except for the writing functions.
+   * AC-11: (``pim-calendar-write-appointments`` Slice A) I can create, edit,
+     and delete appointments without participants directly in the calendar view
+     (keeping my input when a save fails), and edit the Actor assignment and
+     categories on existing events. No invitation is sent and no participants
+     are edited from the view.
+   * AC-12: (``pim-calendar-write-appointments`` Slice A + K182) The calendar
+     opens from the Actors title bar as well as the command, follows my VS Code
+     theme, and updates silently without moving my current date, scroll
+     position, or focus when appointments change.
 
 
 .. story:: Have a Default Actor That Handles Unassigned Mail

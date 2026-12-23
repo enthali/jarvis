@@ -1,12 +1,12 @@
 # Jarvis PIM Outlook COM
 
 ALPHA — supplies classic Outlook COM category, task, mail, and
-read-only calendar providers to Jarvis PIM: Actor mail indicators and mail
+calendar providers to Jarvis PIM: Actor mail indicators and mail
 handling (read, search subject/sender, read conversations and `@Sent` items
 read-only, save attachments read-only without executing them, flag, file, reply
 and forward drafts; never send or delete) for `#jarvis_pim_mail`, plus
-read-only calendar access (`calendars`, `list` with recurring-series expansion
-and `* <Actor>` category `scope`, `get`, `reveal`; never writes or sends)
+calendar access (`calendars`, `list` with recurring-series expansion
+and `* <Actor>` category `scope`, `get`, `reveal`, and writing appointments without participants: `create`, `update`, `delete`, Actor-Tag and categories; never edits participants, answers meetings or sends invitations)
 for `#jarvis_pim_calendar`.
 
 Tasks come from the task lists of classic Outlook (including custom and shared

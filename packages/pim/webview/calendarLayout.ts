@@ -146,6 +146,20 @@ export interface LayoutEvent {
     onlineMeeting?: boolean;
     hasAttachments?: boolean;
     attendees?: string[];
+    reminderMinutes?: number | null;
+    meetingStatus?: 'nonMeeting' | 'meeting' | 'received' | 'canceled' | 'receivedAndCanceled';
+    hasParticipants?: boolean;
+    lastModified?: string;
+}
+
+/** Pure Q3-1 body-preservation rule: include `body` in an edit patch only when loaded, non-truncated, and actually modified. */
+export function shouldIncludeBodyPatch(draft: {
+    bodyLoaded: boolean;
+    bodyTruncated: boolean;
+    body: string;
+    initialBody: string;
+}): boolean {
+    return draft.bodyLoaded && !draft.bodyTruncated && draft.body !== draft.initialBody;
 }
 
 export interface AllDayBar<E extends LayoutEvent = LayoutEvent> {

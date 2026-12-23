@@ -11,6 +11,7 @@ export { DEFAULT_TASK_LIST };
 export type { Category, Task, TaskListInfo, TaskPriority, TaskQuery, TaskStatus };
 export type {
     CalendarFacet, CalendarInfo, CalendarEventsQuery, CalendarEvent, CalendarAttendee, CalendarEventDetail, CalendarEventList,
+    CalendarMeetingStatus, CalendarWriteOptions, CalendarEventCreateInput, CalendarEventUpdatePatch,
 } from './CalendarFacet';
 export type {
     MailFacet, MailQuery, MailAddress, MailSummary, MailMessage, MailScopeInfo, ScopeStatus,
@@ -46,7 +47,9 @@ export interface ProviderCapabilities {
         'list' | 'get' | 'scopes' | 'scopeStatus' |
         'setRead' | 'setFlag' | 'assignScope' | 'ensureScope' | 'createReplyDraft' | 'createForwardDraft' | 'reveal' | 'saveAttachment' |
         'search' | 'thread'>;
-    readonly calendar?: ReadonlyArray<'calendars' | 'list' | 'get' | 'reveal'>;
+    readonly calendar?: ReadonlyArray<
+        'calendars' | 'list' | 'get' | 'reveal'
+        | 'create' | 'update' | 'delete' | 'setScope' | 'setCategories'>;
     readonly tasks?: ReadonlyArray<'read' | 'create' | 'update' | 'delete'>;
     readonly categories?: ReadonlyArray<'read' | 'set' | 'delete' | 'rename'>;
 }

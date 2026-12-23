@@ -64,6 +64,11 @@ export function guardProvider(provider: PimProvider, log?: ProviderLog): PimProv
         listEvents: gate(provider, 'calendar', 'list', log, (q, o) => calendar.listEvents(q, o)),
         getEvent: gate(provider, 'calendar', 'get', log, (r, o) => calendar.getEvent(r, o)),
         revealEvent: gate(provider, 'calendar', 'reveal', log, (r, o) => calendar.revealEvent(r, o)),
+        createEvent: gate(provider, 'calendar', 'create', log, (i, o) => implemented(provider, calendar.createEvent?.bind(calendar))(i, o)),
+        updateEvent: gate(provider, 'calendar', 'update', log, (r, p, o) => implemented(provider, calendar.updateEvent?.bind(calendar))(r, p, o)),
+        deleteEvent: gate(provider, 'calendar', 'delete', log, (r, o) => implemented(provider, calendar.deleteEvent?.bind(calendar))(r, o)),
+        setEventScope: gate(provider, 'calendar', 'setScope', log, (r, s, o) => implemented(provider, calendar.setEventScope?.bind(calendar))(r, s, o)),
+        setEventCategories: gate(provider, 'calendar', 'setCategories', log, (r, c, o) => implemented(provider, calendar.setEventCategories?.bind(calendar))(r, c, o)),
     };
     const guardedMail: MailFacet | undefined = mail && {
         listMessages: gate(provider, 'mail', 'list', log, (q, o) => mail.listMessages(q, o)),

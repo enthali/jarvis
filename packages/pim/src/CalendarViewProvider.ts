@@ -4,7 +4,9 @@
 import * as vscode from 'vscode';
 import { randomBytes } from 'crypto';
 import { PimError, type ItemRef, type PimProvider } from './api';
-import type { CalendarEvent, CalendarEventDetail, CalendarInfo } from './CalendarFacet';
+import type {
+    CalendarEvent, CalendarEventCreateInput, CalendarEventDetail, CalendarEventUpdatePatch, CalendarInfo,
+} from './CalendarFacet';
 import {
     CALENDAR_VISIBLE_SETTING, formatVisibleCalendarKey, isCalendarVisible, parseVisibleCalendarKey,
 } from './CalendarService';
@@ -79,7 +81,13 @@ export type WebviewToHostMessage =
     | { type: 'reveal'; ref: ItemRef }
     | { type: 'openActor'; ref: ItemRef }
     | { type: 'ask'; ref: ItemRef }
-    | { type: 'setCalendars'; keys: string[] };
+    | { type: 'setCalendars'; keys: string[] }
+    | { type: 'createEvent'; requestId: number; input: CalendarEventCreateInput & { provider?: string } }
+    | { type: 'updateEvent'; requestId: number; ref: ItemRef; patch: CalendarEventUpdatePatch }
+    | { type: 'deleteEvent'; requestId: number; ref: ItemRef; expectedModified?: string }
+    | { type: 'setEventScope'; requestId: number; ref: ItemRef; scope: string | null; expectedModified?: string }
+    | { type: 'setEventCategories'; requestId: number; ref: ItemRef; categories: string[]; expectedModified?: string }
+    | { type: 'setEventMetadata'; requestId: number; ref: ItemRef; scope: string | null; categories: string[]; expectedModified?: string };
 
 export type HostToWebviewMessage =
     | {
@@ -105,6 +113,14 @@ export type HostToWebviewMessage =
     | { type: 'detail'; requestId: number; event: CalendarEventDetail }
     | { type: 'detail'; requestId: number; error: { code: string; message: string } }
     | { type: 'actionResult'; action: 'reveal' | 'openActor' | 'ask'; ok: boolean; message: string }
+    | {
+        type: 'writeResult';
+        requestId: number;
+        action: 'create' | 'update' | 'delete' | 'setScope' | 'setCategories';
+        ok: boolean;
+        event?: CalendarEventDetail;
+        error?: { code: string; message: string };
+    }
     | { type: 'visible' };
 
 function isRealDate(value: unknown): value is string {
@@ -449,6 +465,144 @@ export async function handleCalendarMessage(
         } catch (err) {
             post({ type: 'actionResult', action, ok: false, message: err instanceof Error ? err.message : 'Action failed.' });
         }
+        return;
+    }
+
+    if (msg.type === 'createEvent') {
+        const requestId = typeof msg.requestId === 'number' ? msg.requestId : 0;
+        const input = msg.input as (CalendarEventCreateInput & { provider?: string }) | undefined;
+        if (!input || typeof input !== 'object' || typeof input.subject !== 'string' || !input.subject.trim()) {
+            post({ type: 'writeResult', requestId, action: 'create', ok: false, error: { code: 'invalidRequest', message: 'Subject is required.' } });
+            return;
+        }
+        const providers = registry.calendarProviders();
+        const provider = input.provider ? registry.get(input.provider) : providers[0];
+        if (!provider || !provider.calendar?.createEvent) {
+            post({ type: 'writeResult', requestId, action: 'create', ok: false, error: { code: 'unsupported', message: 'No calendar provider supports creating appointments.' } });
+            return;
+        }
+        try {
+            const { provider: _p, ...createInput } = input;
+            void _p;
+            const account = createInput.account ?? (await provider.accounts())[0]?.id;
+            if (!account) {
+                post({ type: 'writeResult', requestId, action: 'create', ok: false, error: { code: 'notFound', message: 'No account available on calendar provider.' } });
+                return;
+            }
+            const calendar = createInput.calendar ?? '@Default';
+            const created = await provider.calendar.createEvent({ ...createInput, account, calendar });
+            recordDelivered(deliveredKeys, created);
+            registry.calendar.invalidateAndNotify({ provider: provider.id, account: created.ref.account, calendar: created.calendar, from: '', to: '' });
+            post({ type: 'writeResult', requestId, action: 'create', ok: true, event: created });
+        } catch (err) {
+            post({ type: 'writeResult', requestId, action: 'create', ok: false, error: toError(err) });
+        }
+        return;
+    }
+
+    if (msg.type === 'setEventMetadata') {
+        const requestId = typeof msg.requestId === 'number' ? msg.requestId : 0;
+        if (!isItemRef(msg.ref)) {
+            post({ type: 'writeResult', requestId, action: 'setCategories', ok: false, error: { code: 'invalidRequest', message: 'Invalid event reference.' } });
+            return;
+        }
+        const ref = msg.ref;
+        const provider = registry.get(ref.provider);
+        if (!provider || !provider.calendar) {
+            post({ type: 'writeResult', requestId, action: 'setCategories', ok: false, error: { code: 'notFound', message: `Unknown provider: ${ref.provider}` } });
+            return;
+        }
+        try {
+            if (!provider.calendar.setEventScope || !provider.calendar.setEventCategories) {
+                throw new PimError('unsupported', `${provider.displayName} does not support updating scope and categories`);
+            }
+            let expectedModified = typeof msg.expectedModified === 'string' && msg.expectedModified ? msg.expectedModified : undefined;
+            const scopeVal = typeof msg.scope === 'string' || msg.scope === null ? msg.scope : null;
+            const cats = Array.isArray(msg.categories) ? msg.categories.filter((c): c is string => typeof c === 'string') : [];
+            const afterScope = await provider.calendar.setEventScope(ref, scopeVal, expectedModified ? { expectedModified } : undefined);
+            expectedModified = afterScope.lastModified ?? expectedModified;
+            const afterCats = await provider.calendar.setEventCategories(afterScope.ref, cats, expectedModified ? { expectedModified } : undefined);
+            recordDelivered(deliveredKeys, afterCats);
+            registry.calendar.invalidateAndNotify({ provider: provider.id, account: afterCats.ref.account, calendar: afterCats.calendar, from: '', to: '' });
+            post({ type: 'writeResult', requestId, action: 'setCategories', ok: true, event: afterCats });
+        } catch (err) {
+            post({ type: 'writeResult', requestId, action: 'setCategories', ok: false, error: toError(err) });
+        }
+        return;
+    }
+
+    if (msg.type === 'updateEvent' || msg.type === 'deleteEvent' || msg.type === 'setEventScope' || msg.type === 'setEventCategories') {
+        const requestId = typeof msg.requestId === 'number' ? msg.requestId : 0;
+        const action = msg.type === 'updateEvent' ? 'update'
+            : msg.type === 'deleteEvent' ? 'delete'
+                : msg.type === 'setEventScope' ? 'setScope' : 'setCategories';
+        if (!isItemRef(msg.ref)) {
+            post({ type: 'writeResult', requestId, action, ok: false, error: { code: 'invalidRequest', message: 'Invalid event reference.' } });
+            return;
+        }
+        const ref = msg.ref;
+        const expectedModified = typeof msg.expectedModified === 'string' && msg.expectedModified ? msg.expectedModified : undefined;
+        const provider = registry.get(ref.provider);
+        if (!provider || !provider.calendar) {
+            post({ type: 'writeResult', requestId, action, ok: false, error: { code: 'notFound', message: `Unknown provider: ${ref.provider}` } });
+            return;
+        }
+        try {
+            if (msg.type === 'deleteEvent') {
+                if (!provider.calendar.deleteEvent) {
+                    throw new PimError('unsupported', `${provider.displayName} does not support calendar.delete`);
+                }
+                await provider.calendar.deleteEvent(ref, expectedModified ? { expectedModified } : undefined);
+                deliveredKeys.delete(refKey(ref));
+                registry.calendar.invalidateAndNotify({ provider: provider.id, account: ref.account, calendar: null, from: '', to: '' });
+                post({ type: 'writeResult', requestId, action, ok: true });
+            } else if (msg.type === 'setEventScope') {
+                if (!provider.calendar.setEventScope) {
+                    throw new PimError('unsupported', `${provider.displayName} does not support calendar.setScope`);
+                }
+                const scopeVal = typeof msg.scope === 'string' || msg.scope === null ? msg.scope : null;
+                const updated = await provider.calendar.setEventScope(ref, scopeVal, expectedModified ? { expectedModified } : undefined);
+                recordDelivered(deliveredKeys, updated);
+                registry.calendar.invalidateAndNotify({ provider: provider.id, account: updated.ref.account, calendar: updated.calendar, from: '', to: '' });
+                post({ type: 'writeResult', requestId, action, ok: true, event: updated });
+            } else if (msg.type === 'setEventCategories') {
+                if (!provider.calendar.setEventCategories) {
+                    throw new PimError('unsupported', `${provider.displayName} does not support calendar.setCategories`);
+                }
+                const cats = Array.isArray(msg.categories) ? msg.categories.filter((c): c is string => typeof c === 'string') : [];
+                const updated = await provider.calendar.setEventCategories(ref, cats, expectedModified ? { expectedModified } : undefined);
+                recordDelivered(deliveredKeys, updated);
+                registry.calendar.invalidateAndNotify({ provider: provider.id, account: updated.ref.account, calendar: updated.calendar, from: '', to: '' });
+                post({ type: 'writeResult', requestId, action, ok: true, event: updated });
+            } else {
+                if (!provider.calendar.updateEvent) {
+                    throw new PimError('unsupported', `${provider.displayName} does not support calendar.update`);
+                }
+                const patch = (msg.patch && typeof msg.patch === 'object' ? msg.patch : {}) as CalendarEventUpdatePatch;
+                const updated = await provider.calendar.updateEvent(ref, patch);
+                recordDelivered(deliveredKeys, updated);
+                registry.calendar.invalidateAndNotify({ provider: provider.id, account: updated.ref.account, calendar: updated.calendar, from: '', to: '' });
+                post({ type: 'writeResult', requestId, action, ok: true, event: updated });
+            }
+        } catch (err) {
+            post({ type: 'writeResult', requestId, action, ok: false, error: toError(err) });
+        }
+    }
+}
+
+function detailToEvent(detail: CalendarEventDetail): CalendarEvent {
+    return {
+        ...detail,
+        attendees: detail.attendees.map(a => a.name || a.address).filter(Boolean).slice(0, 10),
+    };
+}
+
+function recordDelivered(deliveredKeys: Set<string> | Map<string, CalendarEvent>, detail: CalendarEventDetail): void {
+    const key = refKey(detail.ref);
+    if (deliveredKeys instanceof Map) {
+        deliveredKeys.set(key, detailToEvent(detail));
+    } else {
+        deliveredKeys.add(key);
     }
 }
 
@@ -608,6 +762,18 @@ export function registerCalendarView(
         });
         const updateDisp = registry.calendar.onDidUpdate(ev => {
             if (!panel.visible || !hostState.activeRange) { return; }
+            if (ev.from === '' && ev.to === '') {
+                const active = hostState.activeRange;
+                void handleCalendarMessage(
+                    registry,
+                    deliveredKeys,
+                    { type: 'load', requestId: hostState.lastRequestId, from: active.from, to: active.to, force: false },
+                    post,
+                    deps,
+                    hostState,
+                );
+                return;
+            }
             if (ev.from !== hostState.activeRange.fromIso || ev.to !== hostState.activeRange.toIso) { return; }
             const allowlist = deps.getVisibleCalendars?.();
             if (ev.account !== null && ev.calendar !== null) {

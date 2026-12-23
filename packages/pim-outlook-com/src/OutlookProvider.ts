@@ -56,7 +56,10 @@ export function createOutlookProvider(
             'saveAttachment', 'search', 'thread',
         ] as const } : {}),
         // The calendar has no setting of its own: it exists while the provider is enabled (SPEC_OLK_CALENDAR).
-        ...(enabled.mail ? { calendar: ['calendars', 'list', 'get', 'reveal'] as const } : {}),
+        ...(enabled.mail ? { calendar: [
+            'calendars', 'list', 'get', 'reveal',
+            'create', 'update', 'delete', 'setScope', 'setCategories',
+        ] as const } : {}),
         ...(enabled.tasks ? { tasks: ['read', 'create', 'update', 'delete'] as const } : {}),
         ...(enabled.categories ? { categories: ['read', 'set', 'delete', 'rename'] as const } : {}),
     };

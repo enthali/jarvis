@@ -2,8 +2,9 @@
 // Requirements: REQ_OLK_CALENDAR, REQ_PIM_CALENDAR
 
 import type {
-    CallOptions, CalendarAttendee, CalendarEvent, CalendarEventDetail, CalendarEventList, CalendarEventsQuery,
-    CalendarFacet, CalendarInfo, ItemRef,
+    CallOptions, CalendarAttendee, CalendarEvent, CalendarEventCreateInput, CalendarEventDetail,
+    CalendarEventList, CalendarEventsQuery, CalendarEventUpdatePatch, CalendarFacet, CalendarInfo,
+    CalendarMeetingStatus, CalendarWriteOptions, ItemRef,
 } from 'jarvis-pim';
 import { ComWorker, PimError, type Log } from './ComRunner';
 import { COMMON_SCRIPT } from './ComScriptCommon';
@@ -89,6 +90,29 @@ function IsOnlineLocation($loc) {
     $text = [string]$loc
     return ($text -match '(?i)(https?://|teams|zoom|webex|\bmeet\b|skype)')
 }
+function HasOtherParticipants($it) {
+    $ms = 0
+    try { $ms = [int]$it.MeetingStatus } catch { }
+    if ($ms -ne 0) { return $true }
+    $rc = 0
+    try { $rc = [int]$it.Recipients.Count } catch { return $false }
+    if ($rc -eq 0) { return $false }
+    if ($rc -gt 1) { return $true }
+    $orgName = ''
+    try { $orgName = ([string]$it.Organizer).Trim() } catch { }
+    $orgAddr = ''
+    try { $orgAddr = (Smtp ($it.GetOrganizer()) '').Trim() } catch { }
+    foreach ($r in $it.Recipients) {
+        $rName = ''
+        try { $rName = ([string]$r.Name).Trim() } catch { }
+        $rAddr = ''
+        try { $rAddr = (RecipientSmtp $r).Trim() } catch { }
+        $sameAddr = $orgAddr -and $rAddr -and ($rAddr -ieq $orgAddr)
+        $sameName = $orgName -and $rName -and ($rName -ieq $orgName)
+        if (-not $sameAddr -and -not $sameName) { return $true }
+    }
+    return $false
+}
 function EventOf($it, $store, $calName) {
     $st = [datetime]$it.Start
     $en = [datetime]$it.End
@@ -100,6 +124,10 @@ function EventOf($it, $store, $calName) {
     $atts = @(); try { $atts = @(AttendeesOf $it) } catch { }
     $loc = [string]$it.Location
     $online = $false; try { $online = (IsOnlineLocation $loc) } catch { }
+    $rem = $null; try { if ([bool]$it.ReminderSet) { $rem = [int]$it.ReminderMinutesBeforeStart } } catch { }
+    $ms = 0; try { $ms = [int]$it.MeetingStatus } catch { }
+    $hasParts = $false; try { $hasParts = [bool](HasOtherParticipants $it) } catch { }
+    $mod = ''; try { $mod = UtcStamp $it.LastModificationTime } catch { }
     [pscustomobject]@{
         entryId = [string]$it.EntryID
         account = [string]$store.StoreID
@@ -120,6 +148,10 @@ function EventOf($it, $store, $calName) {
         hasAttachments = [bool]$hasAtt
         attendees = @($atts)
         onlineMeeting = [bool]$online
+        reminderMinutes = $rem
+        meetingStatus = $ms
+        hasParticipants = [bool]$hasParts
+        lastModified = $mod
     }
 }
 `;
@@ -238,14 +270,182 @@ $it.Display()
 ConvertTo-Json -InputObject ([pscustomobject]@{ revealed = $true }) -Compress
 `;
 
-/** The scripts as the tests inspect them. */
+/** The read-only scripts as the tests inspect them. */
 export const CALENDAR_SCRIPTS = { calendars: CALENDARS_SCRIPT, list: LIST_SCRIPT, get: GET_SCRIPT, reveal: REVEAL_SCRIPT };
+
+/**
+ * Slice A write helpers (SPEC_OLK_CALENDAR): Save() only — never Send(), Respond(), or Display().
+ * All inputs come strictly from JSON `$in`.
+ */
+const WRITE_HELPERS = `
+function CheckModified($it, $expected) {
+    if ($expected) {
+        $live = ''
+        try { $live = UtcStamp $it.LastModificationTime } catch { }
+        if ($live -ne [string]$expected) { throw 'PIM:staleRef' }
+    }
+}
+function RequireNoParticipants($it) {
+    if (HasOtherParticipants $it) { throw 'PIM:needsUserInteraction' }
+}
+function JoinCategories($list) {
+    $sep = [Globalization.CultureInfo]::CurrentCulture.TextInfo.ListSeparator.Trim()
+    if (-not $sep) { $sep = ',' }
+    $delim = if ($sep -eq ',') { ', ' } else { $sep + ' ' }
+    return (@($list) | Where-Object { $_ -ne '' }) -join $delim
+}
+function BusyCode($name) {
+    switch ([string]$name) {
+        'free' { return 0 }
+        'tentative' { return 1 }
+        'busy' { return 2 }
+        'outOfOffice' { return 3 }
+        'workingElsewhere' { return 4 }
+        default { return 2 }
+    }
+}
+function SensitivityCode($name) {
+    switch ([string]$name) {
+        'normal' { return 0 }
+        'personal' { return 1 }
+        'private' { return 2 }
+        'confidential' { return 3 }
+        default { return 0 }
+    }
+}
+function DetailOf($it, $store) {
+    $MAX_BODY = ${BODY_MAX}
+    $ev = EventOf $it $store (CalendarNameOf $it $store)
+    $organizerAddress = ''
+    try { $organizerAddress = Smtp ($it.GetOrganizer()) '' } catch { }
+    $body = ''
+    try { $body = [string]$it.Body } catch { }
+    $bodyCut = $body.Length -gt $MAX_BODY
+    if ($bodyCut) { $body = $body.Substring(0, $MAX_BODY) }
+    $att = New-Object System.Collections.ArrayList
+    $attCut = $false
+    foreach ($r in $it.Recipients) {
+        if ($att.Count -ge 100) { $attCut = $true; break }
+        [void]$att.Add([pscustomobject]@{ name = [string]$r.Name; address = (RecipientSmtp $r); type = [int]$r.Type; response = [int]$r.MeetingResponseStatus })
+    }
+    [pscustomobject]@{
+        event = $ev; organizerAddress = $organizerAddress; body = $body; bodyTruncated = $bodyCut
+        attendees = @($att); attendeesTruncated = $attCut
+    }
+}
+function ApplyPatch($it, $patch) {
+    $prefix = '${CATEGORY_PREFIX.replace(/'/g, "''")}'
+    if ($null -ne $patch.subject) { $it.Subject = [string]$patch.subject }
+    if ($null -ne $patch.allDay) { $it.AllDayEvent = [bool]$patch.allDay }
+    if ($null -ne $patch.start) { $it.Start = ToDate $patch.start }
+    if ($null -ne $patch.end) { $it.End = ToDate $patch.end }
+    if ($null -ne $patch.location) { $it.Location = [string]$patch.location }
+    if ($null -ne $patch.body) { $it.Body = [string]$patch.body }
+    if ($null -ne $patch.busyStatus) { $it.BusyStatus = BusyCode $patch.busyStatus }
+    if ($null -ne $patch.sensitivity) { $it.Sensitivity = SensitivityCode $patch.sensitivity }
+    if ($patch.PSObject.Properties.Name -contains 'reminderMinutes') {
+        if ($null -eq $patch.reminderMinutes) {
+            $it.ReminderSet = $false
+        } else {
+            $it.ReminderSet = $true
+            $it.ReminderMinutesBeforeStart = [int]$patch.reminderMinutes
+        }
+    }
+    if ($patch.PSObject.Properties.Name -contains 'categories' -or $patch.PSObject.Properties.Name -contains 'scope') {
+        $cats = @(CategoriesOf $it)
+        if ($patch.PSObject.Properties.Name -contains 'categories') {
+            $existingScope = @($cats | Where-Object { $_.StartsWith($prefix, [StringComparison]::Ordinal) })
+            $cats = @(@($patch.categories) | Where-Object { -not ([string]$_).StartsWith($prefix, [StringComparison]::Ordinal) }) + $existingScope
+        }
+        if ($patch.PSObject.Properties.Name -contains 'scope') {
+            $cats = @($cats | Where-Object { -not $_.StartsWith($prefix, [StringComparison]::Ordinal) })
+            if ($null -ne $patch.scope -and [string]$patch.scope -ne '') {
+                $cats = @($cats) + @($prefix + [string]$patch.scope)
+            }
+        }
+        $it.Categories = JoinCategories $cats
+    }
+}
+`;
+
+const CREATE_SCRIPT = `${COMMON_SCRIPT}${CALENDAR_HELPERS}${RESOLVE_HELPERS}${WRITE_HELPERS}
+$store = StoreOf $in.account
+$targetFolder = $null
+$wantCal = if ($in.calendar) { [string]$in.calendar } else { '@Default' }
+foreach ($c in @(CalendarsOf $store)) {
+    if ([string]$c.name -eq $wantCal) { $targetFolder = $c.folder; break }
+}
+if (-not $targetFolder) { throw 'PIM:notFound' }
+$it = $targetFolder.Items.Add(1)
+ApplyPatch $it $in
+$it.Save()
+$reloaded = $ns.GetItemFromID([string]$it.EntryID, [string]$store.StoreID)
+ConvertTo-Json -InputObject (DetailOf $reloaded $store) -Depth 5 -Compress
+`;
+
+const UPDATE_SCRIPT = `${COMMON_SCRIPT}${CALENDAR_HELPERS}${RESOLVE_HELPERS}${WRITE_HELPERS}
+$store = StoreOf $in.account
+$it = ResolveEvent $store $in.entryId $in.start
+RequireNoParticipants $it
+CheckModified $it $in.patch.expectedModified
+ApplyPatch $it $in.patch
+$it.Save()
+$reloaded = $ns.GetItemFromID([string]$it.EntryID, [string]$store.StoreID)
+ConvertTo-Json -InputObject (DetailOf $reloaded $store) -Depth 5 -Compress
+`;
+
+const DELETE_SCRIPT = `${COMMON_SCRIPT}${CALENDAR_HELPERS}${RESOLVE_HELPERS}${WRITE_HELPERS}
+$store = StoreOf $in.account
+$it = ResolveEvent $store $in.entryId $in.start
+RequireNoParticipants $it
+CheckModified $it $in.expectedModified
+$it.Delete()
+ConvertTo-Json -InputObject ([pscustomobject]@{ deleted = $true }) -Compress
+`;
+
+const SET_SCOPE_SCRIPT = `${COMMON_SCRIPT}${CALENDAR_HELPERS}${RESOLVE_HELPERS}${WRITE_HELPERS}
+$prefix = '${CATEGORY_PREFIX.replace(/'/g, "''")}'
+$store = StoreOf $in.account
+$it = ResolveEvent $store $in.entryId $in.start
+CheckModified $it $in.expectedModified
+$cats = @(CategoriesOf $it | Where-Object { -not $_.StartsWith($prefix, [StringComparison]::Ordinal) })
+if ($null -ne $in.scope -and [string]$in.scope -ne '') {
+    $cats = @($cats) + @($prefix + [string]$in.scope)
+}
+$it.Categories = JoinCategories $cats
+$it.Save()
+$reloaded = $ns.GetItemFromID([string]$it.EntryID, [string]$store.StoreID)
+ConvertTo-Json -InputObject (DetailOf $reloaded $store) -Depth 5 -Compress
+`;
+
+const SET_CATEGORIES_SCRIPT = `${COMMON_SCRIPT}${CALENDAR_HELPERS}${RESOLVE_HELPERS}${WRITE_HELPERS}
+$prefix = '${CATEGORY_PREFIX.replace(/'/g, "''")}'
+$store = StoreOf $in.account
+$it = ResolveEvent $store $in.entryId $in.start
+CheckModified $it $in.expectedModified
+$existingScope = @(CategoriesOf $it | Where-Object { $_.StartsWith($prefix, [StringComparison]::Ordinal) })
+$cats = @(@($in.categories) | Where-Object { -not ([string]$_).StartsWith($prefix, [StringComparison]::Ordinal) }) + $existingScope
+$it.Categories = JoinCategories $cats
+$it.Save()
+$reloaded = $ns.GetItemFromID([string]$it.EntryID, [string]$store.StoreID)
+ConvertTo-Json -InputObject (DetailOf $reloaded $store) -Depth 5 -Compress
+`;
+
+/** Slice A write scripts exported for static safety assertions in tests. */
+export const CALENDAR_WRITE_SCRIPTS = {
+    create: CREATE_SCRIPT,
+    update: UPDATE_SCRIPT,
+    delete: DELETE_SCRIPT,
+    setScope: SET_SCOPE_SCRIPT,
+    setCategories: SET_CATEGORIES_SCRIPT,
+};
 
 interface RawEvent {
     entryId: string; account: string; calendar: string; startUtc: string; subject: string; location: string;
     start: string; end: string; allDay: boolean; organizer: string; recurring: boolean;
     busyStatus: number; responseStatus: number; sensitivity: number; scope?: string | null;
     categories?: string[] | string; hasAttachments?: boolean; attendees?: string[] | string; onlineMeeting?: boolean;
+    reminderMinutes?: number | null; meetingStatus?: number; hasParticipants?: boolean; lastModified?: string;
 }
 interface RawAttendee { name: string; address: string; type: number; response: number }
 
@@ -253,6 +453,13 @@ const BUSY: CalendarEvent['busyStatus'][] = ['free', 'tentative', 'busy', 'outOf
 const RESPONSE: CalendarEvent['responseStatus'][] = ['none', 'organized', 'tentative', 'accepted', 'declined', 'notResponded'];
 const SENSITIVITY: CalendarEvent['sensitivity'][] = ['normal', 'personal', 'private', 'confidential'];
 const ROLES: CalendarAttendee['role'][] = ['required', 'optional', 'resource'];
+const MEETING_STATUS: Record<number, CalendarMeetingStatus> = {
+    0: 'nonMeeting',
+    1: 'meeting',
+    3: 'received',
+    5: 'canceled',
+    7: 'receivedAndCanceled',
+};
 
 function asArray<T>(value: unknown): T[] {
     if (Array.isArray(value)) { return value as T[]; }
@@ -292,6 +499,12 @@ export class OutlookCalendarFacet implements CalendarFacet {
             return raw;
         } catch (err) {
             this.log.debug?.(`[Outlook] calendar.${operation} ${err instanceof PimError ? err.code : 'error'} after ${Date.now() - started} ms`);
+            if (err instanceof PimError && err.code === 'needsUserInteraction') {
+                throw new PimError('needsUserInteraction', 'this appointment has participants and needs the User in Outlook');
+            }
+            if (err instanceof PimError && err.code === 'staleRef') {
+                throw new PimError('staleRef', 'the appointment can no longer be resolved or was modified; list again');
+            }
             throw err;
         }
     }
@@ -315,6 +528,27 @@ export class OutlookCalendarFacet implements CalendarFacet {
             onlineMeeting: raw.onlineMeeting === true,
             hasAttachments: raw.hasAttachments === true,
             attendees: asArray<string>(raw.attendees).filter(a => typeof a === 'string' && a.length > 0).slice(0, 10),
+            ...(raw.reminderMinutes !== undefined ? { reminderMinutes: raw.reminderMinutes } : {}),
+            ...(raw.meetingStatus !== undefined ? { meetingStatus: MEETING_STATUS[raw.meetingStatus] ?? 'nonMeeting' } : {}),
+            ...(raw.hasParticipants !== undefined ? { hasParticipants: raw.hasParticipants === true } : {}),
+            ...(raw.lastModified ? { lastModified: raw.lastModified } : {}),
+        };
+    }
+
+    private toDetail(raw: {
+        event: RawEvent; organizerAddress?: string; body?: string; bodyTruncated?: boolean;
+        attendees?: unknown; attendeesTruncated?: boolean;
+    }): CalendarEventDetail {
+        return {
+            ...this.toEvent(raw.event, raw.organizerAddress ?? ''),
+            body: raw.body ?? '',
+            bodyTruncated: raw.bodyTruncated === true,
+            attendees: asArray<RawAttendee>(raw.attendees).map(attendee => ({
+                name: attendee.name, address: attendee.address,
+                role: ROLES[attendee.type - 1] ?? 'required',
+                response: RESPONSE[attendee.response] ?? 'none',
+            })),
+            attendeesTruncated: raw.attendeesTruncated === true,
         };
     }
 
@@ -359,5 +593,52 @@ export class OutlookCalendarFacet implements CalendarFacet {
 
     async revealEvent(ref: ItemRef, options?: CallOptions): Promise<void> {
         await this.run('reveal', REVEAL_SCRIPT, this.refInput(ref), options);
+    }
+
+    async createEvent(input: CalendarEventCreateInput, options?: CallOptions): Promise<CalendarEventDetail> {
+        const raw = await this.run('create', CREATE_SCRIPT, input, options) as {
+            event: RawEvent; organizerAddress?: string; body?: string; bodyTruncated?: boolean;
+            attendees?: unknown; attendeesTruncated?: boolean;
+        };
+        return this.toDetail(raw);
+    }
+
+    async updateEvent(ref: ItemRef, patch: CalendarEventUpdatePatch, options?: CallOptions): Promise<CalendarEventDetail> {
+        const raw = await this.run('update', UPDATE_SCRIPT, { ...this.refInput(ref), patch }, options) as {
+            event: RawEvent; organizerAddress?: string; body?: string; bodyTruncated?: boolean;
+            attendees?: unknown; attendeesTruncated?: boolean;
+        };
+        return this.toDetail(raw);
+    }
+
+    async deleteEvent(ref: ItemRef, options?: CalendarWriteOptions): Promise<void> {
+        await this.run('delete', DELETE_SCRIPT, {
+            ...this.refInput(ref),
+            ...(options?.expectedModified ? { expectedModified: options.expectedModified } : {}),
+        }, options);
+    }
+
+    async setEventScope(ref: ItemRef, scope: string | null, options?: CalendarWriteOptions): Promise<CalendarEventDetail> {
+        const raw = await this.run('setScope', SET_SCOPE_SCRIPT, {
+            ...this.refInput(ref),
+            scope,
+            ...(options?.expectedModified ? { expectedModified: options.expectedModified } : {}),
+        }, options) as {
+            event: RawEvent; organizerAddress?: string; body?: string; bodyTruncated?: boolean;
+            attendees?: unknown; attendeesTruncated?: boolean;
+        };
+        return this.toDetail(raw);
+    }
+
+    async setEventCategories(ref: ItemRef, categories: string[], options?: CalendarWriteOptions): Promise<CalendarEventDetail> {
+        const raw = await this.run('setCategories', SET_CATEGORIES_SCRIPT, {
+            ...this.refInput(ref),
+            categories,
+            ...(options?.expectedModified ? { expectedModified: options.expectedModified } : {}),
+        }, options) as {
+            event: RawEvent; organizerAddress?: string; body?: string; bodyTruncated?: boolean;
+            attendees?: unknown; attendeesTruncated?: boolean;
+        };
+        return this.toDetail(raw);
     }
 }

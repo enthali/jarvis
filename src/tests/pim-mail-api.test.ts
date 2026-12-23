@@ -464,8 +464,10 @@ describe('SPEC_OLK_MAILWRITE: Outlook mail facet write calls', () => {
         for (const dir of ['packages/pim-outlook-com/src', 'packages/pim/src']) {
             for (const file of fs.readdirSync(path.join(root, dir)).filter(name => name.endsWith('.ts'))) {
                 const text = fs.readFileSync(path.join(root, dir, file), 'utf8');
-                if (file === 'TaskService.ts' || file.startsWith('Outlook') && file.includes('Task') || file.includes('Categor') || file === 'ITaskProvider.ts') { continue; }
-                expect(text, file).not.toMatch(/\.Send\s*\(|\.Delete\s*\(|\.Remove\s*\(|deleteMessage|sendMail/);
+                // .Send() and sendMail remain forbidden in every file (ADR-3).
+                expect(text, file).not.toMatch(/\.Send\s*\(|sendMail/);
+                if (file === 'TaskService.ts' || (file.startsWith('Outlook') && file.includes('Task')) || file.includes('Categor') || file === 'ITaskProvider.ts' || file === 'OutlookCalendarFacet.ts') { continue; }
+                expect(text, file).not.toMatch(/\.Delete\s*\(|\.Remove\s*\(|deleteMessage/);
             }
         }
     });

@@ -4,7 +4,7 @@
 import type { PimProvider } from './api';
 import {
     CALENDAR_CACHE_MAX, CALENDAR_CACHE_TTL_MS,
-    type CalendarEventList, type CalendarEventsQuery,
+    type CalendarEvent, type CalendarEventList, type CalendarEventsQuery,
 } from './CalendarFacet';
 import { DomainCache } from './DomainCache';
 
@@ -75,6 +75,33 @@ interface Entry {
  * Flat event lists per provider, account, calendar and window. `scope`, `query` and `limit` are never part of the
  * key: the tool applies them to the cached list.
  */
+/** Instant in ms for duplicate overlap checks; all-day dates count as local midnight. */
+function eventInstantMs(value: string): number {
+    const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    return day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])).getTime() : Date.parse(value);
+}
+
+/** Normalized subject match + overlapping `[start, end)` window. */
+export function findDuplicateEvent(
+    items: readonly CalendarEvent[],
+    subject: string,
+    start: string,
+    end: string,
+): CalendarEvent | undefined {
+    const norm = subject.trim().toLowerCase();
+    const s = eventInstantMs(start);
+    const e = eventInstantMs(end);
+    if (!norm || Number.isNaN(s) || Number.isNaN(e)) { return undefined; }
+    return items.find(item => {
+        if (item.subject.trim().toLowerCase() !== norm) { return false; }
+        const is = eventInstantMs(item.start);
+        const ie = eventInstantMs(item.end);
+        if (Number.isNaN(is) || Number.isNaN(ie)) { return false; }
+        if (s === e && is === ie) { return s === is; }
+        return is < e && s < ie;
+    });
+}
+
 export class CalendarService {
     private entries = new Map<string, Entry>();
     private updateListeners = new Set<(event: CalendarUpdateEvent) => void>();
@@ -184,5 +211,11 @@ export class CalendarService {
     invalidate(): void {
         for (const entry of this.entries.values()) { entry.cache.invalidate(); }
         this.entries = new Map();
+    }
+
+    /** Empties every cache and notifies listeners so open views silently reload without stealing focus. */
+    invalidateAndNotify(event: CalendarUpdateEvent = { provider: '*', account: null, calendar: null, from: '', to: '' }): void {
+        this.invalidate();
+        this.emitUpdate(event);
     }
 }

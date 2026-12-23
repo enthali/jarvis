@@ -1,12 +1,12 @@
 // Implementation: SPEC_PIM_CALENDARVIEW
 // Requirements: REQ_PIM_CALENDARVIEW
-// Read-only Calendar webview matching the approved prototype layout. All event text uses textContent only.
+// Calendar webview matching the approved prototype layout (Slice A writes). All event text uses textContent only.
 
 import {
     allDayBars, blockBox, cardLevel, categoriesOf, categoryColor, categoryKey, dayHasEvents,
     daySegments, entryCounts, eventColor, HOUR_PX, hourRange, isRealDate, isScopeCategory, layoutColumns, marks,
     matchesFilter, MAX_EXTRA_ZONES, miniMonth, monthCells, NEUTRAL_COLOR, quickActors, rangeTitle,
-    rangeToLoad, SCHEDULE_FIRST_HOUR, SCHEDULE_LAST_HOUR, scheduleLanes, step, todayLocal,
+    rangeToLoad, SCHEDULE_FIRST_HOUR, SCHEDULE_LAST_HOUR, scheduleLanes, shouldIncludeBodyPatch, step, todayLocal,
     visibleDays, WORK_FIRST_HOUR, WORK_LAST_HOUR, ZONE_CATALOG, zoneLabels, zoneOffset,
     type CalendarFilter, type LayoutEvent, type ScopeColor, type ViewMode,
 } from './calendarLayout';
@@ -88,6 +88,14 @@ type HostMessage =
     | { type: 'detail'; requestId: number; event: EventDetail }
     | { type: 'detail'; requestId: number; error: { code: string; message: string } }
     | { type: 'actionResult'; action: 'reveal' | 'openActor' | 'ask'; ok: boolean; message: string }
+    | {
+        type: 'writeResult';
+        requestId: number;
+        action: 'create' | 'update' | 'delete' | 'setScope' | 'setCategories';
+        ok: boolean;
+        event?: EventDetail;
+        error?: { code: string; message: string };
+    }
     | { type: 'visible' };
 
 const VIEW_LABELS: Record<ViewMode, string> = {
@@ -336,6 +344,9 @@ searchWrap.append(searchInput);
 const spacer = el('div', 'cal-spacer');
 
 const rightGroup = el('div', 'cal-group');
+const btnNew = el('button', 'cal-btn cal-btn-primary', '+ New');
+btnNew.setAttribute('type', 'button');
+btnNew.setAttribute('title', 'New appointment (without participants)');
 const btnZones = el('button', 'cal-btn', 'Zones');
 btnZones.setAttribute('type', 'button');
 const btnView = el('button', 'cal-btn cal-dropdown-btn');
@@ -347,7 +358,7 @@ btnRefresh.setAttribute('type', 'button');
 btnRefresh.setAttribute('title', 'Refresh');
 btnRefresh.setAttribute('aria-label', 'Refresh');
 btnRefresh.append(refreshSvg());
-rightGroup.append(btnView, btnRefresh);
+rightGroup.append(btnNew, btnView, btnRefresh);
 toolbar.append(navGroup, btnDateTitle, searchWrap, spacer, rightGroup);
 
 // --- Filter Bar (Calendars [n] ▾ | Categories [n] ▾ | Actors [n] ▾ | Quick-Pills hotlist | Reset | x / y in view) ---
@@ -472,8 +483,13 @@ function setFilterOnly(next: CalendarState): void {
     renderAll();
 }
 
+let pendingEditAfterDetail: string | undefined;
+
 function selectEvent(event: LayoutEvent): void {
     closeContextMenu();
+    if (pendingEditAfterDetail !== refKey(event.ref)) {
+        pendingEditAfterDetail = undefined;
+    }
     selectedEvent = event;
     selectedDetail = undefined;
     detailError = undefined;
@@ -484,6 +500,7 @@ function selectEvent(event: LayoutEvent): void {
 }
 
 function closeDetail(): void {
+    pendingEditAfterDetail = undefined;
     selectedEvent = undefined;
     selectedDetail = undefined;
     detailError = undefined;
@@ -577,6 +594,10 @@ const pillObserver = typeof ResizeObserver !== 'undefined'
     : undefined;
 pillObserver?.observe(filterBar);
 
+function hasEventParticipants(ev: LayoutEvent): boolean {
+    return ev.hasParticipants === true || (ev.meetingStatus !== undefined && ev.meetingStatus !== 'nonMeeting');
+}
+
 function openContextMenu(e: MouseEvent, ev: LayoutEvent): void {
     e.preventDefault();
     e.stopPropagation();
@@ -593,6 +614,25 @@ function openContextMenu(e: MouseEvent, ev: LayoutEvent): void {
         ctxMenuEl.append(btn);
     };
     addItem('View details', () => selectEvent(ev));
+    if (!hasEventParticipants(ev)) {
+        addItem('Edit appointment', () => {
+            if (selectedEvent && refKey(selectedEvent.ref) === refKey(ev.ref) && selectedDetail) {
+                openEditDraft(ev, selectedDetail);
+            } else {
+                pendingEditAfterDetail = refKey(ev.ref);
+                selectEvent(ev);
+            }
+        });
+        addItem('Delete appointment', () => {
+            const expectedModified = (selectedEvent && refKey(selectedEvent.ref) === refKey(ev.ref) ? selectedDetail?.lastModified : undefined) ?? ev.lastModified;
+            vscode.postMessage({
+                type: 'deleteEvent',
+                requestId: ++writeRequestId,
+                ref: ev.ref,
+                ...(expectedModified ? { expectedModified } : {}),
+            });
+        });
+    }
     addItem('Open in Outlook', () => vscode.postMessage({ type: 'reveal', ref: ev.ref }));
     if (ev.scope) {
         addItem(`Ask @${ev.scope}`, () => vscode.postMessage({ type: 'ask', ref: ev.ref }));
@@ -600,7 +640,7 @@ function openContextMenu(e: MouseEvent, ev: LayoutEvent): void {
     }
     ctxMenuEl.classList.remove('cal-hidden');
     ctxMenuEl.style.left = `${Math.max(8, Math.min(window.innerWidth - 200, e.clientX))}px`;
-    ctxMenuEl.style.top = `${Math.max(8, Math.min(window.innerHeight - 160, e.clientY))}px`;
+    ctxMenuEl.style.top = `${Math.max(8, Math.min(window.innerHeight - 200, e.clientY))}px`;
 }
 
 function appendMarkIcons(target: HTMLElement, evMarks: ReturnType<typeof marks>): void {
@@ -671,7 +711,12 @@ function renderTimeGrid(items: LayoutEvent[], days: string[]): void {
         const dt = new Date(y, m - 1, d);
         const head = el('div', day === today ? 'cal-day-head today' : 'cal-day-head');
         const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' }).format(dt);
-        head.append(el('span', 'cal-day-weekday', weekday), el('span', 'cal-day-num', String(d)));
+        const addBtn = el('button', 'cal-day-add', '+');
+        addBtn.setAttribute('type', 'button');
+        addBtn.setAttribute('title', `New appointment on ${day}`);
+        addBtn.setAttribute('aria-label', `New appointment on ${day}`);
+        addBtn.addEventListener('click', (e) => { e.stopPropagation(); openNewDraft(day); });
+        head.append(el('span', 'cal-day-weekday', weekday), el('span', 'cal-day-num', String(d)), addBtn);
         headerRow.append(head);
     }
     gridPane.append(headerRow);
@@ -756,6 +801,7 @@ function renderTimeGrid(items: LayoutEvent[], days: string[]): void {
             const row = el('div', isWork ? 'cal-hour-cell work' : 'cal-hour-cell offwork');
             row.style.top = `${(h - firstHour) * HOUR_PX}px`;
             row.style.height = `${HOUR_PX}px`;
+            row.addEventListener('click', () => openNewDraft(day, h));
             col.append(row);
         }
         const nowLine = el('div', 'cal-now-line');
@@ -832,10 +878,17 @@ function renderMonthView(items: LayoutEvent[], days: string[]): void {
         const box = el('div', 'cal-month-cell');
         if (!cell.date.startsWith(curMonth)) { box.classList.add('outside'); }
         if (cell.date === today) { box.classList.add('today'); }
+        const numRow = el('div', 'cal-month-head-row');
         const numBtn = el('button', 'cal-month-daynum', String(Number(cell.date.slice(8, 10))));
         numBtn.setAttribute('type', 'button');
         numBtn.addEventListener('click', () => setStateAndLoad({ ...state, view: 'day', date: cell.date }));
-        box.append(numBtn);
+        const addBtn = el('button', 'cal-month-add', '+');
+        addBtn.setAttribute('type', 'button');
+        addBtn.setAttribute('title', `New appointment on ${cell.date}`);
+        addBtn.setAttribute('aria-label', `New appointment on ${cell.date}`);
+        addBtn.addEventListener('click', (e) => { e.stopPropagation(); openNewDraft(cell.date); });
+        numRow.append(numBtn, addBtn);
+        box.append(numRow);
         for (const ev of cell.shown) {
             const pill = el('button', 'cal-month-pill');
             pill.setAttribute('type', 'button');
@@ -945,135 +998,875 @@ function fieldBox(label: string, value: string): HTMLElement {
     return wrap;
 }
 
+interface DraftState {
+    mode: 'create' | 'edit';
+    calendarKey: string;
+    ref?: LayoutEvent['ref'];
+    expectedModified?: string;
+    subject: string;
+    day: string;
+    endDay: string;
+    fromTime: string;
+    toTime: string;
+    allDay: boolean;
+    location: string;
+    body: string;
+    initialBody: string;
+    bodyLoaded: boolean;
+    bodyTruncated: boolean;
+    scope: string;
+    categories: string[];
+    busyStatus: LayoutEvent['busyStatus'];
+    sensitivity: LayoutEvent['sensitivity'];
+    reminderMinutes: string;
+    error?: string;
+    saving: boolean;
+}
+
+let draft: DraftState | undefined;
+let paneOverlay = true;
+let writeRequestId = 0;
+let catPopEl: HTMLElement | undefined;
+let clockPopEl: HTMLElement | undefined;
+
+function closePanePopovers(): void {
+    catPopEl?.remove();
+    catPopEl = undefined;
+    clockPopEl?.remove();
+    clockPopEl = undefined;
+}
+
+document.addEventListener('click', () => closePanePopovers());
+document.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && (catPopEl || clockPopEl)) {
+        e.stopPropagation();
+        closePanePopovers();
+    }
+});
+
+function paneIconSvg(kind: 'trash' | 'dock' | 'undock' | 'external' | 'close' | 'clock' | 'globe' | 'bell'): SVGSVGElement {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', '15');
+    svg.setAttribute('height', '15');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.4');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    const paths: Record<string, string> = {
+        trash: 'M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.5 7v4M9.5 7v4',
+        dock: 'M2.5 2.5h11v11h-11zM9.5 2.5v11M4.5 8h3.5M6.5 6.3 8.2 8 6.5 9.7',
+        undock: 'M2.5 2.5h11v11h-11zM9.5 2.5v11M8 8H4.5M6.2 6.3 4.5 8l1.7 1.7',
+        external: 'M6 3H3v10h10v-3M9 3h4v4M13 3L7 9',
+        close: 'M3.5 3.5l9 9M12.5 3.5l-9 9',
+        clock: 'M8 2.2a5.8 5.8 0 1 0 0 11.6A5.8 5.8 0 0 0 8 2.2zM8 4.8V8l2.2 1.4',
+        globe: 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM2 8h12M8 2c2 2.2 2 9.8 0 12M8 2c-2 2.2-2 9.8 0 12',
+        bell: 'M8 2.5a3.5 3.5 0 0 0-3.5 3.5v2.2L3 10.5h10l-1.5-2.3V6A3.5 3.5 0 0 0 8 2.5zM6.5 12a1.5 1.5 0 0 0 3 0',
+    };
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', paths[kind]);
+    svg.append(p);
+    return svg;
+}
+
+function makePaneIconBtn(kind: 'trash' | 'dock' | 'undock' | 'external' | 'close', title: string, onClick: () => void, cls = 'cal-btn cal-btn-icon'): HTMLButtonElement {
+    const b = el('button', cls) as HTMLButtonElement;
+    b.type = 'button';
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    b.append(paneIconSvg(kind));
+    b.addEventListener('click', ev => { ev.stopPropagation(); onClick(); });
+    return b;
+}
+
+function openClockPicker(anchor: HTMLElement, current: string, onPick: (hm: string) => void): void {
+    closePanePopovers();
+    const parts = (current || '09:00').split(':').map(Number);
+    let hour = Number.isFinite(parts[0]) ? Math.max(0, Math.min(23, parts[0])) : 9;
+    let minute = Number.isFinite(parts[1]) ? Math.round((parts[1] || 0) / 5) * 5 % 60 : 0;
+    let mode: 'hour' | 'min' = 'hour';
+
+    const pop = el('div', 'jv-clock');
+    pop.addEventListener('click', ev => ev.stopPropagation());
+    const rect = anchor.getBoundingClientRect();
+    pop.style.top = `${Math.min(window.innerHeight - 290, rect.bottom + 6)}px`;
+    pop.style.left = `${Math.max(8, Math.min(window.innerWidth - 232, rect.right - 220))}px`;
+
+    const draw = (): void => {
+        clear(pop);
+        const head = el('div', 'jv-clock-head');
+        const hBtn = el('button', mode === 'hour' ? 'on' : '', pad2(hour)) as HTMLButtonElement;
+        hBtn.type = 'button';
+        hBtn.addEventListener('click', () => { mode = 'hour'; draw(); });
+        const mBtn = el('button', mode === 'min' ? 'on' : '', pad2(minute)) as HTMLButtonElement;
+        mBtn.type = 'button';
+        mBtn.addEventListener('click', () => { mode = 'min'; draw(); });
+        head.append(hBtn, el('span', '', ':'), mBtn);
+        pop.append(head);
+
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 220 220');
+        const face = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        face.setAttribute('class', 'face');
+        face.setAttribute('cx', '110');
+        face.setAttribute('cy', '110');
+        face.setAttribute('r', '104');
+        svg.append(face);
+
+        const cx = 110;
+        const cy = 110;
+        const isInner = mode === 'hour' && (hour === 0 || hour >= 13);
+        const rHand = mode === 'hour' ? (isInner ? 58 : 86) : 86;
+        const angle = mode === 'hour' ? ((hour % 12) / 12) * Math.PI * 2 - Math.PI / 2 : (minute / 60) * Math.PI * 2 - Math.PI / 2;
+        const hx = cx + Math.cos(angle) * rHand;
+        const hy = cy + Math.sin(angle) * rHand;
+
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('class', 'hand');
+        line.setAttribute('x1', String(cx));
+        line.setAttribute('y1', String(cy));
+        line.setAttribute('x2', String(hx));
+        line.setAttribute('y2', String(hy));
+        svg.append(line);
+
+        const knob = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        knob.setAttribute('class', 'knob');
+        knob.setAttribute('cx', String(hx));
+        knob.setAttribute('cy', String(hy));
+        knob.setAttribute('r', '15');
+        svg.append(knob);
+
+        if (mode === 'hour') {
+            for (let i = 0; i < 12; i++) {
+                const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+                const outerVal = i === 0 ? 12 : i;
+                const innerVal = i === 0 ? 0 : i + 12;
+                const to = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                to.setAttribute('x', String(cx + Math.cos(a) * 86));
+                to.setAttribute('y', String(cy + Math.sin(a) * 86));
+                if (hour === outerVal) { to.setAttribute('class', 'sel'); }
+                to.textContent = String(outerVal);
+                svg.append(to);
+                const ti = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                ti.setAttribute('x', String(cx + Math.cos(a) * 58));
+                ti.setAttribute('y', String(cy + Math.sin(a) * 58));
+                ti.setAttribute('class', hour === innerVal ? 'inner sel' : 'inner');
+                ti.textContent = pad2(innerVal);
+                svg.append(ti);
+            }
+        } else {
+            for (let i = 0; i < 12; i++) {
+                const val = i * 5;
+                const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+                const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                t.setAttribute('x', String(cx + Math.cos(a) * 86));
+                t.setAttribute('y', String(cy + Math.sin(a) * 86));
+                if (minute === val) { t.setAttribute('class', 'sel'); }
+                t.textContent = pad2(val);
+                svg.append(t);
+            }
+        }
+
+        svg.addEventListener('click', ev => {
+            const sr = svg.getBoundingClientRect();
+            const dx = ev.clientX - sr.left - cx;
+            const dy = ev.clientY - sr.top - cy;
+            const dist = Math.hypot(dx, dy);
+            let deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+            if (deg < 0) { deg += 360; }
+            if (mode === 'hour') {
+                const sector = Math.round(deg / 30) % 12;
+                hour = dist < 72 ? (sector === 0 ? 0 : sector + 12) : (sector === 0 ? 12 : sector);
+                mode = 'min';
+                draw();
+            } else {
+                minute = (Math.round(deg / 30) % 12) * 5;
+                closePanePopovers();
+                onPick(`${pad2(hour)}:${pad2(minute)}`);
+            }
+        });
+        pop.append(svg);
+    };
+    draw();
+    document.body.append(pop);
+    clockPopEl = pop;
+}
+
+function openCategoryMultiPopover(
+    anchor: HTMLElement,
+    selected: readonly string[],
+    onToggle: (next: string[]) => void,
+): void {
+    closePanePopovers();
+    const pop = el('div', 'jv-catpop');
+    pop.addEventListener('click', ev => ev.stopPropagation());
+    const rect = anchor.getBoundingClientRect();
+    pop.style.top = `${Math.min(window.innerHeight - 240, rect.bottom + 4)}px`;
+    pop.style.left = `${Math.max(8, Math.min(window.innerWidth - 220, rect.left))}px`;
+    pop.style.minWidth = `${Math.max(180, rect.width)}px`;
+
+    const allCatNames = [...new Set([
+        ...knownCategories.map(c => c.name).filter(n => !isScopeCategory(n)),
+        ...selected,
+    ])];
+    if (allCatNames.length === 0) {
+        pop.append(el('div', 'cal-detail-hint', 'No categories available'));
+    } else {
+        for (const catName of allCatNames) {
+            const row = el('label', 'cal-allday-check-row');
+            const cb = el('input') as HTMLInputElement;
+            cb.type = 'checkbox';
+            cb.checked = selected.includes(catName);
+            cb.addEventListener('change', () => {
+                const next = cb.checked ? [...new Set([...selected, catName])] : selected.filter(x => x !== catName);
+                closePanePopovers();
+                onToggle(next);
+            });
+            const dot = el('span', 'jv-dot-cat');
+            const colorIdx = categoryColorMap.get(categoryKey(catName));
+            dot.style.backgroundColor = colorIdx !== undefined ? categoryColor(colorIdx).bg : NEUTRAL_COLOR.bg;
+            row.append(cb, dot, el('span', '', catName));
+            pop.append(row);
+        }
+    }
+    document.body.append(pop);
+    catPopEl = pop;
+}
+
+function pad2(n: number): string { return String(n).padStart(2, '0'); }
+
+function defaultCalendarKey(): string {
+    const preferred = knownCalendars.find(c => c.visible && c.isDefault)
+        ?? knownCalendars.find(c => c.visible)
+        ?? knownCalendars[0];
+    return preferred?.key ?? '';
+}
+
+function parseCalendarKey(key: string): { provider: string; account: string; calendar: string } | undefined {
+    const first = key.indexOf(':');
+    if (first <= 0) { return undefined; }
+    const second = key.indexOf(':', first + 1);
+    if (second <= first + 1) { return undefined; }
+    const provider = key.slice(0, first);
+    const account = key.slice(first + 1, second);
+    const calendar = key.slice(second + 1);
+    return provider && account && calendar ? { provider, account, calendar } : undefined;
+}
+
+function defaultDraftTimes(startHour?: number): { fromTime: string; toTime: string } {
+    const now = new Date();
+    const hour = startHour !== undefined ? Math.min(22, Math.max(0, startHour)) : Math.min(22, Math.max(8, now.getHours() + 1));
+    return {
+        fromTime: `${pad2(hour)}:00`,
+        toTime: `${pad2(Math.min(23, hour + 1))}:00`,
+    };
+}
+
+function addMinutesToTime(day: string, hm: string, mins: number): { day: string; hm: string } {
+    const [y, m, d] = day.split('-').map(Number);
+    const [hh, mm] = hm.split(':').map(Number);
+    const dt = new Date(y, m - 1, d, hh, mm + mins);
+    return {
+        day: `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`,
+        hm: `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`,
+    };
+}
+
+function openNewDraft(dateStr?: string, startHour?: number): void {
+    const targetDate = dateStr && isRealDate(dateStr) ? dateStr : state.date;
+    const { fromTime, toTime } = defaultDraftTimes(startHour);
+    selectedEvent = undefined;
+    selectedDetail = undefined;
+    detailError = undefined;
+    detailLoading = false;
+    pendingEditAfterDetail = undefined;
+    draft = {
+        mode: 'create',
+        calendarKey: defaultCalendarKey(),
+        subject: '',
+        day: targetDate,
+        endDay: targetDate,
+        fromTime,
+        toTime,
+        allDay: false,
+        location: '',
+        body: '',
+        initialBody: '',
+        bodyLoaded: true,
+        bodyTruncated: false,
+        scope: '',
+        categories: [],
+        busyStatus: 'busy',
+        sensitivity: 'normal',
+        reminderMinutes: '15',
+        saving: false,
+    };
+    renderDetail();
+    const titleEl = detailPane.querySelector<HTMLInputElement>('[data-k="subject"]');
+    titleEl?.focus();
+}
+
+function openEditDraft(ev: LayoutEvent, detail?: EventDetail): void {
+    const day = ev.start.slice(0, 10);
+    const endDay = ev.allDay ? ev.end.slice(0, 10) : ev.end.slice(0, 10);
+    const fromTime = ev.allDay ? '09:00' : (ev.start.slice(11, 16) || '09:00');
+    const toTime = ev.allDay ? '10:00' : (ev.end.slice(11, 16) || '10:00');
+    draft = {
+        mode: 'edit',
+        calendarKey: `${ev.ref.provider}:${ev.ref.account}:${ev.calendar}`,
+        ref: ev.ref,
+        expectedModified: detail?.lastModified ?? ev.lastModified,
+        subject: ev.subject,
+        day,
+        endDay: endDay < day ? day : endDay,
+        fromTime,
+        toTime,
+        allDay: ev.allDay,
+        location: ev.location,
+        body: detail?.body ?? '',
+        initialBody: detail?.body ?? '',
+        bodyLoaded: detail !== undefined,
+        bodyTruncated: detail?.bodyTruncated === true,
+        scope: ev.scope ?? '',
+        categories: categoriesOf(ev).filter(c => !isScopeCategory(c)),
+        busyStatus: ev.busyStatus,
+        sensitivity: ev.sensitivity,
+        reminderMinutes: ev.reminderMinutes != null ? String(ev.reminderMinutes) : '',
+        saving: false,
+    };
+    renderDetail();
+}
+
+function cancelDraft(): void {
+    const wasUntitledCreate = draft?.mode === 'create' && !draft.subject.trim();
+    draft = undefined;
+    if (wasUntitledCreate) {
+        showToast('Appointment without title discarded.', false);
+    }
+    renderDetail();
+}
+
+function composeIso(day: string, hm: string, allDay: boolean): string {
+    return allDay ? day : `${day}T${hm || '09:00'}`;
+}
+
+function commitDraft(patch: Partial<DraftState>): void {
+    if (!draft) { return; }
+    Object.assign(draft, patch);
+    if (draft.endDay < draft.day) {
+        draft.endDay = draft.day;
+    }
+    if (!draft.allDay && draft.endDay === draft.day && draft.toTime <= draft.fromTime) {
+        const next = addMinutesToTime(draft.day, draft.fromTime, 30);
+        draft.endDay = next.day;
+        draft.toTime = next.hm;
+    }
+    draft.error = undefined;
+
+    const subject = draft.subject.trim();
+    if (draft.mode === 'create') {
+        if (!subject) {
+            renderDetail();
+            return;
+        }
+        const target = parseCalendarKey(draft.calendarKey);
+        if (!target) {
+            draft.error = 'No target calendar available.';
+            renderDetail();
+            return;
+        }
+        const remTrim = draft.reminderMinutes.trim();
+        const reminderMinutes = remTrim === '' ? null : Number(remTrim);
+        draft.saving = true;
+        renderDetail();
+        vscode.postMessage({
+            type: 'createEvent',
+            requestId: ++writeRequestId,
+            input: {
+                provider: target.provider,
+                account: target.account,
+                calendar: target.calendar,
+                subject,
+                start: composeIso(draft.day, draft.fromTime, draft.allDay),
+                end: composeIso(draft.endDay, draft.toTime, draft.allDay),
+                allDay: draft.allDay,
+                location: draft.location,
+                body: draft.body,
+                busyStatus: draft.busyStatus,
+                sensitivity: draft.sensitivity,
+                reminderMinutes,
+                categories: draft.categories,
+                scope: draft.scope.trim() || null,
+            },
+        });
+        return;
+    }
+
+    if (!subject) {
+        draft.error = 'Title is required.';
+        renderDetail();
+        return;
+    }
+    if (!draft.ref) { return; }
+    const remTrim = draft.reminderMinutes.trim();
+    const reminderMinutes = remTrim === '' ? null : Number(remTrim);
+    draft.saving = true;
+    renderDetail();
+    vscode.postMessage({
+        type: 'updateEvent',
+        requestId: ++writeRequestId,
+        ref: draft.ref,
+        patch: {
+            subject,
+            start: composeIso(draft.day, draft.fromTime, draft.allDay),
+            end: composeIso(draft.endDay, draft.toTime, draft.allDay),
+            allDay: draft.allDay,
+            location: draft.location,
+            ...(shouldIncludeBodyPatch(draft) ? { body: draft.body } : {}),
+            busyStatus: draft.busyStatus,
+            sensitivity: draft.sensitivity,
+            reminderMinutes,
+            categories: draft.categories,
+            scope: draft.scope.trim() || null,
+            ...(draft.expectedModified ? { expectedModified: draft.expectedModified } : {}),
+        },
+    });
+}
+
+btnNew.addEventListener('click', () => openNewDraft());
+
+function makePaneField(label: string, ...controls: HTMLElement[]): HTMLElement {
+    const f = el('div', 'cal-field');
+    f.append(el('div', 'cal-field-label', label), ...controls);
+    return f;
+}
+
+function makePaneInput(
+    type: 'text' | 'date' | 'time' | 'area',
+    key: string,
+    value: string,
+    disabled: boolean,
+    onChange: (val: string) => void,
+    placeholder = '',
+): HTMLInputElement | HTMLTextAreaElement {
+    const input = (type === 'area' ? el('textarea', 'cal-field-textarea') : el('input', 'cal-field-input')) as HTMLInputElement | HTMLTextAreaElement;
+    if (type !== 'area') {
+        (input as HTMLInputElement).type = type;
+    }
+    if (type === 'time') {
+        (input as HTMLInputElement).step = '900';
+    }
+    input.value = value;
+    input.disabled = disabled;
+    input.setAttribute('data-k', key);
+    if (placeholder) { input.setAttribute('placeholder', placeholder); }
+    input.addEventListener('change', () => onChange(input.value));
+    return input;
+}
+
+function makePaneSelect(
+    value: string,
+    options: readonly (readonly [string, string])[],
+    disabled: boolean,
+    onChange: (val: string) => void,
+): HTMLSelectElement {
+    const s = el('select', 'cal-field-input') as HTMLSelectElement;
+    for (const [val, label] of options) {
+        const o = el('option', '', label) as HTMLOptionElement;
+        o.value = val;
+        if (val === value) { o.selected = true; }
+        s.append(o);
+    }
+    s.value = value;
+    s.disabled = disabled;
+    s.addEventListener('change', () => onChange(s.value));
+    return s;
+}
+
+function makePaneCheck(label: string, checked: boolean, disabled: boolean, onChange: (val: boolean) => void): HTMLElement {
+    const row = el('label', 'cal-allday-check-row');
+    const c = el('input') as HTMLInputElement;
+    c.type = 'checkbox';
+    c.checked = checked;
+    c.disabled = disabled;
+    c.addEventListener('change', () => onChange(c.checked));
+    row.append(c, el('span', '', label));
+    return row;
+}
+
+function makeTwoCol(a: HTMLElement, b: HTMLElement): HTMLElement {
+    const r = el('div', 'cal-field-row');
+    r.append(a, b);
+    return r;
+}
+
+function renderUnifiedPane(opts: {
+    isDraft: boolean;
+    hasParts: boolean;
+    title: string;
+    calendarKey: string;
+    day: string;
+    endDay: string;
+    fromTime: string;
+    toTime: string;
+    allDay: boolean;
+    location: string;
+    body: string;
+    bodyLoaded: boolean;
+    bodyTruncated: boolean;
+    scope: string;
+    categories: string[];
+    busyStatus: LayoutEvent['busyStatus'];
+    sensitivity: LayoutEvent['sensitivity'];
+    reminderMinutes: string;
+    error?: string;
+    saving?: boolean;
+    ref?: LayoutEvent['ref'];
+    expectedModified?: string;
+    ev?: LayoutEvent;
+    onChange: (patch: Partial<DraftState>) => void;
+    onMetadataChange?: (scope: string | null, categories: string[]) => void;
+    onClose: () => void;
+}): void {
+    closePanePopovers();
+    detailPane.classList.remove('cal-hidden');
+    detailPane.classList.add('jv-pane');
+    detailPane.classList.toggle('overlay', paneOverlay);
+    const ro = opts.hasParts;
+
+    // --- Header (exact accepted 0dcbc7d layout: wrapping title + icons, status + equal Actor buttons) ---
+    const bar = el('div', 'jv-bar');
+    const titleInput = el('textarea', 'jv-title') as HTMLTextAreaElement;
+    titleInput.rows = 1;
+    titleInput.value = opts.title;
+    titleInput.placeholder = 'Add a title';
+    titleInput.disabled = ro;
+    titleInput.setAttribute('data-k', 'subject');
+    titleInput.addEventListener('change', () => opts.onChange({ subject: titleInput.value }));
+    titleInput.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter' && !ev.shiftKey) {
+            ev.preventDefault();
+            titleInput.blur();
+        }
+    });
+    bar.append(titleInput);
+
+    if (!opts.isDraft && !opts.hasParts && opts.ref) {
+        const ref = opts.ref;
+        const expectedModified = opts.expectedModified;
+        bar.append(makePaneIconBtn('trash', 'Delete appointment', () => {
+            vscode.postMessage({
+                type: 'deleteEvent',
+                requestId: ++writeRequestId,
+                ref,
+                ...(expectedModified ? { expectedModified } : {}),
+            });
+        }, 'cal-btn cal-btn-icon jv-danger'));
+    }
+    bar.append(makePaneIconBtn(
+        paneOverlay ? 'dock' : 'undock',
+        paneOverlay ? 'Dock panel beside calendar' : 'Float panel wider over calendar',
+        () => {
+            paneOverlay = !paneOverlay;
+            detailPane.classList.toggle('overlay', paneOverlay);
+            renderDetail();
+        },
+    ));
+    if (!opts.isDraft && opts.ref) {
+        const ref = opts.ref;
+        bar.append(makePaneIconBtn('external', 'Open in Outlook', () => vscode.postMessage({ type: 'reveal', ref })));
+    }
+    bar.append(makePaneIconBtn('close', 'Close', opts.onClose));
+
+    // Second header row: status left, equal Actor buttons right
+    const actionsRow = el('div', 'jv-actions');
+    const statusText = opts.error
+        ? 'Not saved'
+        : opts.saving
+            ? 'Saving…'
+            : opts.isDraft
+                ? 'Draft — saved as soon as it has a title'
+                : '✓ Saved';
+    actionsRow.append(el('span', opts.error ? 'jv-status jv-unsaved' : 'jv-status', statusText));
+    actionsRow.append(el('span', 'jv-grow'));
+
+    const who = opts.scope;
+    const askBtn = el('button', 'cal-btn jv-actor') as HTMLButtonElement;
+    askBtn.type = 'button';
+    askBtn.append(jarvisSvg(), el('span', '', who ? `Ask @${who}` : 'Ask Actor'));
+    askBtn.disabled = !who || opts.isDraft || !opts.ref;
+    if (opts.ref) {
+        const ref = opts.ref;
+        askBtn.addEventListener('click', () => vscode.postMessage({ type: 'ask', ref }));
+    }
+    const chatBtn = el('button', 'cal-btn') as HTMLButtonElement;
+    chatBtn.type = 'button';
+    chatBtn.textContent = 'Open chat';
+    chatBtn.disabled = !who || opts.isDraft || !opts.ref;
+    if (opts.ref) {
+        const ref = opts.ref;
+        chatBtn.addEventListener('click', () => vscode.postMessage({ type: 'openActor', ref }));
+    }
+    actionsRow.append(askBtn, chatBtn);
+    bar.append(actionsRow);
+    detailPane.append(bar);
+
+    if (opts.error) {
+        detailPane.append(el('div', 'cal-banner cal-banner-error', opts.error));
+    }
+
+    const scroll = el('div', 'jv-scroll');
+    const body = el('div', 'cal-detail-body-wrap');
+
+    // --- Time block: START & END rows with date + time + clock picker + timezone globe ---
+    const makeWhenRow = (label: string, dayVal: string, timeVal: string, onDay: (v: string) => void, onTime: (v: string) => void): HTMLElement => {
+        const row = el('div', 'jv-when');
+        const dateIn = makePaneInput('date', label === 'Start' ? 'day' : 'endDay', dayVal, ro, onDay);
+        row.append(dateIn);
+        if (!opts.allDay) {
+            const timeWrap = el('div', 'jv-time');
+            const timeIn = makePaneInput('time', label === 'Start' ? 'fromTime' : 'toTime', timeVal, ro, onTime);
+            const clockBtn = el('button', 'cal-btn cal-btn-icon') as HTMLButtonElement;
+            clockBtn.type = 'button';
+            clockBtn.title = 'Pick time';
+            clockBtn.disabled = ro;
+            clockBtn.append(paneIconSvg('clock'));
+            clockBtn.addEventListener('click', ev => {
+                ev.stopPropagation();
+                openClockPicker(clockBtn, timeVal, onTime);
+            });
+            timeWrap.append(timeIn, clockBtn);
+            row.append(timeWrap);
+        }
+        const globe = el('span', 'jv-globe');
+        globe.title = `Time zone: ${localZone}`;
+        globe.append(paneIconSvg('globe'));
+        row.append(globe);
+        return makePaneField(label, row);
+    };
+
+    body.append(makeWhenRow('Start', opts.day, opts.fromTime, val => opts.onChange({ day: val }), val => opts.onChange({ fromTime: val })));
+    body.append(makeWhenRow('End', opts.endDay, opts.toTime, val => opts.onChange({ endDay: val }), val => opts.onChange({ toTime: val })));
+
+    // Timing row: All day + bell reminder + Show As
+    const timing = el('div', 'jv-timing');
+    timing.append(makePaneCheck('All day', opts.allDay, ro, val => opts.onChange({ allDay: val })));
+    const remWrap = el('span', 'jv-rem-wrap');
+    remWrap.append(paneIconSvg('bell'));
+    const remSelect = makePaneSelect(
+        opts.reminderMinutes,
+        [['', 'No reminder'], ['0', 'At start'], ['5', '5 min before'], ['15', '15 min before'], ['60', '1 hour before'], ['1440', '1 day before']],
+        ro,
+        val => opts.onChange({ reminderMinutes: val }),
+    );
+    remWrap.append(remSelect);
+    timing.append(remWrap);
+    const showSelect = makePaneSelect(
+        opts.busyStatus,
+        [
+            ['free', 'Free'],
+            ['tentative', 'Tentative'],
+            ['busy', 'Busy'],
+            ['outOfOffice', 'Out of Office'],
+            ['workingElsewhere', 'Working Elsewhere'],
+        ],
+        ro,
+        val => opts.onChange({ busyStatus: val as LayoutEvent['busyStatus'] }),
+    );
+    timing.append(showSelect);
+    body.append(timing);
+
+    body.append(el('hr', 'jv-sep'));
+
+    // --- Actor-Tag & Categories multi-select dropdown ---
+    const actorNames = [...new Set([
+        ...knownActors,
+        ...(opts.scope ? [opts.scope] : []),
+    ])].sort((a, b) => a.localeCompare(b));
+    const actorSelect = makePaneSelect(
+        opts.scope,
+        [['', 'None'], ...actorNames.map(a => [a, `@${a}`] as const)],
+        false,
+        val => {
+            if (opts.hasParts && opts.onMetadataChange) {
+                opts.onMetadataChange(val || null, opts.categories);
+            } else {
+                opts.onChange({ scope: val });
+            }
+        },
+    );
+
+    const catTrigger = el('button', 'jv-input jv-multi') as HTMLButtonElement;
+    catTrigger.type = 'button';
+    const catChips = el('span', 'jv-chips');
+    if (opts.categories.length === 0) {
+        catChips.append(el('span', 'cal-detail-hint', 'None'));
+    } else {
+        for (const catName of opts.categories) {
+            const tag = el('span', 'jv-tag', catName);
+            const colorIdx = categoryColorMap.get(categoryKey(catName));
+            const colors = colorIdx !== undefined ? categoryColor(colorIdx) : NEUTRAL_COLOR;
+            tag.style.setProperty('--cat', colors.bg);
+            tag.style.setProperty('--cat-text', colors.text);
+            catChips.append(tag);
+        }
+    }
+    catTrigger.append(catChips, el('span', 'cal-caret', '▾'));
+    catTrigger.addEventListener('click', ev => {
+        ev.stopPropagation();
+        openCategoryMultiPopover(catTrigger, opts.categories, next => {
+            if (opts.hasParts && opts.onMetadataChange) {
+                opts.onMetadataChange(opts.scope || null, next);
+            } else {
+                opts.onChange({ categories: next });
+            }
+        });
+    });
+
+    body.append(makeTwoCol(makePaneField('Actor-Tag', actorSelect), makePaneField('Categories', catTrigger)));
+
+    // --- Organizer / Attendees (only when meeting has participants) ---
+    if (opts.ev && opts.hasParts) {
+        const peopleParts: string[] = [];
+        if (opts.ev.organizer) {
+            peopleParts.push(opts.ev.organizer.address ? `${opts.ev.organizer.name} <${opts.ev.organizer.address}>` : opts.ev.organizer.name);
+        }
+        if (selectedDetail && selectedDetail.attendees.length > 0) {
+            peopleParts.push(...selectedDetail.attendees.map(a => a.name || a.address));
+        } else if (opts.ev.attendees && opts.ev.attendees.length > 0) {
+            peopleParts.push(...opts.ev.attendees);
+        }
+        body.append(makePaneField('Organizer / Attendees', el('div', 'cal-field-value', peopleParts.join(', ') || '—')));
+    }
+
+    // --- Location / Online Link ---
+    body.append(makePaneField('Location / Online Link', makePaneInput('text', 'location', opts.location, ro, val => opts.onChange({ location: val }), 'Room or online link')));
+
+    // --- Notes ---
+    const notesControls: HTMLElement[] = [];
+    if (!opts.isDraft && detailLoading) {
+        notesControls.push(el('div', 'cal-field-value cal-field-notes cal-detail-muted', 'Loading details…'));
+    } else if (!opts.isDraft && detailError) {
+        notesControls.push(el('div', 'cal-banner cal-banner-error', detailError));
+    } else {
+        const notesDisabled = ro || opts.bodyTruncated || !opts.bodyLoaded;
+        const notesArea = makePaneInput('area', 'body', opts.body, notesDisabled, val => opts.onChange({ body: val }));
+        notesArea.setAttribute('rows', '6');
+        notesControls.push(notesArea);
+        if (opts.bodyTruncated) {
+            notesControls.push(el('div', 'cal-detail-hint', 'Notes are truncated (read-only here). Use Edit in Outlook to change notes.'));
+            if (opts.ref) {
+                const ref = opts.ref;
+                const editOutBtn = el('button', 'cal-btn cal-btn-xs', 'Edit in Outlook');
+                editOutBtn.setAttribute('type', 'button');
+                editOutBtn.addEventListener('click', () => vscode.postMessage({ type: 'reveal', ref }));
+                notesControls.push(editOutBtn);
+            }
+        }
+    }
+    body.append(makePaneField('Notes', ...notesControls));
+
+    body.append(el('hr', 'jv-sep'));
+
+    // --- Bottom row: Calendar selector + Private checkbox ---
+    const bottomRow = el('div', 'jv-timing');
+    const calOptions: [string, string][] = knownCalendars.length > 0
+        ? knownCalendars.map(c => [c.key, c.isDefault ? 'Calendar (default)' : c.calendar])
+        : [[opts.calendarKey, 'Calendar (default)']];
+    bottomRow.append(makePaneSelect(opts.calendarKey, calOptions, !opts.isDraft, val => opts.onChange({ calendarKey: val })));
+    bottomRow.append(makePaneCheck('Private', opts.sensitivity === 'private', ro, on => {
+        opts.onChange({ sensitivity: on ? 'private' : 'normal' });
+    }));
+    body.append(bottomRow);
+
+    scroll.append(body);
+    detailPane.append(scroll);
+}
+
 function renderDetail(): void {
     clear(detailPane);
+    if (draft) {
+        const d = draft;
+        renderUnifiedPane({
+            isDraft: d.mode === 'create',
+            hasParts: false,
+            title: d.subject,
+            calendarKey: d.calendarKey,
+            day: d.day,
+            endDay: d.endDay,
+            fromTime: d.fromTime,
+            toTime: d.toTime,
+            allDay: d.allDay,
+            location: d.location,
+            body: d.body,
+            bodyLoaded: d.bodyLoaded,
+            bodyTruncated: d.bodyTruncated,
+            scope: d.scope,
+            categories: d.categories,
+            busyStatus: d.busyStatus,
+            sensitivity: d.sensitivity,
+            reminderMinutes: d.reminderMinutes,
+            error: d.error,
+            saving: d.saving,
+            ref: d.ref,
+            expectedModified: d.expectedModified,
+            onChange: patch => commitDraft(patch),
+            onClose: cancelDraft,
+        });
+        return;
+    }
     if (!selectedEvent) {
         detailPane.classList.add('cal-hidden');
         return;
     }
-    detailPane.classList.remove('cal-hidden');
     const ev = selectedEvent;
+    const hasParts = hasEventParticipants(ev);
+    const day = ev.start.slice(0, 10);
+    const endDay = ev.end.slice(0, 10) < day ? day : ev.end.slice(0, 10);
+    const fromTime = ev.allDay ? '09:00' : (ev.start.slice(11, 16) || '09:00');
+    const toTime = ev.allDay ? '10:00' : (ev.end.slice(11, 16) || '10:00');
+    const cats = categoriesOf(ev).filter(c => !isScopeCategory(c));
+    const expectedModified = selectedDetail?.lastModified ?? ev.lastModified;
 
-    const head = el('div', 'cal-detail-head');
-    head.append(el('h3', 'cal-detail-title', 'Event Details'));
-    const closeBtn = el('button', 'cal-btn cal-btn-icon', '✕');
-    closeBtn.setAttribute('type', 'button');
-    closeBtn.setAttribute('aria-label', 'Close details');
-    closeBtn.addEventListener('click', closeDetail);
-    head.append(closeBtn);
-    detailPane.append(head);
-
-    const body = el('div', 'cal-detail-body-wrap');
-    body.append(fieldBox('Title', ev.subject || '(No subject)'));
-
-    const allDayRow = el('label', 'cal-allday-check-row');
-    const allDayCb = el('input');
-    allDayCb.setAttribute('type', 'checkbox');
-    allDayCb.checked = ev.allDay;
-    allDayCb.disabled = true;
-    allDayRow.append(allDayCb, el('span', '', 'All day'));
-
-    if (ev.allDay) {
-        const s = ev.start.slice(0, 10);
-        const e = ev.end.slice(0, 10);
-        const tzText = `${localZone} (${zoneOffset(localZone, s)})`;
-        const dateLabel = e > s ? `${s} – ${e}` : s;
-        const whenWrap = el('div', 'cal-field');
-        whenWrap.append(
-            el('div', 'cal-field-label', 'Date & Time Zone'),
-            el('div', 'cal-field-value', `${dateLabel} · ${tzText}`),
-            allDayRow,
-        );
-        body.append(whenWrap);
-    } else {
-        const day = ev.start.slice(0, 10);
-        const startTz = formatOffsetFromIso(ev.start, day);
-        const endTz = formatOffsetFromIso(ev.end, ev.end.slice(0, 10));
-        const timeRow = el('div', 'cal-field-row');
-        timeRow.append(
-            fieldBox('Start', `${day} ${formatTime(ev.start)} (${startTz})`),
-            fieldBox('End', `${ev.end.slice(0, 10)} ${formatTime(ev.end)} (${endTz})`),
-        );
-        body.append(timeRow, allDayRow);
-    }
-
-    const cats = categoriesOf(ev);
-    const catWrap = el('div', 'cal-field');
-    catWrap.append(el('div', 'cal-field-label', 'Category (Color)'));
-    const catVal = el('div', 'cal-field-value cal-field-cat');
-    if (cats.length > 0) {
-        const sw = el('span', 'cal-swatch');
-        sw.style.backgroundColor = categoryColor(categoryColorMap.get(categoryKey(cats[0])) ?? 0).bg;
-        catVal.append(sw, el('span', '', cats.join(', ')));
-    } else {
-        const sw = el('span', 'cal-swatch');
-        sw.style.backgroundColor = NEUTRAL_COLOR.bg;
-        catVal.append(sw, el('span', '', 'Uncategorized'));
-    }
-    catWrap.append(catVal);
-    const metaRow = el('div', 'cal-field-row');
-    metaRow.append(catWrap, fieldBox('Actor-Tag', ev.scope ? `@${ev.scope}` : 'None'));
-    body.append(metaRow);
-
-    body.append(fieldBox('Show As', busyLabel(ev.busyStatus, ev.responseStatus)));
-    body.append(fieldBox('Location / Online Link', ev.location || '—'));
-
-    const peopleParts: string[] = [];
-    if (ev.organizer) {
-        peopleParts.push(ev.organizer.address ? `${ev.organizer.name} <${ev.organizer.address}>` : ev.organizer.name);
-    }
-    if (selectedDetail && selectedDetail.attendees.length > 0) {
-        for (const att of selectedDetail.attendees) {
-            peopleParts.push(att.name || att.address);
-        }
-    } else if (ev.attendees && ev.attendees.length > 0) {
-        peopleParts.push(...ev.attendees);
-    }
-    body.append(fieldBox('Organizer / Attendees', peopleParts.join(', ') || '—'));
-
-    const notesWrap = el('div', 'cal-field');
-    notesWrap.append(el('div', 'cal-field-label', 'Notes'));
-    if (detailLoading) {
-        notesWrap.append(el('div', 'cal-field-value cal-field-notes cal-detail-muted', 'Loading details…'));
-    } else if (detailError) {
-        notesWrap.append(el('div', 'cal-banner cal-banner-error', detailError));
-    } else {
-        const notesText = selectedDetail?.body ? selectedDetail.body : '—';
-        notesWrap.append(el('pre', 'cal-field-value cal-field-notes', notesText));
-        if (selectedDetail?.bodyTruncated) {
-            notesWrap.append(el('div', 'cal-detail-muted', 'Notes truncated.'));
-        }
-    }
-    body.append(notesWrap);
-
-    // Jarvis Actor Actions (exact prototype stacked links)
-    const actionsWrap = el('div', 'cal-field');
-    actionsWrap.append(el('div', 'cal-field-label', 'Jarvis Actor Actions'));
-    const askLink = el('button', 'cal-actor-link');
-    askLink.setAttribute('type', 'button');
-    askLink.append(jarvisSvg(), el('span', '', ev.scope ? `Ask @${ev.scope} — Prepare meeting` : 'Ask Actor — No Actor assigned'));
-    if (!ev.scope) { askLink.setAttribute('disabled', 'disabled'); }
-    askLink.addEventListener('click', () => vscode.postMessage({ type: 'ask', ref: ev.ref }));
-
-    const chatLink = el('button', 'cal-actor-link');
-    chatLink.setAttribute('type', 'button');
-    chatLink.append(el('span', '', ev.scope ? `Open @${ev.scope} chat` : 'Open Actor chat — No Actor assigned'));
-    if (!ev.scope) { chatLink.setAttribute('disabled', 'disabled'); }
-    chatLink.addEventListener('click', () => vscode.postMessage({ type: 'openActor', ref: ev.ref }));
-    actionsWrap.append(askLink, chatLink);
-    body.append(actionsWrap);
-
-    detailPane.append(body);
-
-    const footer = el('div', 'cal-detail-footer');
-    const closeFoot = el('button', 'cal-btn', 'Close');
-    closeFoot.setAttribute('type', 'button');
-    closeFoot.addEventListener('click', closeDetail);
-    const revealBtn = el('button', 'cal-btn cal-btn-primary', 'Open in Outlook');
-    revealBtn.setAttribute('type', 'button');
-    revealBtn.addEventListener('click', () => vscode.postMessage({ type: 'reveal', ref: ev.ref }));
-    footer.append(closeFoot, revealBtn);
-    detailPane.append(footer);
+    renderUnifiedPane({
+        isDraft: false,
+        hasParts,
+        title: ev.subject,
+        calendarKey: `${ev.ref.provider}:${ev.ref.account}:${ev.calendar}`,
+        day,
+        endDay,
+        fromTime,
+        toTime,
+        allDay: ev.allDay,
+        location: ev.location,
+        body: selectedDetail?.body ?? '',
+        bodyLoaded: selectedDetail !== undefined,
+        bodyTruncated: selectedDetail?.bodyTruncated === true,
+        scope: ev.scope ?? '',
+        categories: cats,
+        busyStatus: ev.busyStatus,
+        sensitivity: ev.sensitivity,
+        reminderMinutes: ev.reminderMinutes != null ? String(ev.reminderMinutes) : '',
+        ref: ev.ref,
+        expectedModified,
+        ev,
+        onChange: patch => {
+            openEditDraft(ev, selectedDetail);
+            commitDraft(patch);
+        },
+        onMetadataChange: (scope, categories) => {
+            vscode.postMessage({
+                type: 'setEventMetadata',
+                requestId: ++writeRequestId,
+                ref: ev.ref,
+                scope,
+                categories,
+                ...(expectedModified ? { expectedModified } : {}),
+            });
+        },
+        onClose: closeDetail,
+    });
 }
 
 function renderAll(): void {
@@ -1449,17 +2242,54 @@ window.addEventListener('message', event => {
         if (msg.requestId !== detailRequestId) { return; }
         detailLoading = false;
         if ('error' in msg) {
+            pendingEditAfterDetail = undefined;
             detailError = `${msg.error.message} (${msg.error.code})`;
             selectedDetail = undefined;
         } else {
             selectedDetail = msg.event;
             detailError = undefined;
+            if (pendingEditAfterDetail === refKey(msg.event.ref)) {
+                pendingEditAfterDetail = undefined;
+                const summary = selectedEvent ?? {
+                    ...msg.event,
+                    attendees: msg.event.attendees.map(a => a.name || a.address).filter(Boolean).slice(0, 10),
+                };
+                openEditDraft(summary, msg.event);
+                return;
+            }
         }
         renderDetail();
         return;
     }
     if (msg.type === 'actionResult') {
         showToast(msg.message, !msg.ok);
+        return;
+    }
+    if (msg.type === 'writeResult') {
+        if (!msg.ok) {
+            const message = msg.error ? `${msg.error.message} (${msg.error.code})` : 'Save failed.';
+            if (draft) {
+                draft.saving = false;
+                draft.error = message;
+                renderDetail();
+            }
+            showToast(message, true);
+            return;
+        }
+        draft = undefined;
+        if (msg.action === 'delete') {
+            selectedEvent = undefined;
+            selectedDetail = undefined;
+            showToast('Appointment deleted.', false);
+        } else if (msg.event) {
+            selectedEvent = {
+                ...msg.event,
+                attendees: msg.event.attendees.map(a => a.name || a.address).filter(Boolean).slice(0, 10),
+            };
+            selectedDetail = msg.event;
+            showToast(msg.action === 'create' ? 'Appointment created.' : 'Appointment saved.', false);
+        }
+        renderDetail();
         return;
     }
     if (msg.type === 'visible') {
