@@ -4,7 +4,7 @@ Role cards of the eight persistent Jarvis roles, adopted from Syspilot `v0.13.0`
 
 ## Roster
 
-The eight cards serve nine instances: root `Project Manager`, `Research`, and `Admin`, plus `Architect`, `Admin`, `Developer`, `Technical Writer`, `Tester`, and `Quality` in each crew worktree (`@Crew1`, `@Crew2`).
+The eight cards serve twenty-one instances: root `Project Manager`, `Research`, and `Admin`, plus `Architect`, `Admin`, `Developer`, `Technical Writer`, `Tester`, and `Quality` in each of the three crew worktrees (`@Crew1`, `@Crew2`, `@Crew3`).
 
 | Actor | Domain |
 |---|---|

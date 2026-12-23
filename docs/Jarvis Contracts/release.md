@@ -29,7 +29,8 @@ It governs publication of a prepared integration state.
   `main`; both are watched to completion. A verification failure of the draft
   GitHub Release leaves it unpublished, blocks Marketplace publication, and is a
   finding. A failed `deploy` job of `docs.yml` is re-run alone; a failed `build`
-  job is a finding.
+  job is a finding. After a partial Marketplace publish failure, re-run the
+  failed `release.yml` job on the same tag; never move, delete, or re-push the tag.
 - **Execution:** immediately after Release start, `Admin@<crew>` prepares and
   executes two-branch publication in the crew; root Admin handles only a single
   shared branch, with a dirty checkout as a blocker rather than stashing.
