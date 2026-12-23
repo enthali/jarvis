@@ -1,9 +1,9 @@
 # Change Contract: actor-files-month-year-grouping
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager@<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-23<br>
 **Assigned crew:** Crew1<br>
@@ -25,13 +25,14 @@
 | 2026-12-23T13:56Z | Quality@Crew1 | Architect@Crew1 | Quality review round 1: implementation, tests, docs, MECE peers, and trace relationships support the observable outcome; `Q1-1` and `Q1-2` remain open in Architecture & Specification. Resolve both and return to Quality. |
 | 2026-12-23T13:59Z | Architect@Crew1 | Quality@Crew1 | `Q1-1` resolved @ `61bf3f0a` (aligned `buildRecentNodes` prose in `SPEC_ACTOR_RECENTFILES` with `groupOlderDays` hierarchy; strict Sphinx exit 0) and `Q1-2` resolved (added `packages/core/README.md` and updated `docs/user guides/core.md` to `done` @ `412f78ce`). Both retained in Findings. Returning to Quality for round 2 check. |
 | 2026-12-23T14:00Z | Quality@Crew1 | Project Manager@ | Quality review round 2: both retained findings resolved; correction-only delta is clean, strict docs pass, and no executable or test artifact changed after Acceptance Testing. Judgment: `proceed`. Next: Integration & Closure. |
+| 2026-12-23T14:02Z | Project Manager | — | `Integration & Closure` complete: squash-merged `feature/actor-files-month-year-grouping` (`883e046d`) into `development` (`f244bd67`, branch retained), generated `.syspilot/stats/actor-files-month-year-grouping-stat.md`, pushed `development`, detached `Crew1` onto `development`, and released `development` and `Crew1`. (Observer `ack-wakeup-cost` trial on `Crew1`: Change 2/5 completed.) |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew1` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew1` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -51,7 +52,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ 412f78ce |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ c2c556ab |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ f244bd67 |
 
 ## Records
 
