@@ -70,6 +70,15 @@ describe('SPEC_PIM_DEFAULTACTOR', () => {
             seedDir,
             log,
         })).toEqual({ status: 'disabled' });
+        expect(ensureDefaultActor({
+            getDefaultActorSetting: () => '',
+            getActorsFolderSetting: () => '.jarvis/actors',
+            resolveWorkspaceRoot: () => ws,
+            listActors: () => [],
+            seedDir,
+            log,
+        })).toEqual({ status: 'disabled' });
+        expect(fs.existsSync(path.join(ws, '.jarvis', 'actors'))).toBe(false);
 
         for (const bad of ['a/b', '@Jarvis', 'skills', 'CON', '..', 'a:b']) {
             expect(validateDefaultActorName(bad), bad).toBeDefined();
@@ -123,6 +132,19 @@ describe('SPEC_PIM_DEFAULTACTOR', () => {
         ]) {
             expect(fs.readFileSync(path.join(root, rel), 'utf8'), rel).not.toMatch(/outlook/i);
         }
+    });
+
+    it('defaults jarvis.pim.defaultActor to empty string with Jarvis and Inbox examples (K174)', () => {
+        const pkg = JSON.parse(fs.readFileSync(path.join(root, 'packages/pim/package.json'), 'utf8')) as {
+            contributes: { configuration: { properties: Record<string, { default?: string; description?: string }> }[] };
+        };
+        const prop = pkg.contributes.configuration[0].properties['jarvis.pim.defaultActor'];
+        expect(prop.default).toBe('');
+        expect(prop.description).toContain('Jarvis');
+        expect(prop.description).toContain('Inbox');
+        const ext = fs.readFileSync(path.join(root, 'packages/pim/src/extension.ts'), 'utf8');
+        expect(ext).toContain(".get<string>(DEFAULT_ACTOR_SETTING, '')");
+        expect(ext).not.toContain('DEFAULT_ACTOR_NAME');
     });
 });
 

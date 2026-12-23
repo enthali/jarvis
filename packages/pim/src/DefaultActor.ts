@@ -6,7 +6,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 export const DEFAULT_ACTOR_SETTING = 'jarvis.pim.defaultActor';
-export const DEFAULT_ACTOR_NAME = 'Jarvis';
 export const DEFAULT_ACTORS_FOLDER = '.jarvis/actors';
 export const DEFAULT_ACTOR_SUMMARY = 'Default PIM mail triage and catch-all Actor.';
 

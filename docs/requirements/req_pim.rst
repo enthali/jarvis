@@ -1399,16 +1399,17 @@ PIM Requirements
    :links: REQ_PIM_API; REQ_ACTOR_CREATE; REQ_PIM_SYNCFINDINGS
 
    **Description:**
-   ``enthali.jarvis-pim`` SHALL provide a default Actor for mail triage. It
-   SHALL create the Actor once, when it is missing, and never change an existing
-   one.
+   ``enthali.jarvis-pim`` SHALL provide an opt-in default Actor for mail triage.
+   When configured to a non-empty name, it SHALL create the Actor once if
+   missing and never change an existing one.
 
    **Acceptance Criteria:**
 
    * AC-1: ``enthali.jarvis-pim`` SHALL contribute the string setting
-     ``jarvis.pim.defaultActor`` with default ``"Jarvis"`` that names the default
-     Actor. An empty value SHALL switch the provisioning and the findings
-     delivery off.
+     ``jarvis.pim.defaultActor`` with default ``""`` (empty, opt-in) and a
+     description suggesting ``"Jarvis"`` and ``"Inbox"`` as examples. When unset
+     or empty, provisioning and findings delivery SHALL be switched off and no
+     Actor folder SHALL be created (K174).
    * AC-2: After the first Actor scan and after each change of the setting, PIM
      SHALL create the Actor in the Actors folder (``jarvis.actors.folder``) when
      no Actor of that name exists in it or in any scanned location, and SHALL

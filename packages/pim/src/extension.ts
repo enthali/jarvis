@@ -29,7 +29,7 @@ import {
 import {
     readVisibleTaskListsConfig, registerTaskView, writeVisibleTaskListsConfig,
 } from './TaskViewProvider';
-import { DEFAULT_ACTOR_NAME, DEFAULT_ACTOR_SETTING, DEFAULT_ACTORS_FOLDER, ensureDefaultActor } from './DefaultActor';
+import { DEFAULT_ACTOR_SETTING, DEFAULT_ACTORS_FOLDER, ensureDefaultActor } from './DefaultActor';
 import { deliverSyncFindings } from './SyncFindings';
 import type { JarvisPimApi } from './api';
 
@@ -403,7 +403,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
     }).catch(err => log.warn(`[PIM] Asset provisioning failed: ${err instanceof Error ? err.message : err}`));
 
     // --- Default Actor provisioning (SPEC_PIM_DEFAULTACTOR) ---
-    const getDefaultActorSetting = (): string => vscode.workspace.getConfiguration().get<string>(DEFAULT_ACTOR_SETTING, DEFAULT_ACTOR_NAME);
+    const getDefaultActorSetting = (): string => vscode.workspace.getConfiguration().get<string>(DEFAULT_ACTOR_SETTING, '');
     const getActorsFolderSetting = (): string => vscode.workspace.getConfiguration().get<string>('jarvis.actors.folder', DEFAULT_ACTORS_FOLDER);
     const runDefaultActorCheck = (): void => {
         try {

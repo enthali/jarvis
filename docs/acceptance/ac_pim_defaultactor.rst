@@ -21,24 +21,27 @@ categories ``* Test1`` and ``* Test2``, B2 with the category
 
    **Given** the setup above
 
-   1. **When** the Extension Development Host has started and the ACTORS view has
+   1. **When** the Extension Development Host starts with
+      ``jarvis.pim.defaultActor`` unset (default ``""``) and the ACTORS view has
       loaded
+      **Then** no default Actor folder is created.
+   2. **When** I set ``jarvis.pim.defaultActor`` to ``Jarvis``
       **Then** an Actor ``Jarvis`` exists with ``actor.yaml``, a ``context.md`` that
       begins with "# Jarvis" and a ``memory/routing-rules.md`` with the headings
       ``General``, ``Special Rules`` and ``Misrouted Mail``; no chat opened for it.
-   2. **When** I reload the window and compare the files of ``Jarvis`` before and
+   3. **When** I reload the window and compare the files of ``Jarvis`` before and
       after
       **Then** nothing changed.
-   3. **When** I wait up to 12 minutes, open a chat with ``Jarvis`` and ask it to
+   4. **When** I wait up to 12 minutes, open a chat with ``Jarvis`` and ask it to
       show the messages it received
       **Then** it received one message that lists B1 as a conflict of ``Test1`` and
       ``Test2`` and B2 as an orphan of ``Zed``, states that the list is data, and
       shows no subject, sender or body; neither B1, B2 nor B3 was moved, relabelled
       or deleted.
-   4. **When** I wait another 12 minutes with no change
+   5. **When** I wait another 12 minutes with no change
       **Then** the Actor received no further message.
-   5. **When** I set ``jarvis.pim.defaultActor`` to ``Helper``
+   6. **When** I set ``jarvis.pim.defaultActor`` to ``Helper``
       **Then** an Actor ``Helper`` is created the same way and ``Jarvis`` is left as it
       was.
-   6. **When** I set ``jarvis.pim.defaultActor`` to ``a/b``
+   7. **When** I set ``jarvis.pim.defaultActor`` to ``a/b``
       **Then** no folder is created and the log of PIM shows one warning.
