@@ -1,9 +1,9 @@
 # Change Contract: release-yml-idempotent-marketplace-publish
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-23<br>
 **Assigned crew:** Crew2<br>
@@ -31,13 +31,14 @@
 | 2026-12-23T13:05Z | Developer@Crew2 | Tester@Crew2 | Implementation `done @ 4abab090` (round 2 F4): `compareDraft`/`verifyDraft` now require each expected VSIX asset to have `state === 'uploaded'` and finite `size > 0`, reporting `assets: incomplete <name> (<reason>)`; updated fixtures and added `starter`/size-zero cases in both `release-notes-publication-system.test.ts` and `marketplace-publish.test.ts`. Next: Acceptance Testing (round 2 verification). |
 | 2026-12-23T12:00Z | Tester@Crew2 | Quality@Crew2 | Round 2 F4 verified (`4abab090`): `Acceptance Testing` `done @ 4abab090`. Confirmed `compareDraft` rejects `starter`/size-0 and `uploaded`/size-0 assets with named diagnostics, and offline rehearsal blocks all Marketplace steps without touching `create_release`. Full gate passed: lint (0 warnings), build (exit 0), Vitest 132/132 files, 2191 passed, 3 skipped. Live OIDC publish/rerun + CI `@vscode/vsce` 4.1.1 CLI remain deferred to `v0.46.0-pre`. Next: Quality Round 3 review. |
 | 2026-12-23T12:02Z | Quality@Crew2 | Project Manager | Round 3: proceed to Integration & Closure. All findings resolved within the approved scope; carry the deferred live OIDC rerun and CI CLI checks into `v0.46.0-pre` validation. |
+| 2026-12-23T12:05Z | Project Manager | — | `Integration & Closure` complete: squash-merged `feature/release-yml-idempotent-marketplace-publish` (`2424035f`) into `development` (`2cd6aa5c`, branch retained), generated `.syspilot/stats/release-yml-idempotent-marketplace-publish-stat.md`, pushed `development`, detached `Crew2` onto `development`, and released `development` and `Crew2`. Live OIDC publish/rerun + CI `@vscode/vsce` 4.1.1 CLI execution deferred to `v0.46.0-pre` (no `v0.45.2-pre`). |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew2` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew2` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -57,7 +58,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | n/a (CI-only Marketplace publish workflow and helper script; no user-facing surface or DOC_* Need affected) |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 0a521a92 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 2cd6aa5c |
 
 ## Records
 
