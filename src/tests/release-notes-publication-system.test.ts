@@ -375,25 +375,22 @@ describe('REQ_REL_RELEASEACTION AC-6/AC-7, SPEC_REL_RELEASEACTION AC-3/AC-5: rel
 describe('REQ_REL_RELEASEACTION AC-8, SPEC_REL_RELEASEACTION AC-6: the Release Contract template', () => {
     const template = read('docs/Jarvis Contracts/release.md');
 
-    it('has a User-owned gate for the exact public title and body, before the tag push and before publishing', () => {
-        const row = template.split('\n').find(l => l.startsWith('| Public content approval'))!;
+    it('has a User-checked Release notes goal that approves the exact public title and body before the tag push', () => {
+        const row = template.split('\n').find(l => l.startsWith('| **Release notes** |'))!;
         expect(row).toBeDefined();
-        expect(row).toMatch(/\| User \|/);
-        expect(row).toContain('entire extracted `docs/releasenotes.md` body from `P`');
-        expect(row).toContain('presented directly to the User by `Quality@CrewN`');
-        expect(row).toContain('before the tag is pushed');
-        expect(row).toContain('set by the User only');
-        expect(template).toMatch(/Publish only when Release Verification is `proceed`, Open Findings is `None` and Public content approval is `approved`/);
+        expect(row).toMatch(/\| User \| open \|$/);
+        const text = template.replace(/\s+/g, ' ');
+        expect(text).toContain('the User-checked `Release notes` Goal is the single combined notes review and publication authorization');
+        expect(text).toContain('exact public GitHub Release title (the tag) and body (the entry extracted from `docs/releasenotes.md` at P) before the tag is pushed');
     });
 
     it('documents an extract command that really runs, for both channels', () => {
-        expect(template).toContain('exact output from `P` of `node scripts/release-notes-publication.mjs extract');
         const command = /`node (scripts\/release-notes-publication\.mjs extract [^`]+)`/.exec(template)![1];
         const dir = tmp();
         for (const [tag, wantPre] of [['v0.37.0', false], ['v0.35.1-pre', true]] as const) {
             const out = path.join(dir, `${tag}.md`);
-            const args = words(command.replace('--tag v{version}', `--tag ${tag}`).replace('{file}', out)).slice(1);
-            expect(command).toContain('--tag v{version}');
+            const args = words(command.replace('{tag form}', tag).replace('{file}', out)).slice(1);
+            expect(command).toContain('--tag {tag form}');
             const r = run(args);
             expect(r.code, r.err).toBe(0);
             expect(/\(Pre-Release\)/.test(fs.readFileSync(out, 'utf8').split('\n')[0])).toBe(wantPre);
@@ -401,7 +398,6 @@ describe('REQ_REL_RELEASEACTION AC-8, SPEC_REL_RELEASEACTION AC-6: the Release C
     });
 
     it('tells Admin@CrewN that a draft failure is a finding and that nothing is published then', () => {
-        expect(template).toContain('| Publication | Admin |');
-        expect(template).toMatch(/verification failure leaves an unpublished draft and no Marketplace publication, and is a finding/);
+        expect(template.replace(/\s+/g, ' ')).toContain('A verification failure of the draft GitHub Release leaves it unpublished, blocks Marketplace publication, and is a finding');
     });
 });

@@ -223,7 +223,7 @@ try {
         'jarvis.actor.autoProvision' = $true
         'jarvis.actors.openSessionOnCreate' = $true
         'jarvis.messages.enabled' = $true
-        'jarvis.kanban.autoProvision' = $true
+        'jarvis.kanban.enabled' = $true
         'jarvis.outlook.categories.enabled' = $true
         'jarvis.outlook.enabled' = $true
     }

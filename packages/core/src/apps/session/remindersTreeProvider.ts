@@ -3,6 +3,7 @@
 
 import * as vscode from 'vscode';
 import type { AhpAutomationsPort } from '../../engine/ahp/automations';
+import { formatFullTimestamp, nextTriggerPrefix } from './nextTriggerLabel';
 
 export interface Reminder {
     id: string;
@@ -51,9 +52,14 @@ export class RemindersTreeProvider implements vscode.TreeDataProvider<ReminderNo
         const r = element.reminder;
         const truncated = r.text.length > 60 ? r.text.slice(0, 57) + '...' : r.text;
         const item = new vscode.TreeItem(
-            `${truncated} \u2014 ${r.session}`,
+            `${nextTriggerPrefix(r.deliverAt)}${truncated} \u2014 ${r.session}`,
             vscode.TreeItemCollapsibleState.None
         );
+        item.tooltip = [
+            r.text,
+            `Actor: ${r.session}`,
+            `Delivery: ${formatFullTimestamp(r.deliverAt)}`,
+        ].join('\n');
         item.description = formatCountdown(r.deliverAt);
         item.iconPath = new vscode.ThemeIcon('bell');
         item.contextValue = 'jarvisReminder';

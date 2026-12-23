@@ -6,6 +6,8 @@ import {
     type CallOptions, type CategoryFacet, type PimProvider, type TaskFacet,
 } from './api';
 import type { MailFacet } from './MailFacet';
+import type { CalendarFacet } from './CalendarFacet';
+import { CalendarService } from './CalendarService';
 
 export interface ProviderLog { warn(message: string): void; debug?(message: string): void }
 
@@ -29,7 +31,7 @@ function toPimError(err: unknown, provider: PimProvider, log: ProviderLog | unde
 
 /** A facet operation of `capability` rejects with `unsupported` before the provider is called when unlisted. */
 function gate<A extends unknown[], R>(
-    provider: PimProvider, facet: 'mail' | 'tasks' | 'categories', capability: string, log: ProviderLog | undefined,
+    provider: PimProvider, facet: 'mail' | 'calendar' | 'tasks' | 'categories', capability: string, log: ProviderLog | undefined,
     operation: (...args: A) => Promise<R>,
 ): (...args: A) => Promise<R> {
     return async (...args: A): Promise<R> => {
@@ -55,7 +57,14 @@ function implemented<F extends (...args: never[]) => unknown>(provider: PimProvi
 export function guardProvider(provider: PimProvider, log?: ProviderLog): PimProvider {
     const mail = provider.mail;
     const tasks = provider.tasks;
+    const calendar = provider.calendar;
     const categories = provider.categories;
+    const guardedCalendar: CalendarFacet | undefined = calendar && {
+        listCalendars: gate(provider, 'calendar', 'calendars', log, (a, o) => calendar.listCalendars(a, o)),
+        listEvents: gate(provider, 'calendar', 'list', log, (q, o) => calendar.listEvents(q, o)),
+        getEvent: gate(provider, 'calendar', 'get', log, (r, o) => calendar.getEvent(r, o)),
+        revealEvent: gate(provider, 'calendar', 'reveal', log, (r, o) => calendar.revealEvent(r, o)),
+    };
     const guardedMail: MailFacet | undefined = mail && {
         listMessages: gate(provider, 'mail', 'list', log, (q, o) => mail.listMessages(q, o)),
         getMessage: gate(provider, 'mail', 'get', log, (r, o) => mail.getMessage(r, o)),
@@ -66,11 +75,15 @@ export function guardProvider(provider: PimProvider, log?: ProviderLog): PimProv
         assignScope: gate(provider, 'mail', 'assignScope', log, (r, s, o) => implemented(provider, mail.assignScope?.bind(mail))(r, s, o)),
         ensureScope: gate(provider, 'mail', 'ensureScope', log, (s, p, o) => implemented(provider, mail.ensureScope?.bind(mail))(s, p, o)),
         createReplyDraft: gate(provider, 'mail', 'createReplyDraft', log, (r, p, o) => implemented(provider, mail.createReplyDraft?.bind(mail))(r, p, o)),
-        reveal: gate(provider, 'mail', 'reveal', log, (r, o) => implemented(provider, mail.reveal?.bind(mail))(r, o)),
+        createForwardDraft: gate(provider, 'mail', 'createForwardDraft', log, (r, p, o) => implemented(provider, mail.createForwardDraft?.bind(mail))(r, p, o)),
+        reveal: gate(provider, 'mail', 'reveal', log, (r, p, o) => implemented(provider, mail.reveal?.bind(mail))(r, p, o)),
         saveAttachment: gate(provider, 'mail', 'saveAttachment', log, (r, p, o) => implemented(provider, mail.saveAttachment?.bind(mail))(r, p, o)),
+                searchMessages: gate(provider, 'mail', 'search', log, (q, o) => implemented(provider, mail.searchMessages?.bind(mail))(q, o)),
+                getThread: gate(provider, 'mail', 'thread', log, (q, o) => implemented(provider, mail.getThread?.bind(mail))(q, o)),
     };
     const guardedTasks: TaskFacet | undefined = tasks && {
-        getTasks: gate(provider, 'tasks', 'read', log, () => tasks.getTasks()),
+        ...(tasks.listTaskLists ? { listTaskLists: gate(provider, 'tasks', 'read', log, () => tasks.listTaskLists!()) } : {}),
+        getTasks: gate(provider, 'tasks', 'read', log, query => tasks.getTasks(query)),
         setTask: gate(provider, 'tasks', 'create', log, t => tasks.setTask(t)),
         modifyTask: gate(provider, 'tasks', 'update', log, (id, c) => tasks.modifyTask(id, c)),
         deleteTask: gate(provider, 'tasks', 'delete', log, id => tasks.deleteTask(id)),
@@ -93,6 +106,7 @@ export function guardProvider(provider: PimProvider, log?: ProviderLog): PimProv
             }
         },
         ...(guardedMail && { mail: guardedMail }),
+        ...(guardedCalendar && { calendar: guardedCalendar }),
         ...(guardedTasks && { tasks: guardedTasks }),
         ...(guardedCategories && { categories: guardedCategories }),
     };
@@ -101,6 +115,8 @@ export function guardProvider(provider: PimProvider, log?: ProviderLog): PimProv
 /** Registered providers by `id`; entries are the guarded wrappers. */
 export class PimProviderRegistry {
     private readonly _providers = new Map<string, PimProvider>();
+    /** Cache of calendar reads; emptied when a calendar provider registers or is disposed (SPEC_PIM_CALENDAR). */
+    readonly calendar = new CalendarService();
 
     constructor(private readonly _log?: ProviderLog) {}
 
@@ -111,12 +127,15 @@ export class PimProviderRegistry {
         }
         const guarded = guardProvider(provider, this._log);
         this._providers.set(provider.id, guarded);
+        if (guarded.calendar) { this.calendar.invalidate(); }
         return guarded;
     }
 
     remove(provider: PimProvider): boolean {
         if (this._providers.get(provider.id) !== provider) { return false; }
-        return this._providers.delete(provider.id);
+        const removed = this._providers.delete(provider.id);
+        if (provider.calendar) { this.calendar.invalidate(); }
+        return removed;
     }
 
     get(id: string): PimProvider | undefined {
@@ -129,5 +148,9 @@ export class PimProviderRegistry {
 
     mailProviders(): PimProvider[] {
         return this.all().filter(provider => provider.mail !== undefined);
+    }
+
+    calendarProviders(): PimProvider[] {
+        return this.all().filter(provider => provider.calendar !== undefined);
     }
 }

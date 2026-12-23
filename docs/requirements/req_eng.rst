@@ -5,7 +5,7 @@ Engine Requirements
    :id: REQ_ENG_CONTRACT
    :status: approved
    :priority: required
-   :links: US_MOD_INSTALL
+   :implements: US_MOD_INSTALL
 
    **Description:**
    The core SHALL expose a versioned ``JarvisCoreApi`` from its ``activate()``
@@ -30,7 +30,7 @@ Engine Requirements
    :id: REQ_ENG_TOOLNS
    :status: implemented
    :priority: required
-   :links: US_MOD_INSTALL
+   :implements: US_MOD_INSTALL
 
    **Description:**
    Tools registered through ``registerTool`` SHALL follow the naming convention
@@ -54,7 +54,8 @@ Engine Requirements
    :id: REQ_ENG_TOOLREF
    :status: approved
    :priority: required
-   :links: US_MOD_TOOLREF; REQ_ENG_TOOLNS
+   :implements: US_MOD_TOOLREF
+   :links: REQ_ENG_TOOLNS
 
    **Description:**
    Every entry of ``contributes.languageModelTools`` in a Jarvis package SHALL
@@ -92,7 +93,7 @@ Engine Requirements
    :id: REQ_ENG_TOOLREGISTRY
    :status: approved
    :priority: required
-   :links: US_MOD_INSTALL
+   :implements: US_MOD_INSTALL
 
    **Description:**
    The core SHALL expose a read-only surface on ``JarvisCoreApi`` that allows a
@@ -115,7 +116,8 @@ Engine Requirements
    :id: REQ_ENG_ACTORLIST
    :status: implemented
    :priority: required
-   :links: US_COM_FIND; REQ_ACTOR_SCHEMA; REQ_ACTOR_MAIL
+   :implements: US_COM_FIND
+   :links: REQ_ACTOR_SCHEMA; REQ_ACTOR_MAIL
 
    **Description:**
    The core SHALL expose a read-only ``JarvisCoreApi.listActors()`` method so
@@ -128,7 +130,7 @@ Engine Requirements
      shape ``{ name: string; summary: string; agent: string; folder: string;
      id: string }`` — the entry shape of the former ``jarvis_listActors``
      tool, which the Jarvis AHP client replaces by ``jarvis_listActors`` of
-     ``SPEC_COM_TOOLS`` (name and summary only). ``JarvisActor`` also carries
+     ``SPEC_COM_TOOLS`` (name and summary by default). ``JarvisActor`` also carries
      ``address`` (the canonical address, ``REQ_ACTOR_ADDRESS`` AC-2) and, for an
      Actor of a worktree, ``worktree`` (the worktree name).
    * AC-2: ``listActors()`` returns one ``JarvisActor`` per Actor discovered per
@@ -156,7 +158,8 @@ Engine Requirements
    :id: REQ_ENG_ACTORMARK
    :status: implemented
    :priority: required
-   :links: US_REC_CAPTURE; REQ_ACTOR_TREE; REQ_COM_STATE; REQ_ENG_ACTORINDICATOR; REQ_ENG_CONTRACT
+   :implements: US_REC_CAPTURE
+   :links: REQ_ACTOR_TREE; REQ_COM_STATE; REQ_ENG_ACTORINDICATOR; REQ_ENG_CONTRACT
 
    **Description:**
    The core SHALL expose a method on ``JarvisCoreApi`` with which an add-on marks one
@@ -191,7 +194,8 @@ Engine Requirements
    :id: REQ_ENG_ACTORINDICATOR
    :status: implemented
    :priority: required
-   :links: US_ACTOR_MAIL; REQ_ACTOR_TREE; REQ_COM_STATE; REQ_ENG_ACTORMARK; REQ_ENG_ACTORLIST; REQ_ENG_CONTRACT; REQ_ACTOR_MAIL
+   :implements: US_ACTOR_MAIL
+   :links: REQ_ACTOR_TREE; REQ_COM_STATE; REQ_ENG_ACTORMARK; REQ_ENG_ACTORLIST; REQ_ENG_CONTRACT; REQ_ACTOR_MAIL
 
    **Description:**
    The core SHALL expose a method on ``JarvisCoreApi`` with which an add-on shows a status
@@ -211,8 +215,8 @@ Engine Requirements
    * AC-2: While an indicator is set, the Actor is Idle (``REQ_COM_STATE``) and no mark is set,
      the node SHALL show the indicator icon in place of its normal icon. An activity state other
      than Idle and any mark take precedence over the indicator. Indicators on the same Actor are
-     kept as separate entries; the node SHALL show the most recently added indicator that is
-     still set, and its normal icon when none is set.
+     kept as separate entries; the node SHALL show the highest-``priority`` indicator that is
+     still set (breaking ties by most recently added), and its normal icon when none is set.
    * AC-3: Disposing the returned ``Disposable`` SHALL remove exactly that indicator and leave
      the others on the same Actor in place. Disposing it a second time SHALL change nothing.
    * AC-4: An indicator SHALL change nothing else on the node (label, context value, click
@@ -223,11 +227,71 @@ Engine Requirements
      add-on SHALL check that the member exists before calling it.
 
 
+.. req:: Actor Tree Child-Folder Extension API
+   :id: REQ_ENG_ACTORCHILDREN
+   :status: implemented
+   :priority: required
+   :implements: US_PIM_TASKS
+   :links: REQ_ACTOR_TREE; REQ_ENG_ACTORLIST; REQ_ENG_CONTRACT
+
+   **Description:**
+   The core SHALL expose an additive method ``registerActorChildren`` on
+   ``JarvisCoreApi`` (version stays ``2``) so an add-on can contribute a
+   collapsible subfolder (such as ``Tasks``) and its child items under each
+   Actor node in the ACTORS tree without adding add-on code to core.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``registerActorChildren(provider)`` SHALL accept a provider with
+     ``id``, ``label``, optional ``icon``, ``getChildren(actor)``, optional
+     ``onDidChange`` event, and optional item-to-``TreeItem`` rendering, and
+     SHALL return a ``vscode.Disposable`` that removes the provider and
+     refreshes the tree.
+   * AC-2: When an Actor node is expanded, the tree SHALL append one subfolder
+     node per registered provider that returns at least one child (or asks to
+     be shown when empty); disposing the registration removes the subfolder.
+   * AC-3: The core SHALL contain no PIM or task logic; with no registered
+     provider, the ACTORS tree is unchanged.
+   * AC-4: The member is additive: ``version`` stays ``2`` (``REQ_ENG_CONTRACT``
+     AC-3), and an add-on SHALL check that the member exists before calling it.
+
+
+.. req:: Actor Row Context-Tag Extension API
+   :id: REQ_ENG_ACTORCONTEXTTAG
+   :status: implemented
+   :priority: required
+   :implements: US_ACTOR_MAIL
+   :links: REQ_ACTOR_TREE; REQ_ENG_ACTORLIST; REQ_ENG_CONTRACT
+
+   **Description:**
+   The core SHALL expose an additive method ``tagActorContext`` on
+   ``JarvisCoreApi`` (version stays ``2``) so an add-on can attach
+   colon-delimited ``contextValue`` sub-tags to an Actor row in the ACTORS tree
+   for conditional inline or context menu actions without changing
+   ``indicateActor`` or adding add-on logic to core.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``tagActorContext(actorId, tag)`` SHALL validate that ``tag``
+     matches ``/^[a-zA-Z0-9_-]+$/`` (rejecting invalid tags with an error
+     naming ``tag``) and return an idempotent ``vscode.Disposable`` that removes
+     that tag entry and refreshes the tree.
+   * AC-2: With zero active tags, an Actor row's ``contextValue`` SHALL remain
+     exact ``"jarvisActor"``; with one or more tags, it SHALL be
+     ``"jarvisActor:<sorted unique tags joined by :>"``.
+   * AC-3: All existing ``viewItem == jarvisActor`` menu ``when`` clauses across
+     workspace packages SHALL use ``viewItem =~ /^jarvisActor(:|$)/`` so
+     tagged Actor rows retain every existing menu action.
+   * AC-4: The core SHALL contain no PIM or mail logic; the member is additive
+     (``version`` stays ``2``) and add-ons check its existence before calling.
+
+
 .. req:: Workspace Root Resolution (Worktree to Main Repository)
    :id: REQ_ENG_WORKTREEROOT
    :status: implemented
    :priority: required
-   :links: US_FLOW_CHORDVIEW; US_FLOW_LOGVIEWER; REQ_ENG_CONTRACT
+   :implements: US_FLOW_CHORDVIEW; US_FLOW_LOGVIEWER
+   :links: REQ_ENG_CONTRACT
 
    **Description:**
    When VS Code (including the Agents Window) opens a linked Git worktree folder

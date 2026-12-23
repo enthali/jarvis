@@ -4,7 +4,8 @@ Engine Design Specifications
 .. spec:: JarvisCoreApi Contract & Types
    :id: SPEC_ENG_API
    :status: implemented
-   :links: REQ_ENG_CONTRACT; REQ_ENG_ACTORLIST; REQ_ACTOR_ADDRESS; REQ_ENG_ACTORMARK; REQ_ENG_ACTORINDICATOR; SPEC_ENG_ACTORINDICATOR; REQ_MOD_SKILL_PROVISION; REQ_ACTOR_SCHEMA; REQ_ENG_WORKTREEROOT
+   :details: REQ_ENG_CONTRACT; REQ_ENG_ACTORLIST; REQ_ACTOR_ADDRESS; REQ_ENG_ACTORMARK; REQ_ENG_ACTORINDICATOR; REQ_MOD_SKILL_PROVISION; REQ_ACTOR_SCHEMA; REQ_ENG_WORKTREEROOT
+   :links: SPEC_ENG_ACTORINDICATOR
 
    **Description:**
    The core extension exposes a versioned ``JarvisCoreApi`` as the return value
@@ -273,7 +274,7 @@ Engine Design Specifications
 .. spec:: registerTool Validation
    :id: SPEC_ENG_REGISTER_TOOL
    :status: approved
-   :links: REQ_ENG_CONTRACT; REQ_ENG_TOOLNS
+   :details: REQ_ENG_CONTRACT; REQ_ENG_TOOLNS
 
    **Description:**
    ``registerTool(name, description, handler)`` injects a language-model/MCP tool
@@ -297,8 +298,9 @@ Engine Design Specifications
 
 .. spec:: Language Model Tool Manifest Namespace
    :id: SPEC_ENG_TOOLREF
-   :status: approved
-   :links: REQ_ENG_TOOLREF; SPEC_ENG_REGISTER_TOOL
+   :status: implemented
+   :details: REQ_ENG_TOOLREF
+   :links: SPEC_ENG_REGISTER_TOOL
 
    **Description:**
    ``toolReferenceName`` and ``modelDescription`` belong to the manifest entry
@@ -337,8 +339,9 @@ Engine Design Specifications
                jarvis_kanban_updateKanbanFields
       pim      jarvis_pim_category            jarvis_pim_task
 
-   **Message tools:** ``jarvis_sendMessage``, ``jarvis_receiveMessage``,
-   ``jarvis_listActors`` and ``jarvis_createActorSession`` have no manifest entry.
+   **Message tools:** ``jarvis_sendMessage``, ``jarvis_listActors`` and
+   ``jarvis_createActorSession`` have no manifest entry (K171 removed the
+   pull/receive tool).
    The Jarvis AHP client publishes them to Actor chats (``SPEC_COM_TOOLS``), so
    they have no ``toolReferenceName`` and are not part of this table.
 
@@ -370,7 +373,7 @@ Engine Design Specifications
 .. spec:: Tool Registry Exposure Surface
    :id: SPEC_ENG_TOOLREGISTRY
    :status: approved
-   :links: REQ_ENG_TOOLREGISTRY
+   :details: REQ_ENG_TOOLREGISTRY
 
    **Description:**
    The engine exposes a read-only enumeration and invocation surface over the
@@ -453,7 +456,8 @@ Engine Design Specifications
 .. spec:: Platform Actor List API
    :id: SPEC_ENG_ACTORLIST
    :status: implemented
-   :links: REQ_ENG_ACTORLIST; SPEC_ACTOR_SCANNER; SPEC_ACTOR_ADDRESS; SPEC_ENG_ACTORINDICATOR
+   :details: REQ_ENG_ACTORLIST
+   :links: SPEC_ACTOR_SCANNER; SPEC_ACTOR_ADDRESS; SPEC_ENG_ACTORINDICATOR
 
    **Description:**
    ``JarvisCoreApi.listActors()`` publishes the Actor scanner's cache as
@@ -472,7 +476,7 @@ Engine Design Specifications
 
    The entry shape is that of the former ``jarvis_listActors`` tool, plus
    ``address`` and ``worktree``; the tool of
-   the same name in ``SPEC_COM_TOOLS`` returns only name and summary. Because
+   the same name in ``SPEC_COM_TOOLS`` returns name and summary by default. Because
    ``ActorEntry.name`` is the canonical name (``name@worktree`` for worktree
    Actors, bare ``name`` for root Actors), ``JarvisActor.name`` is unique across
    locations for every addressable Actor, so add-ons that match by ``name`` tell
@@ -509,7 +513,8 @@ Engine Design Specifications
 .. spec:: Actor Node Mark API
    :id: SPEC_ENG_ACTORMARK
    :status: implemented
-   :links: REQ_ENG_ACTORMARK; SPEC_ACTOR_TREE; SPEC_COM_STATE; SPEC_ENG_ACTORINDICATOR
+   :details: REQ_ENG_ACTORMARK
+   :links: SPEC_ACTOR_TREE; SPEC_COM_STATE; SPEC_ENG_ACTORINDICATOR
 
    **Description:**
    ``JarvisCoreApi.markActor(actorId, icon, priority?)`` lets an add-on show an icon on one
@@ -563,7 +568,8 @@ Engine Design Specifications
 .. spec:: Actor Node Indicator API
    :id: SPEC_ENG_ACTORINDICATOR
    :status: implemented
-   :links: REQ_ENG_ACTORINDICATOR; REQ_ENG_ACTORLIST; SPEC_ACTOR_TREE; SPEC_ACTOR_SCANNER; SPEC_ENG_ACTORMARK; SPEC_COM_STATE
+   :details: REQ_ENG_ACTORINDICATOR; REQ_ENG_ACTORLIST
+   :links: SPEC_ACTOR_TREE; SPEC_ACTOR_SCANNER; SPEC_ENG_ACTORMARK; SPEC_COM_STATE
 
    **Description:**
    ``JarvisCoreApi.indicateActor(actorId, icon, priority?)`` lets an add-on show a status icon on one Actor
@@ -593,9 +599,12 @@ Engine Design Specifications
 
    * AC-1: ``indicateActor`` returns a ``Disposable``; disposing it removes that indicator and
      refreshes the tree. A second dispose changes nothing and refreshes nothing.
-   * AC-2: Indicators on the same id are separate entries. The node shows the most recent one still
-     set; when it is disposed, the next one still set shows, and when none is left the node shows
-     its normal icon.
+   * AC-2: Indicators on the same id are separate entries. The node shows the
+     highest-``priority`` entry still set (breaking ties by most recently added;
+     this supports the 4-tier priority ``flag (4) > task overdue/today (3) >
+     mail unread (2) > task due <= 3d (1)`` of ``SPEC_ACTOR_MAIL``). When it is
+     disposed, the next highest entry still set shows, and when none is left the
+     node shows its normal icon.
    * AC-3: The node's ``iconPath`` is the indicator's icon only while the Actor is Idle and has no
      mark; an activity state other than Idle and any mark are shown instead. Nothing else on the
      node changes (``SPEC_ACTOR_TREE`` AC-6).
@@ -603,6 +612,89 @@ Engine Design Specifications
      ``SPEC_ENG_ACTORMARK``).
    * AC-5: Both members are additive: ``version`` stays ``2``, and an add-on checks that the member
      exists before using it (``REQ_ENG_ACTORINDICATOR`` AC-6).
+
+
+.. spec:: Actor Tree Child-Folder Extension API
+   :id: SPEC_ENG_ACTORCHILDREN
+   :status: implemented
+   :details: REQ_ENG_ACTORCHILDREN
+   :links: SPEC_ACTOR_TREE; SPEC_ENG_API; SPEC_ENG_ACTORLIST
+
+   **Description:**
+   Adds ``registerActorChildren(provider: ActorChildProvider): vscode.Disposable``
+   to ``JarvisCoreApi`` (additive, ``version`` stays ``2``) and renders
+   contributed subfolders under each Actor node in ``ActorTreeProvider``.
+
+   .. code-block:: typescript
+
+      export interface ActorChildItem {
+          id: string;
+          label: string;
+          description?: string;
+          tooltip?: string;
+          icon?: vscode.ThemeIcon;
+          contextValue?: string;
+          command?: vscode.Command;
+      }
+
+      export interface ActorChildProvider {
+          readonly id: string;
+          readonly label: string;
+          readonly icon?: vscode.ThemeIcon;
+          readonly onDidChange?: vscode.Event<void>;
+          getChildren(actor: JarvisActor): ActorChildItem[] | Promise<ActorChildItem[]>;
+      }
+
+   ``ActorTreeProvider`` keeps a list of registered providers, subscribes to
+   each ``onDidChange`` (refreshing the tree), and appends a collapsible folder
+   node ``{ kind: 'actorExtFolder', providerId, actorId, label, items }`` for
+   each provider whose ``getChildren(actor)`` returns a non-empty list. Core
+   never interprets item semantics or holds task/mail logic.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Registering a provider adds its subfolder under each matching Actor
+     node when ``getChildren`` returns items; an empty list hides the subfolder.
+   * AC-2: Firing ``onDidChange`` refreshes the tree; disposing the
+     registration unsubscribes, removes the provider, and refreshes.
+   * AC-3: ``ActorChildItem.command`` runs unchanged when the user clicks the
+     child node.
+   * AC-4: Errors thrown/rejected by ``getChildren`` are caught and logged
+     without breaking other Actor tree children.
+
+
+.. spec:: Actor Row Context-Tag Extension API
+   :id: SPEC_ENG_ACTORCONTEXTTAG
+   :status: implemented
+   :details: REQ_ENG_ACTORCONTEXTTAG
+   :links: SPEC_ACTOR_TREE; SPEC_ENG_API; SPEC_ENG_ACTORLIST
+
+   **Description:**
+   Adds ``tagActorContext(actorId: string, tag: string): vscode.Disposable`` to
+   ``JarvisCoreApi`` (additive, ``version`` stays ``2``) and stores per-Actor
+   sub-tags in ``ActorTreeProvider._contextTags`` (separate from
+   ``_indicators`` and ``_marks``).
+
+   * Validation: rejects any ``tag`` not matching ``/^[a-zA-Z0-9_-]+$/`` by
+     throwing an ``Error`` naming ``tag``.
+   * Rendering: when no tags are held for ``element.id``,
+     ``item.contextValue = 'jarvisActor'``; otherwise
+     ``item.contextValue = 'jarvisActor:' + [...new Set(tags)].sort().join(':')``.
+   * Disposal: disposing the returned ``Disposable`` removes only that entry,
+     refreshes the tree, and is idempotent on repeat calls.
+   * Base-rule migration: update every ``viewItem == jarvisActor`` clause in
+     ``packages/core/package.json``, ``packages/recorder/package.json``, and
+     ``packages/kanban/package.json`` to ``viewItem =~ /^jarvisActor(:|$)/``
+     (mirroring the existing ``jarvisActorFile`` regex convention).
+
+   **Acceptance Criteria:**
+
+   * AC-1: Untagged Actors keep ``contextValue === 'jarvisActor'``.
+   * AC-2: Tagged Actors emit sorted unique colon-delimited sub-tags and match
+     all migrated base menu rules (core, recorder, kanban).
+   * AC-3: Duplicate or invalid tags are handled cleanly (invalid throws naming
+     ``tag``; disposing one handle of a duplicated tag keeps the tag until the
+     last handle is disposed).
    * AC-6: The core sets no indicator, reads no Outlook mail and no longer contains
      ``ActorMailState``; with no add-on no Actor node shows an indicator
      (``REQ_ENG_ACTORINDICATOR`` AC-5, ``REQ_ACTOR_MAIL`` AC-15).
@@ -615,7 +707,8 @@ Engine Design Specifications
 .. spec:: Heartbeat Job Registration API Surface (Retired — Legacy Shim)
    :id: SPEC_ENG_HEARTBEAT_JOBAPI
    :status: implemented
-   :links: REQ_AUT_JOBREG; REQ_MOD_ADDONS; SPEC_AUT_JOBREG; SPEC_AUT_HEARTBEAT_COMMAND_SOFTSKIP
+   :details: REQ_AUT_JOBREG; REQ_MOD_ADDONS
+   :links: SPEC_AUT_JOBREG; SPEC_AUT_HEARTBEAT_COMMAND_SOFTSKIP
 
    **Description:**
    The legacy YAML-backed ``HeartbeatScheduler`` in ``heartbeat.ts`` is retired

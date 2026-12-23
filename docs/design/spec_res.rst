@@ -4,7 +4,8 @@ Resource Mutex Design Specifications
 .. spec:: Resource Store, Atomic Persistence, And Logging
    :id: SPEC_RES_STORE
    :status: implemented
-   :links: REQ_RES_STATE_LOG; REQ_RES_TOOLS; REQ_RES_INSTRUCTIONS; SPEC_CFG_PATHRESOLVER
+   :details: REQ_RES_STATE_LOG; REQ_RES_TOOLS; REQ_RES_INSTRUCTIONS
+   :links: SPEC_CFG_PATHRESOLVER
 
    **Description:**
    Module ``packages/core/src/engine/resources/resourceStore.ts`` owns the
@@ -179,7 +180,8 @@ Resource Mutex Design Specifications
 .. spec:: Resource Mutex AHP Tool Handlers
    :id: SPEC_RES_TOOLS
    :status: implemented
-   :links: REQ_RES_TOOLS; REQ_RES_WAKEUP; SPEC_RES_STORE; SPEC_COM_TOOLS; SPEC_COM_BINDING
+   :details: REQ_RES_TOOLS; REQ_RES_WAKEUP
+   :links: SPEC_RES_STORE; SPEC_COM_TOOLS; SPEC_COM_BINDING
 
    **Description:**
    Module ``packages/core/src/engine/resources/resourceTools.ts`` exports
@@ -234,7 +236,8 @@ Resource Mutex Design Specifications
 .. spec:: Resources Sidebar Tree Provider And Commands
    :id: SPEC_RES_VIEW
    :status: implemented
-   :links: REQ_RES_VIEW; SPEC_RES_STORE; SPEC_EXP_EXTENSION; SPEC_EXP_COLLAPSEALL
+   :details: REQ_RES_VIEW
+   :links: SPEC_RES_STORE; SPEC_EXP_EXTENSION; SPEC_EXP_COLLAPSEALL
 
    **Description:**
    Class ``ResourceTreeProvider`` in
@@ -308,7 +311,8 @@ Resource Mutex Design Specifications
 .. spec:: Resource Rules And Generated Catalog Instructions
    :id: SPEC_RES_INSTRUCTIONS
    :status: implemented
-   :links: REQ_RES_INSTRUCTIONS; SPEC_MOD_ACTORRULES; SPEC_RES_STORE
+   :details: REQ_RES_INSTRUCTIONS
+   :links: SPEC_MOD_ACTORRULES; SPEC_RES_STORE
 
    **Description:**
    Jarvis Core ships two distinct instruction files in ``.github/instructions/``:
@@ -327,8 +331,8 @@ Resource Mutex Design Specifications
       Explains exclusive resource locking,
       calling ``jarvis_acquireResource(resource, reason?)`` before touching a
       declared resource, ending the turn cleanly and staying idle on
-      ``queued`` (never polling), reading the ``Resource`` wake-up message via
-      ``jarvis_receiveMessage``, calling ``jarvis_releaseResource(resource)``
+      ``queued`` (never polling), processing the direct ``Resource`` wake-up
+      message, calling ``jarvis_releaseResource(resource)``
       after committing or aborting work, and concise guidance for cross-actor
       pools of interchangeable resources: request pool members one by one and
       stop as soon as one is acquired; go idle only after every pool member has

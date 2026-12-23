@@ -115,7 +115,6 @@ describe('SPEC_COM_TOOLS: addressing another workspace', () => {
         const deps: ActorMessageToolDeps = {
             scanner: local,
             appendMessage: (destination, sender, text) => { localWritten.push({ dir: myRoot, destination, sender, text }); },
-            popMessage: () => ({ message: null, remaining: 0 }),
             ensureChat: async () => 'c',
             changed: () => undefined,
             log: text => { logged.push(text); },

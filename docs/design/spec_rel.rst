@@ -4,7 +4,7 @@ Release Design Specifications
 .. spec:: Version in package.json
    :id: SPEC_REL_SEMVER
    :status: implemented
-   :links: REQ_REL_SEMVER
+   :details: REQ_REL_SEMVER
 
    **Description:**
    ``package.json`` is the single source of truth for the Jarvis version number.
@@ -15,7 +15,7 @@ Release Design Specifications
 .. spec:: Extension Packaging Setup
    :id: SPEC_REL_VSCEPKG
    :status: implemented
-   :links: REQ_REL_VSCEPKG
+   :details: REQ_REL_VSCEPKG
 
    **Description:**
 
@@ -106,7 +106,7 @@ Release Design Specifications
 .. spec:: Docs GitHub Actions Workflow
    :id: SPEC_REL_DOCSWORKFLOW
    :status: implemented
-   :links: REQ_REL_DOCSWORKFLOW; REQ_REL_SPHINXCOMPAT
+   :details: REQ_REL_DOCSWORKFLOW; REQ_REL_SPHINXCOMPAT
 
    **Description:**
    ``.github/workflows/docs.yml`` has two jobs, ``build`` and ``deploy``:
@@ -176,8 +176,8 @@ Release Design Specifications
      ``actions/upload-artifact@v7``, which declares ``using: node24``.
    * **Dependencies:** installed from ``docs/requirements.txt``
      (``REQ_REL_SPHINXCOMPAT`` AC-6), not from inline package names.
-   * **Release gate:** ``docs/Jarvis Contracts/release.md``, Publication, lists the
-     ``docs.yml`` run on ``main`` as a second workflow to watch and as a row in
+   * **Release gate:** ``docs/Jarvis Contracts/release.md`` lists the
+     ``docs.yml`` run on ``main`` as a second workflow to watch and as part of
      the Publication evidence (``REQ_REL_DOCSWORKFLOW`` AC-9).
 
    Note: GitHub Pages must be configured in repo Settings → Pages → Source: GitHub Actions.
@@ -186,7 +186,8 @@ Release Design Specifications
 .. spec:: Release GitHub Actions Workflow
    :id: SPEC_REL_RELEASEACTION
    :status: implemented
-   :links: REQ_REL_RELEASEACTION; REQ_REL_CHANNEL; SPEC_REL_MKTPUBLISH; SPEC_REL_CHANNEL
+   :details: REQ_REL_RELEASEACTION; REQ_REL_CHANNEL
+   :links: SPEC_REL_MKTPUBLISH; SPEC_REL_CHANNEL
 
    **Description:**
    ``.github/workflows/release.yml`` publishes only the committed, User-approved
@@ -251,10 +252,11 @@ Release Design Specifications
    6. **Marketplace publish:** the seven sequential ``vsce publish --oidc`` steps
       (``SPEC_REL_MKTPUBLISH``).
 
-   **Release Contract template (``docs/Jarvis Contracts/release.md``):**
-   Add a User-owned gate recording User approval of the exact public GitHub
-   Release title (tag) and committed body in ``docs/releasenotes.md`` before the
-   tag is pushed (``REQ_REL_RELEASEACTION`` AC-8).
+   **Release Contract (``docs/Jarvis Contracts/release.md``):**
+   The User's check of the Contract's release-notes goal is the approval of the
+   exact public GitHub Release title (tag) and committed body in
+   ``docs/releasenotes.md``, given before the tag is pushed
+   (``REQ_REL_RELEASEACTION`` AC-8).
 
    **Acceptance Criteria:**
 
@@ -271,14 +273,14 @@ Release Design Specifications
      blocking all Marketplace publish steps.
    * AC-5: Only after verification succeeds does the workflow publish the draft
      and run Marketplace OIDC publication.
-   * AC-6: ``docs/Jarvis Contracts/release.md`` records User approval of the exact
-     public GitHub Release title and body as a prerequisite before tag push.
+   * AC-6: ``docs/Jarvis Contracts/release.md`` makes the User's check of the exact
+     public GitHub Release title and body a prerequisite of the tag push.
 
 
 .. spec:: Branch Naming in copilot-instructions
    :id: SPEC_REL_BRANCHNAMING
    :status: implemented
-   :links: REQ_REL_BRANCHNAMING
+   :details: REQ_REL_BRANCHNAMING
 
    **Description:**
    Add a `## Git Workflow` section to `.github/copilot-instructions.md` that documents
@@ -289,7 +291,7 @@ Release Design Specifications
 .. spec:: Release Agent Merge Policy Documentation
    :id: SPEC_REL_AGENTPOLICY
    :status: implemented
-   :links: REQ_REL_AGENTPOLICY
+   :details: REQ_REL_AGENTPOLICY
 
    **Description:**
    The Release Agent SHALL contain:
@@ -302,7 +304,7 @@ Release Design Specifications
 .. spec:: Marketplace Metadata in package.json
    :id: SPEC_REL_MKTMETA
    :status: implemented
-   :links: REQ_REL_MKTMETA
+   :details: REQ_REL_MKTMETA
 
    **Description:**
    ``packages/core/package.json`` SHALL include the following marketplace fields:
@@ -343,7 +345,7 @@ Release Design Specifications
 .. spec:: CI Marketplace Publish Step
    :id: SPEC_REL_MKTPUBLISH
    :status: implemented
-   :links: REQ_REL_MKTPUBLISH
+   :details: REQ_REL_MKTPUBLISH
 
    **Description:**
    ``.github/workflows/release.yml`` runs on every ``v*`` tag. After the GitHub
@@ -418,7 +420,7 @@ Release Design Specifications
 .. spec:: Release Channels in release.yml
    :id: SPEC_REL_CHANNEL
    :status: implemented
-   :links: REQ_REL_CHANNEL
+   :details: REQ_REL_CHANNEL
 
    **Description:**
    ``release.yml`` derives the channel from ``github.ref_name`` once, as a job
@@ -477,8 +479,8 @@ Release Design Specifications
      delivers pre-releases to users who opted in.
 
    * **Why the Release Contract is part of the design.** The tag is irreversible
-     once pushed, and the channel is chosen by its spelling. Recording the channel
-     in the Contract header makes the spelling a checked decision.
+     once pushed, and the channel is chosen by its spelling. Stating the tag
+     spellings in the Contract makes the spelling a checked decision.
      ``docs/Jarvis Contracts/release.md`` is not governed by a Need of its own;
      ``REQ_REL_CHANNEL`` AC-7 is the trace for it, as ``REQ_REL_DOCSWORKFLOW``
      AC-9 is for the ``docs.yml`` check.
@@ -497,9 +499,8 @@ Release Design Specifications
      ``endsWith(github.ref_name, '-pre')``
    * AC-5: ``version`` in the root and every ``packages/*/package.json`` matches
      ``^\d+\.\d+\.\d+$``
-   * AC-6: ``docs/Jarvis Contracts/release.md`` contains the ``Channel`` header
-     field, the tag rules ``v{version}`` and ``v{version}-pre``, and the
-     ``(Pre-Release)`` heading rule
+   * AC-6: ``docs/Jarvis Contracts/release.md`` contains the tag rules ``v{version}``
+     and ``v{version}-pre``, and the ``(Pre-Release)`` heading rule
    * AC-7: ``docs/user guides/getting-started.md`` or ``core.md`` names *Switch to
      Pre-Release Version* and *Switch to Release Version*
 
@@ -507,7 +508,7 @@ Release Design Specifications
 .. spec:: No-Push Constraint in Release Agent
    :id: SPEC_REL_BRANCHRETENTION
    :status: implemented
-   :links: REQ_REL_BRANCHRETENTION
+   :details: REQ_REL_BRANCHRETENTION
 
    **Description:**
    The Release Agent `Constraints` block SHALL include the instruction:
@@ -520,7 +521,7 @@ Release Design Specifications
 .. spec:: No Direct Commits Policy in copilot-instructions
    :id: SPEC_REL_NOHOTFIX
    :status: implemented
-   :links: REQ_REL_NOHOTFIX
+   :details: REQ_REL_NOHOTFIX
 
    **Description:**
    The `## Git Workflow` section in `.github/copilot-instructions.md` SHALL explicitly
@@ -531,7 +532,7 @@ Release Design Specifications
 .. spec:: Sphinx Configuration Migration to needs_fields + requirements.txt
    :id: SPEC_REL_SPHINXCOMPAT
    :status: implemented
-   :links: REQ_REL_SPHINXCOMPAT
+   :details: REQ_REL_SPHINXCOMPAT
 
    **Description:**
    Three changes to fix CI docs deploy and synchronise local/CI environments:
@@ -553,7 +554,8 @@ Release Design Specifications
 .. spec:: GitHub API Fetch and Version Compare
    :id: SPEC_REL_UPDATECHECK
    :status: implemented
-   :links: REQ_REL_UPDATECHECK; SPEC_DEV_LOGCHANNEL
+   :details: REQ_REL_UPDATECHECK
+   :links: SPEC_DEV_LOGCHANNEL
 
    **Description:**
    Create a new module ``src/updateCheck.ts`` with the core update-check logic.
@@ -616,7 +618,7 @@ Release Design Specifications
 .. spec:: Update Notification UX
    :id: SPEC_REL_UPDATENOTIFY
    :status: implemented
-   :links: REQ_REL_UPDATENOTIFY; REQ_REL_UPDATEINSTALL
+   :details: REQ_REL_UPDATENOTIFY; REQ_REL_UPDATEINSTALL
 
    **Description:**
    Show an information notification with two action buttons when an update is available.
@@ -692,7 +694,8 @@ Release Design Specifications
 .. spec:: Command Registration and Activation Hook
    :id: SPEC_REL_UPDATECOMMAND
    :status: implemented
-   :links: REQ_REL_UPDATECOMMAND; SPEC_DEV_LOGCHANNEL
+   :details: REQ_REL_UPDATECOMMAND
+   :links: SPEC_DEV_LOGCHANNEL
 
    **Description:**
    Register the manual command and wire the automatic check into the activation flow.
@@ -731,7 +734,8 @@ Release Design Specifications
 .. spec:: Release Notes on Update
    :id: SPEC_REL_RELEASENOTES
    :status: implemented
-   :links: REQ_REL_NOTESTARGET; REQ_REL_NOTESMARKER; REQ_REL_NOTESONCE; REQ_REL_NOTESCOMMAND; REQ_REL_NOTESSETTING; REQ_CFG_FIXEDPATHS; REQ_CFG_PATHSINGLESOURCE; REQ_CFG_IGNOREPATTERNS; SPEC_CFG_PATHRESOLVER; SPEC_DEV_LOGCHANNEL
+   :details: REQ_REL_NOTESTARGET; REQ_REL_NOTESMARKER; REQ_REL_NOTESONCE; REQ_REL_NOTESCOMMAND; REQ_REL_NOTESSETTING; REQ_CFG_FIXEDPATHS; REQ_CFG_PATHSINGLESOURCE; REQ_CFG_IGNOREPATTERNS
+   :links: SPEC_CFG_PATHRESOLVER; SPEC_DEV_LOGCHANNEL
 
    **Description:**
    New module ``packages/core/src/engine/core/releaseNotes.ts`` shows the GitHub
@@ -1074,7 +1078,7 @@ Release Design Specifications
 .. spec:: Extension Package Contract
    :id: SPEC_REL_PKGCONTRACT
    :status: implemented
-   :links: REQ_REL_PKGCONTRACT
+   :details: REQ_REL_PKGCONTRACT
 
    **Description:**
    Every publishable Jarvis extension (core and all add-ons) SHALL conform to a
@@ -1148,7 +1152,7 @@ Release Design Specifications
 .. spec:: Icon Generation and Alignment
    :id: SPEC_REL_ICONALIGN
    :status: implemented
-   :links: REQ_REL_ICONALIGN; REQ_REL_PKGCONTRACT
+   :details: REQ_REL_ICONALIGN; REQ_REL_PKGCONTRACT
 
    **Description:**
    All Jarvis icons are derived from a single monochromatic SVG source file.
@@ -1200,7 +1204,7 @@ Release Design Specifications
 .. spec:: Contract Needs Check Script
    :id: SPEC_REL_NEEDSCHECK
    :status: implemented
-   :links: REQ_REL_NEEDSCHECK
+   :details: REQ_REL_NEEDSCHECK
 
    **Description:**
    A Python script ``scripts/check_contract_needs.py`` implements the check. It builds the
@@ -1215,17 +1219,26 @@ Release Design Specifications
       head, each with ``sphinx-build -b needs``, and load both ``needs.json`` files.
    3. A Need is changed when its ID is missing from the base data or its ``status`` or
       ``content`` differs; links are not compared.
-   4. Parse the Contract: the User Validation section (its status line and the ``Validation``
-      table cells) and the ``Test Execution`` subsection of Quality Review, collecting every
-      ``US_*`` and ``AC_*`` ID each one mentions. The status line counts as satisfied when it
-      opens with ``accepted`` or ``explicit User delegation``, after an optional
-      ``not applicable:``; the same words open a ``Status:`` or ``Decision:`` line of the
-      section.
-   5. For each changed Need apply the status rule of its type. A ``story``
-      must be named in User Validation. An ``ac`` must be ``verified`` when
-      named in User Validation or Test Execution and ``approved`` otherwise. When User
-      Validation names a changed Need, its status line must be satisfied. Print one line
-      per violation as ``<ID>: <rule>``; exit 1 if any exist, else 0.
+   4. Parse the Contract. Without a ``## Goals`` table the check stops with exit 2.
+      From the ``### Verification`` table collect every ``US_*`` and ``AC_*`` ID of each
+      row, and separately those of rows whose ``Owner`` cell is ``User`` and whose
+      ``Outcome`` cell opens with ``accepted``. Read the status cell of the ``User
+      Validation`` row of the Goals table; it is satisfied when it matches
+      ``checked @ <sha>`` with a hexadecimal SHA, so ``checked-later`` does not count. It
+      is waived when the whole cell, trimmed and case-insensitive, matches ``n/a`` or
+      ``n/a (<text>)``; text such as ``n/a-ish``, ``n/a later`` or ``open / n/a`` does not.
+   5. For each changed Need apply the status rule of its type. A ``story`` must be named in
+      an accepted User-owned row. An ``ac`` must be ``verified`` when named in any row and
+      ``approved`` otherwise. When a User-owned row names a changed ``story`` or ``ac``,
+      the status of the ``User Validation`` goal must be satisfied. When the goal is waived,
+      the User-owned-row rule for a ``story`` and the accepted-row and goal-status rule are
+      skipped; the status rules of step 5 and step 6 still apply.
+   6. Collect from the ``### Impact`` section the upper-case tokens of the form
+      ``PREFIX_NAME`` that do not end in ``*``. The accepted prefixes are the ``prefix``
+      values of the ``[[needs.types]]`` of the head's ontology file, not the prefixes found
+      in the data, so a type without Needs is covered. A token with no accepted prefix, or
+      an ID missing from the base and head data, is a violation.
+   7. Print one line per violation as ``<ID>: <rule>``; exit 1 if any exist, else 0.
 
    The script is run by the Project Manager as the last gate before the squash integration
    into ``development``; whether CI also runs it is decided with Admin when the workflow is
@@ -1238,6 +1251,10 @@ Release Design Specifications
      is not itself reported as a content change.
    * AC-3: The script contains no network call and changes no file of the repository; the
      worktree and build output live in a temporary directory that is removed on exit.
-   * AC-4: A unit test per rule of REQ_REL_NEEDSCHECK AC-3 to AC-7 feeds the script two
+   * AC-4: A unit test per rule of REQ_REL_NEEDSCHECK AC-3 to AC-11 feeds the script two
      small ``needs.json`` fixtures and a Contract fixture and asserts the exit code and the
-     named IDs.
+     named IDs, including AC-11.
+   * AC-5: A waived ``User Validation`` goal (REQ_REL_NEEDSCHECK AC-11) exits 0 for a changed
+     ``story`` without a User-owned row; ``open``, ``rejected``, ``checked-later``, an empty
+     cell, a missing row and ``n/a``-prefixed text such as ``n/a later`` still exit 1 for it;
+     the waiver does not suppress the AC-3, AC-5 or AC-9 violations.

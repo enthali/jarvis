@@ -45,6 +45,12 @@ requirements engineering and traceability.
 
 .. toctree::
    :maxdepth: 2
+   :caption: User Documentation
+
+   userdocs/index
+
+.. toctree::
+   :maxdepth: 2
    :caption: Traceability
 
    traceability/index
@@ -62,7 +68,6 @@ requirements engineering and traceability.
 
    namingconventions
    coding-guidelines
-   model-considerations
    releasenotes
 
 

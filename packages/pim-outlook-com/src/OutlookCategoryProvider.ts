@@ -1,13 +1,8 @@
 // Implementation: SPEC_OLK_COMBRIDGE
 // Requirements: REQ_OLK_COMBRIDGE
 
-import * as vscode from 'vscode';
-import * as childProcess from 'child_process';
 import type { Category, CategoryFacet } from 'jarvis-pim';
-
-function escapePs(s: string): string {
-    return s.replace(/'/g, "''");
-}
+import type { ComWorker, Log } from './ComRunner';
 
 function resolveColor(name: string, requestedColor: number): number {
     if (requestedColor !== 0) { return requestedColor; }
@@ -17,38 +12,7 @@ function resolveColor(name: string, requestedColor: number): number {
     return 0;                                       // olCategoryColorNone
 }
 
-function runPowerShell(script: string, log: vscode.LogOutputChannel): Promise<string> {
-    return new Promise((resolve, reject) => {
-        childProcess.execFile(
-            'powershell',
-            ['-NoProfile', '-Command', script],
-            { timeout: 10000 },
-            (error, stdout, stderr) => {
-                if (error) {
-                    log.error(`[Outlook] PowerShell error: ${error.message}`);
-                    reject(error);
-                    return;
-                }
-                if (stderr) {
-                    log.warn(`[Outlook] PowerShell stderr: ${stderr}`);
-                }
-                resolve(stdout);
-            }
-        );
-    });
-}
-
-export class OutlookCategoryProvider implements CategoryFacet {
-    readonly source = 'outlook';
-
-    constructor(private _log: vscode.LogOutputChannel) {}
-
-    async getCategories(): Promise<Category[]> {
-        if (process.platform !== 'win32') {
-            return [];
-        }
-        const script = `
-$ol = New-Object -ComObject Outlook.Application
+export const GET_CATEGORIES_SCRIPT = `
 $ns = $ol.GetNamespace('MAPI')
 $cats = $ns.Categories
 $result = @()
@@ -60,7 +24,49 @@ foreach ($c in $cats) {
     }
 }
 $result | ConvertTo-Json -Compress`;
-        const output = await runPowerShell(script, this._log);
+
+export const SET_CATEGORY_SCRIPT = `
+$ns = $ol.GetNamespace('MAPI')
+$name = [string]$in.name
+$color = [int]$in.color
+$existing = $ns.Categories | Where-Object { $_.Name -eq $name }
+if ($existing) {
+    $existing.Color = $color
+} else {
+    $null = $ns.Categories.Add($name, $color)
+}`;
+
+export const DELETE_CATEGORY_SCRIPT = `
+$ns = $ol.GetNamespace('MAPI')
+$nameOrId = [string]$in.name
+$cat = $ns.Categories | Where-Object {
+    $_.CategoryID -eq $nameOrId -or $_.Name -eq $nameOrId
+} | Select-Object -First 1
+if ($cat) { $ns.Categories.Remove($cat.CategoryID) }`;
+
+export const RENAME_CATEGORY_SCRIPT = `
+$ns = $ol.GetNamespace('MAPI')
+$oldNameOrId = [string]$in.oldName
+$newName = [string]$in.newName
+$cat = $ns.Categories | Where-Object {
+    $_.CategoryID -eq $oldNameOrId -or $_.Name -eq $oldNameOrId
+} | Select-Object -First 1
+if ($cat) {
+    $color = [int]$cat.Color
+    $ns.Categories.Remove($cat.CategoryID)
+    $null = $ns.Categories.Add($newName, $color)
+}`;
+
+export class OutlookCategoryProvider implements CategoryFacet {
+    readonly source = 'outlook';
+
+    constructor(private _log: Log, private _worker: ComWorker) {}
+
+    async getCategories(): Promise<Category[]> {
+        if (process.platform !== 'win32') {
+            return [];
+        }
+        const output = await this._worker.request(GET_CATEGORIES_SCRIPT, {});
         const trimmed = output.trim();
         if (!trimmed || trimmed === 'null') {
             return [];
@@ -80,51 +86,20 @@ $result | ConvertTo-Json -Compress`;
             throw new Error('Windows + Outlook Classic required');
         }
         const resolvedColor = resolveColor(name, color);
-        const safeName = escapePs(name);
-        const script = `
-$ol = New-Object -ComObject Outlook.Application
-$ns = $ol.GetNamespace('MAPI')
-$existing = $ns.Categories | Where-Object { $_.Name -eq '${safeName}' }
-if ($existing) {
-    $existing.Color = ${resolvedColor}
-} else {
-    $ns.Categories.Add('${safeName}', ${resolvedColor})
-}`;
-        await runPowerShell(script, this._log);
+        await this._worker.request(SET_CATEGORY_SCRIPT, { name, color: resolvedColor });
     }
 
     async deleteCategory(name: string): Promise<void> {
         if (process.platform !== 'win32') {
             throw new Error('Windows + Outlook Classic required');
         }
-        const safeNameOrId = escapePs(name);
-        const script = `
-$ol = New-Object -ComObject Outlook.Application
-$ns = $ol.GetNamespace('MAPI')
-$cat = $ns.Categories | Where-Object {
-    $_.CategoryID -eq '${safeNameOrId}' -or $_.Name -eq '${safeNameOrId}'
-} | Select-Object -First 1
-if ($cat) { $ns.Categories.Remove($cat.CategoryID) }`;
-        await runPowerShell(script, this._log);
+        await this._worker.request(DELETE_CATEGORY_SCRIPT, { name });
     }
 
     async renameCategory(oldName: string, newName: string): Promise<void> {
         if (process.platform !== 'win32') {
             throw new Error('Windows + Outlook Classic required');
         }
-        const safeOldNameOrId = escapePs(oldName);
-        const safeNewName = escapePs(newName);
-        const script = `
-$ol = New-Object -ComObject Outlook.Application
-$ns = $ol.GetNamespace('MAPI')
-$cat = $ns.Categories | Where-Object {
-    $_.CategoryID -eq '${safeOldNameOrId}' -or $_.Name -eq '${safeOldNameOrId}'
-} | Select-Object -First 1
-if ($cat) {
-    $color = [int]$cat.Color
-    $ns.Categories.Remove($cat.CategoryID)
-    $ns.Categories.Add('${safeNewName}', $color)
-}`;
-        await runPowerShell(script, this._log);
+        await this._worker.request(RENAME_CATEGORY_SCRIPT, { oldName, newName });
     }
 }

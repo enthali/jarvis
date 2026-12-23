@@ -1,10 +1,12 @@
-// Implementation: SPEC_PIM_IMAILPROVIDER, SPEC_PIM_MAILWRITE
-// Requirements: REQ_PIM_MAILPROVIDER, REQ_PIM_MAILWRITE
+// Implementation: SPEC_PIM_IMAILPROVIDER, SPEC_PIM_MAILWRITE, SPEC_PIM_MAILDISCOVER
+// Requirements: REQ_PIM_MAILPROVIDER, REQ_PIM_MAILWRITE, REQ_PIM_MAILDISCOVER
 
 import type { CallOptions, ItemRef } from './api';
 
 /** Reserved scope of the main inbox; every other scope is an Actor name. */
 export const INBOX_SCOPE = '@Inbox';
+/** Reserved read-only scope of the sent items (SPEC_PIM_MAILDISCOVER). */
+export const SENT_SCOPE = '@Sent';
 
 export interface MailAddress {
     name: string;
@@ -13,7 +15,7 @@ export interface MailAddress {
 
 export interface MailQuery {
     account?: string;     // omitted: every account of the provider
-    scope?: string;       // INBOX_SCOPE or an Actor name; omitted: the whole account
+    scope?: string;       // INBOX_SCOPE, SENT_SCOPE or an Actor name; omitted: Inbox and Actor folders
     unread?: boolean;     // unread and openFlag combine as OR; neither set: every mail
     openFlag?: boolean;
     since?: string;       // ISO-8601; only mails received at or after it
@@ -28,12 +30,47 @@ export interface MailSummary {
     to: MailAddress[];
     cc: MailAddress[];
     recipientsTruncated: boolean;  // true when list cut the to or cc list (get returns all recipients)
-    received: string;     // ISO-8601 with offset
+    received: string;     // ISO-8601 with offset; for a mail in SENT_SCOPE the time it was sent
     unread: boolean;
     flag: 'none' | 'open' | 'complete';
     dueDate: string | null;  // ISO date
     preview: string;      // plain text, at most 300 characters
     status: 'ok' | 'needsUserInteraction';
+    conversationId?: string;  // opaque, equal within one conversation; omitted when unknown
+    scope?: string;           // INBOX_SCOPE, SENT_SCOPE or the Actor name of the folder of the mail
+    meeting?: MailMeeting;    // only on a meeting invitation or cancellation
+}
+
+export interface MailMeeting {
+    kind: 'request' | 'cancellation';
+    start: string | null;     // ISO-8601 with offset; null in lists and when unknown
+    end: string | null;
+    organizer: MailAddress | null;
+    responseStatus: 'none' | 'organized' | 'tentative' | 'accepted' | 'declined' | 'notResponded' | null;
+}
+
+export interface MailSearchQuery {
+    account?: string;     // omitted: every account of the provider
+    scope?: string;       // INBOX_SCOPE, SENT_SCOPE or an Actor name; omitted: Inbox, Actor folders and sent items
+    query?: string;       // subject or sender (name or address) contains it
+    subject?: string;     // subject contains it
+    sender?: string;      // sender name or address contains it
+    since?: string;       // ISO-8601; received at or after it
+    until?: string;       // ISO-8601; received at or before it; a date without time covers the whole day
+    limit: number;        // already bounded by the caller to 1..200
+}
+
+export interface ThreadQuery {
+    ref?: ItemRef;              // exactly one of ref and conversationId
+    conversationId?: string;
+    account?: string;           // with conversationId; omitted: the default account
+    limit: number;              // already bounded by the caller to 1..200
+}
+
+export interface MailThread {
+    conversationId: string;     // '' when the mail has none
+    items: MailSummary[];       // oldest first by received
+    truncated: boolean;         // the conversation held more than limit mails
 }
 
 /** Largest attachment saveAttachment accepts (USER REVIEW REQUIRED, SPEC_PIM_MAILATTACHMENT). */
@@ -86,7 +123,10 @@ export interface EnsureScopeResult {
     exists: boolean;     // the scope existed before the call
     created: boolean;    // the call created it; always false with dryRun
 }
-export interface ReplyDraftParams { body: string; replyAll?: boolean }
+export interface ReplyDraftParams { body: string; replyAll?: boolean; cc?: string[] }
+export interface ForwardDraftParams { to: string[]; cc?: string[]; body?: string }
+/** `unlock`: let the mail application ask the User for the unlock or PIN of a locked certificate-protected mail (default false). */
+export interface RevealParams { unlock?: boolean }
 
 export interface MailFacet {
     listMessages(query: MailQuery, options?: CallOptions): Promise<MailSummary[]>;
@@ -99,6 +139,10 @@ export interface MailFacet {
     assignScope?(ref: ItemRef, scope: string, options?: CallOptions): Promise<MailSummary>;
     ensureScope?(scope: string, params?: EnsureScopeParams, options?: CallOptions): Promise<EnsureScopeResult>;
     createReplyDraft?(ref: ItemRef, params: ReplyDraftParams, options?: CallOptions): Promise<MailSummary>;
-    reveal?(ref: ItemRef, options?: CallOptions): Promise<void>;
+    createForwardDraft?(ref: ItemRef, params: ForwardDraftParams, options?: CallOptions): Promise<MailSummary>;
+    reveal?(ref: ItemRef, params?: RevealParams, options?: CallOptions): Promise<void>;
     saveAttachment?(ref: ItemRef, params: SaveAttachmentParams, options?: CallOptions): Promise<SavedAttachment>;
+        // optional, read-only (SPEC_PIM_MAILDISCOVER)
+        searchMessages?(query: MailSearchQuery, options?: CallOptions): Promise<MailSummary[]>;
+        getThread?(query: ThreadQuery, options?: CallOptions): Promise<MailThread>;
 }

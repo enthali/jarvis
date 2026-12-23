@@ -184,6 +184,7 @@ export class AhpAutomationsAdapter implements AhpAutomationsPort {
         private readonly log: AhpLog,
         workspace?: string,
         private readonly ackTimeoutMs = 5000,
+        private readonly resolveAgent?: (session: string, actor: string) => Promise<string | undefined>,
     ) {
         this.workspaceKey = workspace ? canonicalWorkspaceKey(workspace) : undefined;
     }
@@ -280,6 +281,13 @@ export class AhpAutomationsAdapter implements AhpAutomationsPort {
         const creationId = req.creationId ?? id;
         const resource = req.resource ?? `ahp-automation:/scheduled-chat-${randomUUID()}`;
         const rawText = withPreamble(req.kind, req.text);
+        let agent: string | undefined;
+        if (this.resolveAgent) {
+            try { agent = await this.resolveAgent(req.target.session, req.target.actor); } catch { agent = undefined; }
+            if (!agent) {
+                this.log('warn', `the Agent Host lists no agent for Actor "${req.target.actor}"; the automation goes to ${req.target.session} without an agent. The agent file needs a description in its front matter.`);
+            }
+        }
         const meta = {
             ...req.meta,
             'vscode.automationCreationId': creationId,
@@ -295,7 +303,7 @@ export class AhpAutomationsAdapter implements AhpAutomationsPort {
             resource,
             definition: {
                 title: req.title,
-                message: { text: rawText, origin: { kind: 'automation' } },
+                message: { text: rawText, origin: { kind: 'automation' }, ...(agent ? { agent: { uri: agent } } : {}) },
                 session: {
                     provider: req.target.provider,
                     workingDirectories: req.target.workingDirectories,

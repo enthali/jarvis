@@ -1,8 +1,8 @@
 {
   "name": "jarvis-pim-outlook-com",
   "displayName": "Jarvis PIM Outlook COM",
-  "description": "EXPERIMENTAL — Classic Outlook COM category, task, and Actor mail providers for Jarvis PIM",
-  "version": "0.44.0",
+  "description": "ALPHA — Classic Outlook COM category, task, and Actor mail providers for Jarvis PIM",
+  "version": "0.45.0",
   "publisher": "enthali",
   "repository": {
     "type": "git",
@@ -59,6 +59,16 @@
             "type": "boolean",
             "default": true,
             "description": "Enable the Outlook Tasks integration. Only effective when jarvis.outlook.enabled is true."
+          },
+          "jarvis.outlook.scope.useFolders": {
+            "type": "boolean",
+            "default": true,
+            "description": "Recognise the mail of an Actor by the mail folder with the Actor's name directly under the Inbox. At least one of useFolders and useCategories must be on; if both are off, folders are used. Only effective when jarvis.outlook.enabled is true."
+          },
+          "jarvis.outlook.scope.useCategories": {
+            "type": "boolean",
+            "default": false,
+            "description": "Recognise the mail of an Actor by the Outlook category '* <Actor name>' on mail anywhere below the Inbox, and sort existing mail in the background. Jarvis creates and changes only these categories. When both are on, the category wins over the folder. Turning it off removes nothing. Only effective when jarvis.outlook.enabled is true."
           }
         }
       }

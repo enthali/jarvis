@@ -18,6 +18,7 @@ import {
     type AhpAutomationsPort,
     type JarvisAutomationTarget,
 } from './automations';
+import { AhpWorkerClient } from './workerClient';
 
 export type { AhpLog, AhpSeverity };
 
@@ -35,9 +36,21 @@ export interface AhpClientOptions {
     retryMaxDelayMs?: number;
     connectTimeoutMs?: number;
     requestTimeoutMs?: number;
+    keepaliveIntervalMs?: number;
+    keepaliveTimeoutMs?: number;
     isPidAlive?: (pid: number) => boolean;
     automationsWorkspace?: string;
     automationAckTimeoutMs?: number;
+    /** Execution mode: `'process'` (default) runs transport in a dedicated worker process; `'inline'` runs in-process (for unit tests with injected callbacks). */
+    workerMode?: 'process' | 'inline';
+    /** Explicit worker script path override (defaults to `__dirname/ahpWorker.js`, then `__dirname/workerMain.js`). */
+    workerScriptPath?: string;
+    /** Max unacknowledged outbound IPC events buffered in the worker while the parent is unresponsive. Default: 1000. */
+    ipcQueueMax?: number;
+    /** Max age in ms of buffered outbound IPC events in the worker. Default: 300000. */
+    ipcQueueMaxAgeMs?: number;
+    /** Grace period in ms to wait for worker shutdown before calling `child.kill()`. Default: 2000. */
+    shutdownTimeoutMs?: number;
 }
 
 /** Versions offered after the one the registry entry names; the host picks the highest it speaks. */
@@ -60,12 +73,15 @@ export class AhpClient {
     private started = false;
     private disposed = false;
     private connection: AhpConnection | undefined;
+    private worker: AhpWorkerClient | undefined;
+    private workerClientSeq = 0;
     private ready = false;
     private wake: (() => void) | undefined;
     private sleepTimer: NodeJS.Timeout | undefined;
     private startTimer: NodeJS.Immediate | undefined;
     private readonly path: MessagePath | undefined;
     private readonly sessions = new SessionState();
+    private readonly clientId = `jarvis-core-${randomUUID()}`;
     readonly automations: AhpAutomationsPort;
     private readonly automationAdapter: AhpAutomationsAdapter;
 
@@ -74,7 +90,8 @@ export class AhpClient {
         this.automationAdapter = new AhpAutomationsAdapter(
             (s, t) => this.log(s, t),
             options.automationsWorkspace,
-            options.automationAckTimeoutMs
+            options.automationAckTimeoutMs,
+            this.path ? (session, actor) => this.path!.resolveAgent(session, actor) : undefined,
         );
         this.automations = this.automationAdapter;
     }
@@ -87,6 +104,43 @@ export class AhpClient {
     start(): void {
         if (this.started || this.disposed) { return; }
         this.started = true;
+        if ((this.options.workerMode ?? 'process') === 'process') {
+            this.worker = new AhpWorkerClient({
+                workerScriptPath: this.options.workerScriptPath,
+                shutdownTimeoutMs: this.options.shutdownTimeoutMs,
+                config: {
+                    userDataDir: this.options.userDataDir,
+                    fallbackUserDataDirs: this.options.fallbackUserDataDirs,
+                    clientId: this.clientId,
+                    clientName: this.options.clientName,
+                    clientVersion: this.options.clientVersion,
+                    retryBaseDelayMs: this.options.retryBaseDelayMs,
+                    retryMaxDelayMs: this.options.retryMaxDelayMs,
+                    connectTimeoutMs: this.options.connectTimeoutMs,
+                    requestTimeoutMs: this.options.requestTimeoutMs,
+                    keepaliveIntervalMs: this.options.keepaliveIntervalMs,
+                    keepaliveTimeoutMs: this.options.keepaliveTimeoutMs,
+                    ipcQueueMax: this.options.ipcQueueMax,
+                    ipcQueueMaxAgeMs: this.options.ipcQueueMaxAgeMs,
+                },
+                callbacks: {
+                    onReady: (_connectionId, _initResult, sessions) => {
+                        void this.handleWorkerReady(sessions);
+                    },
+                    onDisconnected: () => {
+                        this.detachState();
+                    },
+                    onCrash: (code, signal, stderrTail) => {
+                        this.detachState();
+                        this.log('warn', `AHP worker exited unexpectedly (${signal ?? `code ${code}`})${stderrTail ? `: ${stderrTail}` : ''}`);
+                    },
+                    onNotification: (method, params) => this.onNotification(method, params),
+                    onLog: (severity, text) => this.log(severity, text),
+                },
+            });
+            this.worker.start();
+            return;
+        }
         this.startTimer = setImmediate(() => {
             this.startTimer = undefined;
             this.run().catch(err => this.log('error', `client stopped unexpectedly: ${err instanceof Error ? err.stack ?? err.message : err}`));
@@ -103,9 +157,49 @@ export class AhpClient {
         this.path?.detach();
         this.automationAdapter.detach();
         this.sessions.clear();
+        if (this.worker) {
+            const w = this.worker;
+            this.worker = undefined;
+            void w.stop();
+        }
         this.connection?.close();
         this.connection = undefined;
         if (this.started) { this.log('info', 'client ended'); }
+    }
+
+    private detachState(): void {
+        this.ready = false;
+        this.path?.detach();
+        this.automationAdapter.detach();
+        this.sessions.clear();
+    }
+
+    private async handleWorkerReady(sessions: SessionSummary[]): Promise<void> {
+        const worker = this.worker;
+        if (this.disposed || !worker) { return; }
+        this.sessions.begin();
+        this.sessions.finish(sessions);
+        const link: HostLink = {
+            clientId: this.clientId,
+            request: (method, params) => worker.request(method, params),
+            dispatch: (channel, action) => {
+                const clientSeq = ++this.workerClientSeq;
+                worker.dispatch(channel, clientSeq, action);
+                return clientSeq;
+            },
+        };
+        try {
+            await this.automationAdapter.attach(link);
+        } catch (err) {
+            this.log('warn', `cannot attach automations adapter: ${explain(err)}`);
+            return;
+        }
+        if (this.disposed || this.worker !== worker) { return; }
+        if (this.path) {
+            this.path.attach(link);
+            void this.publishTools();
+        }
+        this.ready = true;
     }
 
     /** True while a connection to the Agent Host is up and `initialize` is done. */
@@ -251,6 +345,8 @@ export class AhpClient {
             conn = await AhpConnection.connect(entry, {
                 connectTimeoutMs: this.options.connectTimeoutMs,
                 requestTimeoutMs: this.options.requestTimeoutMs,
+                keepaliveIntervalMs: this.options.keepaliveIntervalMs,
+                keepaliveTimeoutMs: this.options.keepaliveTimeoutMs,
                 onNotification: (method, params) => this.onNotification(method, params),
             });
         } catch (err) {
@@ -277,7 +373,7 @@ export class AhpClient {
     private async record(conn: AhpConnection, entry: AgentHostEntry): Promise<void> {
         this.sessions.begin();
         const offered = [...new Set([entry.protocolVersion, ...FALLBACK_VERSIONS])];
-        const clientId = `jarvis-core-${randomUUID()}`;
+        const clientId = this.clientId;
         const init = await conn.request<InitializeResult>('initialize', {
             channel: ROOT,
             protocolVersions: offered,

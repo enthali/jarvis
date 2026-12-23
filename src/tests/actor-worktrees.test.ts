@@ -461,12 +461,6 @@ describe('journeys of ac_actor_worktrees.rst replayed with the real scanner and 
         const tools = createActorMessageTools({
             scanner,
             appendMessage: (destination, sender, text) => { queue.push({ destination, sender, text }); },
-            popMessage: destination => {
-                const i = queue.findIndex(m => m.destination === destination);
-                if (i < 0) { return { message: null, remaining: 0 }; }
-                const [m] = queue.splice(i, 1);
-                return { message: { ...m, timestamp: 't' }, remaining: queue.filter(x => x.destination === destination).length };
-            },
             ensureChat: async actor => `chat:${actor.address}`,
             changed: () => {},
             log: () => {},
@@ -476,7 +470,13 @@ describe('journeys of ac_actor_worktrees.rst replayed with the real scanner and 
             const tool = (n: string) => tools.find(t => t.name === n)!;
             return {
                 send: (session: string, text: string) => tool('jarvis_sendMessage').handler(ctx, { session, text }),
-                receive: async () => JSON.parse((await tool('jarvis_receiveMessage').handler(ctx, {})).text),
+                receive: async () => {
+                    const dest = who.wt ? `${who.name}@${who.wt}` : who.name;
+                    const i = queue.findIndex(m => m.destination === dest);
+                    if (i < 0) { return { message: null, remaining: 0 }; }
+                    const [m] = queue.splice(i, 1);
+                    return { message: { sender: scanner.relativeAddress(m.sender, who.wt), text: m.text, timestamp: 't' }, remaining: queue.filter(x => x.destination === dest).length };
+                },
                 list: async () => (JSON.parse((await tool('jarvis_listActors').handler(ctx, {})).text).actors as { name: string }[]).map(a => a.name).sort(),
                 chat: async (actor: string) => JSON.parse((await tool('jarvis_createActorSession').handler(ctx, { actor })).text),
             };

@@ -363,6 +363,34 @@ describe('AhpAutomationsAdapter wire contract', () => {
         await adapter.attach(host);
         expect(listener).toHaveBeenCalledTimes(2);
     });
+
+    it('attaches message.agent from resolveAgent on schedule and warns without blocking when absent or failing', async () => {
+        const dispatched: Record<string, unknown>[] = [];
+        const log = vi.fn();
+        const resolveAgent = vi.fn()
+            .mockResolvedValueOnce('file:///ws/.github/agents/Developer.agent.md')
+            .mockResolvedValueOnce(undefined)
+            .mockRejectedValueOnce(new Error('boom'));
+        const adapter = new AhpAutomationsAdapter(log, 'C:\\Workspace', 500, resolveAgent);
+        const dispatch = hostDispatch(adapter);
+        const wrapped: HostLink['dispatch'] = (channel, value) => {
+            dispatched.push(value as Record<string, unknown>);
+            return dispatch(channel, value);
+        };
+        await adapter.attach(link(async () => ({ state: { entries: [] } }), wrapped));
+
+        const target = { actor: 'Developer', session: 'copilotcli:/1', chat: 'ahp-chat:/1', provider: 'copilotcli', workingDirectories: ['file:///ws'] };
+        await adapter.schedule({ kind: 'reminder', title: 'With agent', text: 'hi', runAt: '2026-12-10T06:00:00.000Z', target });
+        await adapter.schedule({ kind: 'reminder', title: 'No agent', text: 'hi', runAt: '2026-12-10T06:01:00.000Z', target });
+        await adapter.schedule({ kind: 'reminder', title: 'Error', text: 'hi', runAt: '2026-12-10T06:02:00.000Z', target });
+
+        expect(resolveAgent).toHaveBeenCalledTimes(3);
+        expect((dispatched[0].definition as { message: { agent?: { uri: string } } }).message.agent).toEqual({ uri: 'file:///ws/.github/agents/Developer.agent.md' });
+        expect((dispatched[1].definition as { message: { agent?: unknown } }).message).not.toHaveProperty('agent');
+        expect((dispatched[2].definition as { message: { agent?: unknown } }).message).not.toHaveProperty('agent');
+        expect(log).toHaveBeenCalledTimes(2);
+        expect(log).toHaveBeenCalledWith('warn', expect.stringMatching(/Developer.*description/s));
+    });
 });
 
 function link(

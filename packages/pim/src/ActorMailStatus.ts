@@ -21,7 +21,12 @@ export class ActorMailStatus implements vscode.Disposable {
     private _disposed = false;
     private _generation = 0;
 
-    constructor(api: JarvisCoreApi, private readonly _log: MailStatusLog, initialRead = true) {
+    constructor(
+        api: JarvisCoreApi,
+        private readonly _log: MailStatusLog,
+        initialRead = true,
+        private readonly _onStateChanged?: (desired: ReadonlyMap<string, Kind>) => void,
+    ) {
         if (typeof api.indicateActor !== 'function' || typeof api.onDidScanActors !== 'function') {
             this._log.warn('[Mail] Jarvis core lacks indicateActor/onDidScanActors; mail indicators are off');
             return;
@@ -151,8 +156,9 @@ export class ActorMailStatus implements vscode.Disposable {
         }
         for (const [id, kind] of desired) {
             if (this._held.has(id)) { continue; }
-            const indicator = api.indicateActor(id, new vscode.ThemeIcon(kind), kind === 'flag' ? 2 : 1);
+            const indicator = api.indicateActor(id, new vscode.ThemeIcon(kind), kind === 'flag' ? 4 : 2);
             this._held.set(id, { kind, indicator });
         }
+        try { this._onStateChanged?.(desired); } catch { /* listener errors must not break indicator reconciliation */ }
     }
 }

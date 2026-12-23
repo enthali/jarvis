@@ -275,6 +275,8 @@ describe('atomic write helpers', () => {
         }
         expect(extension.match(/withPathLock\(boardPath,\s*async/g)).toHaveLength(1);
         expect(extension.match(/lockedBoardTool\(boardPath,\s*async/g)).toHaveLength(5);
-        expect(extension.match(/writeFileAtomic\(boardPath/g)).toHaveLength(6);
+        // Create command, create tool and guardedWrite; the four edit tools write through guardedWrite (K118).
+        expect(extension.match(/writeFileAtomic\(boardPath/g)).toHaveLength(3);
+        expect(extension.match(/await guardedWrite\(boardPath/g)).toHaveLength(4);
     });
 });

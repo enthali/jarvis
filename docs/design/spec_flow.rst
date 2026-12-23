@@ -4,7 +4,8 @@ Message Flow Visualization Design Specifications
 .. spec:: Flow Data Service
    :id: SPEC_FLOW_DATASERVICE
    :status: implemented
-   :links: REQ_FLOW_DATASOURCE; REQ_FLOW_LOADMORE; SPEC_MSG_LOGSETTING; REQ_MSG_AUDITLOG; REQ_MSG_MIGRATION; SPEC_ENG_API
+   :details: REQ_FLOW_DATASOURCE; REQ_FLOW_LOADMORE; REQ_MSG_AUDITLOG; REQ_MSG_MIGRATION
+   :links: SPEC_MSG_LOGSETTING; SPEC_ENG_API
 
    **Description:**
    ``packages/flow/src/dataService.ts`` reads the message archive directory
@@ -139,7 +140,8 @@ Message Flow Visualization Design Specifications
 .. spec:: Flow Webview Panel
    :id: SPEC_FLOW_WEBVIEW
    :status: implemented
-   :links: REQ_FLOW_WEBVIEWPANEL; REQ_FLOW_LOADMORE; SPEC_FLOW_DATASERVICE; SPEC_FLOW_ARCHIVEWATCH; SPEC_MSG_EDITORPLACEMENT; SPEC_ENG_API
+   :details: REQ_FLOW_WEBVIEWPANEL; REQ_FLOW_LOADMORE
+   :links: SPEC_FLOW_DATASERVICE; SPEC_FLOW_ARCHIVEWATCH; SPEC_MSG_EDITORPLACEMENT; SPEC_ENG_API
 
    **Description:**
    ``packages/flow/src/extension.ts`` registers ``jarvis.openMessageFlow``
@@ -285,7 +287,8 @@ Message Flow Visualization Design Specifications
 .. spec:: Flow Archive Cache, Watcher and Load Gate
    :id: SPEC_FLOW_ARCHIVEWATCH
    :status: implemented
-   :links: REQ_FLOW_DATASOURCE; REQ_FLOW_WEBVIEWPANEL; REQ_FLOW_LOGVIEWER; SPEC_FLOW_DATASERVICE; SPEC_ENG_API
+   :details: REQ_FLOW_DATASOURCE; REQ_FLOW_WEBVIEWPANEL; REQ_FLOW_LOGVIEWER
+   :links: SPEC_FLOW_DATASERVICE; SPEC_ENG_API
 
    **Description:**
    ``packages/flow/src/extension.ts`` (or a module it imports) gives both
@@ -369,7 +372,8 @@ Message Flow Visualization Design Specifications
 .. spec:: Chord Diagram Renderer
    :id: SPEC_FLOW_CHORDRENDER
    :status: implemented
-   :links: REQ_FLOW_CHORDVIEW; REQ_FLOW_TIMELENS; SPEC_FLOW_WEBVIEW; SPEC_FLOW_TIMELENS
+   :details: REQ_FLOW_CHORDVIEW; REQ_FLOW_TIMELENS
+   :links: SPEC_FLOW_WEBVIEW; SPEC_FLOW_TIMELENS
 
    **Description:**
    ``packages/flow/webview/chord.ts`` (bundled by esbuild into
@@ -496,7 +500,8 @@ Message Flow Visualization Design Specifications
 .. spec:: Time Lens (Rank Derivation, Live-Tracking & Anchoring)
    :id: SPEC_FLOW_TIMELENS
    :status: implemented
-   :links: REQ_FLOW_TIMELENS; SPEC_FLOW_DATASERVICE; SPEC_FLOW_CHORDRENDER
+   :details: REQ_FLOW_TIMELENS
+   :links: SPEC_FLOW_DATASERVICE; SPEC_FLOW_CHORDRENDER
 
    **Description:**
    ``packages/flow/webview/chord.ts`` derives per-message rank from
@@ -606,7 +611,8 @@ Message Flow Visualization Design Specifications
 .. spec:: Expand Loaded History Button ("+30")
    :id: SPEC_FLOW_LOADMORE
    :status: implemented
-   :links: REQ_FLOW_LOADMORE; SPEC_FLOW_WEBVIEW; SPEC_FLOW_DATASERVICE
+   :details: REQ_FLOW_LOADMORE
+   :links: SPEC_FLOW_WEBVIEW; SPEC_FLOW_DATASERVICE
 
    **Description:**
    A button (``load-more-btn``) in the webview's HTML built by ``chord.ts``, adjacent to the time lens, posts
@@ -644,7 +650,8 @@ Message Flow Visualization Design Specifications
 .. spec:: Actor Node Click Bridge
    :id: SPEC_FLOW_ACTORCLICK
    :status: implemented
-   :links: REQ_FLOW_ACTORCLICK; SPEC_FLOW_CHORDRENDER; SPEC_COM_OPEN
+   :details: REQ_FLOW_ACTORCLICK
+   :links: SPEC_FLOW_CHORDRENDER; SPEC_COM_OPEN
 
    **Description:**
    A ``click`` listener on each node arc in ``chord.ts`` posts
@@ -688,7 +695,8 @@ Message Flow Visualization Design Specifications
 .. spec:: Message Log Viewer Panel
    :id: SPEC_FLOW_LOGVIEWER
    :status: implemented
-   :links: REQ_FLOW_LOGVIEWER; SPEC_FLOW_WEBVIEW; SPEC_FLOW_ARCHIVEWATCH; SPEC_MSG_EDITORPLACEMENT; SPEC_ENG_API
+   :details: REQ_FLOW_LOGVIEWER
+   :links: SPEC_FLOW_WEBVIEW; SPEC_FLOW_ARCHIVEWATCH; SPEC_MSG_EDITORPLACEMENT; SPEC_ENG_API
 
    **Description:**
    ``packages/flow/src/extension.ts`` registers ``jarvis.openMessageLog``,
@@ -920,7 +928,8 @@ Message Flow Visualization Design Specifications
 .. spec:: Message Requeue (Redelivery)
    :id: SPEC_FLOW_REQUEUE
    :status: implemented
-   :links: REQ_FLOW_REQUEUE; SPEC_FLOW_LOGVIEWER; SPEC_MSG_QUEUESTORE; REQ_MSG_MIGRATION; SPEC_ENG_API
+   :details: REQ_FLOW_REQUEUE; REQ_MSG_MIGRATION
+   :links: SPEC_FLOW_LOGVIEWER; SPEC_MSG_QUEUESTORE; SPEC_ENG_API
 
    **Description:**
    A local, minimal inbox-publish function in ``packages/flow`` (NOT an

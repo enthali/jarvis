@@ -11,9 +11,16 @@ import * as net from 'net';
 import { WebSocket } from 'ws';
 import type { AgentHostEntry } from './registry';
 
+export const DEFAULT_KEEPALIVE_INTERVAL_MS = 10_000;
+export const DEFAULT_KEEPALIVE_TIMEOUT_MS = 15_000;
+
 export interface ConnectOptions {
     connectTimeoutMs?: number;
     requestTimeoutMs?: number;
+    /** Interval in ms with no outbound frame before sending a JSON-RPC `ping` (`0` disables keepalive). Default: 10000. */
+    keepaliveIntervalMs?: number;
+    /** Timeout in ms to wait for inbound data/reply after sending a keepalive `ping` before closing the transport. Default: 15000. */
+    keepaliveTimeoutMs?: number;
     /** Called for each notification (a message with a method and no id). */
     onNotification?: (method: string, params: unknown) => void;
 }
@@ -37,20 +44,27 @@ export class AhpConnection {
     private readonly pending = new Map<number, Pending>();
     private closed = false;
     private readonly closeListeners: ((reason: string) => void)[] = [];
+    private keepaliveTimer: NodeJS.Timeout | undefined;
+    private keepaliveDeadTimer: NodeJS.Timeout | undefined;
 
     private constructor(
         private readonly ws: WebSocket,
         private readonly requestTimeoutMs: number,
+        private readonly keepaliveIntervalMs: number,
+        private readonly keepaliveTimeoutMs: number,
         private readonly onNotification?: (method: string, params: unknown) => void,
     ) {
         ws.on('message', (data: Buffer | ArrayBuffer | Buffer[]) => this.onMessage(Buffer.isBuffer(data) ? data.toString('utf8') : Buffer.from(data as ArrayBuffer).toString('utf8')));
         ws.on('close', (code: number, reason: Buffer) => this.finish(`closed by host (code ${code}${reason.length ? `, ${reason.toString('utf8')}` : ''})`));
         ws.on('error', (err: Error) => this.finish(`transport error: ${err.message}`));
+        this.resetKeepaliveTimer();
     }
 
     static connect(entry: AgentHostEntry, options: ConnectOptions = {}): Promise<AhpConnection> {
         const connectTimeoutMs = options.connectTimeoutMs ?? 15_000;
         const requestTimeoutMs = options.requestTimeoutMs ?? 30_000;
+        const keepaliveIntervalMs = options.keepaliveIntervalMs ?? DEFAULT_KEEPALIVE_INTERVAL_MS;
+        const keepaliveTimeoutMs = options.keepaliveTimeoutMs ?? DEFAULT_KEEPALIVE_TIMEOUT_MS;
         return new Promise((resolve, reject) => {
             const endpoint = entry.endpoint;
             const tkn = encodeURIComponent(entry.connectionToken);
@@ -77,7 +91,7 @@ export class AhpConnection {
             ws.once('open', () => {
                 ws.removeAllListeners('error');
                 ws.removeAllListeners('unexpected-response');
-                resolve(new AhpConnection(ws, requestTimeoutMs, options.onNotification));
+                resolve(new AhpConnection(ws, requestTimeoutMs, keepaliveIntervalMs, keepaliveTimeoutMs, options.onNotification));
             });
             ws.once('error', fail);
             ws.once('unexpected-response', (_req, res) => {
@@ -102,6 +116,7 @@ export class AhpConnection {
                 reject(new Error(`${method}: no answer within ${timeoutMs} ms`));
             }, timeoutMs);
             this.pending.set(id, { method, resolve: resolve as (v: unknown) => void, reject, timer });
+            this.resetKeepaliveTimer();
             this.ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }), err => {
                 if (err) { this.settle(id)?.reject(err); }
             });
@@ -109,9 +124,13 @@ export class AhpConnection {
     }
 
     /** Sends an action on a channel (`dispatchAction`, a notification). Returns the client sequence number the host echoes in `origin`. */
-    dispatch(channel: string, action: object): number {
-        const clientSeq = ++this.clientSeq;
+    dispatch(channel: string, action: object, explicitClientSeq?: number): number {
+        const clientSeq = explicitClientSeq ?? ++this.clientSeq;
+        if (explicitClientSeq !== undefined && explicitClientSeq > this.clientSeq) {
+            this.clientSeq = explicitClientSeq;
+        }
         if (this.closed) { return clientSeq; }
+        this.resetKeepaliveTimer();
         this.ws.send(JSON.stringify({ jsonrpc: '2.0', method: 'dispatchAction', params: { channel, clientSeq, action } }), () => undefined);
         return clientSeq;
     }
@@ -122,6 +141,36 @@ export class AhpConnection {
         this.ws.terminate();
     }
 
+    private clearKeepaliveTimers(): void {
+        if (this.keepaliveTimer) { clearTimeout(this.keepaliveTimer); this.keepaliveTimer = undefined; }
+        if (this.keepaliveDeadTimer) { clearTimeout(this.keepaliveDeadTimer); this.keepaliveDeadTimer = undefined; }
+    }
+
+    private resetKeepaliveTimer(): void {
+        if (this.closed || this.keepaliveIntervalMs <= 0) { return; }
+        if (this.keepaliveTimer) { clearTimeout(this.keepaliveTimer); }
+        this.keepaliveTimer = setTimeout(() => {
+            this.keepaliveTimer = undefined;
+            this.sendKeepalivePing();
+        }, this.keepaliveIntervalMs);
+        this.keepaliveTimer.unref?.();
+    }
+
+    private sendKeepalivePing(): void {
+        if (this.closed || this.keepaliveIntervalMs <= 0) { return; }
+        if (this.keepaliveTimeoutMs > 0 && !this.keepaliveDeadTimer) {
+            this.keepaliveDeadTimer = setTimeout(() => {
+                this.keepaliveDeadTimer = undefined;
+                if (this.closed) { return; }
+                this.finish(`keepalive timeout: no inbound data within ${this.keepaliveTimeoutMs} ms`);
+                this.ws.terminate();
+            }, this.keepaliveTimeoutMs);
+            this.keepaliveDeadTimer.unref?.();
+        }
+        void this.request('ping', {}, this.keepaliveTimeoutMs > 0 ? this.keepaliveTimeoutMs : this.requestTimeoutMs)
+            .catch(() => { /* timeout/transport close handled by keepaliveDeadTimer or finish() */ });
+    }
+
     private settle(id: number): Pending | undefined {
         const p = this.pending.get(id);
         if (p) { clearTimeout(p.timer); this.pending.delete(id); }
@@ -129,12 +178,22 @@ export class AhpConnection {
     }
 
     private onMessage(raw: string): void {
+        if (this.keepaliveDeadTimer) {
+            clearTimeout(this.keepaliveDeadTimer);
+            this.keepaliveDeadTimer = undefined;
+        }
         let msg: { id?: number; method?: string; params?: unknown; result?: unknown; error?: { code: number; message: string; data?: unknown } };
         try { msg = JSON.parse(raw); } catch { return; }
 
         if (msg.method !== undefined) {
             if (msg.id === undefined) { this.onNotification?.(msg.method, msg.params); return; }
-            // A request from the host: this client declares no capabilities, so it answers "method not found".
+            if (msg.method === 'ping') {
+                this.resetKeepaliveTimer();
+                this.ws.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: null }), () => undefined);
+                return;
+            }
+            // A request from the host: this client declares no other capabilities, so it answers "method not found".
+            this.resetKeepaliveTimer();
             this.ws.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: `client does not implement ${msg.method}` } }));
             return;
         }
@@ -148,6 +207,7 @@ export class AhpConnection {
     private finish(reason: string): void {
         if (this.closed) { return; }
         this.closed = true;
+        this.clearKeepaliveTimers();
         for (const [id, p] of [...this.pending]) {
             this.settle(id);
             p.reject(new Error(`${p.method}: connection ${reason}`));

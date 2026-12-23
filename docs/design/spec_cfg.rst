@@ -4,7 +4,7 @@ Configuration Design Specifications
 .. spec:: settings-cleanup: Full Configuration Manifest (package.json)
    :id: SPEC_CFG_MANIFEST
    :status: implemented
-   :links: REQ_CFG_TOGGLES; REQ_CFG_GROUPS; REQ_CFG_MCPDEFAULTOFF; REQ_CFG_RENAMES; REQ_CFG_FOLDERPATHS; REQ_CFG_SCANINTERVAL; REQ_ACTOR_INITPROMPT; REQ_ACTOR_CREATE; REQ_ACTOR_RECENTFILES
+   :details: REQ_CFG_TOGGLES; REQ_CFG_GROUPS; REQ_CFG_MCPDEFAULTOFF; REQ_CFG_RENAMES; REQ_CFG_FOLDERPATHS; REQ_CFG_SCANINTERVAL; REQ_ACTOR_INITPROMPT; REQ_ACTOR_CREATE; REQ_ACTOR_RECENTFILES
 
    **Description:**
    The complete core ``contributes.configuration`` array in
@@ -13,7 +13,14 @@ Configuration Design Specifications
    Reminders, Resources, Gitignore, Updates. Add-ons contribute their own groups
    in their own manifests: PIM Outlook COM ("Connection" and "Features" under
    "Jarvis PIM Outlook COM", ``SPEC_OLK_SETTINGS``; ``enthali.jarvis-pim``
-   contributes no configuration group), recorder ("Jarvis Recorder"), MCP
+   contributes the one group "Jarvis PIM" with ``jarvis.pim.defaultActor``,
+   ``jarvis.pim.calendar.visible``,
+   ``jarvis.pim.tasks.autoSaveDelaySeconds``,
+   ``jarvis.pim.tasks.visible``,
+   ``jarvis.pim.mail.quickSendUnreadText``,
+   ``jarvis.pim.mail.quickSendFlaggedText``,
+   ``jarvis.pim.tasks.quickSendUrgentText``, and
+   ``jarvis.pim.tasks.quickSendSoonText``), recorder ("Jarvis Recorder"), MCP
    ("Jarvis MCP"), kanban ("Jarvis Kanban").
 
    .. code-block:: json
@@ -31,27 +38,6 @@ Configuration Design Specifications
               "type": "boolean",
               "default": true,
               "description": "Open the new Actor's chat right after creating it. Turn off to keep your current chat in focus, e.g. when creating several Actors in a row."
-            },
-            "jarvis.actors.recentFilesDays": {
-              "type": "integer",
-              "default": 7,
-              "minimum": 1,
-              "description": "Number of local calendar days (including today) shown for an Actor's recent files."
-            },
-            "jarvis.actors.recentFilesShowTouched": {
-              "type": "boolean",
-              "default": true,
-              "description": "Show a Touched node under each Actor containing all files touched within the configured day window."
-            },
-            "jarvis.actors.recentFilesShowByDate": {
-              "type": "boolean",
-              "default": true,
-              "description": "Show per-day date nodes (calendar icon, today expanded) under each Actor."
-            },
-            "jarvis.actors.recentFilesHideContext": {
-              "type": "boolean",
-              "default": true,
-              "description": "Hide files inside the Actor's own context folder from Touched and date nodes (they remain available under Context)."
             },
             "jarvis.scanInterval": {
               "type": "number",
@@ -269,7 +255,7 @@ Configuration Design Specifications
 .. spec:: settings-cleanup: Central Path Resolver Module (configPaths.ts)
    :id: SPEC_CFG_PATHRESOLVER
    :status: implemented
-   :links: REQ_CFG_FIXEDPATHS; REQ_CFG_FOLDERPATHS; REQ_CFG_MSGDIR; REQ_CFG_PATHSINGLESOURCE; REQ_CFG_IGNOREPATTERNS
+   :details: REQ_CFG_FIXEDPATHS; REQ_CFG_FOLDERPATHS; REQ_CFG_MSGDIR; REQ_CFG_PATHSINGLESOURCE; REQ_CFG_IGNOREPATTERNS
 
    **(retire-legacy-actor-kinds amendment):** ``getActorsDir()`` resolves the
    ``jarvis.actors.folder`` setting (``REQ_CFG_FOLDERPATHS``) and replaces the
@@ -572,7 +558,7 @@ Configuration Design Specifications
 .. spec:: settings-cleanup: Feature Toggle Guards in activate()
    :id: SPEC_CFG_TOGGLEGUARDS
    :status: implemented
-   :links: REQ_CFG_TOGGLES
+   :details: REQ_CFG_TOGGLES
 
    **Description:**
    In ``src/extension.ts`` ``activate()``, each feature's setup block is
@@ -647,7 +633,7 @@ Configuration Design Specifications
 .. spec:: settings-cleanup: View Gating via when-clauses
    :id: SPEC_CFG_VIEWGATING
    :status: implemented
-   :links: REQ_CFG_TOGGLES
+   :details: REQ_CFG_TOGGLES
 
    **Description:**
    The ``contributes.views`` and ``contributes.menus`` blocks in ``package.json``
@@ -692,7 +678,7 @@ Workspace File Layout & VCS Visibility
 .. spec:: Jarvis-Owned Workspace Files and Ignore Patterns
    :id: SPEC_CFG_WORKSPACEFILES
    :status: approved
-   :links: REQ_CFG_FILEPREFIX; REQ_CFG_FIXEDPATHS; REQ_CFG_MSGDIR; REQ_CFG_IGNOREPATTERNS; REQ_CFG_HOOKCLEANUP
+   :details: REQ_CFG_FILEPREFIX; REQ_CFG_FIXEDPATHS; REQ_CFG_MSGDIR; REQ_CFG_IGNOREPATTERNS; REQ_CFG_HOOKCLEANUP
 
    **Description:**
    Jarvis writes generated files into the user's workspace. This section is the
@@ -857,7 +843,8 @@ Workspace File Layout & VCS Visibility
 .. spec:: Removal of Hook Files Left by Earlier Versions
    :id: SPEC_CFG_HOOKCLEANUP
    :status: implemented
-   :links: REQ_CFG_HOOKCLEANUP; REQ_CFG_FILEPREFIX; SPEC_CFG_WORKSPACEFILES
+   :details: REQ_CFG_HOOKCLEANUP; REQ_CFG_FILEPREFIX
+   :links: SPEC_CFG_WORKSPACEFILES
 
    **Description:**
    One function, ``removeLegacyHookFiles(workspaceRoot, log)`` in
@@ -925,7 +912,8 @@ Workspace File Layout & VCS Visibility
 .. spec:: Loss-Free Relocation of Message Runtime State
    :id: SPEC_CFG_STATEMIGRATION
    :status: implemented
-   :links: REQ_CFG_STATEMIGRATION; REQ_CFG_MSGDIR; SPEC_CFG_PATHRESOLVER; SPEC_MSG_QUEUESTORE
+   :details: REQ_CFG_STATEMIGRATION; REQ_CFG_MSGDIR
+   :links: SPEC_CFG_PATHRESOLVER; SPEC_MSG_QUEUESTORE
 
    **Description:**
    The three message files move to ``.jarvis/messages/`` while workspaces
@@ -1044,7 +1032,8 @@ Workspace File Layout & VCS Visibility
 .. spec:: Managed .gitignore Region
    :id: SPEC_CFG_IGNOREMANAGER
    :status: implemented
-   :links: REQ_CFG_IGNOREBLOCK; REQ_CFG_IGNOREAUTOMANAGE; REQ_CFG_IGNOREPATTERNS; REQ_CFG_GROUPS; SPEC_CFG_PATHRESOLVER; SPEC_CFG_WORKSPACEFILES; SPEC_CFG_MANIFEST
+   :details: REQ_CFG_IGNOREBLOCK; REQ_CFG_IGNOREAUTOMANAGE; REQ_CFG_IGNOREPATTERNS; REQ_CFG_GROUPS
+   :links: SPEC_CFG_PATHRESOLVER; SPEC_CFG_WORKSPACEFILES; SPEC_CFG_MANIFEST
 
    **Description:**
    New module ``packages/core/src/engine/core/gitignoreManager.ts`` maintains a

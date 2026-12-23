@@ -6,6 +6,11 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as yaml from 'yaml';
 
+/** SPEC_KAN_ENABLE step 1: `jarvis.kanban.enabled`, true when unset. */
+export function isKanbanEnabled(): boolean {
+    return vscode.workspace.getConfiguration('jarvis.kanban').get<boolean>('enabled', true) !== false;
+}
+
 interface BoardData {
     title: string;
     fields: Array<{ name: string; type: string; options: Array<{ name: string; color?: string }> }>;
@@ -72,6 +77,12 @@ export class KanbanEditorProvider implements vscode.CustomReadonlyEditorProvider
         document: vscode.CustomDocument,
         webviewPanel: vscode.WebviewPanel
     ): void {
+        // SPEC_KAN_ENABLE step 6: the provider stays registered while Kanban is off and hands the file to the text editor.
+        if (!isKanbanEnabled()) {
+            void vscode.commands.executeCommand('vscode.openWith', document.uri, 'default');
+            webviewPanel.dispose();
+            return;
+        }
         const filePath = document.uri.fsPath;
 
         webviewPanel.webview.options = {

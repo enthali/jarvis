@@ -12,7 +12,7 @@ Recording Design Specifications
 .. spec:: Recording Settings in package.json
    :id: SPEC_REC_SETTINGS
    :status: implemented
-   :links: REQ_REC_ENABLE; REQ_REC_DISPATCH
+   :details: REQ_REC_ENABLE; REQ_REC_DISPATCH
 
    **Description:**
    The "Jarvis Recorder" settings group of ``package.json`` holds two settings. The
@@ -64,7 +64,8 @@ Recording Design Specifications
 .. spec:: Start and Show Actions on the Actors
    :id: SPEC_REC_BUTTON
    :status: implemented
-   :links: REQ_REC_BUTTON; REQ_REC_ENABLE; REQ_REC_DISPATCH; REQ_REC_LIVEVIEW; REQ_ENG_ACTORMARK; SPEC_ENG_ACTORMARK; SPEC_ACTOR_FILES
+   :details: REQ_REC_BUTTON; REQ_REC_ENABLE; REQ_REC_DISPATCH; REQ_REC_LIVEVIEW; REQ_ENG_ACTORMARK
+   :links: SPEC_ENG_ACTORMARK; SPEC_ACTOR_FILES
 
    **Description:**
    Four commands and their menu entries in ``package.json``; the handlers are registered in
@@ -197,7 +198,7 @@ Recording Design Specifications
 .. spec:: StatusBar Recording Timer
    :id: SPEC_REC_STATUSBAR
    :status: implemented
-   :links: REQ_REC_STATUSBAR; REQ_REC_DISPATCH
+   :details: REQ_REC_STATUSBAR; REQ_REC_DISPATCH
 
    **Description:**
    Two StatusBar items, owned by ``extension.ts``: one driven by ``SPEC_REC_SESSION`` for a
@@ -253,7 +254,8 @@ Recording Design Specifications
 .. spec:: Recording Session
    :id: SPEC_REC_SESSION
    :status: implemented
-   :links: REQ_REC_BUTTON; REQ_REC_ENABLE; REQ_REC_FAILURE; REQ_REC_LIVEVIEW; REQ_REC_SPEECH; REQ_REC_DISPATCH; REQ_REC_TRANSCRIPTFILE; SPEC_REC_TRANSCRIPTFILE
+   :details: REQ_REC_BUTTON; REQ_REC_ENABLE; REQ_REC_FAILURE; REQ_REC_LIVEVIEW; REQ_REC_SPEECH; REQ_REC_DISPATCH; REQ_REC_TRANSCRIPTFILE
+   :links: SPEC_REC_TRANSCRIPTFILE
 
    **Description:**
    ``src/session.ts`` holds ``RecordingSession``: the one object that knows whether a
@@ -446,7 +448,7 @@ Recording Design Specifications
 .. spec:: Audio Capture Helper
    :id: SPEC_REC_CAPTURE
    :status: approved
-   :links: REQ_REC_SPEECH; REQ_REC_FAILURE
+   :details: REQ_REC_SPEECH; REQ_REC_FAILURE
 
    **Description:**
    ``src/capture.ts`` starts a PowerShell helper, ``resources/capture.ps1`` (a script with an
@@ -502,7 +504,7 @@ Recording Design Specifications
 .. spec:: Recognition Engine in a Child Process
    :id: SPEC_REC_ENGINE
    :status: approved
-   :links: REQ_REC_SPEECH; REQ_REC_FAILURE
+   :details: REQ_REC_SPEECH; REQ_REC_FAILURE
 
    **Description:**
    The recognition runs in the Foundry Local SDK, the same engine as VS Code's built-in voice
@@ -642,7 +644,7 @@ Recording Design Specifications
 .. spec:: Speech Components
    :id: SPEC_REC_COMPONENTS
    :status: approved
-   :links: REQ_REC_SPEECH; REQ_REC_FAILURE
+   :details: REQ_REC_SPEECH; REQ_REC_FAILURE
 
    **Description:**
    ``src/components.ts`` makes sure that what the engine needs is on the machine, once, at
@@ -724,7 +726,7 @@ Recording Design Specifications
 .. spec:: Transcript File
    :id: SPEC_REC_TRANSCRIPTFILE
    :status: implemented
-   :links: REQ_REC_TRANSCRIPTFILE
+   :details: REQ_REC_TRANSCRIPTFILE
 
    **Description:**
    ``src/transcriptFile.ts`` creates and writes the transcript.
@@ -771,7 +773,7 @@ Recording Design Specifications
 .. spec:: Transcript View
    :id: SPEC_REC_LIVEVIEW
    :status: approved
-   :links: REQ_REC_LIVEVIEW; REQ_REC_BUTTON; REQ_REC_STATUSBAR; REQ_REC_DISPATCH
+   :details: REQ_REC_LIVEVIEW; REQ_REC_BUTTON; REQ_REC_STATUSBAR; REQ_REC_DISPATCH
 
    **Description:**
    ``src/liveView.ts`` manages Recorder ``WebviewPanel`` tabs: one ``activePanel`` for a
@@ -899,7 +901,8 @@ Recording Design Specifications
 .. spec:: Transcript Dispatch
    :id: SPEC_REC_DISPATCH
    :status: implemented
-   :links: REQ_REC_DISPATCH; SPEC_ENG_API
+   :details: REQ_REC_DISPATCH
+   :links: SPEC_ENG_API
 
    **Description:**
    ``SPEC_REC_SESSION`` ``end`` step 5 either sends one message immediately through the core

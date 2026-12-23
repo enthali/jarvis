@@ -28,10 +28,10 @@ const contributedCommands = (pkg: string): string[] =>
 const settingKeys = (pkg: string): string[] =>
     [].concat(manifest(pkg).contributes?.configuration ?? []).flatMap((c: { properties?: object }) => Object.keys(c.properties ?? {}));
 
-// SPEC_COM_TOOLS Names: the four message tools belong to the Jarvis AHP client, one publisher per window.
-const AGENT_HOST_TOOLS = ['jarvis_sendMessage', 'jarvis_receiveMessage', 'jarvis_listActors', 'jarvis_createActorSession'];
-// Step 3 removed these; a contributed entry would offer an Actor a tool that no longer works.
-const REMOVED_TOOLS = ['jarvis_readMessage', 'jarvis_sendToSession', 'jarvis_listChatSessions', 'jarvis_injectPrompt'];
+// SPEC_COM_TOOLS Names: the three message tools belong to the Jarvis AHP client, one publisher per window.
+const AGENT_HOST_TOOLS = ['jarvis_sendMessage', 'jarvis_listActors', 'jarvis_createActorSession'];
+// Removed tools; a contributed entry would offer an Actor a tool that no longer works.
+const REMOVED_TOOLS = ['jarvis_receiveMessage', 'jarvis_readMessage', 'jarvis_sendToSession', 'jarvis_listChatSessions', 'jarvis_injectPrompt'];
 
 describe('SPEC_COM_TOOLS Names: the message tools have one publisher', () => {
     it('no package manifest contributes a message tool of the Agent Host client', () => {
@@ -77,11 +77,10 @@ describe('US_COM_SENDER / REQ_COM_CAPABILITY AC-5: the bundled Actor instruction
     // The copy in .github/instructions is provisioned from this asset and git-ignored, so only the asset is checked.
     const file = 'packages/core/assets/instructions/jarvis-actor.kernel.instructions.md';
 
-    it('names the send and receive tools and none of the removed inputs or tools', () => {
+    it('names the send tool and none of the removed inputs or tools', () => {
         const text = read(file);
         expect(text).toMatch(/jarvis_sendMessage/);
-        expect(text).toMatch(/jarvis_receiveMessage/);
-        expect(text).toMatch(/remaining === 0/);
+        expect(text).toMatch(/\*\*RECEIVE:\*\*/);
         // The sender and the inbox come from the calling chat, so neither is a parameter any more.
         expect(text).not.toMatch(/senderSession/);
         expect(text).not.toMatch(/\bdestination\b/);

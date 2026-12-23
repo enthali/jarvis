@@ -3,9 +3,9 @@ Actor Communication Requirements
 
 .. req:: Jarvis AHP Client
    :id: REQ_COM_CLIENT
-   :status: approved
+   :status: implemented
    :priority: mandatory
-   :links: US_COM_SEND; US_COM_NAME
+   :implements: US_COM_SEND; US_COM_NAME
    :rationale: Derived from the architecture (the client is embedded in each window); it has no user story of its own.
 
    **Description:**
@@ -14,22 +14,32 @@ Actor Communication Requirements
    is an external system. A VS Code instance is one main process, identified by
    VS Code product and user data folder; all its windows share one Agent Host.
    The client runs inside the Jarvis extension of a window and serves the Actors
-   of the workspace of that window.
+   of the workspace of that window. Its AHP transport, framing, reconnect, and
+   keepalive execute in a dedicated worker process isolated from the VS Code
+   extension-host event loop so synchronous extension-host stalls do not starve
+   keepalive or disconnect the transport (K169).
 
    **Acceptance Criteria:**
 
    * AC-1: Each window in which Jarvis is active has its own Jarvis AHP Client.
    * AC-2: The Jarvis AHP Client does not depend on the VS Code API.
    * AC-3: The client starts when Jarvis activates in the window and ends when
-     Jarvis deactivates.
+     Jarvis deactivates, terminating its worker process cleanly with no
+     orphaned process.
    * AC-4: Ending the client loses nothing. Data that must outlive it stays in
      the files that hold the Inbox.
+   * AC-5: AHP transport, framing, reconnect, stable per-instance ``clientId``,
+     and keepalive ``ping``/reverse-``ping`` SHALL run in a dedicated worker
+     process isolated from the extension-host event loop, buffering inbound
+     messages safely while the extension host is temporarily unresponsive and
+     recovering automatically if the worker exits unexpectedly (K169).
 
 .. req:: Jarvis AHP Client Records What the Agent Host Offers
    :id: REQ_COM_AGENTHOST
-   :status: verified
+   :status: implemented
    :priority: required
-   :links: US_COM_SEND; REQ_COM_CLIENT; REQ_COM_LOG
+   :implements: US_COM_SEND
+   :links: REQ_COM_CLIENT; REQ_COM_LOG
    :rationale: First step of the AHP change. The recorded information is needed to specify creating chats, injecting messages and the later steps; the step has no user-visible behaviour of its own.
 
    **Description:**
@@ -55,12 +65,23 @@ Actor Communication Requirements
    * AC-6: The client finds and connects to the Agent Host also when VS Code
      runs as a VS Code Server (a remote window, for example in a GitHub
      Codespace). The behaviour on the desktop does not change.
+   * AC-7: The client SHALL keep the AHP transport alive across idle periods
+     and extension-host stalls longer than the Agent Host's 30 s
+     client-liveness timeout (running keepalive in the dedicated worker process,
+     K169), SHALL answer reverse ``ping`` requests from the host, SHALL buffer
+     inbound messages while the extension host is blocked and deliver them once
+     resumed, and SHALL detect dead transports promptly instead of waiting for
+     a later write failure.
+   * AC-8: Across reconnects and worker restarts within the same window, the
+     client SHALL reuse a stable per-instance ``clientId`` (while distinct
+     windows keep distinct identifiers so multi-window isolation is preserved).
 
 .. req:: Jarvis AHP Client Logging
    :id: REQ_COM_LOG
    :status: approved
    :priority: required
-   :links: US_DEV_LOGGING; REQ_COM_CLIENT
+   :implements: US_DEV_LOGGING
+   :links: REQ_COM_CLIENT
 
    **Description:**
    The Jarvis AHP Client SHALL log its life cycle and its contact with the Agent
@@ -79,25 +100,28 @@ Actor Communication Requirements
    :id: REQ_COM_CAPABILITY
    :status: implemented
    :priority: mandatory
-   :links: US_COM_SEND; US_COM_SENDER; US_COM_FIND; US_COM_AUTHORITY
+   :implements: US_COM_SEND; US_COM_SENDER; US_COM_FIND; US_COM_AUTHORITY
 
    **Description:**
-   Every Actor chat SHALL be able to send messages, receive its waiting messages
-   and obtain the list of Actors through Jarvis.
+   Every Actor chat SHALL be able to send messages and obtain the list of
+   Actors through Jarvis; incoming messages arrive via direct framed delivery
+   (``REQ_COM_NOTIFY``) without a pull/receive tool (K171).
 
    **Decided:**
    The ability reaches the chat as tools that the Jarvis AHP client publishes to
-   the Actor chats (User, 2026-10-28; ``SPEC_COM_TOOLS``).
+   the Actor chats (User, 2026-10-28; ``SPEC_COM_TOOLS``). ``jarvis_receiveMessage``
+   was removed in K171 (2026-12-22); direct framed delivery is the sole
+   delivery path.
 
    **Acceptance Criteria:**
 
    * AC-1: The ability is available in an Actor chat whichever VS Code window
      shows that chat, the editor window or the Agents window.
-   * AC-2: Receiving returns the oldest waiting message with its sender and
-     time, and the number of messages still waiting. A message that has been
-     returned is no longer waiting.
-   * AC-3: The content of a message reaches an Actor only as the result of
-     receiving (``US_COM_AUTHORITY`` AC-1 and AC-2).
+   * AC-2: Incoming messages reach the calling Actor via direct framed delivery
+     with sender and timestamp (``REQ_COM_NOTIFY``); no pull/receive tool is
+     registered (K171).
+   * AC-3: The content of a message reaches an Actor only with the Jarvis
+     preamble of ``REQ_COM_NOTIFY`` AC-1 (``US_COM_AUTHORITY`` AC-1 and AC-2).
    * AC-4: Jarvis approves the calls of its own tools itself, because the editor
      offers the User no approval for the tool of another client (User,
      2026-10-28). What reaches an Actor stays under the control of the User
@@ -143,16 +167,28 @@ Actor Communication Requirements
      identical notes and pings needed by several Actors.
    * AC-11: Every message tool SHALL declare no additional input properties and
      SHALL reject calls carrying any unexpected argument key before performing
-     any state change (never popping a message from an inbox, queuing a
-     message, or creating a chat). The error SHALL name the unexpected key(s)
-     and the accepted parameter(s) (or ``{}`` for receiving, which takes no
-     arguments).
+     any state change (never queuing a message or creating a chat). The error
+     SHALL name the unexpected key(s) and the accepted parameter(s).
+   * AC-12: ``jarvis_listActors`` SHALL accept an optional boolean
+     ``includeYaml``. When it is omitted or ``false`` the result SHALL be exactly
+     the result without the parameter. When it is ``true`` and no ``workspace``
+     is given, each Actor entry of the local workspace SHALL carry, besides
+     ``name`` and ``summary``, the complete content of its ``actor.yaml`` as read
+     at the time of the call; an ``actor.yaml`` that cannot be read SHALL give
+     that entry an error note instead of the content and SHALL NOT fail the
+     listing (``US_COM_FIND`` AC-3).
+   * AC-13: ``jarvis_listActors`` SHALL reject a value of ``includeYaml`` that is
+     not a boolean, and SHALL reject ``includeYaml: true`` together with
+     ``workspace``, each with an error naming the parameter and before reading
+     any workspace or file; a call with ``workspace`` and without ``includeYaml``
+     (or with ``false``) SHALL return name and summary only, as before.
 
 .. req:: Direct Batch Message Delivery
    :id: REQ_COM_NOTIFY
-   :status: approved
+   :status: implemented
    :priority: required
-   :links: US_COM_DELIVERY; US_COM_AUTHORITY; REQ_COM_CAPABILITY
+   :implements: US_COM_DELIVERY; US_COM_AUTHORITY
+   :links: REQ_COM_CAPABILITY
 
    **Description:**
    When one or more messages are stored for an Actor whose automatic delivery is
@@ -176,9 +212,8 @@ Actor Communication Requirements
    * AC-3: When automatic delivery is paused for the Actor
      (``REQ_MSG_AUTODELIVER_CONFIG``), nothing is delivered to its chat
      automatically and ``notified`` SHALL NOT be set (``US_COM_DELIVERY`` AC-2).
-     Waiting messages remain in ``inbox/`` until the Actor reads them via
-     ``jarvis_receiveMessage``, the User triggers manual delivery, or automatic
-     delivery is resumed.
+     Waiting messages remain in ``inbox/`` until the User triggers manual
+     delivery or automatic delivery is resumed.
    * AC-4: Delivery SHALL NEVER replace or destroy a running turn
      (``turnStarted`` is never used on an existing chat). Delivery mode SHALL be
      configurable via ``jarvis.messages.deliveryMode`` (``"queued"`` default, or
@@ -219,16 +254,17 @@ Actor Communication Requirements
      confirms acceptance of the steering ``chat/pendingMessageSet``; an
      acknowledgement timeout or rejection SHALL leave the inbox records intact
      and SHALL NOT report confirmed delivery.
-   * AC-8: ``jarvis_receiveMessage`` SHALL remain registered as a passive legacy
-     tool with unchanged schema and atomic pop semantics
-     (``REQ_COM_CAPABILITY`` AC-11) for manual inbox draining (such as when
-     automatic delivery is paused).
+   * AC-8: ``jarvis_receiveMessage`` is removed (K171); direct framed delivery
+     is the sole delivery path, and Pause/Play stays strictly under human
+     control in the Messages view (``jarvis.pauseDelivery`` /
+     ``jarvis.resumeDelivery``).
 
 .. req:: Only Jarvis Writes Into an Actor Chat
    :id: REQ_COM_INJECT
-   :status: approved
+   :status: implemented
    :priority: mandatory
-   :links: US_COM_AUTHORITY; US_COM_NAME; REQ_COM_NOTIFY
+   :implements: US_COM_AUTHORITY; US_COM_NAME
+   :links: REQ_COM_NOTIFY
 
    **Description:**
    Text that Jarvis writes into an Actor chat in the voice of the User SHALL be
@@ -246,13 +282,15 @@ Actor Communication Requirements
      not offered as a tool, command, or setting, and no caller outside the
      client may inject arbitrary unframed text.
    * AC-3: Each text that Jarvis writes into an Actor chat runs with the agent
-     of the Actor.
+     of the Actor. This includes a text that a scheduled automation delivers
+     (``REQ_COM_AUTOMATIONS`` AC-7).
 
 .. req:: Jarvis Records Every Message
    :id: REQ_COM_RECORD
    :status: approved
    :priority: optional
-   :links: US_COM_HISTORY; US_COM_SEND; REQ_COM_CAPABILITY
+   :implements: US_COM_HISTORY; US_COM_SEND
+   :links: REQ_COM_CAPABILITY
 
    **Description:**
    Every message between Actors passes through Jarvis, so that Jarvis SHALL be
@@ -273,7 +311,8 @@ Actor Communication Requirements
    :id: REQ_COM_CHATNAME
    :status: implemented
    :priority: required
-   :links: US_COM_NAME; REQ_COM_INJECT
+   :implements: US_COM_NAME
+   :links: REQ_COM_INJECT
 
    **Description:**
    The chat of an Actor SHALL carry the canonical name of the Actor (the bare
@@ -309,11 +348,45 @@ Actor Communication Requirements
      Jarvis SHALL log a warning that includes that working folder, while
      preserving the selection order of AC-6 and routing.
 
+.. req:: Actor Session Approval and Sandbox Settings
+   :id: REQ_COM_SESSIONCONFIG
+   :status: implemented
+   :priority: optional
+   :implements: US_COM_SESSIONCONFIG
+   :links: REQ_COM_CHATNAME; REQ_CFG_GROUPS
+
+   **Description:**
+   Jarvis SHALL offer two User settings, both off by default, that set the
+   approval of tool calls and the sandbox of the sessions of Actors through the
+   session configuration of the Agent Host.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The setting ``jarvis.actors.autoApprove`` (boolean, default
+     ``false``) sets the session configuration ``autoApprove`` to
+     ``autoApprove`` (Allow All) on Actor sessions. The setting
+     ``jarvis.actors.sandboxOff`` (boolean, default ``false``) sets
+     ``sandboxEnabled`` to ``off``. Both are in the Actors group
+     (``REQ_CFG_GROUPS`` AC-6).
+   * AC-2: While a setting is ``false``, Jarvis neither sends nor changes the
+     configuration key of that setting for any session.
+   * AC-3: When Jarvis creates the chat of an Actor and a setting is ``true``,
+     the new session is created with that configuration
+     (``REQ_COM_CHATNAME`` AC-1).
+   * AC-4: When a setting is ``true`` and Jarvis opens or delivers to an existing
+     Actor session whose configuration differs, it changes the configuration of
+     that session, once per session and connection. It changes no session of
+     another Actor and no session that has no Actor name.
+   * AC-5: Switching a setting from ``true`` to ``false`` changes no session.
+   * AC-6: A failed configuration change is logged as a warning that names the
+     Actor and the key, and does not stop the open or the delivery.
+
 .. req:: Actor State From the Agent Host
    :id: REQ_COM_STATE
    :status: implemented
    :priority: optional
-   :links: US_ACTOR_ACTIVITY; REQ_COM_CLIENT; REQ_COM_CHATNAME
+   :implements: US_ACTOR_ACTIVITY
+   :links: REQ_COM_CLIENT; REQ_COM_CHATNAME
 
    **Description:**
    The Jarvis AHP Client SHALL take the state of each Actor chat directly from
@@ -357,7 +430,8 @@ Actor Communication Requirements
    :id: REQ_COM_OPEN
    :status: implemented
    :priority: required
-   :links: US_COM_NAME; US_ACTOR_TREE; REQ_COM_CHATNAME; REQ_COM_NOTIFY; REQ_ACTOR_CREATE; REQ_FLOW_ACTORCLICK
+   :implements: US_COM_NAME; US_ACTOR_TREE
+   :links: REQ_COM_CHATNAME; REQ_COM_NOTIFY; REQ_ACTOR_CREATE; REQ_FLOW_ACTORCLICK
 
    **Description:**
    Clicking an Actor in the ACTORS tree, or choosing Open on it, SHALL show the
@@ -392,7 +466,8 @@ Actor Communication Requirements
    :id: REQ_COM_AUTOMATIONS
    :status: implemented
    :priority: optional
-   :links: US_MSG_REMINDERS; US_AUT_HEARTBEAT; REQ_COM_CLIENT; REQ_COM_AGENTHOST
+   :implements: US_MSG_REMINDERS; US_AUT_HEARTBEAT
+   :links: REQ_COM_CLIENT; REQ_COM_AGENTHOST
 
    **Description:**
    The Jarvis AHP Client SHALL provide one shared adapter for the Agent Host
@@ -484,4 +559,10 @@ Actor Communication Requirements
    * AC-6: Both Reminders and Heartbeats SHALL share this one adapter interface
      (``AhpAutomationsPort``); no second scheduling or delivery path SHALL
      exist.
+   * AC-7: ``automation/createRequested`` SHALL carry ``definition.message.agent``
+     with the address of the agent file of the Actor, found in the session of the
+     target as ``REQ_COM_INJECT`` AC-3 requires of every text. When the agent of
+     the Actor is not listed, the adapter SHALL still schedule the automation
+     without an agent and SHALL log one warning that names the Actor. The
+     update of an automation SHALL leave ``message`` unchanged.
 

@@ -4,7 +4,8 @@ Developer Tooling Design Specifications
 .. spec:: Launch Configuration File
    :id: SPEC_DEV_LAUNCHCONFIG
    :status: implemented
-   :links: REQ_DEV_LAUNCHCONFIG; SPEC_MOD_MONOREPO
+   :details: REQ_DEV_LAUNCHCONFIG
+   :links: SPEC_MOD_MONOREPO
 
    **Description:**
    ``.vscode/launch.json`` provides one progressive multi-root
@@ -122,7 +123,7 @@ Developer Tooling Design Specifications
 .. spec:: Implement Agent Manual Test Step
    :id: SPEC_DEV_IMPLTEST
    :status: implemented
-   :links: REQ_DEV_TESTSUMMARY
+   :details: REQ_DEV_TESTSUMMARY
 
    **Description:**
    Add a new step to ``syspilot.implement.agent.md`` between "Quality Gates" and
@@ -159,7 +160,7 @@ Developer Tooling Design Specifications
 .. spec:: Test Protocol Format
    :id: SPEC_DEV_TESTPROTOCOL
    :status: implemented
-   :links: REQ_DEV_TESTPROTOCOL
+   :details: REQ_DEV_TESTPROTOCOL
 
    **Description:**
    After the manual test ``ask_questions`` step, the Implement Agent creates
@@ -195,7 +196,7 @@ Developer Tooling Design Specifications
 .. spec:: Verify Agent Protocol Check
    :id: SPEC_DEV_VERIFYPROTOCOL
    :status: implemented
-   :links: REQ_DEV_TESTPROTOCOL
+   :details: REQ_DEV_TESTPROTOCOL
 
    **Description:**
    Update ``syspilot.verify.agent.md`` to include a test protocol check step.
@@ -216,7 +217,7 @@ Developer Tooling Design Specifications
 .. spec:: Git Workflow Section in namingconventions.rst
    :id: SPEC_DEV_CONVENTIONS
    :status: implemented
-   :links: REQ_DEV_CONVENTIONS
+   :details: REQ_DEV_CONVENTIONS
 
    **Description:**
    Add a "Git Workflow" section to `docs/namingconventions.rst` covering the four
@@ -249,7 +250,7 @@ Developer Tooling Design Specifications
 .. spec:: Unified LogOutputChannel
    :id: SPEC_DEV_LOGCHANNEL
    :status: implemented
-   :links: REQ_DEV_LOGGING
+   :details: REQ_DEV_LOGGING
 
    **Description:**
    Create a single ``LogOutputChannel`` in ``activate()`` and pass it to every module.
@@ -315,7 +316,8 @@ Developer Tooling Design Specifications
 .. spec:: Activation Events & Boot Sequence
    :id: SPEC_DEV_ACTIVATION
    :status: approved
-   :links: REQ_DEV_ACTIVATION; SPEC_EXP_EXTENSION; SPEC_ACTOR_SCANNER
+   :details: REQ_DEV_ACTIVATION
+   :links: SPEC_EXP_EXTENSION; SPEC_ACTOR_SCANNER
 
    **Description:**
    Documents the declared activation events and the subsystem initialization order
@@ -363,7 +365,7 @@ Developer Tooling Design Specifications
 .. spec:: Graceful Deactivation
    :id: SPEC_DEV_DISPOSAL
    :status: implemented
-   :links: REQ_DEV_DISPOSAL
+   :details: REQ_DEV_DISPOSAL
 
    **Description:**
    Documents which disposables are registered in ``context.subscriptions`` and the

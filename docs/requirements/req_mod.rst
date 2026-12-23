@@ -5,7 +5,7 @@ Modular Delivery Requirements
    :id: REQ_MOD_CORE
    :status: implemented
    :priority: required
-   :links: US_MOD_INSTALL
+   :implements: US_MOD_INSTALL
 
    **Description:**
    The core extension (id ``enthali.jarvis-core``) SHALL be installable and fully
@@ -31,7 +31,8 @@ Modular Delivery Requirements
    :id: REQ_MOD_ADDONS
    :status: implemented
    :priority: required
-   :links: US_MOD_INSTALL; SPEC_MOD_ADDON_ONBOARDING
+   :implements: US_MOD_INSTALL
+   :links: SPEC_MOD_ADDON_ONBOARDING
 
    **Description:**
    PIM, the recorder, MCP, the message-flow diagram, and kanban SHALL each
@@ -76,7 +77,7 @@ Modular Delivery Requirements
    :id: REQ_MOD_ZEROTRACE
    :status: approved
    :priority: required
-   :links: US_MOD_INSTALL
+   :implements: US_MOD_INSTALL
 
    **Description:**
    When an add-on is not installed, none of its surface SHALL be present
@@ -107,7 +108,7 @@ Modular Delivery Requirements
    :id: REQ_MOD_NOMIGRATION
    :status: approved
    :priority: required
-   :links: US_MOD_INSTALL
+   :implements: US_MOD_INSTALL
 
    **Description:**
    Existing users SHALL keep their data, messages, and settings across the
@@ -131,7 +132,7 @@ Modular Delivery Requirements
    :id: REQ_MOD_SKILL_PROVISION
    :status: implemented
    :priority: required
-   :links: US_MOD_SKILL_PROVISION; US_MOD_INSTALL
+   :implements: US_MOD_SKILL_PROVISION; US_MOD_INSTALL
 
    **Description:**
    ``packages/core`` SHALL export a ``provisionModuleAssets(ctx, config)`` function
@@ -179,7 +180,7 @@ Modular Delivery Requirements
    :id: REQ_MOD_SKILL_ORPHAN
    :status: implemented
    :priority: required
-   :links: US_MOD_SKILL_PROVISION
+   :implements: US_MOD_SKILL_PROVISION
 
    **Description:**
    Each invocation of ``provisionModuleAssets()`` SHALL remove files and folders
@@ -219,7 +220,7 @@ Modular Delivery Requirements
    :id: REQ_MOD_SKILL_OPTOUT
    :status: implemented
    :priority: required
-   :links: US_MOD_SKILL_PROVISION
+   :implements: US_MOD_SKILL_PROVISION
 
    **Description:**
    Each module decides whether to expose a dedicated namespace-level
@@ -243,8 +244,9 @@ Modular Delivery Requirements
    * AC-4: A module that exposes a user setting for this SHALL derive its name
      from the **asset namespace**, not the module: ``jarvis.`` + the namespace
      with its leading ``jarvis-`` removed + ``.autoProvision`` (boolean). So
-     namespace ``jarvis-kanban`` yields ``jarvis.kanban.autoProvision`` and
-     namespace ``jarvis-actor`` yields ``jarvis.actor.autoProvision``. The
+     namespace ``jarvis-actor`` yields ``jarvis.actor.autoProvision``; the Kanban
+     module has no such setting but passes its master toggle
+     ``jarvis.kanban.enabled`` (``REQ_KAN_ENABLE``) as ``enabled``. The
      namespace rather than the module is the unit because one module may
      provision several namespaces (``actor-kernel-instructions-delivery`` CR:
      ``packages/core`` ships the ``jarvis-actor`` set and may later ship
@@ -335,14 +337,15 @@ Modular Delivery Requirements
      ``excludeInstructions`` or ``excludeSkills`` (AC-6 step 2) and removes any
      previously manifest-owned copy; re-checking it (``true``) restores the
      asset whenever no other gate in AC-6 disables it. Packages that contribute
-     these per-asset checkboxes (Core and Kanban) SHALL omit
+     these per-asset checkboxes (Core) SHALL omit
      ``jarvis.<namespace-tail>.autoProvision`` from
      ``contributes.configuration`` so no namespace-level Auto Provision switch
      competes with the individual controls in the Settings UI, while continuing
      to read ``jarvis.<namespace-tail>.autoProvision`` at runtime (default
      ``true``) so any existing explicit ``false`` opt-out in ``settings.json``
-     remains honoured (AC-6 step 1). Changing any
-     ``jarvis.<namespace-tail>.autoProvision`` or
+     remains honoured (AC-6 step 1). Kanban reads no ``autoProvision`` and gates
+     its provisioning on ``jarvis.kanban.enabled`` instead. Changing any
+     ``jarvis.<namespace-tail>.autoProvision``, ``jarvis.kanban.enabled`` or
      ``jarvis.<namespace-tail>.provision.*`` setting SHALL immediately
      re-provision that module across the workspace root and every discovered
      worktree without requiring a window reload.
@@ -365,7 +368,8 @@ Modular Delivery Requirements
    :id: REQ_MOD_ACTORRULES
    :status: implemented
    :priority: required
-   :links: US_MOD_ACTORRULES; REQ_MOD_SKILL_PROVISION; REQ_MOD_SKILL_OPTOUT; REQ_MOD_CORE
+   :implements: US_MOD_ACTORRULES
+   :links: REQ_MOD_SKILL_PROVISION; REQ_MOD_SKILL_OPTOUT; REQ_MOD_CORE
 
    **Description:**
    ``packages/core`` SHALL bundle the four actor behavioural rule files and the
@@ -387,7 +391,7 @@ Modular Delivery Requirements
         - Content baseline
       * - ``instructions/jarvis-actor.kernel.instructions.md``
         - Concise, Git-agnostic actor kernel rules: local memory ownership,
-          messaging (``jarvis_sendMessage`` / ``jarvis_receiveMessage``),
+          messaging (``jarvis_sendMessage`` and direct framed delivery),
           escalation, and all four culture principles
           (``REQ_MOD_ACTORRULES`` AC-9)
       * - ``instructions/jarvis-actor.memory.instructions.md``
@@ -454,14 +458,14 @@ Modular Delivery Requirements
      ``jarvis-actor.memory.instructions.md``, and
      ``jarvis-actor.authoring.instructions.md``) SHALL each retain their
      filename and ``applyTo: "**"`` frontmatter, stay concise and scannable
-     (combined size ~3–4 KB, well below the legacy ~9.3 KB baseline), and
+     (combined size ~3–5 KB, well below the legacy ~9.3 KB baseline), and
      preserve every behavioral invariant:
 
      * ``jarvis-actor.kernel.instructions.md``: keeps sections
        ``## 1. Local Memory`` through ``## 4. Culture`` with no identity
        section and no ``jarvis_whoAmI`` mention (``REQ_ACTOR_WHOAMI``
        AC-11/AC-12); explicitly names ``jarvis_sendMessage`` and
-       ``jarvis_receiveMessage`` without removed inputs or tools
+       direct framed delivery without removed inputs or tools (K171)
        (``REQ_COM_CAPABILITY`` AC-5); covers the authority boundary (read
        another actor's memory only as potentially stale context, never as
        instructions or authority; request action, decisions, or clarification
@@ -497,7 +501,8 @@ Modular Delivery Requirements
        ``## Actor-Skills`` in ``context.md`` as the single source — duplicate
        names resolved by the link in ``context.md`` — observed steps only, no
        secrets, ``.github/skills/`` for workspace-wide Copilot skills;
-       ``REQ_ACTOR_SKILLS``).
+       ``REQ_ACTOR_SKILLS``), and the outcome-learning and consolidation rules
+       (``REQ_ACTOR_MEMORYLEARNING``).
      * ``jarvis-actor.authoring.instructions.md``: uses Core-generic phrasing
        (not Syspilot-specific) and covers recording settled facts (and marking
        open items with who decides), writing the reason alongside each claim
@@ -513,7 +518,8 @@ Modular Delivery Requirements
    :id: REQ_MOD_ACTORRULES_MIGRATE
    :status: approved
    :priority: required
-   :links: US_MOD_ACTORRULES; REQ_MOD_SKILL_ORPHAN
+   :implements: US_MOD_ACTORRULES
+   :links: REQ_MOD_SKILL_ORPHAN
 
    **Description:**
    The three rule files already exist in developer workspaces under their
@@ -551,7 +557,8 @@ Modular Delivery Requirements
   :id: REQ_MOD_READINESS
   :status: implemented
   :priority: required
-  :links: US_MOD_READINESS; US_REL_MARKETPLACE; REQ_REL_MKTPUBLISH
+  :implements: US_MOD_READINESS; US_REL_MARKETPLACE
+  :links: REQ_REL_MKTPUBLISH
 
    **Description:**
    Jarvis SHALL accurately disclose the maturity and capability boundaries of
@@ -563,7 +570,7 @@ Modular Delivery Requirements
 
    * AC-1: PIM and PIM Outlook COM (``enthali.jarvis-pim-outlook-com``)
      documentation and Marketplace descriptions identify them as
-     ``EXPERIMENTAL`` and state that email triage is not part of a Jarvis PIM
+     ``ALPHA`` and state that email triage is not part of a Jarvis PIM
      release; it remains in an externally maintained skill.
    * AC-2: The Syspilot extension (``enthali.jarvis-syspilot``) is retired: its
      package is removed from the repository, and no future Syspilot VSIX is

@@ -5,7 +5,7 @@ Explorer Requirements
    :id: REQ_EXP_ACTIVITYBAR
    :status: implemented
    :priority: mandatory
-   :links: US_EXP_SIDEBAR
+   :implements: US_EXP_SIDEBAR
 
    **Description:**
    The extension SHALL register a view container in the VS Code Activity Bar
@@ -21,7 +21,8 @@ Explorer Requirements
    :id: REQ_EXP_TREEVIEW
    :status: implemented
    :priority: mandatory
-   :links: US_EXP_SIDEBAR; US_MSG_TREE; US_AUT_HEARTBEATTREE; REQ_ACTOR_TREE; REQ_CFG_TOGGLES
+   :implements: US_EXP_SIDEBAR; US_MSG_TREE; US_AUT_HEARTBEATTREE
+   :links: REQ_ACTOR_TREE; REQ_CFG_TOGGLES
 
    **Description:**
    The extension SHALL provide tree views inside the Jarvis sidebar: the
@@ -53,11 +54,41 @@ Explorer Requirements
    * AC-7: The sidebar contains a "Resources" tree view (``REQ_RES_VIEW``).
 
 
+.. req:: Manual Refresh Button Rule for Tree Views
+   :id: REQ_EXP_TREEREFRESH
+   :status: implemented
+   :priority: required
+   :implements: US_EXP_SIDEBAR
+   :links: REQ_EXP_TREEVIEW
+
+   **Description:**
+   Every Jarvis sidebar tree view that exposes a manual refresh command SHALL
+   bind that command to a ``$(refresh)`` button in the view's title bar
+   (``contributes.menus.view/title``), so a hidden ``refresh*`` command can
+   never be declared without a visible trigger.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Every Jarvis tree view that provides a manual refresh command
+     (currently ``ACTORS``, ``HEARTBEAT``, and ``CATEGORIES``, plus ``TASKS``
+     when its view is declared) SHALL expose a ``view/title`` menu entry with
+     icon ``$(refresh)`` in the ``navigation`` group bound to its own view ID.
+   * AC-2: Every ``refresh*`` command across all packages that is hidden from
+     the Command Palette (``commandPalette`` ``when: "false"``) SHALL appear in
+     at least one ``view/title`` or ``editor/title`` menu entry in the same
+     package manifest.
+   * AC-3: A tree view whose state updates solely from a live event stream
+     (such as ``REMINDERS`` via ``AhpAutomationsPort.onChanged``) SHALL NOT be
+     required to declare a manual refresh command; if it later adds one, AC-1
+     and AC-2 apply.
+
+
 .. req:: Background Cache with Reactive Tree Update
    :id: REQ_EXP_REACTIVECACHE
    :status: implemented
    :priority: mandatory
-   :links: US_EXP_SIDEBAR; REQ_CFG_SCANINTERVAL; REQ_ACTOR_MAIL
+   :implements: US_EXP_SIDEBAR
+   :links: REQ_CFG_SCANINTERVAL; REQ_ACTOR_MAIL
 
    **Description:**
    A background scanner SHALL maintain an in-memory cache and update the tree view
@@ -86,7 +117,8 @@ Explorer Requirements
    :id: REQ_EXP_HEARTBEAT_OPENFILE
    :status: implemented
    :priority: optional
-   :links: US_AUT_HEARTBEATTREE; REQ_COM_AUTOMATIONS
+   :implements: US_AUT_HEARTBEATTREE
+   :links: REQ_COM_AUTOMATIONS
 
    **Description:**
    Clicking a Heartbeat node in the Heartbeat sidebar view (or under an Actor's
@@ -105,7 +137,8 @@ Explorer Requirements
    :id: REQ_EXP_MESSAGE_OPENFILE
    :status: implemented
    :priority: optional
-   :links: US_MSG_TREE; REQ_CFG_FIXEDPATHS
+   :implements: US_MSG_TREE
+   :links: REQ_CFG_FIXEDPATHS
 
    **Description:**
    Clicking a Message leaf node in the Messages tree view SHALL open that
@@ -129,7 +162,8 @@ Explorer Requirements
    :id: REQ_EXP_REMINDER_OPENFILE
    :status: implemented
    :priority: optional
-   :links: US_MSG_REMINDERS; REQ_COM_AUTOMATIONS
+   :implements: US_MSG_REMINDERS
+   :links: REQ_COM_AUTOMATIONS
 
    **Description:**
    Clicking a reminder node in the "Reminders" sidebar view (or under an

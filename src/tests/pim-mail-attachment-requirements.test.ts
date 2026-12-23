@@ -17,6 +17,7 @@ const { execFile } = vi.hoisted(() => ({ execFile: vi.fn() }));
 vi.mock('child_process', async importOriginal => ({
     ...(await importOriginal<typeof import('child_process')>()),
     execFile,
+    spawn: (await import('./fakeComWorker')).fakeSpawn(execFile),
 }));
 
 const root = path.resolve(__dirname, '../..');

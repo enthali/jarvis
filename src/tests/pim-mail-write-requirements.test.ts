@@ -8,11 +8,13 @@ import type { MailFacet } from '../../packages/pim/src/MailFacet';
 import { PimProviderRegistry } from '../../packages/pim/src/PimProviderRegistry';
 import { runMailTool } from '../../packages/pim/src/MailTool';
 import { OutlookMailFacet } from '../../packages/pim-outlook-com/src/OutlookMailFacet';
+import { runIntoLimit } from './fakeComWorker';
 
 const { execFile } = vi.hoisted(() => ({ execFile: vi.fn() }));
 vi.mock('child_process', async importOriginal => ({
     ...(await importOriginal<typeof import('child_process')>()),
     execFile,
+    spawn: (await import('./fakeComWorker')).fakeSpawn(execFile),
 }));
 
 const root = path.resolve(__dirname, '../..');
@@ -25,14 +27,15 @@ const summary = (over: Partial<MailSummary> = {}): MailSummary => ({
     received: '2026-01-01T10:00:00+01:00', unread: true, flag: 'none', dueDate: null, preview: '', status: 'ok', ...over,
 });
 
-const WRITES = ['setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal'] as const;
+const WRITES = ['setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'createForwardDraft', 'reveal'] as const;
 const VALID: Record<string, Record<string, unknown>> = {
     setRead: { ref: ref(), read: true },
     setFlag: { ref: ref(), flag: 'open', dueDate: '2026-12-24' },
     assignScope: { ref: ref(), scope: 'Test1' },
     ensureScope: { scope: 'Test1', provider: 'p', account: 'a', dryRun: true },
     createReplyDraft: { ref: ref(), body: 'Thanks', replyAll: true },
-    reveal: { ref: ref() },
+    createForwardDraft: { ref: ref(), to: ['a@b.de'], cc: ['c@d.de'], body: 'FYI' },
+    reveal: { ref: ref(), unlock: false },
 };
 
 function writer(id: string, capabilities: string[] = [...WRITES]): PimProvider & { calls: Record<string, ReturnType<typeof vi.fn>> } {
@@ -55,7 +58,7 @@ describe('REQ_PIM_MAILTOOL AC-1: parameters belong to their action', () => {
         const p = writer('p');
         const registry = registryOf(p);
         const foreign: Record<string, unknown> = {
-            read: true, flag: 'open', dueDate: '2026-12-24', scope: 'x', body: 'b', replyAll: true, dryRun: true,
+            read: true, flag: 'open', dueDate: '2026-12-24', scope: 'x', body: 'b', replyAll: true, dryRun: true, unlock: true,
             ref: ref(), provider: 'p', account: 'a', unread: true, openFlag: true, since: '2026-01-01', limit: 5,
         };
         for (const action of WRITES) {
@@ -102,6 +105,7 @@ describe('REQ_PIM_MAILTOOL AC-11: write parameters are validated before any prov
         ['reply body not text', { action: 'createReplyDraft', ref: ref(), body: 5 }, /body/],
         ['reply replyAll as string', { action: 'createReplyDraft', ref: ref(), body: 'x', replyAll: 'yes' }, /replyAll/],
         ['reveal without ref', { action: 'reveal' }, /ref/],
+        ['reveal unlock as string', { action: 'reveal', ref: ref(), unlock: 'true' }, /unlock/],
     ];
     for (const [title, input, name] of bad) {
         it(`rejects ${title} naming the parameter`, async () => {
@@ -192,6 +196,14 @@ describe('REQ_PIM_MAILTOOL AC-12/AC-13: routing and results', () => {
         expect(missing.error.code).toBe('notFound');
     });
 
+    it('forwards unlock to reveal only as given, false by default', async () => {
+        const p = writer('p');
+        const registry = registryOf(p);
+        await runMailTool(registry, { action: 'reveal', ref: ref() });
+        await runMailTool(registry, { action: 'reveal', ref: ref(), unlock: true });
+        expect(p.calls.reveal.mock.calls.map(c => c[1])).toEqual([{ unlock: false }, { unlock: true }]);
+    });
+
     it('answers unsupported for an operation the provider does not list, and never calls it', async () => {
         const p = writer('p', ['setRead']);
         const registry = registryOf(p);
@@ -209,12 +221,14 @@ describe('REQ_PIM_MAILTOOL AC-14 / REQ_PIM_MAILWRITE: no send and no delete anyw
     const manifest = JSON.parse(read('packages/pim/package.json')).contributes.languageModelTools
         .find((tool: { name: string }) => tool.name === 'jarvis_pim_mail');
 
-    it('offers exactly the ten actions and no parameter that could send, delete or address a mail', () => {
+    it('offers exactly the eleven actions and no parameter that could send or delete a mail', () => {
         expect(manifest.inputSchema.properties.action.enum).toEqual(
-            ['list', 'get', 'accounts', 'scopes', ...WRITES, 'saveAttachment']);
+            ['list', 'get', 'accounts', 'scopes', ...WRITES, 'saveAttachment', 'search', 'thread']);
         expect(manifest.inputSchema.additionalProperties).toBe(false);
         const names = Object.keys(manifest.inputSchema.properties).join(' ').toLowerCase();
-        expect(names).not.toMatch(/send|delete|remove|recipient|\bto\b|\bcc\b|subject|attach\b|forward|draftid/);
+        expect(names).not.toMatch(/send(?!er)|delete|remove|recipient|attach\b|draftid/);
+        // `subject` and `sender` are only search filters of the read action `search`; no write action takes them.
+        expect(names).toMatch(/\bsubject\b/);
         expect(manifest.inputSchema.properties.body).toMatchObject({ minLength: 1, maxLength: 20000 });
         expect(manifest.inputSchema.properties.limit).toMatchObject({ minimum: 1, maximum: 200 });
     });
@@ -272,7 +286,8 @@ describe('REQ_OLK_MAILWRITE: Outlook facet process calls', () => {
         vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
         answer('', { killed: true });
         for (const name of WRITES) {
-            await expect(call(name), name).rejects.toMatchObject({ code: 'timeout', message: expect.stringMatching(/may have been applied/) });
+            const { error } = await runIntoLimit(() => call(name));
+            expect(error, name).toMatchObject({ code: 'timeout', message: expect.stringMatching(/may have been applied/) });
         }
     });
 
@@ -286,6 +301,31 @@ describe('REQ_OLK_MAILWRITE: Outlook facet process calls', () => {
                 expect(err.message).not.toMatch(/private|applied/);
             }
         }
+    });
+
+    it('lets only reveal pass a locked protected mail, and only with unlock (REQ_OLK_MAILWRITE AC-8)', async () => {
+        vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+        answer(JSON.stringify(raw));
+        const f = facet();
+        await f.reveal(target);
+        await f.reveal(target, { unlock: true });
+        await f.setRead(target, true);
+        const [plain, unlocked, other] = powershell();
+        expect(JSON.parse(plain[2].env.JARVIS_PIM_INPUT)).toMatchObject({ unlock: false });
+        expect(JSON.parse(unlocked[2].env.JARVIS_PIM_INPUT)).toMatchObject({ unlock: true });
+        expect(JSON.parse(other[2].env.JARVIS_PIM_INPUT)).not.toHaveProperty('unlock');
+        expect(plain[1][2]).toContain("Locate $store $in.id 'reveal'");
+        expect(plain[1][2]).toContain('([bool]$in.unlock) -or (IsUnlocked $item)');
+        expect(other[1][2]).toContain('$found = Locate $store $in.id\n');
+    });
+
+    it('tells that the unlock dialog may still be open when reveal with unlock times out', async () => {
+        vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+        answer('', { killed: true });
+        const unlock = await runIntoLimit(() => facet().reveal(target, { unlock: true }));
+        expect(unlock.error).toMatchObject({ code: 'timeout', message: expect.stringMatching(/dialog may still be open/) });
+        const plain = await runIntoLimit(() => facet().reveal(target));
+        expect(plain.error.message).not.toMatch(/dialog/);
     });
 
     it('fails every write on a foreign platform without starting a process', async () => {
@@ -335,5 +375,62 @@ describe('REQ_OLK_MAILWRITE: Outlook facet process calls', () => {
     it('never closes an item with save or prompt (olDiscard = 1 only)', () => {
         const source = read('packages/pim-outlook-com/src/OutlookMailFacet.ts');
         expect(source).not.toMatch(/\.Close\((0|2)\)/);
+    });
+});
+
+describe('REQ_PIM_MAILTOOL AC-20..22 / SPEC_PIM_MAILTOOL AC-16..20: batch with refs', () => {
+    const refs = (...ids: string[]): ItemRef[] => ids.map(id => ({ provider: 'p', account: 'a', id }));
+
+    it('rejects an invalid refs naming the parameter and calls no provider', async () => {
+        const p = writer('p');
+        const registry = registryOf(p);
+        const entry = ref();
+        const bad: [string, Record<string, unknown>, RegExp][] = [
+            ['both', { ref: entry, refs: [entry] }, /ref/],
+            ['neither', {}, /ref/],
+            ['empty', { refs: [] }, /refs/],
+            ['51 entries', { refs: Array.from({ length: 51 }, (_, i) => ({ ...entry, id: `m:${i}` })) }, /refs/],
+            ['not an array', { refs: entry }, /refs/],
+            ['entry without id', { refs: [{ provider: 'p', account: 'a' }] }, /refs\[0\]/],
+            ['duplicate', { refs: [entry, { ...entry }] }, /refs/],
+        ];
+        for (const [name, extra, pattern] of bad) {
+            await expect(runMailTool(registry, { action: 'setRead', read: true, ...extra }), name).rejects.toThrow(pattern);
+        }
+        await expect(runMailTool(registry, { action: 'reveal', refs: [entry] })).rejects.toThrow(/refs/);
+        await expect(runMailTool(registry, { action: 'createReplyDraft', refs: [entry], body: 'x' })).rejects.toThrow(/refs/);
+        expect(noCalls(p)).toBe(true);
+    });
+
+    it('lists every ref once in order, continues after a failure and reports the new ref of a moved mail', async () => {
+        const p = writer('p');
+        p.calls.assignScope.mockImplementation(async (r: ItemRef) => {
+            if (r.id === 'm:2') { throw new PimError('staleRef', 'gone'); }
+            return summary({ ref: { ...r, id: `${r.id}-moved` } });
+        });
+        const result = await runMailTool(registryOf(p), { action: 'assignScope', refs: refs('m:1', 'm:2', 'm:3'), scope: 'Test1' }) as
+            { succeeded: { ref: ItemRef; item: MailSummary }[]; failed: { ref: ItemRef; error: { code: string } }[] };
+        expect(result.succeeded.map(entry => [entry.ref.id, entry.item.ref.id])).toEqual([['m:1', 'm:1-moved'], ['m:3', 'm:3-moved']]);
+        expect(result.failed.map(entry => [entry.ref.id, entry.error.code])).toEqual([['m:2', 'staleRef']]);
+        expect(p.calls.assignScope.mock.calls.map(call => (call[0] as ItemRef).id)).toEqual(['m:1', 'm:2', 'm:3']);
+    });
+
+    it('does not attempt the rest of a provider after unavailable or timeout, but goes on with another provider', async () => {
+        const p = writer('p');
+        const q = writer('q');
+        p.calls.setFlag.mockImplementation(async () => { throw new PimError('timeout', 'may have been applied'); });
+        const all = [...refs('m:1', 'm:2'), { provider: 'q', account: 'a', id: 'm:3' }, { provider: 'x', account: 'a', id: 'm:4' }];
+        const result = await runMailTool(registryOf(p, q), { action: 'setFlag', refs: all, flag: 'clear' }) as
+            { succeeded: { ref: ItemRef }[]; failed: { ref: ItemRef; error: { code: string; message: string } }[] };
+        expect(p.calls.setFlag).toHaveBeenCalledTimes(1);
+        expect(q.calls.setFlag).toHaveBeenCalledTimes(1);
+        expect(result.succeeded.map(entry => entry.ref.id)).toEqual(['m:3']);
+        expect(result.failed.map(entry => [entry.ref.id, entry.error.code])).toEqual([['m:1', 'timeout'], ['m:2', 'unavailable'], ['m:4', 'notFound']]);
+        expect(result.failed[1].error.message).toBe('not attempted after timeout');
+    });
+
+    it('returns the single-mail form unchanged for ref', async () => {
+        const result = await runMailTool(registryOf(writer('p')), { action: 'setRead', ref: ref(), read: true });
+        expect(Object.keys(result)).toEqual(['item']);
     });
 });

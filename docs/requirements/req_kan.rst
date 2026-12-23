@@ -5,7 +5,7 @@ Kanban Requirements
    :id: REQ_KAN_SCHEMA
    :status: implemented
    :priority: required
-   :links: US_KAN_BOARD
+   :implements: US_KAN_BOARD
 
    **Description:**
    The kanban board SHALL be defined by a YAML file conforming to a published
@@ -57,7 +57,7 @@ Kanban Requirements
    :id: REQ_KAN_RENDERER
    :status: implemented
    :priority: required
-   :links: US_KAN_BOARD
+   :implements: US_KAN_BOARD
 
    **Description:**
    The extension SHALL render a kanban board as a read-only webview panel,
@@ -86,13 +86,19 @@ Kanban Requirements
      status field options when specified.
    * AC-7: The renderer SHALL use VS Code theme colors and be visually
      consistent with the existing webviews.
+   * AC-8: (``kanban-pinned-horizontal-scrollbar`` CR) The board SHALL fit the
+     height of its view, with or without lanes, so that no scrollbar of the
+     whole view appears: when the columns are wider than the view, the horizontal
+     scrollbar SHALL stay at the bottom edge of the view, and a column or lane
+     area taller than the remaining height SHALL scroll within itself.
 
 
 .. req:: Convention-Based Board Discovery
    :id: REQ_KAN_DISCOVER
    :status: implemented
    :priority: required
-   :links: US_KAN_DISCOVER; REQ_ENG_ACTORLIST
+   :implements: US_KAN_DISCOVER
+   :links: REQ_ENG_ACTORLIST
 
    **Description:**
    Kanban boards SHALL be discovered by convention: a board file in an Actor's
@@ -115,7 +121,7 @@ Kanban Requirements
    :id: REQ_KAN_UX
    :status: implemented
    :priority: required
-   :links: US_KAN_DISCOVER; US_KAN_BOARD
+   :implements: US_KAN_DISCOVER; US_KAN_BOARD
 
    **Description:**
    The extension SHALL provide two entry points for opening a kanban board:
@@ -139,7 +145,8 @@ Kanban Requirements
    :id: REQ_KAN_CREATE
    :status: implemented
    :priority: required
-   :links: US_KAN_TOOLS; REQ_ACTOR_WHOAMI
+   :implements: US_KAN_TOOLS
+   :links: REQ_ACTOR_WHOAMI
 
    **Description:**
    An LM+MCP tool ``jarvis_createKanbanBoard`` SHALL create a new kanban
@@ -172,7 +179,8 @@ Kanban Requirements
    :id: REQ_KAN_VERIFY
    :status: implemented
    :priority: required
-   :links: US_KAN_TOOLS; REQ_KAN_SCHEMA; REQ_ACTOR_WHOAMI
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_SCHEMA; REQ_ACTOR_WHOAMI
 
    **Description:**
    An LM+MCP tool ``jarvis_verifyKanbanSchema`` SHALL read a board YAML file,
@@ -200,7 +208,8 @@ Kanban Requirements
    :id: REQ_KAN_OPEN
    :status: implemented
    :priority: required
-   :links: US_KAN_TOOLS; REQ_KAN_RENDERER; REQ_ACTOR_WHOAMI
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_RENDERER; REQ_ACTOR_WHOAMI
 
    **Description:**
    An LM+MCP tool ``jarvis_openKanbanBoard`` SHALL open a kanban board in
@@ -222,7 +231,7 @@ Kanban Requirements
    :id: REQ_KAN_MODULE
    :status: implemented
    :priority: required
-   :links: US_KAN_BOARD; US_KAN_TOOLS
+   :implements: US_KAN_BOARD; US_KAN_TOOLS
 
    **Description:**
    The kanban module SHALL be a standalone package (``packages/kanban/``)
@@ -259,7 +268,8 @@ Kanban Requirements
    :id: REQ_KAN_UPDATE
    :status: implemented
    :priority: required
-   :links: US_KAN_TOOLS; REQ_KAN_SCHEMA; REQ_ACTOR_WHOAMI
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_SCHEMA; REQ_ACTOR_WHOAMI
 
    **Description:**
    An LM+MCP tool ``jarvis_updateKanbanItem`` SHALL update a single item on
@@ -311,7 +321,7 @@ Kanban Requirements
    :id: REQ_KAN_FILEOPEN
    :status: implemented
    :priority: required
-   :links: US_KAN_DISCOVER; US_KAN_BOARD
+   :implements: US_KAN_DISCOVER; US_KAN_BOARD
 
    **Description:**
    Clicking a kanban YAML file in the Files tree (or any file explorer) SHALL
@@ -334,7 +344,8 @@ Kanban Requirements
    :id: REQ_KAN_REFRESH
    :status: implemented
    :priority: required
-   :links: US_KAN_BOARD; REQ_KAN_FILEOPEN; REQ_KAN_RENDERER
+   :implements: US_KAN_BOARD
+   :links: REQ_KAN_FILEOPEN; REQ_KAN_RENDERER
 
    **Description:**
    The kanban custom editor (``REQ_KAN_FILEOPEN``) SHALL offer a Refresh action
@@ -365,7 +376,8 @@ Kanban Requirements
    :id: REQ_KAN_LANES
    :status: implemented
    :priority: required
-   :links: US_KAN_LANES; REQ_KAN_RENDERER
+   :implements: US_KAN_LANES
+   :links: REQ_KAN_RENDERER
 
    **Description:**
    The board renderer SHALL offer a selector that groups the cards into
@@ -422,7 +434,8 @@ Kanban Requirements
    :id: REQ_KAN_TEXTFIELD
    :status: approved
    :priority: required
-   :links: US_KAN_TEXTFIELD; REQ_KAN_SCHEMA
+   :implements: US_KAN_TEXTFIELD
+   :links: REQ_KAN_SCHEMA
 
    **Description:**
    A board SHALL be able to declare a field of type ``text`` in ``fields[]``,
@@ -452,7 +465,8 @@ Kanban Requirements
    :id: REQ_KAN_WRITEVALID
    :status: approved
    :priority: required
-   :links: US_KAN_TOOLS; REQ_KAN_SCHEMA; REQ_KAN_VERIFY
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_SCHEMA; REQ_KAN_VERIFY
 
    **Description:**
    Every tool that writes item values to a board SHALL apply the same value
@@ -506,7 +520,8 @@ Kanban Requirements
    :id: REQ_KAN_ADD
    :status: approved
    :priority: required
-   :links: US_KAN_TOOLS; REQ_KAN_SCHEMA; REQ_KAN_WRITEVALID; REQ_ACTOR_WHOAMI
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_SCHEMA; REQ_KAN_WRITEVALID; REQ_ACTOR_WHOAMI
 
    **Description:**
    An LM+MCP tool ``jarvis_addKanbanItem`` SHALL append a new item to a kanban
@@ -543,7 +558,8 @@ Kanban Requirements
    :id: REQ_KAN_DELETE
    :status: implemented
    :priority: required
-   :links: US_KAN_TOOLS; REQ_KAN_SCHEMA; REQ_ACTOR_WHOAMI
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_SCHEMA; REQ_ACTOR_WHOAMI
 
    **Description:**
    An LM+MCP tool ``jarvis_deleteKanbanItem`` SHALL remove a single item from a
@@ -570,7 +586,8 @@ Kanban Requirements
    :id: REQ_KAN_LIST
    :status: implemented
    :priority: required
-   :links: US_KAN_QUERY; REQ_ACTOR_WHOAMI
+   :implements: US_KAN_QUERY
+   :links: REQ_ACTOR_WHOAMI
 
    **Description:**
    An LM+MCP tool ``jarvis_listKanbanItems`` SHALL return a filtered, compact
@@ -643,7 +660,8 @@ Kanban Requirements
    :id: REQ_KAN_FILTERVALUES
    :status: implemented
    :priority: required
-   :links: US_KAN_QUERY; REQ_ACTOR_WHOAMI
+   :implements: US_KAN_QUERY
+   :links: REQ_ACTOR_WHOAMI
 
    **Description:**
    An LM+MCP tool ``jarvis_listKanbanFilterValues`` SHALL return the values a
@@ -692,7 +710,8 @@ Kanban Requirements
    :id: REQ_KAN_FIELDS
    :status: implemented
    :priority: required
-   :links: US_KAN_TOOLS; REQ_KAN_SCHEMA; REQ_KAN_TEXTFIELD; REQ_ACTOR_WHOAMI
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_SCHEMA; REQ_KAN_TEXTFIELD; REQ_ACTOR_WHOAMI
 
    **Description:**
    An LM+MCP tool ``jarvis_updateKanbanFields`` SHALL evolve a board's field
@@ -734,11 +753,82 @@ Kanban Requirements
      ``kanban-management-tools`` Change Document.
 
 
+.. req:: Kanban Tool Input Validation
+   :id: REQ_KAN_INPUTVALID
+   :status: implemented
+   :priority: required
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_UPDATE; REQ_KAN_ADD; REQ_KAN_FIELDS; REQ_KAN_WRITEVALID; REQ_KAN_MODULE
+
+   **Description:**
+   Each mutating Kanban tool (``jarvis_createKanbanBoard``,
+   ``jarvis_updateKanbanItem``, ``jarvis_addKanbanItem``,
+   ``jarvis_deleteKanbanItem``, ``jarvis_updateKanbanFields``) SHALL check the
+   shape of its input before it resolves the owner or touches the disk, and SHALL
+   answer a malformed call with a message that names the offending parameter.
+
+   **Acceptance Criteria:**
+
+   * AC-1: A call SHALL be refused with ``{ error }`` when a parameter the tool
+     requires is missing or ``null``; the message SHALL name the parameter.
+   * AC-2: A call SHALL be refused when a parameter has the wrong type — for
+     example a string ``itemId``, a non-object ``changes``, a non-array
+     ``options``, or a ``changes`` value that is neither a string nor an array of
+     strings; the message SHALL name the parameter, the expected type and the type
+     received.
+   * AC-3: A call SHALL be refused when it carries a top-level parameter the tool
+     does not declare; the message SHALL name that parameter and list the valid
+     ones.
+   * AC-4: ``jarvis_updateKanbanFields`` SHALL refuse an ``operation`` outside
+     its four values, and SHALL refuse a call that lacks an operand its
+     ``operation`` needs (``fieldType`` for ``addField``, ``optionName`` for
+     ``addOption`` and ``removeOption``).
+   * AC-5: A refused call SHALL neither read nor write any file and SHALL return
+     the refusal as ``{ error }`` text, never as a thrown JavaScript error.
+   * AC-6: A call that passes the check SHALL behave as before; the board rules
+     of ``REQ_KAN_WRITEVALID`` stay in force and are applied after this check.
+   * AC-7: The ``modelDescription`` of every mutating tool SHALL end with one
+     concise example call that is valid against that tool's input schema, so a
+     caller can see the expected shape without a failed attempt.
+
+
+.. req:: Kanban Pre-Write Board Guard
+   :id: REQ_KAN_SCHEMAGUARD
+   :status: implemented
+   :priority: required
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_ATOMICWRITE; REQ_KAN_VERIFY; REQ_KAN_SCHEMA; REQ_KAN_UPDATE; REQ_KAN_ADD; REQ_KAN_DELETE; REQ_KAN_FIELDS
+
+   **Description:**
+   Before a Kanban tool writes a changed board, it SHALL check the board it is
+   about to write against the schema and the semantic rules, and SHALL leave the
+   file untouched when the change would make the board invalid.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``jarvis_updateKanbanItem``, ``jarvis_addKanbanItem``,
+     ``jarvis_deleteKanbanItem`` and ``jarvis_updateKanbanFields`` SHALL validate
+     the changed board against ``schemas/kanban.schema.json`` and the semantic
+     errors of ``REQ_KAN_VERIFY`` before the write.
+   * AC-2: When the check finds an error that the board did not already have
+     before the change, the tool SHALL refuse with ``{ error }`` naming each new
+     finding and SHALL NOT write; the board file SHALL stay byte-identical.
+   * AC-3: An error the board already had before the change, and any warning,
+     SHALL NOT block the write, so a board that is already imperfect can still be
+     maintained.
+   * AC-4: The check SHALL run inside the per-board lock of
+     ``REQ_KAN_ATOMICWRITE``, so no other write can fall between the check and
+     the write.
+   * AC-5: A refusal SHALL leave no temporary file and SHALL release the lock.
+   * AC-6: A change that passes the check SHALL be written as before
+     (``REQ_KAN_ATOMICWRITE``).
+
 .. req:: Kanban Skill Asset Content
    :id: REQ_KAN_SKILLCONTENT
    :status: implemented
    :priority: required
-   :links: US_KAN_SKILL; REQ_KAN_SCHEMA; REQ_MOD_SKILL_PROVISION
+   :implements: US_KAN_SKILL
+   :links: REQ_KAN_SCHEMA; REQ_MOD_SKILL_PROVISION
 
    **Description:**
    The skill asset ``packages/kanban/assets/skills/jarvis-kanban.board/SKILL.md``
@@ -804,7 +894,8 @@ Kanban Requirements
    :id: REQ_KAN_INSTRUCTIONS
    :status: approved
    :priority: required
-   :links: US_KAN_SKILL; REQ_KAN_SCHEMA
+   :implements: US_KAN_SKILL
+   :links: REQ_KAN_SCHEMA
 
    **Description:**
    The instructions asset
@@ -836,7 +927,8 @@ Kanban Requirements
    :id: REQ_KAN_ATOMICWRITE
    :status: implemented
    :priority: required
-   :links: US_KAN_TOOLS; REQ_KAN_CREATE; REQ_KAN_UPDATE; REQ_KAN_ADD; REQ_KAN_DELETE; REQ_KAN_FIELDS
+   :implements: US_KAN_TOOLS
+   :links: REQ_KAN_CREATE; REQ_KAN_UPDATE; REQ_KAN_ADD; REQ_KAN_DELETE; REQ_KAN_FIELDS
 
    **Description:**
    Every Kanban board write path SHALL prevent lost updates under concurrent
@@ -866,3 +958,47 @@ Kanban Requirements
      path whenever removal fails for any reason other than ``ENOENT``.
    * AC-4: Concurrent writes to different physical board files SHALL NOT block
      each other.
+
+
+.. req:: Kanban Workspace Toggle
+   :id: REQ_KAN_ENABLE
+   :status: implemented
+   :priority: required
+   :implements: US_KAN_ENABLE
+   :links: REQ_KAN_MODULE; REQ_MOD_SKILL_OPTOUT; REQ_KAN_UX
+
+   **Description:**
+   The ``enthali.jarvis-kanban`` extension SHALL provide the boolean setting
+   ``jarvis.kanban.enabled`` as the master switch of Kanban in a workspace, like
+   the other ``jarvis.<module>.enabled`` toggles (``REQ_CFG_TOGGLES``,
+   ``REQ_OLK_ENABLE``). It replaces the former hidden
+   ``jarvis.kanban.autoProvision`` opt-out.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``jarvis.kanban.enabled`` SHALL be a boolean with default ``true``,
+     declared in ``packages/kanban/package.json`` in the ``Jarvis Kanban``
+     settings group, and SHALL be set per workspace like every ``jarvis.*``
+     setting. Unset, Kanban behaves as before this requirement.
+   * AC-2: When ``false``, none of the nine ``jarvis_*Kanban*`` language-model
+     tools (``REQ_KAN_MODULE`` AC-8) SHALL be registered, and their manifest
+     entries SHALL be hidden through a ``when`` clause on the setting.
+   * AC-3: When ``false``, every command and menu entry of the package
+     (Command Palette, Actor tree context menu, editor title bar) SHALL be
+     hidden through a ``when`` clause on the setting, and the commands SHALL not
+     be registered.
+   * AC-4: When ``false``, ``provisionModuleAssets`` SHALL receive
+     ``enabled: false`` for the namespace ``jarvis-kanban``, so that every
+     manifest-owned Kanban asset is removed from the workspace root and every
+     worktree (``REQ_MOD_SKILL_OPTOUT`` AC-2) and a file the user wrote is never
+     touched. When it returns to ``true``, provisioning SHALL resume under the
+     per-asset ``provision.*`` settings (``REQ_MOD_SKILL_OPTOUT`` AC-3, AC-9).
+   * AC-5: A change of the setting SHALL take effect without a window reload, in
+     both directions.
+   * AC-6: When ``false``, a ``kanban.yaml`` or ``*.kanban.yaml`` file SHALL open
+     in the text editor, not in the board view, and no board webview SHALL be
+     opened by the package.
+   * AC-7: Turning the setting off SHALL NOT read, change or delete any board
+     file, and SHALL NOT close an editor tab that is already open.
+   * AC-8: The package SHALL NOT read ``jarvis.kanban.autoProvision`` any more;
+     an existing value of it has no effect.

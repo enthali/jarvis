@@ -5,7 +5,7 @@ Developer Tooling Requirements
    :id: REQ_DEV_LAUNCHCONFIG
    :status: implemented
    :priority: mandatory
-   :links: US_DEV_MANUALTEST
+   :implements: US_DEV_MANUALTEST
 
    **Description:**
    The project SHALL include a ``.vscode/launch.json`` with a "Run Extension"
@@ -22,7 +22,8 @@ Developer Tooling Requirements
    :id: REQ_DEV_TESTSUMMARY
    :status: implemented
    :priority: mandatory
-   :links: US_DEV_MANUALTEST; REQ_DEV_TESTPROTOCOL
+   :implements: US_DEV_MANUALTEST
+   :links: REQ_DEV_TESTPROTOCOL
 
    **Description:**
    After implementation, the Implement Agent SHALL present the user with a
@@ -42,7 +43,7 @@ Developer Tooling Requirements
    :id: REQ_DEV_TESTPROTOCOL
    :status: implemented
    :priority: mandatory
-   :links: US_DEV_MANUALTEST
+   :implements: US_DEV_MANUALTEST
 
    **Description:**
    After the user confirms or rejects the manual test, the Implement Agent SHALL
@@ -64,7 +65,7 @@ Developer Tooling Requirements
    :id: REQ_DEV_CONVENTIONS
    :status: implemented
    :priority: mandatory
-   :links: US_DEV_CONVENTIONS
+   :implements: US_DEV_CONVENTIONS
 
    **Description:**
    All project conventions SHALL be documented in `docs/namingconventions.rst`
@@ -81,7 +82,7 @@ Developer Tooling Requirements
    :id: REQ_DEV_LOGGING
    :status: implemented
    :priority: mandatory
-   :links: US_DEV_LOGGING
+   :implements: US_DEV_LOGGING
 
    **Description:**
    The extension SHALL provide a single ``LogOutputChannel`` named ``"Jarvis"`` that
@@ -107,7 +108,7 @@ Developer Tooling Requirements
    :id: REQ_DEV_ACTIVATION
    :status: implemented
    :priority: mandatory
-   :links: US_DEV_MANUALTEST
+   :implements: US_DEV_MANUALTEST
 
    **Description:**
    The extension SHALL declare activation events in ``package.json`` and initialize
@@ -130,7 +131,7 @@ Developer Tooling Requirements
    :id: REQ_DEV_DISPOSAL
    :status: implemented
    :priority: mandatory
-   :links: US_DEV_MANUALTEST
+   :implements: US_DEV_MANUALTEST
 
    **Description:**
    All background timers, file watchers, output channels, and the MCP server SHALL

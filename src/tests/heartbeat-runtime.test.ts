@@ -621,9 +621,12 @@ describe('SPEC_AUT_HEARTBEATPROVIDER', () => {
         }));
         const provider = new HeartbeatTreeProvider(port);
         const nodes = provider.getChildren();
+        const activeDt = new Date('2030-01-01T05:00:00.000Z');
+        const activePrefix = `${activeDt.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${activeDt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} \u00b7 `;
         expect(nodes.map(node => provider.getTreeItem(node))).toMatchObject([
             {
-                label: 'Active',
+                label: `${activePrefix}Active`,
+                description: 'Architect · 60s',
                 contextValue: 'heartbeatJob',
                 command: {
                     command: 'jarvis.openMessageActorChat',

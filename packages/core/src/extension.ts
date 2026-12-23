@@ -21,7 +21,7 @@ import {
 import { isScheduledHeartbeat } from './engine/ahp/automations';
 import { JarvisEngine } from './engine/core/coreApi';
 import type { JarvisCoreApi } from './engine/core/types';
-import { deleteMessage, appendMessage, appendMessageRecord, archiveMessage, consumeMessages, hasArchivedBatchId, lookupBatchIds, popMessage, readArchive, readDeliveryPaused, pauseDelivery, resumeDelivery, readQueue, markNotified, migrateLegacyMessageStore, setMessageStoreLogger } from './engine/sessions/messageQueue';
+import { deleteMessage, appendMessage, appendMessageRecord, archiveMessage, consumeMessages, hasArchivedBatchId, lookupBatchIds, readArchive, readDeliveryPaused, pauseDelivery, resumeDelivery, readQueue, markNotified, migrateLegacyMessageStore, setMessageStoreLogger } from './engine/sessions/messageQueue';
 import { createCancelReminderHandler, createListRemindersHandler, createSetReminderHandler } from './apps/session/reminderRuntime';
 import { archiveCompletedAutomation } from './apps/session/messageActivity';
 import { DEFAULT_INIT_PROMPT } from './engine/sessions/actorStartupPrompt';
@@ -39,6 +39,7 @@ import { ensureActorAgent, setActorAgentLogger } from './engine/actors/actorAgen
 import { createActorHandler } from './engine/actors/actorRuntime';
 import { registerJarvisYamlSchemaContributor } from './engine/core/yamlSchemaContributor';
 import { AhpClient, userDataDirFromGlobalStorage, desktopUserDataDir } from './engine/ahp';
+import { sessionListFingerprint } from './engine/ahp/sessionState';
 import type { ActorChatRequest } from './engine/ahp/messagePath';
 import { createActorMessageTools } from './engine/sessions/actorMessageTools';
 import { createAnnouncer } from './engine/sessions/actorAnnouncements';
@@ -256,10 +257,6 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         {
             readActorChatHistory: async (name, folder) => ahpClient?.readActorChatHistory(name, folder),
             workingFolder: workingFolderOf,
-            days: () => vscode.workspace.getConfiguration('jarvis.actors').get<number>('recentFilesDays', 7),
-            showTouched: () => vscode.workspace.getConfiguration('jarvis.actors').get<boolean>('recentFilesShowTouched', true),
-            showByDate: () => vscode.workspace.getConfiguration('jarvis.actors').get<boolean>('recentFilesShowByDate', true),
-            hideContext: () => vscode.workspace.getConfiguration('jarvis.actors').get<boolean>('recentFilesHideContext', true),
             now: () => Date.now(),
         },
         {
@@ -287,6 +284,8 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     }));
     engine.setMarker((id, icon, priority) => treeProvider.mark(id, icon, priority));
     engine.setIndicator((id, icon, priority) => treeProvider.indicate(id, icon, priority));
+    engine.setActorChildrenRegistrar(provider => treeProvider.registerChildrenProvider(provider));
+    engine.setContextTagger((id, tag) => treeProvider.tagContext(id, tag));
     // Jarvis AHP client and its message path (SPEC_COM_CLIENTMODULE, SPEC_COM_TOOLS, SPEC_COM_INBOX).
     // start() returns at once, the client never blocks activation.
     const startupTextFor = (actor: { name: string; folder: string; worktree?: string }): string => {
@@ -374,6 +373,13 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
                     workingFolder: workingFolderOf(a),
                 })),
                 deliveryMode: () => vscode.workspace.getConfiguration('jarvis').get<'queued' | 'steering'>('messages.deliveryMode', 'queued'),
+                sessionConfig: () => {
+                    const cfg = vscode.workspace.getConfiguration('jarvis.actors');
+                    return {
+                        autoApprove: cfg.get<boolean>('autoApprove', false),
+                        sandboxOff: cfg.get<boolean>('sandboxOff', false),
+                    };
+                },
                 formatSender: (sender, receiverAddress) => {
                     const receiver = actorScanner.actors.find(actor => actor.address === receiverAddress);
                     return actorScanner.relativeAddress(sender, receiver?.worktree);
@@ -397,7 +403,6 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
                 tools: [...createActorMessageTools({
                     scanner: actorScanner,
                     appendMessage: (destination, sender, text) => appendMessage(resolveMessagesPath(), destination, sender, text),
-                    popMessage: destination => popMessage(resolveMessagesPath(), destination, messagesLogging()),
                     ensureChat: async actor => (await ahpClient!.ensureActorChat(await resolveActorForChat(actor))).session,
                     changed: () => messageProvider.reload(),
                     log: text => log.info(`[MSG] ${text}`),
@@ -412,11 +417,16 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             } : undefined,
         });
         actorTreeProvider.setAutomations(ahpClient.automations);
+        let lastSessionsFingerprint: string | undefined;
         context.subscriptions.push(
             { dispose: () => ahpClient?.dispose() },
             { dispose: ahpClient.onSessionsChanged(sessions => {
                 activity.update(sessions);
-                void ahpClient?.publishTools();
+                const nextFingerprint = sessionListFingerprint(sessions);
+                if (nextFingerprint !== lastSessionsFingerprint) {
+                    lastSessionsFingerprint = nextFingerprint;
+                    void ahpClient?.publishTools();
+                }
             }) },
             actorScanner.onDidScan(() => { void ahpClient?.publishTools(); }),
         );

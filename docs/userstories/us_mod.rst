@@ -159,7 +159,7 @@ Modular Delivery User Stories
 
    **Acceptance Criteria:**
 
-   * AC-1: Jarvis PIM is identified as ``EXPERIMENTAL``, and users are told that
+   * AC-1: Jarvis PIM is identified as ``ALPHA``, and users are told that
      email triage is not provided by Jarvis PIM; it remains in an externally
      maintained skill that is not part of a Jarvis PIM release.
    * AC-2: The Jarvis Syspilot extension is retired: its package is removed

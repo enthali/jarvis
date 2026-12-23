@@ -97,10 +97,10 @@ describe('SPEC_ACTOR_CONTEXTMENU: package.json menu bindings (core)', () => {
         corePackageJson.contributes.menus['view/item/context'];
 
     it('jarvisActor has Open / context-actions / Copy Path / Copy Full Path — no Copy File Name', () => {
-        expect(items).toContainEqual({ command: 'jarvis.openActorSession', when: 'viewItem == jarvisActor', group: 'open' });
-        expect(items).toContainEqual({ command: 'jarvis.copyPath', when: 'viewItem == jarvisActor', group: 'clipboard@1' });
-        expect(items).toContainEqual({ command: 'jarvis.copyFullPath', when: 'viewItem == jarvisActor', group: 'clipboard@2' });
-        expect(items.some(i => i.when === 'viewItem == jarvisActor' && i.command === 'jarvis.copyFileName')).toBe(false);
+        expect(items).toContainEqual({ command: 'jarvis.openActorSession', when: 'viewItem =~ /^jarvisActor(:|$)/', group: 'open' });
+        expect(items).toContainEqual({ command: 'jarvis.copyPath', when: 'viewItem =~ /^jarvisActor(:|$)/', group: 'clipboard@1' });
+        expect(items).toContainEqual({ command: 'jarvis.copyFullPath', when: 'viewItem =~ /^jarvisActor(:|$)/', group: 'clipboard@2' });
+        expect(items.some(i => i.when === 'viewItem =~ /^jarvisActor(:|$)/' && i.command === 'jarvis.copyFileName')).toBe(false);
     });
 
     it('jarvisActorFile has Open / Copy Path / Copy Full Path / Copy File Name', () => {

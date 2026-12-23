@@ -257,11 +257,11 @@ describe('REQ_OLK_ENABLE / REQ_OLK_CATENABLE / REQ_OLK_TASKENABLE: live registra
 
         expect(facets()).toEqual([]);
         set('outlook.enabled', true);
-        expect(facets()).toEqual(['mail+tasks']);
+        expect(facets()).toEqual(['calendar+mail+tasks']);
         set('outlook.categories.enabled', true);
-        expect(facets()).toEqual(['categories+mail+tasks']);
+        expect(facets()).toEqual(['calendar+categories+mail+tasks']);
         set('outlook.tasks.enabled', false);
-        expect(facets()).toEqual(['categories+mail']);
+        expect(facets()).toEqual(['calendar+categories+mail']);
         expect(registerProvider).toHaveBeenCalledTimes(3);
         set('outlook.categories.enabled', true);
         expect(registerProvider).toHaveBeenCalledTimes(3);
@@ -269,7 +269,7 @@ describe('REQ_OLK_ENABLE / REQ_OLK_CATENABLE / REQ_OLK_TASKENABLE: live registra
         expect(provider.id).toBe('outlook');
         expect(provider.displayName).toBe('Jarvis PIM Outlook COM');
         expect(provider.capabilities.mail).toEqual([
-            'list', 'get', 'scopes', 'scopeStatus', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal', 'saveAttachment',
+            'list', 'get', 'scopes', 'scopeStatus', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'createForwardDraft', 'reveal', 'saveAttachment', 'search', 'thread',
         ]);
         set('outlook.enabled', false);
         expect(facets()).toEqual([]);
@@ -290,7 +290,38 @@ describe('SPEC_MOD_PIM_PKG / SPEC_MOD_PIM_OLK_PKG: extension boundary', () => {
         expect(source).not.toContain('jarvis.outlook');
         const manifest = JSON.parse(read('packages/pim/package.json'));
         expect(manifest.types).toBe('./out/api.d.ts');
-        expect(manifest.contributes.configuration).toBeUndefined();
+        expect(manifest.contributes.configuration).toHaveLength(1);
+        expect(manifest.contributes.configuration[0].title).toBe('Jarvis PIM');
+        expect(Object.keys(manifest.contributes.configuration[0].properties)).toEqual([
+            'jarvis.pim.defaultActor',
+            'jarvis.pim.calendar.visible',
+            'jarvis.pim.tasks.autoSaveDelaySeconds',
+            'jarvis.pim.tasks.visible',
+            'jarvis.pim.mail.quickSendUnreadText',
+            'jarvis.pim.mail.quickSendFlaggedText',
+            'jarvis.pim.tasks.quickSendUrgentText',
+            'jarvis.pim.tasks.quickSendSoonText',
+        ]);
+        expect(manifest.contributes.configuration[0].properties['jarvis.pim.calendar.visible'].scope).toBe('resource');
+        expect(manifest.contributes.configuration[0].properties['jarvis.pim.tasks.autoSaveDelaySeconds']).toMatchObject({
+            type: 'integer', minimum: 0, maximum: 300, default: 0,
+        });
+        expect(manifest.contributes.configuration[0].properties['jarvis.pim.tasks.visible']).toMatchObject({
+            type: 'array', scope: 'resource',
+        });
+        expect(manifest.contributes.configuration[0].properties['jarvis.pim.tasks.visible'].default).toBeUndefined();
+        expect(manifest.contributes.configuration[0].properties['jarvis.pim.mail.quickSendUnreadText']).toMatchObject({
+            type: 'string', default: 'new emails', scope: 'resource',
+        });
+        expect(manifest.contributes.configuration[0].properties['jarvis.pim.mail.quickSendFlaggedText']).toMatchObject({
+            type: 'string', default: 'new emails with Flags', scope: 'resource',
+        });
+        expect(manifest.contributes.configuration[0].properties['jarvis.pim.tasks.quickSendUrgentText']).toMatchObject({
+            type: 'string', default: 'please check overdue or due tasks', scope: 'resource',
+        });
+        expect(manifest.contributes.configuration[0].properties['jarvis.pim.tasks.quickSendSoonText']).toMatchObject({
+            type: 'string', default: 'please check upcoming tasks', scope: 'resource',
+        });
     });
 
     it('Outlook COM depends on PIM and registers only under the provider settings', () => {

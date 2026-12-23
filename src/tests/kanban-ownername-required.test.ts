@@ -73,17 +73,28 @@ describe('REQ_KAN_CREATE AC-3..AC-5: every real tool handler resolves ownerName 
         expect([...handlers.keys()].sort()).toEqual([...tools].sort());
     });
 
+    // The five mutating tools validate their input first (K118), so a missing ownerName is reported by that
+    // check; the other tools still reach resolveOwner.
+    const base: Record<string, Record<string, unknown>> = {
+        jarvis_updateKanbanItem: { itemId: 1, changes: {} },
+        jarvis_addKanbanItem: { name: 'x' },
+        jarvis_deleteKanbanItem: { itemId: 1 },
+        jarvis_updateKanbanFields: { operation: 'addField', fieldName: 'f', fieldType: 'text' },
+    };
+    const validated = new Set(['jarvis_createKanbanBoard', ...Object.keys(base)]);
+
     it.each(tools)('%s: a missing or empty ownerName returns "ownerName required"', async (tool) => {
-        expect(await call(tool, {})).toEqual({ error: 'ownerName required' });
-        expect(await call(tool, { ownerName: '' })).toEqual({ error: 'ownerName required' });
+        const missing = validated.has(tool) ? { error: 'Missing required parameter "ownerName".' } : { error: 'ownerName required' };
+        expect(await call(tool, { ...base[tool] })).toEqual(missing);
+        expect(await call(tool, { ...base[tool], ownerName: '' })).toEqual({ error: 'ownerName required' });
     });
 
     it.each(tools)('%s: an unknown name returns "actor unknown"', async (tool) => {
-        expect(await call(tool, { ownerName: 'No Such Actor' })).toEqual({ error: 'actor unknown' });
+        expect(await call(tool, { ...base[tool], ownerName: 'No Such Actor' })).toEqual({ error: 'actor unknown' });
     });
 
     it.each(tools)('%s: a name shared by two Actors returns "actor unknown", the first match is not picked', async (tool) => {
-        expect(await call(tool, { ownerName: 'Twin' })).toEqual({ error: 'actor unknown' });
+        expect(await call(tool, { ...base[tool], ownerName: 'Twin' })).toEqual({ error: 'actor unknown' });
     });
 
     it('one Actor with the name resolves: a board is created in that Actor\'s folder', async () => {

@@ -25,6 +25,21 @@ link = "validates"
 from = "ac"
 to = "story"
 
+[[syspilot.diagram_edges]]
+link = "implements"
+from = "req"
+to = "story"
+
+[[syspilot.diagram_edges]]
+link = "details"
+from = "spec"
+to = "req"
+
+[[syspilot.diagram_edges]]
+link = "includes"
+from = "doc"
+to = "req"
+
 [needs]
 
 id_required = true
@@ -86,6 +101,15 @@ prefix = "AC_"
 color = "#A8E6CF"
 style = "node"
 
+# User Documentation - WHERE it is explained. A user-facing documentation surface;
+# realized_by names the document, which carries no Needs markup.
+[[needs.types]]
+directive = "doc"
+title = "User Documentation"
+prefix = "DOC_"
+color = "#C9C2E8"
+style = "node"
+
 [[needs.types]]
 directive = "impl"
 title = "Implementation"
@@ -104,6 +128,11 @@ style = "node"
 nullable = true
 
 [needs.fields.rationale]
+nullable = true
+
+# A plain path (not a Need link) to the file that is the realization, for example
+# the user guide a doc Need stands for.
+[needs.fields.realized_by]
 nullable = true
 
 [needs.fields.acceptance_criteria]
@@ -131,6 +160,25 @@ option = "validates"
 incoming = "is validated by"
 outgoing = "validates"
 
+# REQ -> story. The requirement realizes the story's reason.
+[[needs.extra_links]]
+option = "implements"
+incoming = "is implemented by"
+outgoing = "implements"
+
+# SPEC -> REQ. The design specification elaborates how the requirement is realized.
+[[needs.extra_links]]
+option = "details"
+incoming = "is detailed by"
+outgoing = "details"
+
+# DOC -> REQ. The documentation surface explains the requirement in user-oriented
+# form; the incoming side shows which documents to review when the requirement changes.
+[[needs.extra_links]]
+option = "includes"
+incoming = "included_in"
+outgoing = "includes"
+
 # Mandatory link obligations: a Need matching a filter below is reported as a warning
 # that names the Need and the warning key, so the strict build fails. The checks
 # establish that the minimum links exist, not that they are semantically right.
@@ -138,6 +186,10 @@ outgoing = "validates"
 module_lacks_root = "type == 'mod' and not tracked_by"
 story_lacks_module = "type == 'story' and not tracked_by"
 ac_lacks_validates = "type == 'ac' and not validates"
+story_lacks_incoming_implements = "type == 'story' and not implements_back"
+req_lacks_outgoing_implements = "type == 'req' and not implements"
+spec_lacks_outgoing_details = "type == 'spec' and not details"
+doc_lacks_includes = "type == 'doc' and not includes"
 
 # Endpoint types and multiplicity. A filter above sees one Need, so presence is checked
 # there; these schemas fix the type at each end of a link and allow one parent per Need.
@@ -177,3 +229,39 @@ id = "validates_to_story"
 message = "validates must reach a story"
 select = { properties = { type = { const = "ac" } } }
 validate = { network = { validates = { items = { local = { properties = { type = { const = "story" } } } } } } }
+
+[[needs.schema_definitions.schemas]]
+id = "implements_from_req"
+message = "implements may only leave a req"
+select = { required = ["implements"], properties = { implements = { minItems = 1 } } }
+validate = { local = { properties = { type = { const = "req" } } } }
+
+[[needs.schema_definitions.schemas]]
+id = "implements_to_story"
+message = "implements must reach a story"
+select = { properties = { type = { const = "req" } } }
+validate = { network = { implements = { items = { local = { properties = { type = { const = "story" } } } } } } }
+
+[[needs.schema_definitions.schemas]]
+id = "details_from_spec"
+message = "details may only leave a spec"
+select = { required = ["details"], properties = { details = { minItems = 1 } } }
+validate = { local = { properties = { type = { const = "spec" } } } }
+
+[[needs.schema_definitions.schemas]]
+id = "details_to_req"
+message = "details must reach a req"
+select = { properties = { type = { const = "spec" } } }
+validate = { network = { details = { items = { local = { properties = { type = { const = "req" } } } } } } }
+
+[[needs.schema_definitions.schemas]]
+id = "includes_from_doc"
+message = "includes may only leave a doc"
+select = { required = ["includes"], properties = { includes = { minItems = 1 } } }
+validate = { local = { properties = { type = { const = "doc" } } } }
+
+[[needs.schema_definitions.schemas]]
+id = "includes_to_req"
+message = "includes must reach a req"
+select = { properties = { type = { const = "doc" } } }
+validate = { network = { includes = { items = { local = { properties = { type = { const = "req" } } } } } } }

@@ -124,6 +124,7 @@ function makeClient(userData: string, over: Record<string, unknown> = {}) {
         userDataDir: userData,
         log: (sev, text) => lines.push(`${sev} ${text}`),
         isPidAlive: () => true,
+        workerMode: 'inline',
         retryBaseDelayMs: 20, retryMaxDelayMs: 60,
         connectTimeoutMs: 1500, requestTimeoutMs: 1500,
         ...over,

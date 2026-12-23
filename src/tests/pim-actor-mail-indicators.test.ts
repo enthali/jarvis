@@ -8,6 +8,7 @@ const { execFile } = vi.hoisted(() => ({ execFile: vi.fn() }));
 vi.mock('child_process', async (importOriginal) => ({
     ...(await importOriginal<typeof import('child_process')>()),
     execFile,
+    spawn: (await import('./fakeComWorker')).fakeSpawn(execFile),
 }));
 import * as fs from 'fs';
 import * as os from 'os';
@@ -71,9 +72,9 @@ describe('REQ_ACTOR_MAIL AC-15 / SPEC_ACTOR_MAIL: PIM uses only three Core API m
         expect(src).toMatch(/context\.subscriptions\.push\(\s*actorMail,/);
     });
 
-    it('passes higher priority for flags than unread mail', () => {
+    it('passes higher priority for flags than unread mail (4-tier: flag 4 > task urgent 3 > mail 2 > task soon 1)', () => {
         const src = read('packages/pim/src/ActorMailStatus.ts');
-        expect(src).toContain("kind === 'flag' ? 2 : 1");
+        expect(src).toContain("kind === 'flag' ? 4 : 2");
     });
 
     it('REQ_ACTOR_MAIL AC-19 / SPEC_ACTOR_MAIL AC-13: PIM activates on startup, not only when its view opens', () => {
@@ -202,11 +203,12 @@ describe('Journey AC_ACTOR_MAIL_FLAG_JOURNEY: PIM status over the real engine, s
     });
 });
 
-// Runs the real READ_SCRIPT in Windows PowerShell; only the two attach lines are replaced by a fake Outlook.
+// Runs the real READ_SCRIPT in Windows PowerShell with the `$in` and `$ol` of the worker replaced by a fake Outlook.
 describe.skipIf(process.platform !== 'win32')('SPEC_ACTOR_MAIL read script: behaviour against a fake Outlook', () => {
     const FAKE = `
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $spec = ConvertFrom-Json $env:FAKE_FOLDERS | ForEach-Object { $_ }
-$inbox = [pscustomobject]@{ StoreID = 'S1'; Folders = @(foreach ($s in $spec) {
+$global:fakeInbox = [pscustomobject]@{ StoreID = 'S1'; Folders = @(foreach ($s in $spec) {
     $o = [pscustomobject]@{ Name = $s.name; UnReadItemCount = $s.unread; Mode = $s.flag; Pause = $s.pause }
     $o | Add-Member -MemberType ScriptMethod -Name GetTable -Value {
         param($filter)
@@ -216,12 +218,13 @@ $inbox = [pscustomobject]@{ StoreID = 'S1'; Folders = @(foreach ($s in $spec) {
         [pscustomobject]@{ EndOfTable = ($this.Mode -ne 'marked') }
     }
     $o
-}) }`;
-    const lines = READ_SCRIPT.split('\n');
-    const attach = lines.findIndex(l => l.includes('GetActiveObject'));
-    const attachEnd = lines.findIndex(l => l.startsWith('$inbox = $ol.Session.GetDefaultFolder(6)'));
-    const fakeScript = [...lines.slice(0, attach), FAKE, ...lines.slice(attachEnd + 1)].join('\n')
-        .replace('ElapsedMilliseconds -lt 50000', 'ElapsedMilliseconds -lt 5000');
+}) }
+$session = [pscustomobject]@{}
+$session | Add-Member -MemberType ScriptMethod -Name GetDefaultFolder -Value { param($n) $global:fakeInbox }
+$ol = [pscustomobject]@{ Session = $session }
+$in = [pscustomobject]@{ names = @(ConvertFrom-Json $env:JARVIS_ACTOR_NAMES | ForEach-Object { $_ }) }
+`;
+    const fakeScript = FAKE + READ_SCRIPT.replace('ElapsedMilliseconds -lt 50000', 'ElapsedMilliseconds -lt 5000');
 
     function run(names: string[], folders: object[]) {
         const stdout = childProcess.execFileSync('powershell', ['-NoProfile', '-Command', fakeScript], {
@@ -231,10 +234,10 @@ $inbox = [pscustomobject]@{ StoreID = 'S1'; Folders = @(foreach ($s in $spec) {
         return parseFolderMail(stdout)!;
     }
 
-    it('the script parses and the attach line is where the fake takes over', () => {
-        expect(attach).toBeGreaterThan(0);
-        expect(attachEnd).toBeGreaterThan(attach);
-    }, 20000);
+    it('the script takes the Outlook session from the worker instead of attaching itself', () => {
+        expect(READ_SCRIPT).not.toContain('GetActiveObject');
+        expect(READ_SCRIPT).toContain('$ol.Session.GetDefaultFolder(6)');
+    });
 
     it('flags only candidate folders: marked counts, none does not, case differs, non-candidates are not looked up', () => {
         const rows = run(['Test1', 'Test2', 'Ärger'], [

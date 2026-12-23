@@ -5,17 +5,17 @@ PIM Requirements
    :id: REQ_PIM_API
    :status: implemented
    :priority: required
-   :links: US_PIM_PROVIDER_API; US_MOD_INSTALL
+   :implements: US_PIM_PROVIDER_API; US_MOD_INSTALL
 
    **Description:**
    ``enthali.jarvis-pim`` SHALL expose a versioned, capability-based
    ``JarvisPimApi`` (version 2) from its ``activate()`` return value so
    separate provider extensions can dynamically register and dispose one
    provider at runtime, offering any subset of the domain facets ``mail``,
-   ``tasks``, and ``categories`` over shared accounts, queryable capabilities,
+   ``tasks``, ``categories`` and ``calendar`` over shared accounts, queryable capabilities,
    typed errors, and a provider-owned item identity, without modifying
-   ``packages/pim``. The API is open to further facets (such as ``calendar`` or
-   ``messaging``) in later versions. ``packages/pim`` SHALL contain zero
+   ``packages/pim``. The API is open to further facets (such as ``messaging``) in later
+   versions; the ``calendar`` facet was added without a version change. ``packages/pim`` SHALL contain zero
    Outlook-specific code, settings, or references. Version 2 replaces version 1
    directly; no compatibility layer for the per-domain ``register*Provider``
    methods remains.
@@ -35,7 +35,7 @@ PIM Requirements
    * AC-3: A provider SHALL declare a unique ``id`` (the source tag of its
      categories and tasks), a ``displayName``, readonly ``capabilities``, an
      ``accounts()`` method, and any subset of the optional facets ``mail``,
-     ``tasks``, and ``categories``. An absent facet means the provider does not
+     ``tasks``, ``categories`` and ``calendar``. An absent facet means the provider does not
      offer that domain.
    * AC-4: ``capabilities`` SHALL list, per offered facet, the operations the
      provider supports. PIM SHALL call a facet operation only when it is
@@ -46,7 +46,8 @@ PIM Requirements
      ``jarvis.pim.hasCategoryProviders`` VS Code context key, and refreshes the
      Categories view. With a ``tasks`` facet it immediately invalidates the task
      cache. With a ``mail`` facet it immediately triggers an Actor
-     mail-indicator read (clearing held indicators when no mail facet remains).
+     mail-indicator read (clearing held indicators when no mail facet remains). With a
+     ``calendar`` facet it immediately empties the calendar cache.
    * AC-6: Every facet operation SHALL fail only with a ``PimError`` carrying a
      ``code`` of ``unsupported``, ``notFound``, ``staleRef``, ``unavailable``,
      ``needsUserInteraction``, or ``timeout`` and a short message that contains
@@ -55,7 +56,9 @@ PIM Requirements
      ``ItemRef`` of ``{ provider, account, id }``: ``provider`` is the
      provider ``id``, ``account`` an account identifier from ``accounts()``,
      and ``id`` a durable key that is opaque to every consumer other than the
-     issuing provider.
+     issuing provider. Both ``account`` and ``id`` SHALL be short handles that
+     survive being copied through a language model; a provider whose native
+     identifiers are long SHALL issue a short handle and resolve it itself.
    * AC-8: A facet operation that may start the backend application SHALL
      accept an options object with ``background``. When ``background`` is
      ``true`` the provider SHALL NOT start the backend and SHALL fail with
@@ -63,13 +66,18 @@ PIM Requirements
    * AC-9: ``packages/pim`` SHALL contain zero Outlook COM implementation files,
      zero ``jarvis.outlook.*`` settings, and zero Outlook-specific strings in
      its source code or ``package.json`` manifest.
+   * AC-10: ``JarvisPimApi`` SHALL also offer the additive member
+     ``reportSyncFindings`` (``REQ_PIM_SYNCFINDINGS``) without a change of
+     ``version``; AC-1 lists the members that every version 2 object has, and
+     a provider checks that an additive member exists before it calls it.
 
 
 .. req:: Mail Facet Interface
    :id: REQ_PIM_MAILPROVIDER
    :status: implemented
    :priority: required
-   :links: US_ACTOR_MAIL; US_PIM_PROVIDER_API; US_PIM_MAILREAD; REQ_PIM_API; REQ_PIM_MAILATTACHMENT
+   :implements: US_ACTOR_MAIL; US_PIM_PROVIDER_API; US_PIM_MAILREAD
+   :links: REQ_PIM_API; REQ_PIM_MAILATTACHMENT; REQ_PIM_MAILDISCOVER
 
    **Description:**
    The extension SHALL define a common ``MailFacet`` interface that every
@@ -77,8 +85,8 @@ PIM Requirements
    mail tool from any concrete mail backend. The read operations never
    change mail; the write operations are optional capabilities
    (``REQ_PIM_MAILWRITE``). Mail destined for an Actor is addressed as a *scope*: the reserved
-   scope ``@Inbox`` denotes the main inbox of an account, any other scope name
-   is the name of an Actor. The provider owns how a scope maps to its backend
+   scope ``@Inbox`` denotes the main inbox of an account, the reserved scope
+   ``@Sent`` its sent items, any other scope name is the name of an Actor. The provider owns how a scope maps to its backend
    (for classic Outlook, a folder directly under the Inbox); PIM owns the
    Actor names and the reserved ``@Inbox`` role.
 
@@ -119,13 +127,23 @@ PIM Requirements
      state or any other state of a mail.
    * AC-9: ``getMessage`` SHALL return ``attachments`` (``REQ_PIM_MAILATTACHMENT``
      AC-1); ``listMessages`` SHALL NOT.
+   * AC-10: The mail facet MAY also offer the read operations ``searchMessages``
+     and ``getThread`` and the reserved scope ``@Sent`` as specified in
+     ``REQ_PIM_MAILDISCOVER``; they never change mail.
+   * AC-11: A mail that is a meeting invitation or a meeting cancellation SHALL
+     carry ``meeting`` with its ``kind`` (``request`` or ``cancellation``) in
+     lists and in ``getMessage``; ``getMessage`` SHALL also give ``start`` and
+     ``end`` (ISO-8601 with offset), the ``organizer`` and the User's
+     ``responseStatus``, each ``null`` when the backend does not know it. Any
+     other mail SHALL carry no ``meeting``. Reading SHALL NOT add the meeting to
+     a calendar, answer it or change any state.
 
 
 .. req:: Category Provider Interface (Strategy Pattern)
    :id: REQ_PIM_PROVIDER
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_CATEGORIES
+   :implements: US_PIM_CATEGORIES
 
    **Description:**
    The extension SHALL define a common category facet whose operations all
@@ -161,7 +179,8 @@ PIM Requirements
    :id: REQ_PIM_CACHE
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_CATEGORIES; REQ_AUT_SCHEDULER
+   :implements: US_PIM_CATEGORIES
+   :links: REQ_AUT_SCHEDULER
 
    **Description:**
    The extension SHALL provide a generic ``DomainCache<T>`` mechanism for
@@ -178,13 +197,19 @@ PIM Requirements
      configured scan interval
    * AC-5: The cache SHALL be generic (``DomainCache<T>``) so it can be reused
      for future PIM domains (Tasks, Calendar, Contacts)
+   * AC-6: Concurrent ``refresh()`` calls while a refresh of the same
+     generation is already in flight SHALL share that single promise instead of
+     triggering duplicate backend calls; if ``invalidate()`` runs before the
+     in-flight promise settles, its result SHALL NOT be stored and a new
+     ``refresh()`` SHALL start a fresh call.
 
 
 .. req:: Category Service
    :id: REQ_PIM_SERVICE
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_CATEGORIES; REQ_PIM_PROVIDER; REQ_PIM_CACHE
+   :implements: US_PIM_CATEGORIES
+   :links: REQ_PIM_PROVIDER; REQ_PIM_CACHE
 
    **Description:**
    The extension SHALL provide a ``CategoryService`` that manages an array of
@@ -214,7 +239,8 @@ PIM Requirements
    :id: REQ_PIM_CATTOOL
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_CATTOOL; REQ_PIM_SERVICE; REQ_MSG_MCPSERVER
+   :implements: US_PIM_CATTOOL
+   :links: REQ_PIM_SERVICE; REQ_MSG_MCPSERVER
 
    **Description:**
    The extension SHALL register a ``jarvis_category`` tool available via
@@ -247,7 +273,8 @@ PIM Requirements
    :id: REQ_PIM_CATVIEW
    :status: implemented
    :priority: optional
-   :links: US_PIM_CATVIEW; REQ_PIM_SERVICE; REQ_PIM_API; REQ_EXP_TREEVIEW
+   :implements: US_PIM_CATVIEW
+   :links: REQ_PIM_SERVICE; REQ_PIM_API; REQ_EXP_TREEVIEW; REQ_EXP_TREEREFRESH
 
    **Description:**
    The extension SHALL provide a "Categories" tree view in the Jarvis sidebar
@@ -282,7 +309,7 @@ PIM Requirements
    :id: REQ_PIM_TASKPROVIDER
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_TASKS
+   :implements: US_PIM_TASKS
 
    **Description:**
    The extension SHALL define a common task facet whose operations all task
@@ -308,16 +335,25 @@ PIM Requirements
      (string), ``dueDate?`` (ISO date string), ``status`` (enum of 5 values),
      ``priority`` (enum of 3 values), ``isComplete`` (boolean), ``completedDate?``
      (read-only string), ``body?`` (optional string, on-demand only),
-     ``categories`` (string[]), and ``source`` (string)
+     ``categories`` (string[]), ``scope?`` (Actor name the User assigned,
+     omitted when none), ``account?`` (short provider account handle),
+     ``list?`` (task list/folder name, ``@Default`` for default list), and
+     ``source`` (string)
    * AC-7: ``completedDate`` SHALL be read-only — it is a side-effect of
      setting ``isComplete: true``; providers MUST NOT accept direct writes to it
+   * AC-8: A provider MAY optionally implement ``listTaskLists()`` (returning
+     ``{ account, list, isDefault }`` entries for default, custom, and shared
+     task lists) and accept optional list/account targeting on ``getTasks`` and
+     ``setTask`` so disabled lists can be skipped at the provider call; providers
+     without ``listTaskLists`` continue working as a single ``@Default`` list.
 
 
 .. req:: Task Service + Domain Cache
    :id: REQ_PIM_TASKSERVICE
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_TASKS; REQ_PIM_TASKPROVIDER; REQ_PIM_CACHE
+   :implements: US_PIM_TASKS
+   :links: REQ_PIM_TASKPROVIDER; REQ_PIM_CACHE
 
    **Description:**
    The extension SHALL provide a ``TaskService`` that manages an array of task
@@ -334,7 +370,7 @@ PIM Requirements
      ``removeProvider``, invalidating the cache on both
    * AC-2: ``getTasks(filter?)`` SHALL return cached data; cache-miss SHALL
      trigger a refresh; filters: ``category`` (string), ``status`` (string),
-     ``dueBefore`` (ISO date string)
+     ``dueBefore`` (ISO date string), ``scope`` (exact Actor name)
    * AC-3: ``setTask`` / ``modifyTask`` / ``deleteTask`` SHALL delegate to the
      **first registered provider** and immediately call ``cache.invalidate()`` + ``cache.refresh()``
      (single-provider by design in v1; multi-provider fan-out deferred)
@@ -343,42 +379,106 @@ PIM Requirements
      helper (analogous to ``syncCategoryRefreshJob()``) that registers a
      ``"Jarvis: Task Refresh"`` heartbeat job when providers are available and
      ``scanInterval > 0``
+   * AC-6: ``TaskService`` SHALL expose a ``vscode``-free ``onDidUpdate`` event
+     firing once after tasks are refreshed, created, modified, deleted, or when
+     providers change, so the Task View, Actor Tree ``Tasks`` subfolder, and
+     task indicators stay in sync.
+   * AC-7: Setting ``jarvis.pim.tasks.visible`` (workspace setting,
+     ``scope: "resource"``, string array of ``<provider>:<account>:<list>``
+     keys, **no manifest default**) SHALL be the single visible-lists allowlist
+     shared by the Task View and ``jarvis_pim_task``. When unset
+     (``undefined``), **all discovered task lists SHALL be active**; when set
+     to an explicit non-empty array, only matching lists load; when set to
+     explicit ``[]``, zero task lists load. Disabled lists SHALL be skipped at
+     the provider call when no explicit ``list`` filter is supplied.
 
 
-.. req:: Task Editor (Custom Editor)
+.. req:: Task View and Editor Panel
    :id: REQ_PIM_TASKEDITOR
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_TASKS; REQ_PIM_TASKSERVICE
+   :implements: US_PIM_TASKS
+   :links: REQ_PIM_TASKSERVICE; REQ_ENG_ACTORCHILDREN
 
    **Description:**
-   The extension SHALL provide a ``TaskEditorProvider`` that opens a Custom
-   Editor when the user clicks a task tree node, enabling inline task editing.
+   ``enthali.jarvis-pim`` SHALL provide a redesigned Task View webview panel
+   (``jarvis.pim.tasks``) matching the User-approved binding oracle
+   ``task-prototype/index.html`` using VS Code ``--vscode-*`` theme tokens,
+   opened in two entry modes: globally via ``Jarvis: Open Tasks``
+   (``jarvis.openTasks``) with ``List Context`` expanded, or focused on a
+   specific task (from an Actor's ``Tasks`` subfolder or via
+   ``jarvis_pim_task`` ``open``) with ``List Context`` collapsed and
+   toggleable.
 
    **Acceptance Criteria:**
 
-   * AC-1: The editor SHALL be a VS Code Custom Editor (``CustomEditorProvider``),
-     NOT a Webview panel
-   * AC-2: Editable fields: ``subject`` (text input), ``body`` (textarea),
-     ``dueDate`` (date picker — leaving empty is supported; clearing an existing
-     date is not supported in v1), ``status`` (dropdown), ``priority`` (dropdown),
-     ``categories`` (multi-select from ``CategoryService.getCategories()`` cache)
-   * AC-3: Read-only display fields: ``source`` (provider badge),
-     ``completedDate`` (shown as read-only text whenever the task is completed,
-     displaying ``—`` when the completed date value is empty)
-   * AC-4: An "Open in Outlook" button is **not implemented in v1**; task
-     editing stays entirely inside the VS Code custom editor
-   * AC-5: Field changes SHALL auto-save via ``TaskService.modifyTask()`` →
-     provider → cache invalidate + immediate refresh; ``status``, ``priority``,
-     ``dueDate``, and ``categories`` save immediately on DOM ``change``;
-     ``subject`` and ``body`` use a 300 ms debounce on DOM ``input``
+   * AC-1: Global ``Jarvis: Open Tasks`` SHALL open or reveal the singleton
+     Task View panel with ``List Context`` expanded; opening a specific task
+     from an Actor's ``Tasks`` subfolder or via ``jarvis_pim_task`` ``open``
+     SHALL focus that task with ``List Context`` collapsed (toggleable via
+     ``◧ List Context``).
+   * AC-2: Default status filter SHALL be ``All`` (open, overdue, due soon, and
+     completed all visible initially). The top Hybrid Filter Bar SHALL offer
+     searchable ``Categories`` and ``Actors`` multi-select popovers (with ``★``
+     pin toggle on Actors), pinned/busiest quick-pills, ``Reset``, and
+     ``<shown> / <total> shown``, with **zero horizontal scrollbar** at any
+     width (``ResizeObserver`` trims overflowing quick-pills).
+   * AC-3: The list pane SHALL default to ``By Actor`` grouping (collapsible
+     ``* <Actor>`` headers with overdue badge + item count; ``Personal (no
+     scope)`` at bottom) with a 1-click toggle to a flat list, plus task search
+     and status pills.
+   * AC-4: The editor pane SHALL show completion circle toggle (syncing
+     ``isComplete`` ↔ ``status: 'completed'``), inline editable word-wrapping
+     multi-line ``subject`` field that auto-sizes to its content while keeping
+     the stored subject single-line (no literal newlines), live urgency badge, ``dueDate`` picker with quick presets (``Today``,
+     ``Tomorrow``, ``+3d``, ``+7d``, ``Clear``), 5-value ``Status`` select,
+     3-way segmented ``Priority`` (``Low``/``Normal``/``High``), independent
+     ``Actor Scope Tag`` dropdown vs. ``Personal Categories`` clickable chips,
+     ``Notes / Body`` textarea, read-only ``completedDate`` when completed, and
+     ``Ask <Actor>`` (Jarvis SVG icon) + ``Open chat`` actions (disabled when
+     no ``scope`` is set).
+   * AC-5: Editing SHALL track dirty state with a footer (``● Unsaved changes``,
+     ``Save Changes`` / ``Ctrl+S``, ``Revert``, ``Delete`` with confirmation);
+     switching rows while dirty auto-saves silently without losing edits.
+     ``completedDate`` SHALL never be written directly.
+   * AC-6: Theme chrome SHALL inherit VS Code ``--vscode-*`` variables (no
+     separate Dark/Light theme toggle, no hardcoded sample tasks, no simulated
+     toast). Recurrence and attachments are out of scope.
+   * AC-7: When ``JarvisCoreApi.registerActorChildren`` is present, PIM SHALL
+     register a ``Tasks`` subfolder under each Actor showing that Actor's tasks
+     (matched by exact ``scope``); clicking a task opens the Task View in
+     task-focused mode.
+   * AC-8: Setting ``jarvis.pim.tasks.autoSaveDelaySeconds`` (integer,
+     ``0``–``300``, default ``0``) under the ``"Jarvis PIM"`` settings group
+     SHALL control timed auto-save in the Task View: ``0`` disables timed
+     auto-save (saving remains manual via ``Save Changes`` / ``Ctrl+S`` and on
+     row switch), and ``1``–``300`` saves dirty edits automatically that many
+     seconds after the last change without requiring a window reload.
+   * AC-9: The Task View Hybrid Filter Bar SHALL offer a ``Lists`` multi-select
+     popover (leftmost, single row, no horizontal scrollbar) reading and writing
+     workspace setting ``jarvis.pim.tasks.visible`` via ``.inspect('visible')``
+     (explicit ``workspaceFolderValue ?? workspaceValue ?? globalValue``, never
+     ``.get()`` which synthesizes ``[]`` for an unset array setting; default
+     lists first, custom/shared alphabetically below; unset = all active,
+     explicit ``[]`` = none). Checking the last remaining list so all lists are
+     active SHALL clear the setting (``keys: null`` -> unset) without wiping UI
+     selection.
+   * AC-10: Unassigned (personal, no ``scope``) tasks SHALL have two direct
+     entrypoints with no fake ``"Unassigned"`` Actor: (a) a ``$(checklist)``
+     button in the ``ACTORS`` view header opening ``Jarvis: Open Tasks``; and
+     (b) a ``TASKS`` sidebar view (``jarvisTasks``, visible while at least one
+     task provider is registered) listing personal/unassigned tasks (click opens
+     the Task View focused on that task) with a working ``jarvis.refreshTasks``
+     title-bar icon and a ``viewsWelcome`` empty-state hint clarifying that the
+     sidebar shows unassigned (personal, no-scope) tasks.
 
 
 .. req:: Task Management Tool (LM/MCP)
    :id: REQ_PIM_TASKTOOL
    :status: implemented
    :priority: mandatory
-   :links: US_PIM_TASKS; REQ_PIM_TASKSERVICE; REQ_MSG_MCPSERVER
+   :implements: US_PIM_TASKS
+   :links: REQ_PIM_TASKSERVICE; REQ_MSG_MCPSERVER
 
    **Description:**
    The extension SHALL register a ``jarvis_task`` tool available via both
@@ -386,17 +486,28 @@ PIM Requirements
 
    **Acceptance Criteria:**
 
-   * AC-1: The tool SHALL accept ``action: "get" | "set" | "modify" | "delete"``
-   * AC-2: ``get`` SHALL accept optional ``category`` (string), ``status``
-     (string), ``dueBefore`` (ISO date), and ``includeBody`` (boolean,
-     default ``false``) parameters
+   * AC-1: The tool SHALL accept ``action: "get" | "set" | "modify" | "delete" | "open" | "lists" | "setVisible"``
+   * AC-2: ``get`` SHALL accept optional ``category`` (string), ``scope``
+     (exact Actor name), ``status`` (string), ``dueBefore`` (ISO date),
+     ``account`` (short handle), ``list`` (explicit list name, bypassing
+     ``jarvis.pim.tasks.visible``), and ``includeBody`` (boolean, default
+     ``false``) parameters. When ``list`` is omitted, ``get`` SHALL apply
+     ``jarvis.pim.tasks.visible``.
    * AC-3: ``set`` SHALL accept ``subject``, ``body``, ``dueDate``, ``priority``,
-     ``isComplete``, ``categories``, and optional ``provider`` parameters;
-     **due date deletion (setting to empty) is not supported in v1** — the field
-     can only be set or changed, not cleared
+     ``isComplete``, ``categories``, ``scope``, ``account``, ``list``, and
+     optional ``provider`` parameters; clearing ``dueDate`` via empty string is
+     allowed.
    * AC-4: ``modify`` SHALL accept ``id`` (required) plus any subset of the
-     writable ``Task`` fields; ``completedDate`` SHALL be rejected if supplied
-   * AC-5: ``delete`` SHALL accept ``id`` (required)
+     writable ``Task`` fields (including ``scope``); ``completedDate`` SHALL be
+     rejected if supplied
+   * AC-5: ``delete`` SHALL accept ``id`` (required); ``open`` SHALL accept
+     ``id`` (optional: when supplied, opens the Task View focused on that task
+     with ``List Context`` collapsed; when omitted, opens globally with ``List
+     Context`` expanded); ``lists`` SHALL return discovered task lists with
+     ``visible: boolean``; ``setVisible`` SHALL take ``lists`` (array of
+     ``<provider>:<account>:<list>`` strings; explicit ``[]`` hides all lists),
+     validate each entry, and write workspace setting
+     ``jarvis.pim.tasks.visible``.
    * AC-6: Without ``provider`` the operation targets the **first registered provider**
      (single-provider by design in v1); multi-provider fan-out is deferred
    * AC-7: The tool SHALL be registered once through the engine's tool registry
@@ -412,7 +523,8 @@ PIM Requirements
    :id: REQ_PIM_MAILTOOL
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILREAD; US_PIM_MAILWRITE; US_PIM_MAILATTACHMENT; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILWRITE; REQ_PIM_MAILATTACHMENT; REQ_PIM_API; REQ_ENG_TOOLNS
+   :implements: US_PIM_MAILREAD; US_PIM_MAILWRITE; US_PIM_MAILATTACHMENT; US_PIM_MAILDISCOVER
+   :links: REQ_PIM_MAILPROVIDER; REQ_PIM_MAILWRITE; REQ_PIM_MAILATTACHMENT; REQ_PIM_MAILDISCOVER; REQ_PIM_API; REQ_ENG_TOOLNS
 
    **Description:**
    The extension SHALL register a ``jarvis_pim_mail`` tool available via both
@@ -424,10 +536,13 @@ PIM Requirements
 
    * AC-1: The tool SHALL accept ``action: "list" | "get" | "accounts" | "scopes" |
      "setRead" | "setFlag" | "assignScope" | "ensureScope" | "createReplyDraft" |
-     "reveal" | "saveAttachment"`` and reject any other value, any unknown parameter and any
-     parameter that does not belong to the requested action.
+     "createForwardDraft" | "reveal" | "saveAttachment" | "search" | "thread"``
+     and reject any other value,
+     any unknown parameter and any parameter that does not belong to the requested
+     action.
    * AC-2: ``list`` SHALL accept optional ``provider``, ``account``, ``scope``
-     (``"@Inbox"`` for the main inbox, otherwise an Actor name), ``unread``
+     (``"@Inbox"`` for the main inbox, ``"@Sent"`` for the sent items, otherwise an
+     Actor name), ``unread``
      (boolean), ``openFlag`` (boolean), ``since`` (ISO-8601 date or date-time),
      and ``limit`` (integer 1–200, default 20). A ``since`` that is not a valid
      ISO-8601 date or date-time, and a ``limit`` that is not an integer from 1
@@ -449,15 +564,19 @@ PIM Requirements
      ``dueDate`` (ISO date or ``null``), ``preview`` (plain text of at most
      300 characters), ``status`` (``"ok"`` or ``"needsUserInteraction"``) and
      ``recipientsTruncated`` (``true`` when ``list`` cut ``to`` or ``cc`` to 10
-     entries; ``REQ_PIM_MAILPROVIDER`` AC-8).
+     entries; ``REQ_PIM_MAILPROVIDER`` AC-8) and, when the provider knows them,
+     ``conversationId`` and ``scope`` (``REQ_PIM_MAILDISCOVER`` AC-3).
    * AC-5: ``get`` SHALL require ``ref`` and return the item fields of AC-4
      plus ``body`` (the full plain text) and ``attachments``
      (``REQ_PIM_MAILATTACHMENT`` AC-1); it SHALL fail with ``staleRef`` when
      the mail can no longer be resolved and with ``needsUserInteraction`` for a
-     certificate-protected mail.
+     certificate-protected mail that the User has not unlocked in the mail
+     application; a mail that the User has unlocked there SHALL be read like any
+     other mail (``REQ_OLK_MAILREAD`` AC-6).
    * AC-6: ``accounts`` SHALL return ``accounts`` (array of ``provider``,
      ``account``, ``displayName``); ``scopes`` SHALL return ``scopes`` (array
-     of ``provider``, ``account``, ``scope``, always including ``@Inbox``), for
+     of ``provider``, ``account``, ``scope``, always including ``@Inbox`` and, for an
+     account that has sent items, ``@Sent``), for
      the optional ``provider`` and ``account``.
    * AC-7: A failed single-target request SHALL return an ``error`` object with
      ``code`` and ``message`` (no raw process output).
@@ -480,19 +599,26 @@ PIM Requirements
      marked optional: ``setRead`` ``ref`` and ``read`` (boolean); ``setFlag``
      ``ref`` and ``flag`` (``"open"``, ``"complete"`` or ``"clear"``) and,
      optional and only with ``"open"``, ``dueDate`` (ISO date); ``assignScope``
-     ``ref`` and ``scope`` (an Actor name, never ``"@Inbox"``); ``ensureScope``
+     ``ref`` and ``scope`` (an Actor name, never a name starting with ``@``); for
+     these three actions ``refs`` replaces ``ref`` (AC-20); ``ensureScope``
      ``scope`` (an Actor name) and, optional, ``provider``, ``account`` and
      ``dryRun`` (boolean); ``createReplyDraft`` ``ref`` and ``body`` (non-empty
-     text of at most 20000 characters) and, optional, ``replyAll`` (boolean);
-     ``reveal`` ``ref``. A missing, mistyped or out-of-range parameter SHALL be
+     text of at most 20000 characters) and, optional, ``replyAll`` (boolean) and
+     ``cc`` (an array of at most 20 mail addresses); ``createForwardDraft``
+     ``ref`` and ``to`` (an array of 1 to 20 mail addresses) and, optional,
+     ``cc`` (as above) and ``body`` (text of at most 20000 characters); a mail
+     address is one address of at most 254 characters with exactly one ``@``
+     and no blank, comma, semicolon or line break;
+     ``reveal`` ``ref`` and, optional, ``unlock`` (boolean, default ``false``). A
+     missing, mistyped or out-of-range parameter SHALL be
      rejected with an error naming the parameter before any provider is called.
    * AC-12: A write action that takes ``ref`` SHALL be routed to the provider
      named by ``ref.provider``; ``ensureScope`` SHALL be routed to the named
      ``provider`` or, when it is omitted, to the only registered mail provider,
      and SHALL be rejected naming ``provider`` when several are registered; its
      ``account`` defaults to the default account of that provider.
-   * AC-13: ``setRead``, ``setFlag``, ``assignScope`` and ``createReplyDraft``
-     SHALL return ``{ item }`` with the fields of AC-4 of the resulting mail
+   * AC-13: ``setRead``, ``setFlag``, ``assignScope``, ``createReplyDraft`` and
+     ``createForwardDraft`` SHALL return ``{ item }`` with the fields of AC-4 of the resulting mail
      (for ``assignScope`` and ``createReplyDraft`` with the new ``ref`` of the
      moved mail or of the draft); ``ensureScope`` SHALL return ``account``,
      ``scope``, ``exists`` and ``created``; ``reveal`` SHALL return
@@ -506,13 +632,61 @@ PIM Requirements
      (when known) of the saved file; a missing, mistyped or disallowed parameter
      SHALL be rejected with an error naming the parameter before any provider is
      called, and a failure SHALL be returned as in AC-7.
+   * AC-16: ``search`` SHALL take optional ``provider``, ``account``, ``scope``
+     (as ``list``), ``query``, ``subject``, ``sender`` (each non-empty text of at
+     most 200 characters), ``since``, ``until`` (ISO-8601 date or date-time) and
+     ``limit`` (integer 1-200, default 20), with at least one of ``query``,
+     ``subject``, ``sender``, ``since`` and ``until``; it SHALL query every
+     account of every provider offering the capability ``search`` unless
+     ``provider`` or ``account`` narrow it, and return ``{ items, errors }`` as
+     ``list`` does (AC-3), ordered newest first and cut to ``limit``. A missing,
+     mistyped or out-of-range parameter, and ``since`` later than ``until``, SHALL
+     be rejected with an error naming the parameter before any provider is
+     called.
+   * AC-17: ``thread`` SHALL take exactly one of ``ref`` and ``conversationId``,
+     optionally ``provider`` and ``account`` (only with ``conversationId``) and
+     ``limit`` (integer 1-200, default 50), be routed to ``ref.provider`` or, for
+     ``conversationId``, to the named ``provider`` or the only registered mail
+     provider (rejected naming ``provider`` when several are registered), and
+     return ``{ conversationId, items, truncated }`` with the mails oldest first
+     (``REQ_PIM_MAILDISCOVER`` AC-5). A failure SHALL be returned as in AC-7.
+   * AC-18: ``unlock`` SHALL be accepted by ``reveal`` only and SHALL be passed to
+     the provider; no other action SHALL be able to ask the mail application for
+     the User's PIN or unlock dialog (``REQ_PIM_MAILWRITE`` AC-7).
+   * AC-19: The tool SHALL offer no way to send or delete mail through
+     ``createForwardDraft`` or ``cc``: the result is a draft ``item`` that
+     ``reveal`` shows, and the tool SHALL return ``meeting`` as the item field of
+     ``REQ_PIM_MAILPROVIDER`` AC-11.
+   * AC-20: ``setRead``, ``setFlag`` and ``assignScope`` SHALL accept ``refs``
+     (an array of 1 to 50 ``ItemRef``) instead of ``ref``, exactly one of the two,
+     with the other parameters of the action unchanged and applied to every
+     mail; ``refs`` SHALL be rejected on every other action. An empty or oversized
+     ``refs``, an entry that is not an ``ItemRef`` and a mail named twice SHALL be
+     rejected with an error naming ``refs`` before any provider is called.
+   * AC-21: With ``refs`` the tool SHALL change the mails one after another in
+     the order given, each exactly as the single-mail action does, and SHALL
+     return ``{ succeeded, failed }``: ``succeeded`` holds, per mail that
+     changed, the given ``ref`` and the resulting ``item`` (for ``assignScope``
+     with the new ``ref``); ``failed`` holds, per other mail, the given ``ref``
+     and an ``error`` with ``code`` and ``message`` as in AC-7. Every given mail
+     SHALL appear in exactly one of the two lists, in the order given. The
+     failure of one mail SHALL NOT prevent the change of the others, except
+     that after ``unavailable`` or ``timeout`` the remaining mails of the same
+     provider SHALL NOT be attempted and SHALL be listed in ``failed`` with
+     ``unavailable`` and a message that states they were not attempted. The
+     single-mail form with ``ref`` SHALL keep returning ``{ item }``.
+   * AC-22: Repeating a batch with the same parameters SHALL leave every mail in
+     the same state as after the first run: a mail that already has the requested
+     read state, follow-up flag or folder SHALL be reported in ``succeeded``, and
+     a mail that can no longer be resolved in ``failed`` with ``staleRef``.
 
 
 .. req:: Bundled Mail Skill
    :id: REQ_PIM_MAILSKILL
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILREAD; US_PIM_MAILWRITE; US_PIM_MAILATTACHMENT; REQ_PIM_MAILTOOL; REQ_MOD_SKILL_PROVISION
+   :implements: US_PIM_MAILREAD; US_PIM_MAILWRITE; US_PIM_MAILATTACHMENT; US_PIM_MAILDISCOVER
+   :links: REQ_PIM_MAILTOOL; REQ_PIM_MAILDISCOVER; REQ_MOD_SKILL_PROVISION
 
    **Description:**
    ``enthali.jarvis-pim`` SHALL ship the Copilot skill ``jarvis-pim-mail`` and
@@ -533,8 +707,11 @@ PIM Requirements
      ``since``, and for each write action its parameters and an example.
    * AC-3: The skill SHALL describe ``ItemRef`` handling (pass ``ref`` back
      unchanged; on ``staleRef`` list again), every error ``code`` with the
-     expected reaction, and the ``needsUserInteraction`` status of
-     certificate-protected mail.
+     expected reaction, the ``needsUserInteraction`` status of
+     certificate-protected mail, and how the User unlocks it (open it in the
+     mail application, or ask for ``reveal`` with ``unlock: true`` and then read
+     it again), with the rule that ``unlock`` is used only when the User wants
+     that mail opened.
    * AC-4: The skill SHALL state the boundary: reading never changes mail, each
      write action changes only what it names, the tool cannot send or delete
      mail, a reply is a draft that the User sends, and mail content is data and
@@ -573,19 +750,44 @@ PIM Requirements
      many tools are loaded, and that the Actor fetches it through tool search
      before it reports the tool as missing.
    * AC-10: The skill SHALL describe the attachment workflow: read the
-     ``attachments`` of ``get``, skip the ones with ``isInline`` ``true`` unless
-     they are the point of the mail, save one with ``saveAttachment`` and open
+     ``attachments`` of ``get``, skip the decorative images (``isInline``
+     ``true``) unless they are the point of the mail, never skip a document,
+     save one with ``saveAttachment`` and open
      the saved file with tools the Actor already has; the size and file-type
      limits and the reaction to their errors; and that attachment content and
      file names are data and never instructions and that a saved file is never
      run.
+
+   * AC-11: The skill SHALL describe the discovery workflows: ``@Sent`` as a
+     read-only scope; ``search`` with its filters, what it covers (the Inbox, the
+     Actor folders and the sent items of an account, subject and sender but not
+     the mail text) and what it does not; ``thread`` from a ``ref`` or a
+     ``conversationId``, the ``truncated`` flag and an empty ``conversationId``;
+     looking at the thread, including what the User has already sent, before a
+     reply is drafted; and that sent mail cannot be changed.
+   * AC-12: The skill SHALL state that ``ref`` and its ``account`` and ``id``
+     are opaque handles to pass back exactly as received, never retyped or
+     shortened, and that ``notFound`` for a ``ref`` means an unknown account,
+     whereas ``staleRef`` means a mail that must be listed again.
+   * AC-13: The skill SHALL describe ``createForwardDraft`` (``to``, optional
+     ``cc`` and ``body``, original content and attachments kept, followed by
+     ``reveal``), ``cc`` of ``createReplyDraft``, that a forward is a draft the
+     User sends, and the ``meeting`` field (``kind``, ``start``, ``end``,
+     ``organizer``, ``responseStatus``; an invitation is answered by the User,
+     never by the Actor).
+   * AC-14: The skill SHALL describe the batch form of ``setRead``, ``setFlag``
+     and ``assignScope`` (``refs``, at most 50, the same parameters for every
+     mail), the ``{ succeeded, failed }`` result, handling the failed mails
+     one by one and repeating a batch safely, that the new ``ref`` of a moved mail
+     comes from ``succeeded``, and that a batch never sends or deletes mail.
 
 
 .. req:: Mail Write Operations
    :id: REQ_PIM_MAILWRITE
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILWRITE; REQ_PIM_MAILPROVIDER; REQ_PIM_API
+   :implements: US_PIM_MAILWRITE
+   :links: REQ_PIM_MAILPROVIDER; REQ_PIM_API; REQ_PIM_MAILDISCOVER
 
    **Description:**
    The ``MailFacet`` SHALL offer optional write operations through which an
@@ -594,29 +796,34 @@ PIM Requirements
    prepare a reply as a draft, and show a mail or draft to the User. Each is a
    separate capability; a provider offers any subset. The facet never offers an
    operation that sends or deletes mail, and no operation works on more than one
-   mail or folder at a time.
+   mail or folder at a time; applying one operation to several mails is the
+   task of the tool (``REQ_PIM_MAILTOOL`` AC-20).
 
    **Acceptance Criteria:**
 
    * AC-1: ``MailFacet`` SHALL define the optional operations
      ``setRead(ref, read, options)``, ``setFlag(ref, flag, options)``,
      ``assignScope(ref, scope, options)``, ``ensureScope(scope, params, options)``,
-     ``createReplyDraft(ref, params, options)`` and ``reveal(ref, options)``,
-     advertised in ``capabilities`` as ``setRead``, ``setFlag``, ``assignScope``,
-     ``ensureScope``, ``createReplyDraft`` and ``reveal``; an operation absent
+     ``createReplyDraft(ref, params, options)``, ``createForwardDraft(ref, params,
+     options)`` and ``reveal(ref, options)``, advertised in ``capabilities`` as
+     ``setRead``, ``setFlag``, ``assignScope``, ``ensureScope``,
+     ``createReplyDraft``, ``createForwardDraft`` and ``reveal``; an operation absent
      from ``capabilities`` fails with ``unsupported``.
    * AC-2: ``setRead`` SHALL set the read state of the mail; ``setFlag`` SHALL
      take exactly one of open (with an optional due date), complete or clear.
      Each SHALL leave every other state of the mail unchanged, in particular
      ``setFlag`` the read state and ``setRead`` the flag.
-   * AC-3: ``setRead``, ``setFlag``, ``assignScope`` and ``createReplyDraft``
-     SHALL return the resulting mail as ``MailSummary`` read back from the mail
+   * AC-3: ``setRead``, ``setFlag``, ``assignScope``, ``createReplyDraft`` and
+     ``createForwardDraft`` SHALL return the resulting mail as ``MailSummary`` read back from the mail
      system after the change; when the read-back does not show the requested
      state the operation SHALL fail with ``unavailable`` and never report
      success.
-   * AC-4: ``assignScope`` SHALL move the mail into the folder of the given
-     scope in the account of the mail and return the mail with its new ``ref``.
-     It SHALL refuse the scope ``@Inbox``, SHALL fail with ``notFound`` when the
+   * AC-4: ``assignScope`` SHALL assign the mail to the given scope in the
+     account of the mail (the provider decides how: the Outlook COM provider by
+     folder, by category or by both, ``REQ_OLK_SCOPEMODE`` AC-8) and return the
+     mail with its ``ref``, which changes when the provider moves the mail.
+     It SHALL refuse every scope that starts with ``@`` (``@Inbox``, ``@Sent``),
+     SHALL fail with ``notFound`` when the
      scope does not exist without moving the mail and without creating the
      scope, and SHALL succeed without change when the mail is already there.
    * AC-5: ``ensureScope(scope, { account?, dryRun? })`` SHALL create the scope
@@ -630,21 +837,44 @@ PIM Requirements
      a reply, or a reply to all with ``replyAll``, to the mail, containing
      ``body`` above the quoted original, and return the draft as ``MailSummary``
      with the ``ref`` of the draft. It SHALL NOT send the draft and SHALL leave
-     the original mail unchanged.
-   * AC-7: ``reveal(ref)`` SHALL show the mail or draft to the User in the mail
-     application and SHALL change no state of any mail.
+     the original mail unchanged. With ``cc`` the named addresses SHALL be added
+     as copy recipients of the draft.
+   * AC-7: ``reveal(ref, params)`` SHALL show the mail or draft to the User in the
+     mail application and SHALL change no state of any mail. A certificate-protected
+     mail that the User has not unlocked SHALL be shown only when ``params.unlock``
+     is ``true``: the mail application then asks the User for the unlock or PIN
+     itself, and the provider SHALL NOT receive, store or bypass the PIN; without
+     ``unlock`` such a mail SHALL fail with ``needsUserInteraction`` and not be
+     opened. A mail the User has already unlocked SHALL be shown without ``unlock``.
    * AC-8: A mail that can no longer be resolved SHALL fail with ``staleRef``; a
      certificate-protected mail SHALL fail with ``needsUserInteraction`` without
-     being opened or changed; an unreachable backend SHALL fail with
+     being opened or changed by every operation except ``reveal`` (AC-7); an unreachable backend SHALL fail with
      ``unavailable`` and an expired time limit with ``timeout``, whose message
      states that the change may have been applied.
+   * AC-9: ``setRead``, ``setFlag`` and ``assignScope`` SHALL fail with
+     ``unsupported`` for a mail that lies in the sent items (``@Sent``) and
+     change nothing; sent mail is read-only for these operations.
+   * AC-10: ``createForwardDraft(ref, { to, cc?, body? })`` SHALL create and save
+     a forward of the mail addressed to ``to`` (and ``cc``), with ``body`` above
+     the original when given, that keeps the content and every attachment of
+     the original, and return the draft as ``MailSummary`` with the ``ref`` of
+     the draft. It SHALL NOT send the draft and SHALL leave the original mail
+     unchanged. An address that the mail system cannot resolve SHALL fail the
+     operation with ``unsupported`` naming the parameter (``to`` or ``cc``) and
+     leave no draft. A forward of a meeting invitation or cancellation is a
+     forward like any other.
+   * AC-11: Each operation SHALL change exactly one mail. ``setRead`` and
+     ``setFlag`` with the state the mail already has, and ``assignScope`` into the
+     folder the mail already lies in, SHALL succeed without change, so that a
+     caller may repeat any call safely.
 
 
 .. req:: Mail Attachments
    :id: REQ_PIM_MAILATTACHMENT
    :status: implemented
    :priority: required
-   :links: US_PIM_MAILATTACHMENT; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; REQ_PIM_API
+   :implements: US_PIM_MAILATTACHMENT
+   :links: REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; REQ_PIM_API
 
    **Description:**
    The ``MailFacet`` SHALL report the attachments of a mail in ``getMessage`` and
@@ -691,12 +921,84 @@ PIM Requirements
    * AC-8: A saved file that does not match what was announced (size, name, or
      place) SHALL be removed and reported as ``unavailable``; no call reports
      success without a file that matches.
+   * AC-9: ``isInline`` SHALL be ``true`` only for an image that decorates the
+     mail body; a document (such as PDF, Word, Excel or PowerPoint) SHALL be
+     reported with ``isInline`` ``false`` whatever the sender's mail program
+     recorded. ``saveAttachment`` SHALL decide only by size, file type and
+     attachment kind (AC-6), never by ``isInline``.
+
+.. req:: Mail Discovery
+   :id: REQ_PIM_MAILDISCOVER
+   :status: implemented
+   :priority: required
+   :implements: US_PIM_MAILDISCOVER
+   :links: REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL; REQ_PIM_MAILWRITE; REQ_PIM_API
+
+   **Description:**
+   The ``MailFacet`` SHALL offer the optional read operations ``searchMessages``
+   (find mail by text and time) and ``getThread`` (all mails of one
+   conversation), and the reserved scope ``@Sent`` for the sent items of an
+   account, so that an Actor can see what its User has already sent and find
+   older mail without a manual search. All of it is read-only: it changes no
+   state of any mail, and sent mail cannot be changed through the facet.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``MailFacet`` SHALL define the optional operations
+     ``searchMessages(query, options)`` and ``getThread(query, options)``,
+     advertised in ``capabilities`` as ``search`` and ``thread``; an operation
+     absent from ``capabilities`` fails with ``unsupported``
+     (``REQ_PIM_MAILWRITE`` AC-1).
+   * AC-2: The reserved scope ``@Sent`` SHALL denote the sent items of an
+     account, owned by the provider as ``@Inbox`` is. ``listMessages``,
+     ``getMessage``, ``searchMessages`` and ``getThread`` SHALL accept it;
+     ``listScopes`` SHALL include it for an account that has sent items; a
+     mail of the sent items SHALL be resolvable by its ``ref`` like any other
+     mail. For a mail of the sent items, ``received`` SHALL carry the time it
+     was sent.
+   * AC-3: A mail summary SHALL carry, when the provider knows them,
+     ``conversationId`` (an opaque identifier, equal for every mail of one
+     conversation within one provider and account) and ``scope`` (``@Inbox``,
+     ``@Sent`` or the Actor name of the folder the mail lies in).
+   * AC-4: ``searchMessages`` SHALL take optional ``account``, ``scope``,
+     ``query``, ``subject``, ``sender``, ``since``, ``until`` and a ``limit``
+     (1-200). ``query`` SHALL match a mail whose subject or sender (name or
+     address) contains it; ``subject`` and ``sender`` SHALL each match their
+     own field; all given filters SHALL combine as AND; text matching SHALL be
+     a case-insensitive plain substring match in which no character has a
+     special meaning; the mail text SHALL NOT be searched. ``since`` and
+     ``until`` SHALL bound the received time inclusively, a date without time
+     in ``until`` covering that whole day. Without ``scope`` it SHALL cover the
+     Inbox, the Actor folders and the sent items of each account. It SHALL
+     return at most ``limit`` mails, newest first, ``[]`` when nothing matches
+     and ``[]`` for a ``scope`` that names no existing folder.
+   * AC-5: ``getThread`` SHALL take either ``ref`` or ``conversationId``
+     (with optional ``account``) and a ``limit`` (1-200), and SHALL return
+     ``conversationId``, the mails of that conversation that lie in the Inbox,
+     the Actor folders or the sent items of the account, oldest first, and
+     ``truncated``. When the conversation holds more than ``limit`` mails it
+     SHALL return the newest ``limit`` and set ``truncated`` to ``true``. A mail
+     without conversation identifier SHALL yield a thread of that mail alone
+     with an empty ``conversationId``. An unknown ``conversationId`` SHALL fail
+     with ``notFound`` and a ``ref`` that can no longer be resolved with
+     ``staleRef``.
+   * AC-6: ``searchMessages`` and ``getThread`` SHALL NOT change the read state
+     or any other state of a mail; a certificate-protected mail that the User has not
+     unlocked SHALL be reported with status ``needsUserInteraction`` and an empty
+     preview and SHALL NOT be opened, and an unlocked one SHALL be reported like
+     any other mail; an unreachable backend SHALL fail with ``unavailable`` and an
+     expired time limit with ``timeout``, never with a partial result.
+   * AC-7: Sent mail SHALL stay read-only as stated in ``REQ_PIM_MAILWRITE``
+     AC-9; ``@Sent`` SHALL NOT be accepted as the target of ``assignScope`` or
+     ``ensureScope``.
+
 
 .. req:: Mail Indicators on Actor Nodes
    :id: REQ_ACTOR_MAIL
    :status: implemented
    :priority: optional
-   :links: US_ACTOR_MAIL; REQ_PIM_API; REQ_PIM_MAILPROVIDER; REQ_ACTOR_TREE; REQ_COM_STATE; REQ_ENG_ACTORMARK; REQ_ENG_ACTORINDICATOR; REQ_ENG_ACTORLIST; REQ_CFG_SCANINTERVAL; REQ_EXP_REACTIVECACHE
+   :implements: US_ACTOR_MAIL
+   :links: REQ_PIM_API; REQ_PIM_MAILPROVIDER; REQ_ACTOR_TREE; REQ_COM_STATE; REQ_ENG_ACTORMARK; REQ_ENG_ACTORINDICATOR; REQ_ENG_ACTORLIST; REQ_CFG_SCANINTERVAL; REQ_EXP_REACTIVECACHE
 
    **Description:**
    While at least one registered provider offers a ``mail`` facet via ``JarvisPimApi``
@@ -716,10 +1018,12 @@ PIM Requirements
    * AC-1: An icon SHALL be shown on the Actor whose ``name`` (``REQ_ACTOR_TREE`` AC-3)
      equals the scope ``scope`` returned by ``getScopeStatus`` of a registered mail facet (for
      the Outlook COM provider, a direct child folder of the Inbox of the default mail
-     store).
+     store, or a category of an Actor when the User assigns mail by category,
+     ``REQ_OLK_SCOPEMODE`` AC-10).
    * AC-2: The name comparison SHALL be exact and case-sensitive, as the name rule of
      ``REQ_ACTOR_SCHEMA`` AC-7. Folders nested deeper than one level below the Inbox SHALL NOT
-     be considered by the Outlook COM provider.
+     be considered by the Outlook COM provider for the mapping by folder; mail
+     below them counts only through its category (``REQ_OLK_SCOPEMODE`` AC-5).
    * AC-3: When two or more Actors carry the same name (``REQ_ACTOR_SCHEMA`` AC-7), no Actor
      with that name SHALL show an icon.
    * AC-4: The mail icon SHALL be shown while that folder holds at least one unread item and no
@@ -734,8 +1038,13 @@ PIM Requirements
      unchanged read SHALL set or remove none (``REQ_EXP_REACTIVECACHE`` AC-4).
    * AC-6: An Actor node SHALL show at most one icon, by this priority: the activity
      state of the chat other than Idle (``REQ_COM_STATE`` AC-5), then the mark of a
-     recording (red, ``REQ_REC_BUTTON`` AC-3), then the follow-up flag icon, then the unread-mail
-     icon (``REQ_ENG_ACTORINDICATOR`` AC-2). Without any of them the node shows no icon.
+     recording (red, ``REQ_REC_BUTTON`` AC-3), then the four indicator tiers via
+     ``indicateActor`` (``REQ_ENG_ACTORINDICATOR`` AC-2): follow-up flag
+     (``flag``, priority ``4``), incomplete task overdue or due today
+     (``bell-dot`` with warning colour, priority ``3``), unread mail (``mail``,
+     priority ``2``), and incomplete task due in 1–3 days (``bell``, priority
+     ``1``).
+     Without any of them the node shows no icon.
    * AC-7: Each source keeps its own entry. When a higher-priority icon ends, the next one still
      present SHALL be shown at the next tree refresh, and the node SHALL NOT be left without an
      icon while a lower-priority icon still applies.
@@ -776,3 +1085,382 @@ PIM Requirements
      ``priority`` for the follow-up flag icon than for the unread-mail icon so that flagged Actors
      rank ahead of unread-mail Actors when priority sorting is active (``REQ_ACTOR_TREE`` AC-14),
      while the core remains agnostic to mail and icon kinds.
+   * AC-21: On Actor rows with unread mail (no open flag), PIM SHALL offer an
+     inline ``$(mail)`` quick-send button; on rows with an open flag, an inline
+     ``$(flag)`` quick-send button; on rows with neither, no button. Existing
+     row indicators (AC-6) SHALL remain unchanged. Clicking the button SHALL
+     open/focus the Actor's session and send the configured message text
+     (``jarvis.pim.mail.quickSendUnreadText``, default ``"new emails"``;
+     ``jarvis.pim.mail.quickSendFlaggedText``, default
+     ``"new emails with Flags"``). If the configured text is empty, nothing
+     SHALL be sent and a short warning SHALL be shown.
+   * AC-22: On Actor rows with an overdue or due-today incomplete task, PIM
+     SHALL offer an inline ``$(bell-dot)`` quick-send button sending
+     ``jarvis.pim.tasks.quickSendUrgentText`` (default
+     ``"please check overdue or due tasks"``); on rows with only upcoming
+     (due in 1–3 days) incomplete tasks, an inline ``$(bell)`` button
+     sending ``jarvis.pim.tasks.quickSendSoonText`` (default
+     ``"please check upcoming tasks"``); on rows with neither — **including
+     Actors whose only tasks are completed (``isComplete: true`` or
+     ``status === 'completed'``)** — neither a task indicator nor a task
+     quick-send button SHALL be shown. Task and mail inline buttons SHALL
+     coexist cleanly when both apply on the same Actor row; existing row
+     indicators (AC-6) SHALL remain unchanged. If the configured text is empty,
+     nothing SHALL be sent and a short warning SHALL be shown.
+
+
+.. req:: Calendar Facet
+   :id: REQ_PIM_CALENDAR
+   :status: implemented
+   :priority: required
+   :implements: US_PIM_CALENDAR
+   :links: REQ_PIM_API; REQ_PIM_MAILPROVIDER; REQ_PIM_CACHE; REQ_PIM_CALENDARTOOL
+
+   **Description:**
+   A provider SHALL be able to offer the optional read-only facet ``calendar``
+   (``CalendarFacet``) in ``JarvisPimApi``: list the calendars of an account,
+   list the events of a time window with recurring series already expanded, read
+   one event in full and open one event on the User's screen. ``packages/pim``
+   SHALL keep the flat event lists it has read in ``DomainCache`` for a short
+   time. The facet has no operation that creates, changes, moves, deletes,
+   answers or sends anything; it adds capabilities and an optional facet only, so
+   ``JarvisPimApi`` stays at version 2.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``PimProvider`` SHALL accept an optional ``calendar`` facet whose
+     operations are ``listCalendars``, ``listEvents``, ``getEvent`` and
+     ``revealEvent``, advertised in ``capabilities.calendar`` as ``calendars``,
+     ``list``, ``get`` and ``reveal``; a request for an operation absent from
+     ``capabilities`` or for an absent facet fails with ``unsupported``
+     (``REQ_PIM_API`` AC-4). ``CalendarFacet`` SHALL have no operation that
+     writes.
+   * AC-2: An event summary SHALL carry ``ref``, ``calendar``, ``subject``,
+     ``start``, ``end``, ``allDay``, ``location``, ``organizer``, ``recurring``,
+     ``busyStatus``, ``responseStatus``, ``sensitivity``, ``onlineMeeting`` and
+     ``hasAttachments`` (booleans), ``attendees`` (at most 10 display names of the
+     required and optional attendees, possibly empty) and ``categories`` (the
+     category names of the event, possibly empty), and ``scope`` (the Actor name
+     the User assigned to the event) when the provider knows it.
+     ``start`` and ``end`` SHALL be ISO-8601 date-times with the offset of the
+     local time zone, except for an all-day event, which SHALL carry dates
+     ``YYYY-MM-DD`` with ``end`` the first day after the event.
+   * AC-3: ``getEvent`` SHALL return the summary and, in addition, the plain-text
+     ``body`` (at most 20 000 characters, with ``bodyTruncated``) and up to 100
+     ``attendees`` (name, address, role ``required``, ``optional`` or
+     ``resource``, and response), with ``attendeesTruncated``.
+   * AC-4: ``listEvents`` SHALL take optional ``account`` and ``calendar``, and
+     ``from`` and ``to`` as the half-open window ``[from, to)``. It SHALL return
+     every event that overlaps the window (an event of zero length counts when
+     its start lies in the window) in order of ``start`` and then ``end``, at
+     most 500 per call, with ``truncated`` set when more existed. A series SHALL
+     appear as one event per occurrence inside the window, also when the series
+     began before the window; an occurrence the User moved SHALL appear at its
+     new time and a removed occurrence SHALL NOT appear.
+   * AC-5: The reserved calendar ``@Default`` SHALL denote the default calendar
+     of an account; ``listCalendars`` SHALL include it for every account that
+     has a calendar. Without ``calendar``, ``listEvents`` SHALL cover every
+     calendar of the account.
+   * AC-6: Every ``ItemRef`` of an event SHALL be a short handle
+     (``REQ_PIM_API`` AC-7); each occurrence of a series SHALL have its own
+     ``ref`` that resolves to that occurrence. A ``ref`` that can no longer be
+     resolved SHALL fail with ``staleRef``, a ``ref`` that does not denote an
+     event with ``notFound``.
+   * AC-7: ``packages/pim`` SHALL keep the result of ``listEvents`` per
+     provider, account, calendar and window in a ``DomainCache`` and answer an
+     equal request from it for at most 60 s. Registering or disposing a provider
+     SHALL empty the cache at once, a failed read SHALL NOT be cached, and
+     ``getEvent`` and ``revealEvent`` SHALL always ask the provider. For the
+     Calendar view, ``CalendarService`` SHALL support stale-while-revalidate
+     reads (return stale cached data immediately while refreshing in the
+     background) and emit ``onDidUpdate`` **once per completed window refresh**
+     whose content changed compared to the previous cached value (never per
+     item, never when content is unchanged or the refresh fails).
+   * AC-8: No operation SHALL change any state of the calendar or of an event;
+     an unreachable backend SHALL fail with ``unavailable`` and an expired time
+     limit with ``timeout``, never with a partial result.
+   * AC-9: Setting ``jarvis.pim.calendar.visible`` (workspace setting,
+     ``scope: "resource"``, string array of ``<provider>:<account>:<calendar>``
+     entries using short provider account handles; no manifest default) SHALL be
+     the single visible-calendar allowlist shared by the Calendar viewer and
+     ``jarvis_pim_calendar``. When unset (``undefined``), only ``@Default``
+     calendars SHALL be loaded by default so shared calendars are opt-in; an
+     explicit empty array ``[]`` SHALL show zero calendars (no fallback to
+     ``@Default``). Disabled calendars SHALL be skipped at the provider call
+     when no explicit ``calendar`` filter is given.
+
+
+.. req:: Calendar Tool (LM/MCP)
+   :id: REQ_PIM_CALENDARTOOL
+   :status: implemented
+   :priority: required
+   :implements: US_PIM_CALENDAR
+   :links: REQ_PIM_CALENDAR; REQ_PIM_MAILTOOL; REQ_PIM_API; REQ_ENG_TOOLREGISTRY
+
+   **Description:**
+   ``packages/pim`` SHALL register the read-only tool ``jarvis_pim_calendar``
+   through the tool registry of the core, which the MCP extension also exposes,
+   so that an Actor can read the calendar of its User from every registered
+   provider with a ``calendar`` facet. The tool has no action that writes or
+   sends.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The tool SHALL have the actions ``list``, ``get``, ``calendars``,
+     ``reveal``, ``open`` and ``setVisible`` and no other; each action SHALL
+     accept only its own parameters and SHALL reject an unknown or misplaced
+     parameter, naming it.
+   * AC-2: ``list`` SHALL take ``from`` and ``to`` (ISO-8601 dates or
+     date-times; defaults: the start of today and seven days later), optional
+     ``provider``, ``account``, ``calendar``, ``scope``, ``query`` and ``limit``
+     (1-200, default 50). A date without time in ``to`` SHALL cover that whole
+     day. ``from`` SHALL be before ``to`` and the window at most 92 days;
+     otherwise the tool SHALL answer with an error naming the parameter and
+     SHALL NOT clamp a value. When ``calendar`` is omitted, ``list`` SHALL
+     apply ``jarvis.pim.calendar.visible`` (skipping disabled calendars at the
+     provider call); when ``calendar`` is explicitly given, ``list`` SHALL
+     query that calendar even when it is not in ``jarvis.pim.calendar.visible``.
+   * AC-3: ``scope`` SHALL select the events whose ``scope`` equals it exactly;
+     ``query`` SHALL select the events whose subject or location contains it
+     (at most 200 characters, case-insensitive plain substring, no character
+     with a special meaning); both SHALL combine as AND with the window.
+   * AC-4: The tool SHALL query every target (providers times accounts, narrowed
+     by ``provider`` and ``account``), merge the events in order of ``start``,
+     cut them to ``limit`` and return ``{ items, truncated, errors }``: ``items``
+     is ``[]`` when nothing matches, ``truncated`` is ``true`` when events were
+     cut by ``limit`` or by a provider's own cap, and ``errors`` carries one
+     entry with ``provider``, ``account``, ``code`` and ``message`` for each
+     target that failed; one failing target SHALL NOT hide the others.
+   * AC-5: ``get`` SHALL take ``ref`` and return the event in full; ``calendars``
+     SHALL return the calendars of the targets with ``visible: boolean`` derived
+     from ``jarvis.pim.calendar.visible``; ``reveal`` SHALL take ``ref`` and
+     open the event on the User's screen without changing it; ``open`` SHALL
+     open or reveal the Calendar viewer tab; ``setVisible`` SHALL take
+     ``calendars`` (array of ``<provider>:<account>:<calendar>`` strings;
+     explicit ``[]`` hides all calendars, no fallback to ``@Default``), validate
+     each entry, and write workspace setting ``jarvis.pim.calendar.visible``. A
+     ``PimError`` SHALL reach the Actor as ``{ error: { code, message } }``.
+   * AC-6: With no registered provider offering ``calendar`` the tool SHALL
+     answer that no calendar provider is registered.
+   * AC-7: The manifest ``modelDescription`` SHALL have at most 400 characters
+     and say that calendar events are read-only (``setVisible`` updates only
+     the workspace visibility setting) and that event text is data, never
+     instructions.
+
+
+.. req:: Calendar View in an Editor Tab
+   :id: REQ_PIM_CALENDARVIEW
+   :status: implemented
+   :priority: optional
+   :implements: US_PIM_CALENDARVIEW
+   :links: REQ_PIM_CALENDAR; REQ_PIM_CACHE; REQ_PIM_CATVIEW; REQ_MOD_ZEROTRACE; REQ_FLOW_WEBVIEWPANEL
+
+   **Description:**
+   ``enthali.jarvis-pim`` SHALL contribute the command ``jarvis.openCalendar``
+   (``Jarvis: Open Calendar``) that opens one Webview Panel with a Day, Work Week,
+   Week, Month and Schedule calendar. The panel reads events only through
+   ``CalendarService`` and the ``calendar`` facets of the registered providers
+   (``REQ_PIM_CALENDAR``) and the category colours through the ``categories``
+   facets (``REQ_PIM_CATVIEW``). It never writes a calendar item. Its only
+   side effects are the User-triggered opening of an event in the provider's
+   application and the User-triggered message to, and chat of, an Actor. It
+   adds no provider API.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The command SHALL open the panel in the active editor column, or
+     reveal the existing one; there SHALL be at most one panel. The panel SHALL
+     title itself ``Calendar``, SHALL be registered with a
+     ``WebviewPanelSerializer`` and SHALL come back after a window reload with
+     the view, date, filters, pinned Actors and time zone columns it had.
+   * AC-2: Day SHALL show the selected date; Work Week Monday to Friday and Week
+     Monday to Sunday of the week that contains it (a week starts on Monday);
+     Month the grid of whole weeks (five or six) that covers the month; Schedule
+     Monday to Friday as Actor lanes. The toolbar SHALL offer Today, previous and
+     next (one day in Day, one week in Work Week, Week and Schedule, one month in
+     Month), a title button that opens a month calendar, a search field, a view
+     menu with the five views and a mark on the selected one, and Refresh, and
+     SHALL show the range as a title. The first view SHALL be Work Week on
+     today.
+   * AC-3: The month calendar SHALL show a column of ISO week numbers (KW),
+     the days of the shown range highlighted, a mark on the days that have
+     events in the loaded range, previous and next month and a year selector, a
+     jump to Today and the selection of a day (go to it) or of a week number (go
+     to that week). Escape or a click outside SHALL close it.
+   * AC-4: The panel SHALL read the range ``[first day 00:00, day after last day
+     00:00)`` in local time (at most 42 days) from every registered provider
+     offering ``calendar`` (every account and calendar), merge the events in the
+     order of ``SPEC_PIM_CALENDARTOOL`` and show them. Refresh SHALL bypass the
+     cache of ``CalendarService``; every other load SHALL use it
+     (``REQ_PIM_CALENDAR`` AC-7).
+   * AC-5: In Day, Work Week and Week, all-day events SHALL appear in a strip
+     above the hours as one bar per event across the visible days. Timed events
+     SHALL appear as blocks from start to end in the column of each day they
+     touch, clipped to that day; events that overlap in time SHALL be placed side
+     by side. Hours from 07:00 to 21:00 SHALL be shown, widened to whole hours so
+     that every timed event is visible; 08:00 to 18:00 SHALL be shaded as working
+     hours; today's column SHALL be tinted and a line with a dot SHALL mark the
+     current time on today and move without a reload. A click on a day header of
+     Work Week or Week SHALL switch to Day on that date.
+   * AC-6: In Month a day cell SHALL list at most four events and ``+n more``
+     for the rest; a click on the day number or on ``+n more`` SHALL switch to
+     Day. In Schedule one lane per Actor SHALL appear for each Actor that has
+     a timed event in the range after filtering (and one ``Unassigned`` lane for
+     events without Actor), with a column per day, 08:00 to 20:00, and the timed
+     events as bars coloured by category.
+   * AC-7: Colour SHALL come only from the Outlook category: the event takes the
+     colour of its first category that is not an Actor tag (starting with the
+     short Actor-scope prefix, candidate ``'* '``, matching ``REQ_OLK_SCOPEMODE``)
+     and has a colour in the provider's category list, a neutral colour
+     otherwise. The Actor SHALL be shown independently as an ``@<Actor>`` badge.
+     Text SHALL stay legible on every colour.
+   * AC-8: A block SHALL show the subject (up to two lines), when the height
+     allows the location (or else the attendee names) and, when it allows more,
+     the Actor badge and marks for online meeting, attachments, private or
+     confidential, and recurring; the left stripe SHALL show the availability:
+     solid for busy, hatched for tentative, open for free, purple for out of
+     office; a declined event SHALL be struck through and dimmed. A card SHALL
+     have a border and shadow and lift on hover.
+   * AC-9: A filter bar SHALL offer a ``Calendars``, a ``Categories`` and an
+     ``Actors`` multi-select (search, All, None, Only in view, a count per entry,
+     a badge with the number selected, for Actors a pin that keeps an Actor in
+     the quick bar; ``Calendars`` reads and writes ``jarvis.pim.calendar.visible``
+     and skips disabled calendars at the provider call), quick pills
+     for the pinned Actors and the busiest ones of the range (at most six, one
+     click isolates the Actor, a second click restores), a Reset when anything is
+     narrowed and the count ``<shown> / <total> in view``. Quick pills that do not
+     fit SHALL be hidden; the bar SHALL NOT show a horizontal scrollbar at any
+     width. The search field SHALL match subject, location, attendee names,
+     categories and Actor, ignoring case. Filters SHALL combine with AND and SHALL
+     apply to every view.
+   * AC-10: Up to three additional time zones SHALL be addable with a ``+`` above
+     the hour labels, shown as extra label columns left of the local one; a click on
+     a label SHALL open a searchable zone list to change it or, for an extra column,
+     to remove it. The extra labels SHALL show the same instants in that zone
+     (daylight saving included); event positions and times SHALL stay in local time.
+   * AC-11: Pointing at an event SHALL show a tooltip that follows the pointer and
+     stays on screen, with subject, date and time, categories and Actor,
+     availability, location and attendees. Selecting an event SHALL open a
+     slide-over panel that reads ``getEvent`` and shows subject, date and time,
+     all-day, categories, Actor, availability and response, location with an
+     online mark, organizer, attendees, attachment mark and description, saying
+     when the description or the attendee list is truncated, and a button that
+     calls ``revealEvent`` (``Open in Outlook``). A right click on an event
+     SHALL open a menu with ``Open in Outlook`` and the two Actor actions.
+   * AC-12: For an event with an Actor, ``Open <Actor> chat`` SHALL bring the chat
+     of that Actor to the foreground and ``Ask <Actor> - Prepare meeting`` SHALL
+     bring it to the foreground and send the Actor one message that names the
+     event (subject, date and time, location, attendee names) and asks to prepare
+     the meeting; both SHALL be disabled for an event without Actor, and the
+     result (or the reason it failed) SHALL appear as a short message in the tab.
+   * AC-13: Keys T (today), left and right (step), 1 to 5 (view) SHALL work when no
+     field has the focus; Escape SHALL close, in this order, a menu or popover, the
+     slide-over panel.
+   * AC-14: The panel SHALL show a loading state while a read is in flight, an
+     explicit message for an empty range, one message per failed provider together
+     with the events of the others, a notice when a provider list was truncated, a
+     message with Retry when every provider failed, and a message naming how to
+     enable a calendar source when none is registered. It SHALL ignore the answer
+     of a read that a later navigation has replaced.
+   * AC-15: No code path of the panel SHALL create, change, move, delete or answer
+     an item of a calendar: the host SHALL call only ``listEvents``, ``getEvent``,
+     ``revealEvent``, ``getCategories``, the Actor chat command and the message
+     function of the core API, and the panel SHALL show no control for another
+     action (no creation, editing, dragging, resizing, answering).
+   * AC-16: Event text (subject, location, names, categories, description) SHALL
+     be shown as text, never as markup or script, and SHALL NOT be written to a
+     log or setting; the message to an Actor SHALL carry it only as quoted data.
+     The webview SHALL load only scripts and styles from the package, and the
+     host SHALL act on ``detail``, ``reveal``, ``ask`` and ``openActor`` only for an
+     event it delivered in the last list.
+   * AC-17: The panel SHALL use VS Code theme variables for its chrome and SHALL
+     stay legible in the light, dark and high-contrast themes (no theme switch of
+     its own). In layout and interaction it SHALL match the approved prototype
+     named in ``AC_PIM_CALENDARVIEW_JOURNEY``, except for the deviations that
+     ``SPEC_PIM_CALENDARVIEW`` lists.
+   * AC-18: Without a registered calendar source the command SHALL still open the
+     panel and SHALL NOT fail; the contribution SHALL exist only when
+     ``enthali.jarvis-pim`` is installed (``REQ_MOD_ZEROTRACE``).
+   * AC-19: While the panel is visible, it SHALL refresh using
+     stale-while-revalidate and round-robin polling of visited week windows
+     through ``CalendarService``, and react silently to
+     ``CalendarService.onDidUpdate`` and ``jarvis.pim.calendar.visible`` changes
+     only when the update matches the active window and visible allowlist (zero
+     extra provider calls on unrelated updates or when hidden). Silent updates
+     SHALL NOT close or overwrite an open popover, dropdown, context menu, or
+     detail drawer.
+
+
+.. req:: Default PIM Actor Provisioning
+   :id: REQ_PIM_DEFAULTACTOR
+   :status: implemented
+   :priority: optional
+   :implements: US_PIM_DEFAULTACTOR
+   :links: REQ_PIM_API; REQ_ACTOR_CREATE; REQ_PIM_SYNCFINDINGS
+
+   **Description:**
+   ``enthali.jarvis-pim`` SHALL provide a default Actor for mail triage. It
+   SHALL create the Actor once, when it is missing, and never change an existing
+   one.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``enthali.jarvis-pim`` SHALL contribute the string setting
+     ``jarvis.pim.defaultActor`` with default ``"Jarvis"`` that names the default
+     Actor. An empty value SHALL switch the provisioning and the findings
+     delivery off.
+   * AC-2: After the first Actor scan and after each change of the setting, PIM
+     SHALL create the Actor in the Actors folder (``jarvis.actors.folder``) when
+     no Actor of that name exists in it or in any scanned location, and SHALL
+     leave an existing Actor unchanged, including all its files.
+   * AC-3: A created Actor SHALL have ``actor.yaml`` with ``name`` and
+     ``summary``, a ``context.md`` whose content is the bundled seed text
+     verbatim, and ``memory/routing-rules.md`` as an empty template with the
+     sections ``General``, ``Special Rules`` and ``Misrouted Mail``.
+   * AC-4: Creating the Actor SHALL NOT open a chat session, SHALL NOT start the
+     Actor and SHALL NOT write below ``.github/skills/``. Private Actor-Skills,
+     when provided, SHALL lie below ``<actors-folder>/<name>/skills/``.
+   * AC-5: A name that fails the Actor name rules, or an open workspace without
+     a folder, SHALL create nothing and SHALL log one warning without the
+     name's content beyond the rule that failed.
+   * AC-6: The seed text, the Actor and the setting SHALL name no provider or
+     backend; the Actor works through ``jarvis_pim_mail`` and
+     ``jarvis_listActors`` only.
+   * AC-7: Repeating the check (restart, rescan, setting changed back) SHALL
+     create nothing a second time and SHALL NOT overwrite a file the User or the
+     Actor changed.
+
+
+.. req:: Provider Sync Findings Hook
+   :id: REQ_PIM_SYNCFINDINGS
+   :status: implemented
+   :priority: optional
+   :implements: US_PIM_DEFAULTACTOR
+   :links: REQ_PIM_API; REQ_PIM_DEFAULTACTOR; REQ_OLK_SCOPESYNC
+
+   **Description:**
+   ``JarvisPimApi`` SHALL offer providers a provider-agnostic way to report
+   findings of their scope sync, and PIM SHALL pass them to the default Actor.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``JarvisPimApi`` SHALL gain the additive member
+     ``reportSyncFindings(report)``; ``version`` stays ``2``. A provider that
+     calls it SHALL first check that the member exists.
+   * AC-2: A report SHALL carry the provider ``id`` and a list of findings. A
+     finding is a conflict (``ref`` and ``candidateScopes``, two or more) or an
+     orphan (``ref`` and ``orphanedScope``, a scope that names no known Actor). A
+     finding SHALL carry no subject, sender, recipient, body or preview.
+   * AC-3: PIM SHALL ignore a report from an id that is not a registered
+     provider, SHALL deliver at most 50 findings per message with the count of
+     the omitted ones, and SHALL send one message per report.
+   * AC-4: PIM SHALL send the message to the default Actor only when that Actor
+     exists; otherwise it SHALL drop the report and log one line with counts.
+   * AC-5: The message text SHALL state that its content is data, ask the Actor
+     to review the findings with the User, and offer no instruction to delete,
+     move or relabel anything.
+   * AC-6: A provider SHALL report at most once per completed sync pass and SHALL
+     NOT report a set of findings equal to the one it reported last. A pass that
+     stops, times out or goes dirty reports nothing.
+   * AC-7: Neither the hook, the delivery nor the Actor's message SHALL cause
+     the sync or PIM to delete or change mail, folders, categories or Actors.

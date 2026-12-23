@@ -12,7 +12,8 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Jarvis AHP Client Module
    :id: SPEC_COM_CLIENTMODULE
    :status: implemented
-   :links: SPEC_ACTOR_SESSIONRESET; REQ_COM_CLIENT; SPEC_COM_AHPDISCOVERY; SPEC_COM_LOGGING
+   :details: REQ_COM_CLIENT
+   :links: SPEC_ACTOR_SESSIONRESET; SPEC_COM_AHPDISCOVERY; SPEC_COM_LOGGING
 
    **Description:**
    The Jarvis AHP Client is a module in ``packages/core/src/engine/ahp/``. It
@@ -75,10 +76,79 @@ confirm** are assumptions that no run has checked yet.
    **Tools:** In step 1 the client provides no tools. In the message path step
    it publishes the tools of ``SPEC_COM_TOOLS``.
 
+   **Dedicated worker process (K169, ``REQ_COM_CLIENT`` AC-3/AC-5):**
+
+   * **Runtime mechanism:** ``child_process.fork()`` spawns a dedicated Node
+     child process running the bundled worker entry ``out/ahpWorker.js`` with
+     ``env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }`` (matching
+     ``packages/recorder/src/engine.ts``) and ``stdio: ['ignore', 'ignore',
+     'pipe', 'ipc']``. This provides true OS process isolation, native Node
+     IPC without a custom named-pipe server on Windows/macOS/Linux, and a clean
+     boundary for potential future remote-host features.
+   * **Process boundary:** The worker (``workerMain.ts``, importing zero
+     ``vscode`` APIs) owns registry discovery (``registry.ts``), the WebSocket
+     transport and JSON-RPC framing (``connection.ts``), keepalive ``ping``
+     (10 s / 15 s) and reverse-``ping`` replies, reconnect backoff (1 s to
+     8 s), stable per-instance ``clientId`` (supplied by the parent so it
+     survives worker restarts), and ``initialize`` / paginated
+     ``listSessions`` recording (emitted back as IPC ``log`` events). The
+     extension-host facade (``AhpClient`` in ``client.ts``, backed by
+     ``workerClient.ts``) retains ``MessagePath``, ``SessionState``,
+     ``AhpAutomationsAdapter``, and all local callback closures, exposing the
+     unchanged public ``AhpClient`` interface. Production defaults to
+     ``workerMode: 'process'``; ``workerMode: 'inline'`` remains available for
+     isolated unit tests that inject ``isPidAlive`` or run in-process.
+   * **Typed IPC protocol (``workerProtocol.ts``):**
+
+     - Parent to worker: ``start`` (config including ``clientId`` and queue
+       limits), ``rpc.request`` (``id``, ``method``, ``params``, optional
+       ``timeoutMs``), ``rpc.dispatch`` (``channel``, ``clientSeq``,
+       ``action``), ``ack`` (monotonic ``seq``), ``shutdown``.
+     - Worker to parent: ``ready`` (``connectionId``, ``initResult``,
+       ``sessions``, ``cutOff``), ``disconnected`` (``connectionId``,
+       ``reason``), ``rpc.response`` (``id``, ``result`` or serialized error),
+       ``notification`` (``seq``, ``method``, ``params``), ``log`` (``seq``,
+       ``severity``, ``text``), ``shutdown.complete``.
+   * **Bounded buffering and timeouts:** While the parent extension host is
+     temporarily unresponsive, the worker buffers unacknowledged outbound
+     ``notification`` and ``log`` events in an ordered FIFO queue bounded by
+     ``ipcQueueMax`` (default ``1000``) and ``ipcQueueMaxAgeMs`` (default
+     ``300 000`` ms, well above observed >46 s stalls). On overflow, oldest
+     ``log`` entries are dropped first; only if still full are oldest
+     ``notification`` entries dropped, incrementing a dropped counter and
+     emitting a ``warn`` log on resume. Parent-side IPC RPC promises time out
+     at ``requestTimeoutMs + 5 000`` ms so a hung worker never wedges callers.
+   * **Crash recovery and clean shutdown:** On unexpected worker exit while not
+     disposed, the parent rejects all pending IPC RPCs, marks ``ready = false``,
+     detaches ``MessagePath`` and ``AhpAutomationsAdapter``, clears
+     ``SessionState``, logs the exit code/signal and buffered stderr, and
+     respawns with exponential backoff (1 s to 8 s, reset on ``ready``)
+     reusing the same ``clientId``. On ``dispose()``, the parent sends
+     ``shutdown``, waits up to ``shutdownTimeoutMs`` (default ``2 000`` ms),
+     then calls ``child.kill()``. The worker listens to
+     ``process.on('disconnect')`` to close its WebSocket and call
+     ``process.exit(0)`` immediately, preventing orphaned processes even on
+     parent crash or ``SIGKILL``.
+   * **Entry resolution and VSIX bundling:** ``packages/core/build.js`` builds
+     both ``out/extension.js`` and standalone ``out/ahpWorker.js`` (CJS,
+     ``node20``, ``ws`` bundled, no ``vscode`` external).
+     ``packages/core/.vscodeignore`` already ships ``out/**``, so
+     ``vsce package --no-dependencies`` includes ``out/ahpWorker.js``. At
+     runtime, the worker script path resolves ``options.workerScriptPath``,
+     then ``path.join(__dirname, 'ahpWorker.js')`` (bundled VSIX), then
+     ``path.join(__dirname, 'workerMain.js')`` (``tsc`` / test output).
+   * **Stall-simulation verification oracle:** An integration test runs the
+     real built worker against a fake Agent Host (pipe/TCP) while blocking the
+     parent event loop synchronously past the 30 s client-liveness window,
+     verifying that worker keepalive pings continue on schedule without
+     disconnect, queued inbound notifications deliver in order once unblocked,
+     and ``dispose()`` leaves no orphaned worker process.
+
 .. spec:: Agent Host Discovery and Recording
    :id: SPEC_COM_AHPDISCOVERY
-   :status: verified
-   :links: REQ_COM_AGENTHOST; SPEC_COM_CLIENTMODULE
+   :status: implemented
+   :details: REQ_COM_AGENTHOST
+   :links: SPEC_COM_CLIENTMODULE
 
    **Description:**
    How the client finds the Agent Host and what it records in the first step.
@@ -135,6 +205,35 @@ confirm** are assumptions that no run has checked yet.
    steps 1 to 4 (``REQ_COM_AGENTHOST`` AC-5). **To confirm:** a restart against
    the real host.
 
+   **Keepalive and liveness (K164; verified in VS Code 1.150.0 ``agentHostMain.js``):**
+   Agent Host 1.150.0's ``ProtocolServer`` enforces a 30 s client-liveness
+   timeout (``[ProtocolServer] Client liveness: no data from <clientId> for
+   30000ms; closing transport``), resetting its timer on ``onDidReceiveData``
+   and ``onMessage`` (``recordInboundTraffic()``). It also sends reverse
+   JSON-RPC ``ping`` requests (``method: "ping"``, with ``id``) and explicitly
+   handles client-to-server ``ping`` by answering ``{ jsonrpc: "2.0", id,
+   result: null }``. Accordingly, ``AhpConnection`` (``connection.ts``):
+
+   * answers host reverse ``ping`` requests with ``{ jsonrpc: "2.0", id,
+     result: null }`` instead of ``-32601``;
+   * sends a JSON-RPC ``ping`` request (``params: {}``) whenever no outbound
+     frame was sent for ``keepaliveIntervalMs`` (default ``10 000`` ms; ``0``
+     disables in isolated tests);
+   * fails and terminates the transport if no reply/inbound frame arrives within
+     ``keepaliveTimeoutMs`` (default ``15 000`` ms), avoiding Windows
+     named-pipe hangs (38 s until ``write EPIPE``);
+   * clears keepalive timers in ``finish()`` and ``close()``.
+
+   **Stable per-instance ``clientId`` across reconnects (K164):**
+   ``ProtocolServer._clients`` keys clients by ``clientId`` and places a
+   disconnected client into ``grace`` state so reconnects with the same
+   ``clientId`` resume cleanly. ``AhpClient`` (``client.ts``) generates one
+   ``clientId = 'jarvis-core-' + randomUUID()`` per client instance (overridable
+   via ``AhpClientOptions.clientId`` for tests) and reuses it across every
+   reconnect of that window, instead of generating a new UUID inside
+   ``record()``. Two VS Code windows opening the same workspace still receive
+   distinct ``clientId`` values, preserving multi-window isolation.
+
    **Recording (``REQ_COM_AGENTHOST`` AC-2 and AC-3):** After ``initialize``
    the client logs, at level info:
 
@@ -173,7 +272,8 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Jarvis AHP Client Logging
    :id: SPEC_COM_LOGGING
    :status: approved
-   :links: REQ_COM_LOG; SPEC_COM_CLIENTMODULE
+   :details: REQ_COM_LOG
+   :links: SPEC_COM_CLIENTMODULE
 
    **Description:**
    The module writes every entry through the ``log`` function it receives
@@ -191,21 +291,23 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Message Tools of the Jarvis AHP Client
    :id: SPEC_COM_TOOLS
    :status: implemented
-   :links: REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_WSREGISTRY; US_COM_SENDER; US_COM_FIND; US_COM_SEND; SPEC_COM_CLIENTMODULE; SPEC_COM_INBOX; SPEC_COM_BINDING; SPEC_ACTOR_ADDRESS; SPEC_MSG_WSREGISTRY; SPEC_MSG_AUDITLOG
+   :details: REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_WSREGISTRY
+   :links: US_COM_SENDER; US_COM_FIND; US_COM_SEND; SPEC_COM_CLIENTMODULE; SPEC_COM_INBOX; SPEC_COM_BINDING; SPEC_ACTOR_ADDRESS; SPEC_MSG_WSREGISTRY; SPEC_MSG_AUDITLOG
 
    **Description:**
-   The client publishes four tools to the sessions of the Actors of its
+   The client publishes three tools to the sessions of the Actors of its
    workspace. The Agent Host offers them to the model as tools of a client
    (``session/activeClientSet``, ``FI-2026-10-27-ahp-message-path-spike``).
 
-   **Names:** ``jarvis_sendMessage``, ``jarvis_receiveMessage``,
-   ``jarvis_listActors`` and ``jarvis_createActorSession``. The first three keep
-   the names of the old API, with the new function described below (User,
+   **Names:** ``jarvis_sendMessage``, ``jarvis_listActors`` and
+   ``jarvis_createActorSession`` (the pull/receive tool was removed in K171;
+   direct framed delivery is the sole delivery path). The first two keep the
+   names of the old API, with the new function described below (User,
    2026-10-28: the prefix ``jarvis_`` keeps them apart from the native
    ``send_message``, and existing instructions and skills keep working with
    fewer changes). The old family is replaced in the same step: the extension no
    longer registers tools of these names itself (``jarvis_sendMessage``,
-   ``jarvis_receiveMessage``, ``jarvis_listActors``), and the deprecated stubs
+   ``jarvis_listActors``), and the deprecated stubs
    (``jarvis_readMessage``, ``jarvis_sendToSession``) and
    ``jarvis_listChatSessions`` and ``jarvis_injectPrompt`` are removed. Only one
    publisher per name remains in a window. A name that two clients publish has
@@ -222,7 +324,20 @@ confirm** are assumptions that no run has checked yet.
    ``activeClientSet`` for each existing session that ``SPEC_COM_BINDING``
    finds for an Actor of the workspace. It repeats the publication after each
    connection to the Agent Host, because the Agent Host removes the tools about
-   33 seconds after the client has disconnected. The model of a session that is
+   33 seconds after the client has disconnected, and after ``actorScanner``
+   scans. Once ``AhpConnection`` keepalive is active (K164,
+   ``SPEC_COM_AHPDISCOVERY``), ``onSessionsChanged`` in ``extension.ts`` MUST
+   trigger ``publishTools()`` only when the relevant session-list fingerprint
+   (session URIs and working directories) changes — not on every unrelated
+   session state update — avoiding unnecessary ``publishTools()`` storms.
+
+   **Mismatched ``clientId`` diagnostics (K164):** When ``chat/toolCallStart``
+   arrives for a Jarvis tool name whose ``contributor.clientId`` differs from
+   the active ``link.clientId``, the message path continues to ignore the
+   foreign call (never executes another client's call) and logs a single
+   rate-limited ``warn`` per ``(chat, toolName, foreignClientId)`` tuple (reset
+   on ``attach()``) noting whether it may belong to a pre-reconnect session or
+   another VS Code window. The model of a session that is
    open in the Agents window saw the tool and called it (User run in the session
    "Research spike W-B", 2026-10-28).
 
@@ -301,23 +416,26 @@ confirm** are assumptions that no run has checked yet.
      recipient produces the exact single line as before); the tool returns
      ``isError: true`` if and only if at least one recipient's inbox write
      failed.
-   * ``jarvis_receiveMessage`` without parameters (``properties: {}``,
-     ``additionalProperties: false``; its description explicitly states that it
-     takes no arguments and is called with ``{}``). It returns the oldest
-     waiting message of the calling Actor with sender and time, and the number
-     of messages still waiting, atomically claiming it from ``inbox/`` to
-     ``archive/`` (or unlinking when logging is off; ``SPEC_MSG_QUEUESTORE``).
-     An Actor can only read its own inbox: the entries whose ``destination`` is
-     the canonical address of the caller. The ``sender`` is returned as
-     ``relativeAddress(sender, <worktree of the caller>)`` (preserving
-     cross-workspace ``sender:workspace`` values unchanged), so a reply with
-     ``jarvis_sendMessage`` reaches the true sender (``REQ_ACTOR_ADDRESS`` AC-6,
-     AC-7, AC-10).
-   * ``jarvis_listActors`` with optional ``workspace`` (string). When
+   * ``jarvis_listActors`` with optional ``workspace`` (string) and optional
+     ``includeYaml`` (boolean). When
      ``workspace`` is omitted, it returns the local workspace's Actors
      (``{ actors }``, each ``name`` in ``relativeAddress`` form) and, when other
      registered workspaces exist, a ``workspaces`` array
-     (``{ name, id, online }``). When ``workspace`` is given, it resolves that
+     (``{ name, id, online }``). With ``includeYaml: true`` each entry of
+     ``actors`` also has ``yaml``, the unparsed text of the file ``ActorEntry.id``
+     (``actor.yaml``) read from disk at the time of the call, not from the scan
+     cache, so comments and every extra property are kept; when that read fails
+     the entry has ``yamlError`` (a short reason without the file path) instead
+     of ``yaml`` and the other entries are unaffected. With ``includeYaml``
+     omitted or ``false`` the entries have only ``name`` and ``summary``. The
+     value must be a boolean (any other value, ``null`` included, fails with
+     ``isError: true`` naming ``includeYaml``), and ``includeYaml: true`` together
+     with ``workspace`` fails with ``isError: true`` stating that the content of
+     ``actor.yaml`` is available for the local workspace only; both checks run
+     with the unexpected-key check, before any scan or file read. The
+     description of the tool says that ``includeYaml`` returns the full
+     ``actor.yaml`` of each local Actor and should be used only when more than
+     name and summary is needed. When ``workspace`` is given, it resolves that
      workspace via ``SPEC_MSG_WSREGISTRY``, performs a read-only scan of its
      ``actorsFolder``, and returns ``{ workspace, online, actors }`` with each
      Actor's ``name`` formatted as ``<canonical>:<workspaceToken>`` so it can be
@@ -328,17 +446,15 @@ confirm** are assumptions that no run has checked yet.
      created in the local workspace. Otherwise it finds or creates the chat of
      that Actor (``SPEC_COM_BINDING``) and returns its session address.
 
-   **Strict input validation (all four tools):** Every message tool declares
+   **Strict input validation (all three tools):** Every message tool declares
    ``additionalProperties: false`` in its ``inputSchema``, and its handler
    rejects any own enumerable key outside its declared properties
-   (``jarvis_receiveMessage``: none; ``jarvis_sendMessage``: ``session``,
-   ``text``; ``jarvis_listActors``: ``workspace``;
-   ``jarvis_createActorSession``: ``actor``) before performing any side effect
-   (``popMessage``, ``appendMessage``, ``archiveMessage``, ``ensureChat``,
-   ``scanActors``, or ``changed``). The error returns ``isError: true``, names
-   the unexpected key(s), and states the accepted parameter(s) — or for
-   ``jarvis_receiveMessage``, that it takes no arguments and must be called with
-   ``{}``. Rejecting unexpected keys on ``jarvis_sendMessage`` (including
+   (``jarvis_sendMessage``: ``session``, ``text``; ``jarvis_listActors``:
+   ``workspace``, ``includeYaml``; ``jarvis_createActorSession``: ``actor``)
+   before performing any side effect (``appendMessage``, ``archiveMessage``,
+   ``ensureChat``, ``scanActors``, or ``changed``). The error returns
+   ``isError: true``, names the unexpected key(s), and states the accepted
+   parameter(s). Rejecting unexpected keys on ``jarvis_sendMessage`` (including
    ``sender``, ``senderSession``, or ``from``) strengthens ``US_COM_SENDER``
    AC-1 by refusing spoofed or hallucinated inputs outright rather than
    silently ignoring them.
@@ -352,8 +468,7 @@ confirm** are assumptions that no run has checked yet.
    title of that session and whose working folder is the working folder of that
    session (``SPEC_COM_BINDING``, ``SPEC_ACTOR_ADDRESS`` Caller); the session
    state that the client has subscribed to delivers the working directory. A tool never takes a sender or
-   an inbox name from its input, and ``jarvis_receiveMessage`` has no
-   ``destination`` parameter any more. In the run of the User in the Agents window the client
+   an inbox name from its input. In the run of the User in the Agents window the client
    named the calling session correctly, while the model had been told to claim
    to be the Architect.
 
@@ -390,7 +505,7 @@ confirm** are assumptions that no run has checked yet.
      ``jarvis_createActorSession`` are resolved with ``resolveAddress`` from the
      location of the caller; a bare name never reaches an Actor of another
      location.
-   * AC-2: The ``sender`` that ``jarvis_receiveMessage`` returns and the ``name``
+   * AC-2: The ``sender`` in direct delivery preambles and the ``name``
      of each entry of ``jarvis_listActors`` are in the return form of
      ``relativeAddress`` for the caller (worktree Actors as ``name@worktree``;
      root Actors as ``name@`` from a worktree and bare ``name`` from the root),
@@ -421,24 +536,35 @@ confirm** are assumptions that no run has checked yet.
      and pings needed by several Actors.
    * AC-9: Every message tool's ``inputSchema`` sets
      ``additionalProperties: false``, and every handler rejects any own
-     enumerable key outside its declared properties (``jarvis_receiveMessage``:
-     none; ``jarvis_sendMessage``: ``session``, ``text``;
-     ``jarvis_listActors``: ``workspace``; ``jarvis_createActorSession``:
-     ``actor``) with ``isError: true`` naming the unexpected key(s) and allowed
-     parameter(s) (or ``{}`` for ``jarvis_receiveMessage``), before performing
-     any inbox read/write, archive write, or chat creation.
-   * AC-10: Calling ``jarvis_receiveMessage`` with any argument leaves all
-     waiting messages in the inbox (without calling ``popMessage`` or
-     ``changed``) so a subsequent call with ``{}`` receives the oldest waiting
-     message; calling ``jarvis_sendMessage`` with spoofed sender keys
-     (``sender``, ``senderSession``, ``from``) or other unexpected keys fails
-     with ``isError: true`` without queuing any message (``US_COM_SENDER``
-     AC-1).
+     enumerable key outside its declared properties (``jarvis_sendMessage``:
+     ``session``, ``text``; ``jarvis_listActors``: ``workspace``,
+     ``includeYaml``; ``jarvis_createActorSession``: ``actor``) with
+     ``isError: true`` naming the unexpected key(s) and allowed parameter(s),
+     before performing any inbox write, archive write, or chat creation.
+   * AC-10: The removed pull/receive tool (K171) is no longer registered by
+     ``createActorMessageTools`` or published to Actor chats; calling
+     ``jarvis_sendMessage`` with spoofed sender keys (``sender``,
+     ``senderSession``, ``from``) or other unexpected keys fails with
+     ``isError: true`` without queuing any message (``US_COM_SENDER`` AC-1).
+   * AC-11: ``jarvis_listActors`` with ``includeYaml: true`` returns for every
+     local Actor ``name``, ``summary`` and ``yaml`` equal to the current text of
+     its ``actor.yaml`` (a change made after the last scan is visible); with
+     ``includeYaml`` omitted or ``false`` the result is byte-identical to the
+     result without the parameter, ``workspaces`` included.
+   * AC-12: An Actor whose ``actor.yaml`` cannot be read at the call gets
+     ``yamlError`` and no ``yaml``, every other entry keeps its ``yaml``, and the
+     call is not an error.
+   * AC-13: ``includeYaml`` of any non-boolean value, and ``includeYaml: true``
+     with ``workspace``, each return ``isError: true`` naming ``includeYaml``
+     without a workspace scan or file read; ``workspace`` alone, or with
+     ``includeYaml: false``, returns ``{ workspace, online, actors }`` with
+     name and summary only.
 
 .. spec:: Inbox and Direct Batch Delivery
    :id: SPEC_COM_INBOX
-   :status: approved
-   :links: REQ_COM_NOTIFY; REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_QUEUE; SPEC_ACTOR_ADDRESS; US_COM_DELIVERY; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE; SPEC_MSG_QUEUESTORE
+   :status: implemented
+   :details: REQ_COM_NOTIFY; REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_QUEUE
+   :links: SPEC_ACTOR_ADDRESS; US_COM_DELIVERY; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE; SPEC_MSG_QUEUESTORE
 
    **Description:**
    The inbox is the directory ``<workspace>/.jarvis/messages/inbox/`` holding
@@ -537,10 +663,9 @@ confirm** are assumptions that no run has checked yet.
    5. An Actor listed in ``delivery-paused.json`` gets no automatic delivery,
       no chat creation, and no ``notified: true`` flag unless the User asks for
       manual delivery (``REQ_COM_NOTIFY`` AC-3). Its messages wait in ``inbox/``
-      until the Actor calls ``jarvis_receiveMessage``, the User triggers manual
-      delivery, or automatic delivery is resumed.
-   6. ``jarvis_receiveMessage`` remains registered as a passive legacy tool
-      (``SPEC_COM_TOOLS``). If an Actor or User consumes or deletes a message
+      until the User triggers manual delivery or automatic delivery is
+      resumed.
+   6. If the User deletes a message
       from ``inbox/`` while a batch is waiting, ``consumeMessages`` safely skips
       already-missing IDs.
 
@@ -555,9 +680,9 @@ confirm** are assumptions that no run has checked yet.
    ``packages/core/assets/instructions/jarvis-actor.resources.instructions.md``
    state that incoming Actor messages (including ``Resource`` wake-up messages)
    are delivered directly into the chat with the
-   ``[Jarvis Message | from: <sender> | <timestamp>]`` preamble, while
-   ``jarvis_receiveMessage`` remains available for manual inbox draining (for
-   example when automatic delivery is paused).
+   ``[Jarvis Message | from: <sender> | <timestamp>]`` preamble.
+   Manual Pause/Play stays strictly under human control in the Messages view
+   (K171; no pull/receive tool is registered).
 
    **Record:** The history of ``REQ_COM_RECORD`` uses ``archive/`` populated on
    receipt/consumption when ``jarvis.messages.logging`` is ``true``
@@ -566,7 +691,8 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Writing Into an Actor Chat
    :id: SPEC_COM_INJECT
    :status: implemented
-   :links: REQ_COM_INJECT; REQ_COM_NOTIFY; REQ_COM_CHATNAME; SPEC_COM_CLIENTMODULE
+   :details: REQ_COM_INJECT; REQ_COM_NOTIFY; REQ_COM_CHATNAME
+   :links: SPEC_COM_CLIENTMODULE
 
    **Description:**
    One private function of the client, ``queue()``, writes text into a chat in
@@ -602,7 +728,9 @@ confirm** are assumptions that no run has checked yet.
    accepted and the model ignores the agent. When the agent of the Actor is not
    listed, the function writes the text without an agent and logs a warning that
    names the Actor and the missing ``description``. **Open:** Whether the
-   function fails instead. The User decides.
+   function fails instead. The User decides. The text of a scheduled automation
+   is a third path that does not go through ``queue()``; it attaches the same
+   address in ``SPEC_COM_AUTOMATIONS`` (``REQ_COM_INJECT`` AC-3).
 
    **Description of the agent file:** It is the summary of the Actor, and the
    Actor name when the summary is empty, because the host lists only agent
@@ -812,7 +940,8 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Actor Session Binding
    :id: SPEC_COM_BINDING
    :status: implemented
-   :links: REQ_ACTOR_SESSIONRESET; REQ_COM_CHATNAME; REQ_ACTOR_WORKTREE; US_COM_NAME; US_COM_SENDER; SPEC_ACTOR_ADDRESS; SPEC_ACTOR_WORKTREE; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE
+   :details: REQ_ACTOR_SESSIONRESET; REQ_COM_CHATNAME; REQ_ACTOR_WORKTREE
+   :links: US_COM_NAME; US_COM_SENDER; SPEC_ACTOR_ADDRESS; SPEC_ACTOR_WORKTREE; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE
 
    **Description:**
    How the client knows which session is the chat of which Actor.
@@ -856,7 +985,9 @@ confirm** are assumptions that no run has checked yet.
 
    1. ``createSession`` with the working folder of the Actor (the workspace for
       a root Actor, the folder of the worktree for a worktree Actor),
-      ``isolation`` ``folder`` and the tools of ``SPEC_COM_TOOLS``. The call has no field for
+      ``isolation`` ``folder``, the tools of ``SPEC_COM_TOOLS`` and, for each
+      setting of ``SPEC_COM_SESSIONCONFIG`` that is ``true``, its configuration
+      key. The call has no field for
       an agent. The agent is carried by each message that is written into the
       chat (``SPEC_COM_INJECT``).
    2. The start-up instruction (``SPEC_COM_INJECT``): it tells the Actor who it
@@ -938,10 +1069,82 @@ confirm** are assumptions that no run has checked yet.
    * AC-7: ``disposeChatSessions`` and a creation for the same canonical address
      do not overlap.
 
+.. spec:: Actor Session Approval and Sandbox Settings
+   :id: SPEC_COM_SESSIONCONFIG
+   :status: implemented
+   :details: REQ_COM_SESSIONCONFIG
+   :links: SPEC_COM_BINDING; SPEC_COM_CLIENTMODULE
+
+   **Description:**
+   The client applies two opt-in settings to Actor sessions through the session
+   configuration of the Agent Host (AHP 1.2.0).
+
+   **Setting definitions** (``contributes.configuration``, Actors group, in
+   ``packages/core/package.json``; defined here because ``SPEC_CFG_MANIFEST`` is
+   a snapshot, as ``SPEC_CFG_IGNOREMANAGER`` notes):
+
+   .. code-block:: json
+
+      {
+        "jarvis.actors.autoApprove": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "When true, Jarvis sets Allow All (autoApprove) on the sessions of your Actors, so they run tool calls without asking you. Off by default. Switching it off does not change sessions that already have it."
+        },
+        "jarvis.actors.sandboxOff": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "When true, Jarvis turns the sandbox off (sandboxEnabled: off) for the sessions of your Actors. Off by default. Switching it off does not change sessions that already have it."
+        }
+      }
+
+   **Configuration keys (read from the installed Agent Host,
+   ``agentHostMain.js`` of VS Code ``1.150``):** ``autoApprove`` is a string
+   with the values ``default``, ``assisted`` and ``autoApprove``;
+   ``sandboxEnabled`` is a string with the values ``default``, ``on`` and
+   ``off``. Both are ``sessionMutable`` and ``chatMutable``. The client sets the
+   value ``autoApprove`` and the value ``off``, and no other value.
+
+   **Where it applies (``REQ_COM_SESSIONCONFIG`` AC-2 to AC-5):**
+
+   * Creation: ``createSession`` receives ``config`` with ``isolation: 'folder'``
+     and, per setting that is ``true``, its key and value.
+   * Existing session: after the lookup of ``SPEC_COM_BINDING`` has chosen the
+     session, and before opening or delivering, the client compares the
+     ``config.values`` of the session snapshot with the wanted values and, when a
+     key differs, dispatches ``session/configChanged`` with
+     ``{ session, config: { <key>: <value> } }`` (the Host merges the keys into
+     the values). It remembers the session in a per-connection set and does not
+     send again. A session that a lookup does not choose is not touched.
+   * Settings are read at each application, so a setting switched on later
+     applies at the next open or delivery.
+   * Off: no key is sent and no session is changed, also when the setting was
+     on before.
+
+   **Failure:** A rejected or failed change is logged as a warning with the Actor
+   and the key; the open or delivery goes on (``REQ_COM_SESSIONCONFIG`` AC-6).
+
+   **Acceptance Criteria:**
+
+   * AC-1: With both settings ``false``, no ``createSession`` ``config`` key other
+     than ``isolation`` and no ``session/configChanged`` is sent by the client.
+   * AC-2: With ``jarvis.actors.autoApprove`` ``true`` a created session carries
+     ``autoApprove: 'autoApprove'`` and with ``jarvis.actors.sandboxOff`` ``true``
+     ``sandboxEnabled: 'off'``; each key only for its own setting.
+   * AC-3: With a setting ``true``, an existing Actor session whose
+     ``config.values`` differ receives one ``session/configChanged`` carrying only
+     the differing key, once per connection, and one that already has the value
+     receives none.
+   * AC-4: A rejected change logs the warning and the delivery still happens.
+   * AC-5: Switching a setting to ``false`` sends nothing.
+
 .. spec:: Opening an Actor Chat
    :id: SPEC_COM_OPEN
    :status: implemented
-   :links: REQ_COM_OPEN; REQ_ACTOR_ADDRESS; SPEC_COM_BINDING; SPEC_COM_CLIENTMODULE
+   :details: REQ_COM_OPEN; REQ_ACTOR_ADDRESS
+   :links: SPEC_COM_BINDING; SPEC_COM_CLIENTMODULE
 
    **Description:**
    The commands ``jarvis.openActorSession`` (click and Open on an Actor node) and
@@ -984,7 +1187,8 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Actor State in the Tree
    :id: SPEC_COM_STATE
    :status: implemented
-   :links: SPEC_ACTOR_SESSIONRESET; REQ_COM_STATE; REQ_ACTOR_WORKTREE; SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING
+   :details: REQ_COM_STATE; REQ_ACTOR_WORKTREE
+   :links: SPEC_ACTOR_SESSIONRESET; SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING
 
    **Description:**
    How the client turns the status of the sessions into the state of the Actors
@@ -1032,7 +1236,8 @@ confirm** are assumptions that no run has checked yet.
 .. spec:: Shared AHP Automations Adapter
    :id: SPEC_COM_AUTOMATIONS
    :status: implemented
-   :links: REQ_COM_AUTOMATIONS; SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING
+   :details: REQ_COM_AUTOMATIONS
+   :links: SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING; SPEC_COM_INJECT
 
    **Description:**
    ``packages/core/src/engine/ahp/automations.ts`` (zero ``vscode`` imports,
@@ -1195,6 +1400,19 @@ confirm** are assumptions that no run has checked yet.
      reads ``e.resource`` and ``e.definition`` at the action root, NOT nested
      under an ``automation`` wrapper; only inbound ``automation/set``
      broadcasts carry ``{ automation }``).
+   * ``schedule`` also resolves the agent of the Actor (``REQ_COM_AUTOMATIONS``
+     AC-7) before it dispatches. The adapter takes one more constructor
+     dependency, ``resolveAgent(session: string, actor: string):
+     Promise<string | undefined>``, which the client wires to the lookup that
+     ``queue()`` uses (``findAgent`` of ``MessagePath``: the ``customizations``
+     of the session snapshot, waiting up to three seconds for an existing
+     session; ``SPEC_COM_INJECT`` *Agent*). The adapter keeps no lookup of its
+     own. The result is written as ``definition.message.agent = { uri }`` next
+     to ``text`` and ``origin``. When the resolver returns nothing or throws, the
+     key is omitted and one warning names the Actor and the missing
+     ``description``; the automation is still created. The interface of
+     ``ScheduleAutomationRequest`` and ``JarvisAutomationTarget`` does not
+     change, so Reminders and Heartbeats need no change.
    * ``update(resourceOrId, changes)`` resolves only within workspace-owned
      entries in ``this.entries``, preserves ``_meta['vscode.scheduledChat']``
      unchanged when ``changes._meta`` is supplied, dispatches
@@ -1217,8 +1435,9 @@ confirm** are assumptions that no run has checked yet.
    * AC-2: ``schedule`` dispatches ``automation/createRequested`` with
      top-level ``resource`` and ``definition`` (never nested under
      ``automation``), ``oneTime`` trigger, ``origin.kind: 'automation'``,
-     ``_meta['vscode.scheduledChat'].conversation``, and Jarvis preamble +
-     metadata; ``update`` dispatches ``automation/updateRequested`` with
+     ``_meta['vscode.scheduledChat'].conversation``, Jarvis preamble +
+     metadata, and ``message.agent`` when the agent of the Actor is listed
+     (otherwise one warning and no key); ``update`` dispatches ``automation/updateRequested`` with
      top-level ``resource`` and ``changes``; ``remove`` dispatches
      ``automation/removed`` with top-level ``resource``.
    * AC-3: ``onCompleted`` fires at most once per ``resource`` when

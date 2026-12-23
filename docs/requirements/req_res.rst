@@ -5,7 +5,8 @@ Resource Mutex Requirements
    :id: REQ_RES_TOOLS
    :status: implemented
    :priority: mandatory
-   :links: US_RES_MUTEX; US_RES_CATALOG; REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS
+   :implements: US_RES_MUTEX; US_RES_CATALOG
+   :links: REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS
 
    **Description:**
    When ``jarvis.resources.enabled`` is ``true`` (default; ``REQ_CFG_TOGGLES``
@@ -71,7 +72,8 @@ Resource Mutex Requirements
    :id: REQ_RES_WAKEUP
    :status: implemented
    :priority: mandatory
-   :links: US_RES_MUTEX; US_RES_VIEW; REQ_MSG_QUEUE; REQ_COM_NOTIFY
+   :implements: US_RES_MUTEX; US_RES_VIEW
+   :links: REQ_MSG_QUEUE; REQ_COM_NOTIFY
 
    **Description:**
    Whenever a waiting Actor becomes holder of a resource — whether via
@@ -95,14 +97,15 @@ Resource Mutex Requirements
    * AC-2: Because the wake-up uses the standard inbox queue, autodelivery,
      per-Actor pause state, persistence across reload, and message archiving
      SHALL apply identically to other Jarvis messages, and the promoted Actor
-     SHALL read the wake-up message via ``jarvis_receiveMessage``.
+     SHALL process the direct framed Resource wake-up message.
 
 
 .. req:: Resource State Persistence And Operation Logging
    :id: REQ_RES_STATE_LOG
    :status: implemented
    :priority: mandatory
-   :links: US_RES_MUTEX; REQ_CFG_FIXEDPATHS; REQ_CFG_IGNOREPATTERNS
+   :implements: US_RES_MUTEX
+   :links: REQ_CFG_FIXEDPATHS; REQ_CFG_IGNOREPATTERNS
 
    **Description:**
    Live mutex state SHALL be stored under the workspace root ``.jarvis/`` so
@@ -140,7 +143,8 @@ Resource Mutex Requirements
    :id: REQ_RES_INSTRUCTIONS
    :status: implemented
    :priority: mandatory
-   :links: US_RES_CATALOG; REQ_MOD_ACTORRULES; REQ_CFG_IGNOREPATTERNS
+   :implements: US_RES_CATALOG
+   :links: REQ_MOD_ACTORRULES; REQ_CFG_IGNOREPATTERNS
 
    **Description:**
    Jarvis Core SHALL provide two separate always-loaded instruction files for
@@ -165,8 +169,8 @@ Resource Mutex Requirements
    * AC-2: The static rules instruction SHALL clearly explain the mutex
      principle and workflow: acquiring a declared resource before touching it,
      exclusive ownership, ending the turn cleanly and staying idle on
-     ``queued`` (never polling), reading the ``Resource`` wake-up message with
-     ``jarvis_receiveMessage``, reliably releasing the resource once work is
+     ``queued`` (never polling), processing the direct ``Resource`` wake-up
+     message, reliably releasing the resource once work is
      committed or aborted, and concise guidance for cross-actor pools of
      interchangeable resources: request pool members one by one and stop as
      soon as one is acquired; go idle only after every pool member has returned
@@ -199,7 +203,8 @@ Resource Mutex Requirements
    :id: REQ_RES_VIEW
    :status: implemented
    :priority: mandatory
-   :links: US_RES_VIEW; REQ_EXP_TREEVIEW; REQ_RES_WAKEUP
+   :implements: US_RES_VIEW
+   :links: REQ_EXP_TREEVIEW; REQ_RES_WAKEUP
 
    **Description:**
    Jarvis Core SHALL contribute a dedicated "Resources" tree view

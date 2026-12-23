@@ -2,10 +2,11 @@
 // Requirements: REQ_COM_CAPABILITY, US_COM_SENDER, US_COM_FIND
 // No `vscode` import: the handlers run in the extension host but everything they reach arrives as arguments.
 //
-// The four message tools the Jarvis AHP client publishes to the chats of the Actors. The sender and the
+// The three message tools the Jarvis AHP client publishes to the chats of the Actors. The sender and the
 // inbox of a call are the Actor of the calling chat, taken from the session title and working folder that the
 // client read from the session state; no tool takes either from its input. Addresses are those of SPEC_ACTOR_ADDRESS.
 
+import * as fs from 'fs';
 import type { AhpToolSpec, ToolCallContext, ToolResult } from '../ahp';
 import { ambiguousActorMessage, parseCrossWorkspaceAddress, type ActorEntry, type ActorScanner } from '../actors/actorScanner';
 import { getValidDestinations } from './sessionLookup';
@@ -31,7 +32,6 @@ export interface ActorMessageToolDeps {
     scanner: Pick<ActorScanner, 'actors' | 'resolveAddress' | 'relativeAddress' | 'actorOfChat'>;
     /** `destination` and `sender` are canonical addresses. */
     appendMessage(destination: string, sender: string, text: string): void;
-    popMessage(destination: string): { message: { sender: string; text: string; timestamp: string } | null; remaining: number };
     /** Finds or creates the chat of an Actor and returns its session address. */
     ensureChat(actor: ActorEntry): Promise<string>;
     /** The inbox changed: the Messages view reads it again. */
@@ -43,7 +43,6 @@ export interface ActorMessageToolDeps {
 
 export const TOOL_CREATE_SESSION = 'jarvis_createActorSession';
 export const TOOL_SEND = 'jarvis_sendMessage';
-export const TOOL_RECEIVE = 'jarvis_receiveMessage';
 export const TOOL_FIND = 'jarvis_listActors';
 
 const fail = (text: string): ToolResult => ({ text, isError: true });
@@ -311,36 +310,24 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
             },
         },
         {
-            name: TOOL_RECEIVE,
-            title: 'Receive Message from Inbox',
-            description: 'jarvis_core: Takes no arguments; call it with {}. Returns and removes the oldest message waiting for the Actor of this chat, with sender and time, and the number of messages still waiting. Call it until remaining is 0.',
-            inputSchema: { type: 'object', additionalProperties: false, properties: {} },
-            handler: async (ctx, input) => {
-                const unexpected = rejectUnexpectedArguments(TOOL_RECEIVE, input, []);
-                if (unexpected) { return unexpected; }
-                const caller = callerActor(ctx);
-                if (isResult(caller)) { return caller; }
-                const got = deps.popMessage(caller.address);
-                deps.changed();
-                deps.log(`receiveMessage: "${caller.address}", remaining=${got.remaining}`);
-                return ok(JSON.stringify(got.message
-                    ? { message: { sender: deps.scanner.relativeAddress(got.message.sender, caller.worktree), text: got.message.text, timestamp: got.message.timestamp }, remaining: got.remaining }
-                    : { message: null, remaining: 0 }));
-            },
-        },
-        {
             name: TOOL_FIND,
             title: 'Find Actors',
-            description: 'jarvis_core: Returns the Actors of this workspace with name and short description. The name is the address to pass as session. With workspace, returns the Actors of that other workspace instead.',
+            description: 'jarvis_core: Returns the Actors of this workspace with name and short description. The name is the address to pass as session. With workspace, returns the Actors of that other workspace instead. includeYaml returns the full actor.yaml of each local Actor; use it only when more than name and summary is needed.',
             inputSchema: {
                 type: 'object',
                 additionalProperties: false,
-                properties: { workspace: { type: 'string', description: 'Optional name or id of another workspace, as listed in the workspaces of a call without it.' } },
+                properties: {
+                    workspace: { type: 'string', description: 'Optional name or id of another workspace, as listed in the workspaces of a call without it.' },
+                    includeYaml: { type: 'boolean', description: 'Optional. true adds the full actor.yaml text of each Actor of this workspace (not combinable with workspace).' },
+                },
             },
             handler: async (ctx, input) => {
-                const unexpected = rejectUnexpectedArguments(TOOL_FIND, input, ['workspace']);
+                const unexpected = rejectUnexpectedArguments(TOOL_FIND, input, ['workspace', 'includeYaml']);
                 if (unexpected) { return unexpected; }
+                const includeYaml = input.includeYaml;
+                if (includeYaml !== undefined && typeof includeYaml !== 'boolean') { return fail('includeYaml must be a boolean (true or false).'); }
                 const workspace = textInput(input, 'workspace');
+                if (workspace && includeYaml === true) { return fail('includeYaml is available for the local workspace only: the content of actor.yaml is not returned for another workspace.'); }
                 if (workspace) {
                     if (!deps.workspaces) { return fail('Other workspaces are not available here.'); }
                     const target = findWorkspace(workspace);
@@ -353,9 +340,15 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
                 }
                 const caller = callerActor(ctx);
                 const from = isResult(caller) ? undefined : caller.worktree;
-                const actors = addressable()
-                    .map(([address, actor]) => ({ name: deps.scanner.relativeAddress(address, from), summary: actor.summary }))
-                    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+                const entries = await Promise.all(addressable().map(async ([address, actor]) => {
+                    const entry: { name: string; summary: string | undefined; yaml?: string; yamlError?: string } = { name: deps.scanner.relativeAddress(address, from), summary: actor.summary };
+                    if (includeYaml === true) {
+                        try { entry.yaml = await fs.promises.readFile(actor.id, 'utf8'); }
+                        catch (error) { entry.yamlError = `actor.yaml could not be read (${(error as NodeJS.ErrnoException).code ?? 'read error'})`; }
+                    }
+                    return entry;
+                }));
+                const actors = entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
                 const selfId = deps.workspaces?.self()?.id;
                 const others = (deps.workspaces?.list() ?? []).filter(e => e.id !== selfId)
                     .map(e => ({ name: e.name, id: e.id, online: isOnline(e) }));

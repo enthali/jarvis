@@ -129,6 +129,14 @@ Kanban User Stories
      a tool, so hand-editing the YAML is never the only route. The one known
      exception is renaming a field or an option, which stays a hand edit
      (``REQ_KAN_FIELDS`` AC-11).
+   * AC-11: When I send a call with a missing, misspelled or wrongly typed
+     parameter, I am told which parameter is wrong and nothing is changed; I do
+     not get a technical error back.
+   * AC-12: A change that would make the board invalid is refused with the
+     reason, and the board stays exactly as it was, so a tool call can never
+     leave a board that no longer opens.
+   * AC-13: Each tool's description shows one short example call, so I can see
+     the expected shape before my first attempt.
 
 
 .. story:: Query a Board Without Reading All of It
@@ -250,3 +258,31 @@ Kanban User Stories
      fields validate or render — existing boards behave exactly as before.
    * AC-5: The built-in ``notes`` property continues to work unchanged, so no
      existing board needs editing.
+
+
+.. story:: Turn Kanban Off for a Workspace
+   :id: US_KAN_ENABLE
+   :status: implemented
+   :tracked_by: MOD_KANBAN
+   :priority: required
+   :links: US_KAN_BOARD; US_KAN_TOOLS
+
+   **As a** Jarvis User,
+   **I want** to turn Kanban off completely for one workspace while Kanban stays
+   installed,
+   **so that** a workspace that tracks its work some other way, for example with
+   Tasks, shows no Kanban and carries nothing of it.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Kanban is on until I turn it off, and turning it off in one workspace
+     leaves every other workspace as it was.
+   * AC-2: While Kanban is off, I see no Kanban command or menu entry in that
+     workspace.
+   * AC-3: While Kanban is off, an Actor in that workspace has no Kanban tool.
+   * AC-4: While Kanban is off, the workspace holds no Kanban instruction or skill
+     that Jarvis put there; a file I wrote myself is never removed.
+   * AC-5: Turning Kanban off or on takes effect at once, without reloading the
+     window.
+   * AC-6: While Kanban is off, a board file opens as plain text.
+   * AC-7: Turning Kanban off never changes or deletes a board file.

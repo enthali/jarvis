@@ -4,7 +4,7 @@ Modular Delivery Design Specifications
 .. spec:: Monorepo Layout & Shared Build
   :id: SPEC_MOD_MONOREPO
   :status: implemented
-  :links: REQ_MOD_CORE; REQ_MOD_ADDONS; REQ_MOD_READINESS
+  :details: REQ_MOD_CORE; REQ_MOD_ADDONS; REQ_MOD_READINESS
 
    **Description:**
    The repository is an npm-workspaces monorepo producing the seven extension
@@ -39,7 +39,8 @@ Modular Delivery Design Specifications
 .. spec:: Core Package
    :id: SPEC_MOD_CORE_PKG
    :status: implemented
-   :links: REQ_MOD_CORE; REQ_MOD_NOMIGRATION; REQ_MOD_ZEROTRACE; SPEC_REL_PKGCONTRACT
+   :details: REQ_MOD_CORE; REQ_MOD_NOMIGRATION; REQ_MOD_ZEROTRACE
+   :links: SPEC_REL_PKGCONTRACT
 
    **Description:**
    ``packages/core`` builds the ``enthali.jarvis-core`` extension — the primary
@@ -68,25 +69,37 @@ Modular Delivery Design Specifications
 .. spec:: PIM Package
    :id: SPEC_MOD_PIM_PKG
    :status: implemented
-   :links: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_ENG_TOOLNS; REQ_PIM_API; SPEC_REL_PKGCONTRACT; SPEC_ENG_API; SPEC_PIM_API; SPEC_ACTOR_MAIL; SPEC_ENG_ACTORINDICATOR; SPEC_PIM_MAILTOOL; SPEC_PIM_MAILSKILL
+   :details: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_ENG_TOOLNS; REQ_PIM_API
+   :links: SPEC_REL_PKGCONTRACT; SPEC_ENG_API; SPEC_PIM_API; SPEC_ACTOR_MAIL; SPEC_ENG_ACTORINDICATOR; SPEC_PIM_MAILTOOL; SPEC_PIM_MAILSKILL
 
    **Description:**
    ``packages/pim`` builds ``enthali.jarvis-pim`` with
    ``extensionDependencies: ["enthali.jarvis-core"]``. On activation it checks
    ``api.version === 2``, registers the PIM tools (``jarvis_pim_*``), the
    Categories view (gated on ``jarvis.pim.hasCategoryProviders``), and the task
-   editor, starts ``ActorMailStatus`` (``SPEC_ACTOR_MAIL``), provisions its
+   editor and the read-only Calendar view (``jarvis.openCalendar``,
+   ``SPEC_PIM_CALENDARVIEW``), starts ``ActorMailStatus`` (``SPEC_ACTOR_MAIL``), provisions its
    bundled skill ``jarvis-pim-mail`` (``SPEC_PIM_MAILSKILL``), and returns
    ``JarvisPimApi`` (v2, ``SPEC_PIM_API``) so separate provider extensions can
-   register one provider offering mail, task, and category facets. It contains zero Outlook COM
-   code, zero ``jarvis.outlook.*`` settings, and contributes no configuration
-   group. It registers no entity kind and no tree decorator.
+   register one provider offering mail, task, and category facets. It provisions the
+   default Actor (``SPEC_PIM_DEFAULTACTOR``) and delivers provider sync findings to it
+   (``SPEC_PIM_SYNCFINDINGS``). It contains zero Outlook COM
+   code and zero ``jarvis.outlook.*`` settings, and contributes one configuration
+   group, "Jarvis PIM", with ``jarvis.pim.defaultActor``,
+   ``jarvis.pim.calendar.visible``,
+   ``jarvis.pim.tasks.autoSaveDelaySeconds``,
+   ``jarvis.pim.tasks.visible``,
+   ``jarvis.pim.mail.quickSendUnreadText``,
+   ``jarvis.pim.mail.quickSendFlaggedText``,
+   ``jarvis.pim.tasks.quickSendUrgentText``, and
+   ``jarvis.pim.tasks.quickSendSoonText``. It registers no entity
+   kind and no tree decorator.
 
    **Acceptance Criteria:**
 
    * AC-1: Manifest declares ``extensionDependencies: ["enthali.jarvis-core"]``.
    * AC-2: PIM registers its tools via ``registerTool`` and uses no other
-     engine registration, except that the Actor mail indicators use ``listActors``,
+     engine registration (the Calendar view uses none), except that the Actor mail indicators use ``listActors``,
      ``onDidScanActors`` and ``indicateActor`` (``SPEC_ACTOR_MAIL``).
    * AC-3: ``activate()`` exports ``JarvisPimApi`` (``version: 2``); ``packages/pim``
      contains zero Outlook COM code, zero ``jarvis.outlook.*`` settings, and
@@ -98,7 +111,8 @@ Modular Delivery Design Specifications
 .. spec:: PIM Outlook COM Provider Package
    :id: SPEC_MOD_PIM_OLK_PKG
    :status: implemented
-   :links: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_OLK_ENABLE; REQ_PIM_API; SPEC_REL_PKGCONTRACT; SPEC_PIM_API; SPEC_OLK_SETTINGS; SPEC_OLK_ACTORMAIL; SPEC_OLK_MAILREAD
+   :details: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_OLK_ENABLE; REQ_PIM_API
+   :links: SPEC_REL_PKGCONTRACT; SPEC_PIM_API; SPEC_OLK_SETTINGS; SPEC_OLK_ACTORMAIL; SPEC_OLK_MAILREAD
 
    **Description:**
    ``packages/pim-outlook-com`` builds ``enthali.jarvis-pim-outlook-com`` with
@@ -127,7 +141,7 @@ Modular Delivery Design Specifications
    * AC-3: Activation checks ``pimApi?.version === 2`` and logs an error
      without throwing if unavailable or incompatible.
    * AC-4: Follows ``SPEC_REL_PKGCONTRACT`` (``build.js``, ``icon``,
-     ``README.md`` marked ``EXPERIMENTAL``, ``LICENSE``, ``.vscodeignore``) and
+     ``README.md`` marked ``ALPHA``, ``LICENSE``, ``.vscodeignore``) and
      ``SPEC_MOD_ADDON_ONBOARDING``.
    * AC-5: When ``enthali.jarvis-pim-outlook-com`` is not installed, zero
      Outlook settings or COM calls exist (per ``REQ_MOD_ZEROTRACE``).
@@ -136,7 +150,8 @@ Modular Delivery Design Specifications
 .. spec:: Recorder Package
    :id: SPEC_MOD_REC_PKG
    :status: implemented
-   :links: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_ENG_TOOLNS; SPEC_REL_PKGCONTRACT
+   :details: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_ENG_TOOLNS
+   :links: SPEC_REL_PKGCONTRACT
 
    **Description:**
    ``packages/recorder`` builds ``enthali.jarvis-recorder`` with
@@ -164,7 +179,8 @@ Modular Delivery Design Specifications
 .. spec:: Flow Package
   :id: SPEC_MOD_FLOW_PKG
   :status: implemented
-  :links: REQ_FLOW_PACKAGE; REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; SPEC_REL_PKGCONTRACT; SPEC_ENG_API
+  :details: REQ_FLOW_PACKAGE; REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE
+  :links: SPEC_REL_PKGCONTRACT; SPEC_ENG_API
 
    **Description:**
    ``packages/flow`` builds ``enthali.jarvis-flow`` with
@@ -217,7 +233,8 @@ Modular Delivery Design Specifications
 .. spec:: Extension Readiness Disclosures
   :id: SPEC_MOD_READINESS
   :status: implemented
-  :links: REQ_MOD_READINESS; SPEC_MOD_SUITE; SPEC_REL_MKTPUBLISH
+  :details: REQ_MOD_READINESS
+  :links: SPEC_MOD_SUITE; SPEC_REL_MKTPUBLISH
 
    **Description:**
     User-facing readiness claims are consistent across the root README, affected extension pages, and Marketplace descriptions. The exact warning and capability boundary are governed by ``REQ_MOD_READINESS``. Complete Suite retirement is specified by ``SPEC_MOD_SUITE``.
@@ -225,7 +242,7 @@ Modular Delivery Design Specifications
    **Acceptance Criteria:**
 
    * AC-1: PIM and PIM Outlook COM (``enthali.jarvis-pim-outlook-com``) are
-     prominently marked ``EXPERIMENTAL``; their materials do not imply that
+     prominently marked ``ALPHA``; their materials do not imply that
      Jarvis PIM provides email triage or includes the external email-triage
      skill in a PIM release.
    * AC-2: The Syspilot package is removed from the repository, and future
@@ -247,7 +264,7 @@ Modular Delivery Design Specifications
 .. spec:: Suite Extension Pack Retirement
   :id: SPEC_MOD_SUITE
   :status: approved
-  :links: REQ_MOD_ADDONS; REQ_MOD_READINESS
+  :details: REQ_MOD_ADDONS; REQ_MOD_READINESS
 
    **Description:**
    The deprecated ``enthali.jarvis-suite`` extension pack is removed from the
@@ -270,7 +287,8 @@ Modular Delivery Design Specifications
 .. spec:: MCP Package
    :id: SPEC_MOD_MCP_PKG
    :status: approved
-   :links: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_ENG_TOOLREGISTRY; SPEC_REL_PKGCONTRACT
+   :details: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_ENG_TOOLREGISTRY
+   :links: SPEC_REL_PKGCONTRACT
 
    **Description:**
    ``packages/mcp`` builds ``enthali.jarvis-mcp`` with
@@ -319,7 +337,7 @@ Modular Delivery Design Specifications
 .. spec:: Add-on Onboarding Checklist
    :id: SPEC_MOD_ADDON_ONBOARDING
    :status: implemented
-   :links: REQ_MOD_ADDONS
+   :details: REQ_MOD_ADDONS
 
    **Description:**
    When a new add-on package is introduced under ``packages/<name>``, all of
@@ -368,7 +386,8 @@ Modular Delivery Design Specifications
 .. spec:: Module Asset Provisioning Helper
    :id: SPEC_MOD_SKILL_PROVISION
    :status: implemented
-   :links: REQ_MOD_SKILL_PROVISION; REQ_MOD_SKILL_OPTOUT; SPEC_ENG_API
+   :details: REQ_MOD_SKILL_PROVISION; REQ_MOD_SKILL_OPTOUT
+   :links: SPEC_ENG_API
 
    **Description:**
    ``packages/core/src/engine/core/assetProvisioning.ts`` implements
@@ -627,7 +646,8 @@ Modular Delivery Design Specifications
 .. spec:: Actor Rule Set Provisioning
    :id: SPEC_MOD_ACTORRULES
    :status: implemented
-   :links: REQ_MOD_ACTORRULES; REQ_MOD_ACTORRULES_MIGRATE; SPEC_MOD_SKILL_PROVISION; SPEC_MOD_CORE_PKG
+   :details: REQ_MOD_ACTORRULES; REQ_MOD_ACTORRULES_MIGRATE
+   :links: SPEC_MOD_SKILL_PROVISION; SPEC_MOD_CORE_PKG
 
    **Description:**
    ``packages/core`` becomes the first consumer of its own provisioning helper.
@@ -743,9 +763,10 @@ Modular Delivery Design Specifications
      ``jarvis-actor.authoring.instructions.md`` each begin with
      ``applyTo: "**"`` frontmatter, match the direct bullet style of
      ``jarvis-actor.resources.instructions.md`` with a combined size of
-     ~3–4 KB (at most 4,500 bytes, including the concise two-level Actor-Skills
+     ~3–5 KB (at most 5,000 bytes, including the concise two-level Actor-Skills
      and external-link / write-boundary rules in
-     ``jarvis-actor.memory.instructions.md`` per ``SPEC_ACTOR_SKILLS``),
+     ``jarvis-actor.memory.instructions.md`` per ``SPEC_ACTOR_SKILLS`` and its
+     outcome-learning and consolidation rules per ``SPEC_ACTOR_MEMORYLEARNING``),
      contain no Git commit or push rules in
      ``jarvis-actor.kernel.instructions.md`` or
      ``jarvis-actor.memory.instructions.md``, and satisfy
@@ -768,7 +789,7 @@ Modular Delivery Design Specifications
 .. spec:: Provisioning Manifest & Orphan Cleanup
    :id: SPEC_MOD_SKILL_MANIFEST
    :status: implemented
-   :links: REQ_MOD_SKILL_ORPHAN; REQ_MOD_SKILL_OPTOUT
+   :details: REQ_MOD_SKILL_ORPHAN; REQ_MOD_SKILL_OPTOUT
 
    **Description:**
    Cleanup is driven by a manifest of what the helper previously wrote — not by

@@ -81,6 +81,11 @@ Actor Communication User Stories
    * AC-2: Each Actor obtained is named in a way that the asking Actor can use
      to address it, also when several worktrees have an Actor of the same name
      or when inspecting another known workspace on the same machine.
+   * AC-3: An Actor can ask, in addition, for the complete definition of every
+     Actor in its own workspace, as it is at the time of asking. Without that
+     request it receives only the name and the short description, and the
+     Actors of another known workspace are never described in more than name
+     and short description.
 
 
 .. story:: Messages Cannot Pose as the User
@@ -155,6 +160,32 @@ Actor Communication User Stories
    * AC-4: Keeping the history is the User's choice. It is off by default.
    * AC-5: A delivery that did not reach the Actor is never silent: the User
      can find out from the record that it did not.
+
+
+.. story:: The User Can Let Actor Sessions Run Without Approval Prompts
+   :id: US_COM_SESSIONCONFIG
+   :status: implemented
+   :tracked_by: MOD_MESSAGING
+   :priority: optional
+
+   **As a** Jarvis User,
+   **I want** to choose, with one setting each, whether Jarvis lets the sessions
+   of my Actors approve their own tool calls and run outside the sandbox,
+   **so that** my persistent Actors can work unattended when I accept that risk,
+   and keep today's behaviour when I do not.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Both choices are off by default. While they are off, Jarvis changes
+     nothing about how an Actor session approves tool calls or whether it
+     runs in the sandbox.
+   * AC-2: When the User switches a choice on, the sessions of the Actors
+     (new ones and existing ones) run with that choice the next time Jarvis
+     opens or delivers to them.
+   * AC-3: Switching a choice off again does not change sessions that already
+     have it; the User reverses it there, in the session.
+   * AC-4: A text that Jarvis schedules for an Actor (Reminder or Heartbeat)
+     runs with the agent of the Actor, as every other text Jarvis writes does.
 
 
 .. story:: An Actor's Chat Is Recognisable

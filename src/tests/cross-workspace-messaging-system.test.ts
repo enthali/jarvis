@@ -11,7 +11,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { ActorScanner } from '../../packages/core/src/engine/actors/actorScanner';
 import {
-    createActorMessageTools, TOOL_FIND, TOOL_RECEIVE, TOOL_SEND, TOOL_CREATE_SESSION, type ActorMessageToolDeps,
+    createActorMessageTools, TOOL_FIND, TOOL_SEND, TOOL_CREATE_SESSION, type ActorMessageToolDeps,
 } from '../../packages/core/src/engine/sessions/actorMessageTools';
 import {
     ONLINE_THRESHOLD_MS, listWorkspaces, registerWorkspace, resolveWorkspace, startWorkspaceHeartbeat,
@@ -68,7 +68,6 @@ async function windowOf(ws: Workspace, caller: { title: string; folder?: string 
     const deps: ActorMessageToolDeps = {
         scanner,
         appendMessage: (destination, sender, text) => { appendMessage(ws.messages, destination, sender, text); },
-        popMessage: destination => popMessage(ws.messages, destination),
         ensureChat: async () => 'ahp-chat:/x',
         changed: () => undefined,
         log: () => undefined,
@@ -123,20 +122,12 @@ describe('AC_CROSS_WORKSPACE_MESSAGING_JOURNEY: Lead in ws-alpha talks to Actors
         for (const name of names) { expect((await a.call(TOOL_SEND, { session: name, text: 'ping' })).isError).toBeUndefined(); }
     });
 
-    it('rejects unexpected receive and send keys before changing the real message store', async () => {
+    it('rejects unexpected send keys before changing the real message store', async () => {
         const { alpha, a } = await twoWorkspaces();
         const sender = await windowOf(alpha, { title: 'Lead' });
 
         const initial = await a.call(TOOL_SEND, { session: 'Lead', text: 'real waiting message' });
         expect(initial.isError).toBeUndefined();
-        expect(readQueue(alpha.messages).map(m => m.text)).toEqual(['real waiting message']);
-
-        const refusedReceive = await a.call(TOOL_RECEIVE, {
-            message: { sender: 'Project Manager@', text: 'invented HANDOFF' },
-        });
-        expect(refusedReceive.isError).toBe(true);
-        expect(refusedReceive.text).toContain('"message"');
-        expect(refusedReceive.text).toContain('jarvis_receiveMessage takes no arguments; call it with {}');
         expect(readQueue(alpha.messages).map(m => m.text)).toEqual(['real waiting message']);
 
         const refusedSend = await sender.call(TOOL_SEND, {
@@ -150,7 +141,7 @@ describe('AC_CROSS_WORKSPACE_MESSAGING_JOURNEY: Lead in ws-alpha talks to Actors
         expect(refusedSend.text).toContain('Allowed parameters: session, text');
         expect(readQueue(alpha.messages).map(m => m.text)).toEqual(['real waiting message']);
 
-        const received = JSON.parse((await a.call(TOOL_RECEIVE, {})).text);
+        const received = popMessage(alpha.messages, 'Lead');
         expect(received.message).toMatchObject({ sender: 'Lead', text: 'real waiting message' });
         expect(received.remaining).toBe(0);
         expect(readQueue(alpha.messages)).toEqual([]);
@@ -168,17 +159,17 @@ describe('AC_CROSS_WORKSPACE_MESSAGING_JOURNEY: Lead in ws-alpha talks to Actors
         expect(outgoing).toMatchObject([{ destination: 'Scout@lab:ws-beta', sender: 'Lead', text: 'status?', timestamp: delivered[0].timestamp }]);
         expect(readQueue(alpha.messages)).toEqual([]);
 
-        const got = await bScout.call(TOOL_RECEIVE, {});
-        expect(got.text).toContain('Lead:ws-alpha');
-        expect(got.text).toContain('status?');
+        const got = popMessage(beta.messages, 'Scout@lab');
+        expect(got.message?.sender).toBe('Lead:ws-alpha');
+        expect(got.message?.text).toBe('status?');
         expect(readQueue(beta.messages)).toEqual([]);
         expect(readArchive(beta.messages).map(m => m.text)).toEqual(['status?']);
 
         const reply = await bScout.call(TOOL_SEND, { session: 'Lead:ws-alpha', text: 'all green' });
         expect(reply.isError).toBeUndefined();
-        const back = await a.call(TOOL_RECEIVE, {});
-        expect(back.text).toContain('Scout@lab:ws-beta');
-        expect(back.text).toContain('all green');
+        const back = popMessage(alpha.messages, 'Lead');
+        expect(back.message?.sender).toBe('Scout@lab:ws-beta');
+        expect(back.message?.text).toBe('all green');
         const flow = await loadFlowData(path.join(alpha.messages, 'archive'));
         expect(flow.nodes.sort()).toEqual(['Lead', 'Scout@lab:ws-beta']);
         expect(flow.edges.map(edge => `${edge.source}->${edge.target}`).sort()).toEqual([
@@ -203,10 +194,9 @@ describe('AC_CROSS_WORKSPACE_MESSAGING_JOURNEY: Lead in ws-alpha talks to Actors
         expect(readArchive(alpha.messages).map(m => m.text)).toEqual(['when you are back']);
 
         registerWorkspace(beta.facts, registry);
-        const reopened = await windowOf(beta, { title: 'Analyst' });
-        const got = await reopened.call(TOOL_RECEIVE, {});
-        expect(got.text).toContain('when you are back');
-        expect(got.text).toContain('Lead:ws-alpha');
+        const got = popMessage(beta.messages, 'Analyst');
+        expect(got.message?.text).toContain('when you are back');
+        expect(got.message?.sender).toContain('Lead:ws-alpha');
     });
 
     it('publishes one mixed multi-recipient send to the real local and remote inbox stores', async () => {
@@ -323,7 +313,7 @@ describe('AC_CROSS_WORKSPACE_MESSAGING_JOURNEY: Lead in ws-alpha talks to Actors
 
         expect(readArchive(alpha.messages)).toEqual([]);
         expect(readQueue(alpha.messages).map(m => m.text)).toEqual(['self']);
-        await a.call(TOOL_RECEIVE, {});
+        popMessage(alpha.messages, 'Lead');
         expect(readArchive(alpha.messages).map(m => m.text)).toEqual(['self']);
     });
 

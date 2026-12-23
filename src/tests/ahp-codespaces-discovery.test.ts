@@ -67,6 +67,7 @@ function client(own: string, fallback: string[]) {
         userDataDir: own, fallbackUserDataDirs: fallback,
         log: (sev, text) => lines.push(`${sev} ${text}`),
         isPidAlive: () => true,
+        workerMode: 'inline',
         retryBaseDelayMs: 20, retryMaxDelayMs: 60, connectTimeoutMs: 1500, requestTimeoutMs: 1500,
     });
     cleanups.push(() => c.dispose());

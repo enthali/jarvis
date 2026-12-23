@@ -79,9 +79,9 @@ Release User Stories
    * AC-5: The Release Agent documents and follows the merge strategy
    * AC-6: Before a feature branch is integrated, the Change Contract is checked against the
      specification: every Need the branch changed has reached the status its type requires,
-     every changed story is named in the Contract's User validation, and every changed
-     acceptance criterion the Contract executed is verified and named there or in Quality's
-     Test Execution.
+     every changed story has been validated by the User, and every changed acceptance
+     criterion the Contract executed is verified, so that the recorded evidence matches the
+     specification.
 
 
 .. story:: Self-Update Check

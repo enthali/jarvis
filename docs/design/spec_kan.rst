@@ -4,7 +4,7 @@ Kanban Design Specifications
 .. spec:: Kanban Board YAML Schema
    :id: SPEC_KAN_SCHEMA
    :status: implemented
-   :links: REQ_KAN_SCHEMA; REQ_KAN_TEXTFIELD
+   :details: REQ_KAN_SCHEMA; REQ_KAN_TEXTFIELD
 
    **Description:**
    JSON Schema ``schemas/kanban.schema.json`` defining the structure of a
@@ -195,7 +195,8 @@ Kanban Design Specifications
 .. spec:: Kanban Board Renderer
    :id: SPEC_KAN_RENDERER
    :status: implemented
-   :links: REQ_KAN_RENDERER; REQ_KAN_TEXTFIELD; SPEC_KAN_SCHEMA
+   :details: REQ_KAN_RENDERER; REQ_KAN_TEXTFIELD
+   :links: SPEC_KAN_SCHEMA
 
    **Description:**
    A VS Code Webview Panel that renders a kanban board from a parsed YAML
@@ -241,6 +242,23 @@ Kanban Design Specifications
    * Grouping the filtered cards into lanes is specified by ``SPEC_KAN_LANES``; the
      text filter is applied first.
 
+   **Layout** (``kanban-pinned-horizontal-scrollbar`` CR): the page is a column
+   of fixed height, so the view never scrolls as a whole and the scrollbars belong
+   to the board areas:
+
+   * ``html`` and ``body`` fill the view; ``#kanban-root`` (``src/kanbanPanel.ts``)
+     is a flex column with ``height: 100%`` and ``overflow: hidden``.
+   * The header (title, filter, selector) keeps its natural height. The area below
+     it (the columns container, or the lanes container with lanes) takes the rest
+     with ``flex: 1``, ``min-height: 0`` and ``box-sizing: border-box``; it has no
+     height computed from a fixed header height (the former
+     ``calc(100% - 50px)``).
+   * Columns container: ``overflow-x: auto`` and ``overflow-y: hidden``; each
+     column scrolls vertically on its own, so the horizontal scrollbar lies at the
+     bottom edge of the area.
+   * Lanes container: ``overflow: auto``; the lanes scroll vertically and horizontally
+     as one grid, with the status header row.
+
    **File watching:**
 
    * The extension registers a ``vscode.workspace.onDidSaveTextDocument``
@@ -267,12 +285,18 @@ Kanban Design Specifications
    * AC-7: Notes field is truncated to max 30 characters in card display,
      with "…" appended if longer. Full text shown as native browser tooltip
      (HTML ``title`` attribute). Underlying data is not modified.
+   * AC-8: (``kanban-pinned-horizontal-scrollbar`` CR) The page has no vertical
+     scrollbar of its own, in the standard and the lanes layout. With columns wider
+     than the view, the horizontal scrollbar is at the bottom edge of the view and
+     a column taller than the view scrolls inside itself; in the lanes layout the
+     lanes area scrolls and the page does not.
 
 
 .. spec:: Convention-Based Board Discovery
    :id: SPEC_KAN_DISCOVER
    :status: implemented
-   :links: REQ_KAN_DISCOVER; REQ_KAN_UX; SPEC_ENG_ACTORLIST
+   :details: REQ_KAN_DISCOVER; REQ_KAN_UX
+   :links: SPEC_ENG_ACTORLIST
 
    **Description:**
    Board discovery scans the folders of all Actors for ``kanban.yaml`` and
@@ -311,7 +335,8 @@ Kanban Design Specifications
 .. spec:: Kanban Board UX Entry Points
    :id: SPEC_KAN_UX
    :status: implemented
-   :links: REQ_KAN_UX; SPEC_KAN_DISCOVER; SPEC_KAN_RENDERER
+   :details: REQ_KAN_UX
+   :links: SPEC_KAN_DISCOVER; SPEC_KAN_RENDERER
 
    **Description:**
    Boards are opened from the Actor's "Files" category (``SPEC_KAN_FILEOPEN``)
@@ -366,7 +391,8 @@ Kanban Design Specifications
 .. spec:: jarvis_createKanbanBoard Tool
    :id: SPEC_KAN_CREATE
    :status: implemented
-   :links: REQ_KAN_CREATE; SPEC_ACTOR_WHOAMI; SPEC_KAN_SCHEMA; SPEC_ENG_ACTORLIST; SPEC_ACTOR_SCANNER; REQ_ENG_TOOLREF
+   :details: REQ_KAN_CREATE; REQ_ENG_TOOLREF
+   :links: SPEC_ACTOR_WHOAMI; SPEC_KAN_SCHEMA; SPEC_ENG_ACTORLIST; SPEC_ACTOR_SCANNER
 
    **Description:**
    Register ``jarvis_createKanbanBoard`` via ``api.registerTool()`` in the
@@ -446,7 +472,8 @@ Kanban Design Specifications
 .. spec:: jarvis_verifyKanbanSchema Tool
    :id: SPEC_KAN_VERIFY
    :status: implemented
-   :links: REQ_KAN_VERIFY; REQ_KAN_TEXTFIELD; SPEC_ACTOR_WHOAMI; SPEC_KAN_SCHEMA; REQ_ENG_TOOLREF
+   :details: REQ_KAN_VERIFY; REQ_KAN_TEXTFIELD; REQ_ENG_TOOLREF
+   :links: SPEC_ACTOR_WHOAMI; SPEC_KAN_SCHEMA
 
    **Description:**
    Register ``jarvis_verifyKanbanSchema`` via ``api.registerTool()`` in the
@@ -516,7 +543,8 @@ Kanban Design Specifications
 .. spec:: jarvis_openKanbanBoard Tool
    :id: SPEC_KAN_OPEN
    :status: implemented
-   :links: REQ_KAN_OPEN; SPEC_ACTOR_WHOAMI; SPEC_KAN_RENDERER; REQ_ENG_TOOLREF
+   :details: REQ_KAN_OPEN; REQ_ENG_TOOLREF
+   :links: SPEC_ACTOR_WHOAMI; SPEC_KAN_RENDERER
 
    **Description:**
    Register ``jarvis_openKanbanBoard`` via ``api.registerTool()`` in the
@@ -551,7 +579,8 @@ Kanban Design Specifications
 .. spec:: jarvis_updateKanbanItem Tool
    :id: SPEC_KAN_UPDATE
    :status: implemented
-   :links: REQ_KAN_UPDATE; REQ_KAN_WRITEVALID; SPEC_KAN_WRITEVALID; SPEC_ACTOR_WHOAMI; SPEC_KAN_SCHEMA; REQ_ENG_TOOLREF
+   :details: REQ_KAN_UPDATE; REQ_KAN_WRITEVALID; REQ_ENG_TOOLREF
+   :links: SPEC_KAN_WRITEVALID; SPEC_ACTOR_WHOAMI; SPEC_KAN_SCHEMA
 
    **Description:**
    Register ``jarvis_updateKanbanItem`` via ``api.registerTool()`` in the
@@ -720,7 +749,8 @@ Kanban Design Specifications
 .. spec:: Kanban File Open via Custom Editor
    :id: SPEC_KAN_FILEOPEN
    :status: implemented
-   :links: REQ_KAN_FILEOPEN; SPEC_KAN_RENDERER; SPEC_KAN_UX
+   :details: REQ_KAN_FILEOPEN
+   :links: SPEC_KAN_RENDERER; SPEC_KAN_UX
 
    **Description:**
    Register a VS Code ``CustomReadonlyEditorProvider`` for globs
@@ -771,7 +801,8 @@ Kanban Design Specifications
 .. spec:: Kanban Board Refresh Action
    :id: SPEC_KAN_REFRESH
    :status: implemented
-   :links: REQ_KAN_REFRESH; SPEC_KAN_FILEOPEN; SPEC_KAN_RENDERER
+   :details: REQ_KAN_REFRESH
+   :links: SPEC_KAN_FILEOPEN; SPEC_KAN_RENDERER
 
    **Description:**
    A command ``jarvis.refreshKanbanBoard`` re-reads the board file of a kanban custom
@@ -827,7 +858,8 @@ Kanban Design Specifications
 .. spec:: Kanban Swimlanes
    :id: SPEC_KAN_LANES
    :status: implemented
-   :links: REQ_KAN_LANES; SPEC_KAN_RENDERER
+   :details: REQ_KAN_LANES
+   :links: SPEC_KAN_RENDERER
 
    **Description:**
    The webview script ``webview/kanban.ts`` groups the cards it already renders into
@@ -920,7 +952,8 @@ Kanban Design Specifications
 .. spec:: Kanban Module Integration
    :id: SPEC_KAN_MODULE
    :status: implemented
-   :links: REQ_KAN_MODULE; SPEC_MOD_FLOW_PKG; SPEC_REL_PKGCONTRACT
+   :details: REQ_KAN_MODULE
+   :links: SPEC_MOD_FLOW_PKG; SPEC_REL_PKGCONTRACT
 
    **Description:**
    ``packages/kanban/`` builds ``enthali.jarvis-kanban`` following the exact
@@ -970,10 +1003,9 @@ Kanban Design Specifications
       ``jarvis.kanban.provision.board`` for ``jarvis-kanban.board`` — both
       boolean, default ``true``, wired via ``onDidChangeConfiguration`` to
       live-reprovision through ``api.provisionModuleAssets`` per
-      ``REQ_MOD_SKILL_OPTOUT`` AC-9; ``jarvis.kanban.autoProvision`` is omitted
-      from ``contributes.configuration`` so it does not compete in Settings UI
-      while still read at runtime with fallback ``true`` to preserve existing
-      explicit ``false`` opt-outs), ``commands``
+      ``REQ_MOD_SKILL_OPTOUT`` AC-9; the master toggle ``jarvis.kanban.enabled``
+      of ``SPEC_KAN_ENABLE`` replaces the former ``jarvis.kanban.autoProvision``
+      read), ``commands``
       (``jarvis.openKanbanBoard``, ``jarvis.createKanbanBoard``,
       ``jarvis.openKanbanAsText``, ``jarvis.refreshKanbanBoard``),
       ``menus`` (``commandPalette``; "Add Kanban Board" in
@@ -1039,7 +1071,8 @@ Kanban Design Specifications
 .. spec:: Board Write Validation Helper
    :id: SPEC_KAN_WRITEVALID
    :status: approved
-   :links: REQ_KAN_WRITEVALID; SPEC_KAN_UPDATE; SPEC_KAN_VERIFY; SPEC_KAN_SCHEMA
+   :details: REQ_KAN_WRITEVALID
+   :links: SPEC_KAN_UPDATE; SPEC_KAN_VERIFY; SPEC_KAN_SCHEMA
 
    **Description:**
    A shared private helper in ``packages/kanban/src/extension.ts`` that every
@@ -1131,7 +1164,8 @@ Kanban Design Specifications
 .. spec:: jarvis_addKanbanItem Tool
    :id: SPEC_KAN_ADD
    :status: approved
-   :links: REQ_KAN_ADD; SPEC_KAN_WRITEVALID; SPEC_KAN_UPDATE; SPEC_ACTOR_WHOAMI; REQ_ENG_TOOLREF
+   :details: REQ_KAN_ADD; REQ_ENG_TOOLREF
+   :links: SPEC_KAN_WRITEVALID; SPEC_KAN_UPDATE; SPEC_ACTOR_WHOAMI
 
    **Description:**
    Register ``jarvis_addKanbanItem`` via ``api.registerTool()`` in the kanban
@@ -1195,7 +1229,8 @@ Kanban Design Specifications
 .. spec:: jarvis_deleteKanbanItem Tool
    :id: SPEC_KAN_DELETE
    :status: approved
-   :links: REQ_KAN_DELETE; SPEC_KAN_UPDATE; SPEC_ACTOR_WHOAMI; REQ_ENG_TOOLREF
+   :details: REQ_KAN_DELETE; REQ_ENG_TOOLREF
+   :links: SPEC_KAN_UPDATE; SPEC_ACTOR_WHOAMI
 
    **Description:**
    Register ``jarvis_deleteKanbanItem`` via ``api.registerTool()``, using the
@@ -1243,7 +1278,8 @@ Kanban Design Specifications
 .. spec:: jarvis_listKanbanItems Tool
    :id: SPEC_KAN_LIST
    :status: implemented
-   :links: REQ_KAN_LIST; REQ_KAN_FILTERVALUES; SPEC_ACTOR_WHOAMI; REQ_ENG_TOOLREF
+   :details: REQ_KAN_LIST; REQ_KAN_FILTERVALUES; REQ_ENG_TOOLREF
+   :links: SPEC_ACTOR_WHOAMI
 
    **Description:**
    Register ``jarvis_listKanbanItems`` via ``api.registerTool()``. Read-only:
@@ -1417,7 +1453,8 @@ Kanban Design Specifications
 .. spec:: jarvis_listKanbanFilterValues Tool
    :id: SPEC_KAN_FILTERVALUES
    :status: implemented
-   :links: REQ_KAN_FILTERVALUES; SPEC_KAN_LIST; REQ_ENG_TOOLREF
+   :details: REQ_KAN_FILTERVALUES; REQ_ENG_TOOLREF
+   :links: SPEC_KAN_LIST
 
    **Description:**
    Register ``jarvis_listKanbanFilterValues`` via ``api.registerTool()``. Read-only:
@@ -1523,7 +1560,8 @@ Kanban Design Specifications
 .. spec:: jarvis_updateKanbanFields Tool
    :id: SPEC_KAN_FIELDS
    :status: approved
-   :links: REQ_KAN_FIELDS; SPEC_KAN_SCHEMA; SPEC_KAN_UPDATE; SPEC_ACTOR_WHOAMI; REQ_ENG_TOOLREF
+   :details: REQ_KAN_FIELDS; REQ_ENG_TOOLREF
+   :links: SPEC_KAN_SCHEMA; SPEC_KAN_UPDATE; SPEC_ACTOR_WHOAMI
 
    **Description:**
    Register ``jarvis_updateKanbanFields`` via ``api.registerTool()``, using the
@@ -1602,10 +1640,172 @@ Kanban Design Specifications
    * AC-11: Registers with ``toolReferenceName: "jarvis_kanban_updateKanbanFields"``.
 
 
+.. spec:: Kanban Tool Input Validation
+   :id: SPEC_KAN_INPUTVALID
+   :status: implemented
+   :details: REQ_KAN_INPUTVALID
+   :links: SPEC_KAN_UPDATE; SPEC_KAN_ADD; SPEC_KAN_FIELDS; SPEC_KAN_WRITEVALID; SPEC_KAN_MODULE
+
+   **Description:**
+   A pure helper module ``packages/kanban/src/toolInput.ts`` (no I/O, no
+   ``vscode`` import) exports
+   ``validateToolInput(tool: string, input: unknown): string | undefined``. It
+   returns the first problem as a message, or ``undefined`` when the input is
+   well-formed. Each mutating handler in ``extension.ts`` calls it as its first
+   statement, before ``resolveOwner`` and before any file access, and returns
+   ``{ error: <message> }`` when it yields a message.
+
+   **Parameter tables:**
+
+   The helper holds one table per tool, mirroring its ``inputSchema`` in
+   ``packages/kanban/package.json``: each parameter has a type
+   (``string``, ``integer``, ``array``, ``object``) and a required flag.
+
+   .. list-table::
+      :header-rows: 1
+
+      * - Tool
+        - Required
+        - Optional
+      * - ``jarvis_createKanbanBoard``
+        - ``ownerName`` (string)
+        - ``boardName`` (string)
+      * - ``jarvis_updateKanbanItem``
+        - ``itemId`` (integer), ``changes`` (object), ``ownerName`` (string)
+        - ``boardName`` (string)
+      * - ``jarvis_addKanbanItem``
+        - ``name`` (string), ``ownerName`` (string)
+        - ``status`` (string), ``labels`` (array), ``notes`` (string), ``fields`` (object), ``boardName`` (string)
+      * - ``jarvis_deleteKanbanItem``
+        - ``itemId`` (integer), ``ownerName`` (string)
+        - ``boardName`` (string)
+      * - ``jarvis_updateKanbanFields``
+        - ``operation`` (string), ``fieldName`` (string), ``ownerName`` (string)
+        - ``fieldType`` (string), ``options`` (array), ``optionName`` (string), ``optionColor`` (string), ``boardName`` (string)
+
+   **Check order** (the first hit is returned, so the message is stable):
+
+   1. ``input`` is not a plain object → ``Tool input must be an object.``
+   2. A required key is absent or ``null`` → ``Missing required parameter "<key>".``
+   3. A key is not in the table → ``Unknown parameter "<key>". Valid parameters: <list>.``
+   4. A value has the wrong type → ``Invalid parameter "<key>": expected <type>, got <type>.``
+      An ``integer`` must satisfy ``Number.isInteger``; ``array`` excludes
+      objects; ``object`` excludes arrays and ``null``.
+   5. Nested shape: every ``changes`` value is a string or an array of strings;
+      every ``fields`` value is a string; every ``options`` entry is an object
+      with a string ``name`` (and an optional string ``color``); ``labels`` is an
+      array of strings. A violation names the path, for example
+      ``Invalid parameter "changes.priority": expected string or array of strings, got number.``
+   6. ``jarvis_updateKanbanFields`` only: ``operation`` is one of the four values,
+      else ``Invalid parameter "operation": expected one of addField, removeField, addOption, removeOption.``;
+      ``addField`` needs ``fieldType``, ``addOption`` and ``removeOption`` need
+      ``optionName``, else ``Missing required parameter "<key>" for operation "<op>".``
+
+   Operands that the chosen ``operation`` does not use are not rejected here;
+   the per-operation rules of ``SPEC_KAN_FIELDS`` keep deciding those cases.
+
+   **Relation to the board rules:** this check sees only the call, never the
+   board. ``validateItemValues`` of ``SPEC_KAN_WRITEVALID`` still validates
+   values against the board's declared fields afterwards; the top-level unknown-key
+   rule of ``SPEC_KAN_ADD`` is now answered by step 3 with the same wording
+   family and no longer needs its own copy.
+
+   **Tool descriptions with examples** (``REQ_KAN_INPUTVALID`` AC-7): the
+   ``modelDescription`` of each mutating tool in ``packages/kanban/package.json``
+   keeps its present text and appends ``Example: <tool-reference> {<json>}`` with
+   a minimal valid input, for example for ``jarvis_updateKanbanItem``
+   ``Example: {"itemId": 3, "changes": {"status": "Done"}, "ownerName": "Architect"}``.
+   A ``modelDescription`` stays at or below 400 characters
+   (``USER REVIEW REQUIRED``: the limit is a design choice; the longest present
+   description is 269).
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``validateToolInput`` returns a message naming the parameter for a
+     missing or ``null`` required parameter, for each tool of the table.
+   * AC-2: It returns a message naming the parameter, the expected type and the
+     received type for a wrong-typed top-level parameter, and a path-qualified
+     message for a wrong-typed nested value (``changes.<key>``, ``fields.<key>``,
+     ``options[<n>]``, ``labels[<n>]``).
+   * AC-3: It returns ``Unknown parameter`` listing the valid parameters for any
+     undeclared top-level key.
+   * AC-4: For ``jarvis_updateKanbanFields`` it rejects an unknown ``operation``
+     and a missing operand of the chosen operation.
+   * AC-5: It returns ``undefined`` for every input the five ``inputSchema``
+     declarations accept, and has no I/O.
+   * AC-6: Each mutating handler calls it before ``resolveOwner``; a refused call
+     reads and writes no file and returns ``{ error }``, and the call-site
+     behavior for a well-formed input is unchanged.
+   * AC-7: The five mutating ``modelDescription`` entries each end with an
+     ``Example:`` whose JSON parses and passes ``validateToolInput``, and each
+     entry is at most 400 characters.
+
+
+.. spec:: Kanban Pre-Write Board Guard
+   :id: SPEC_KAN_SCHEMAGUARD
+   :status: implemented
+   :details: REQ_KAN_SCHEMAGUARD
+   :links: SPEC_KAN_ATOMICWRITE; SPEC_KAN_VERIFY; SPEC_KAN_SCHEMA; SPEC_KAN_UPDATE; SPEC_KAN_ADD; SPEC_KAN_DELETE; SPEC_KAN_FIELDS
+
+   **Description:**
+   The change is held in the in-memory ``yaml`` ``Document`` until it is written,
+   so the guard runs on that ``Document`` and the file is never touched on
+   refusal; no rollback step exists because nothing has been written to roll
+   back. ``extension.ts`` gets one shared function
+   ``guardedWrite(boardPath, before, doc): Promise<string | undefined>``:
+
+   1. ``after = doc.toJSON()``. Compute ``afterFindings`` = Ajv errors from the
+      compiled schema (the validator of ``SPEC_KAN_VERIFY``, compiled once and
+      reused) plus the semantic **errors** of ``semanticValidate``; warnings are
+      dropped.
+   2. ``beforeFindings`` is the same computation on ``before`` (the plain data
+      parsed from the file read in the same critical section).
+   3. ``newFindings`` = ``afterFindings`` minus ``beforeFindings``, compared by
+      the key ``field | item | message`` (an Ajv error uses its ``instancePath``
+      as ``field``).
+   4. If ``newFindings`` is non-empty, return ``board would be invalid, nothing
+      written: <finding; finding; ...>``. The handler returns
+      ``{ error: <that text> }`` and does not call ``writeFileAtomic``.
+   5. Otherwise call ``writeFileAtomic(boardPath, serializeBoard(doc))`` and let
+      its existing failure handling (``SPEC_KAN_ATOMICWRITE`` AC-3) apply.
+
+   The four mutating handlers (``jarvis_updateKanbanItem``,
+   ``jarvis_addKanbanItem``, ``jarvis_deleteKanbanItem``,
+   ``jarvis_updateKanbanFields``) replace their direct ``writeFileAtomic`` call
+   with ``guardedWrite``, inside the ``withPathLock`` section they already have.
+   ``jarvis_createKanbanBoard`` and the ``jarvis.createKanbanBoard`` command write
+   the constant skeleton of ``SPEC_KAN_CREATE`` and are not guarded.
+
+   **Why compare with the state before:** a board that already carries an error
+   (for example a hand-edited unknown status) would otherwise refuse every later
+   change, including the one that repairs it. Only findings the change itself
+   introduces block it.
+
+   **Residual** (``USER REVIEW REQUIRED``): the guard cannot see an error the
+   schema and the semantic rules do not describe, and it does not prevent an
+   external editor from corrupting the file between tool calls.
+
+   **Acceptance Criteria:**
+
+   * AC-1: A mutation that makes the board schema-invalid (for example an item
+     whose ``labels`` is not an array) is refused, the error names the finding,
+     and the file is byte-identical.
+   * AC-2: A mutation that adds a semantic error (an item with an undeclared
+     status option) is refused and the file is byte-identical.
+   * AC-3: A board that already has an error is still changed by a mutation that
+     adds no new finding, and a warning never blocks.
+   * AC-4: A refusal leaves no ``.tmp`` file next to the board and the next call
+     on the same board proceeds.
+   * AC-5: The guard runs inside ``withPathLock``, after the mutation and before
+     ``writeFileAtomic``, for all four mutating tools.
+   * AC-6: A valid mutation is written exactly as before the guard existed, with
+     comments and formatting preserved (``SPEC_KAN_UPDATE``).
+
 .. spec:: Kanban Skill Asset Content
    :id: SPEC_KAN_SKILLCONTENT
    :status: implemented
-   :links: REQ_KAN_SKILLCONTENT; SPEC_KAN_SCHEMA; SPEC_MOD_SKILL_PROVISION
+   :details: REQ_KAN_SKILLCONTENT
+   :links: SPEC_KAN_SCHEMA; SPEC_MOD_SKILL_PROVISION
 
    **Description:**
    Content specification for
@@ -1770,7 +1970,8 @@ Kanban Design Specifications
 .. spec:: Kanban Instructions Asset Content
    :id: SPEC_KAN_INSTRUCTIONS
    :status: approved
-   :links: REQ_KAN_INSTRUCTIONS; SPEC_KAN_SCHEMA
+   :details: REQ_KAN_INSTRUCTIONS
+   :links: SPEC_KAN_SCHEMA
 
    **Description:**
    Content specification for
@@ -1819,7 +2020,8 @@ Kanban Design Specifications
 .. spec:: Kanban Atomic Write & Per-Path Mutex
    :id: SPEC_KAN_ATOMICWRITE
    :status: implemented
-   :links: REQ_KAN_ATOMICWRITE; SPEC_KAN_CREATE; SPEC_KAN_UPDATE; SPEC_KAN_ADD; SPEC_KAN_DELETE; SPEC_KAN_FIELDS
+   :details: REQ_KAN_ATOMICWRITE
+   :links: SPEC_KAN_CREATE; SPEC_KAN_UPDATE; SPEC_KAN_ADD; SPEC_KAN_DELETE; SPEC_KAN_FIELDS
 
    **Description:**
    Because ``packages/kanban`` is packaged independently with ``jarvis-core``
@@ -1888,3 +2090,110 @@ Kanban Design Specifications
      (or command error), and subsequent calls on the same board still succeed.
    * AC-4: Concurrent writes to distinct physical board files do not serialize
      against each other.
+
+
+.. spec:: Kanban Workspace Toggle
+   :id: SPEC_KAN_ENABLE
+   :status: implemented
+   :details: REQ_KAN_ENABLE
+   :links: SPEC_KAN_MODULE; SPEC_KAN_OPEN; SPEC_KAN_UX
+
+   **Description:**
+   ``packages/kanban`` reads ``jarvis.kanban.enabled`` and, from it, registers or
+   disposes everything the package adds to the window, provisions or removes its
+   assets, and keeps the board view out of the way while it is ``false``. It is
+   the same shape as the ``resources.enabled`` and ``outlook.enabled`` gates, but
+   it works live, in both directions, without a reload (``REQ_KAN_ENABLE``
+   AC-5). Nothing in ``packages/core`` changes: the helper
+   ``provisionModuleAssets`` already removes the assets of a namespace when it is
+   given ``enabled: false`` (``REQ_MOD_SKILL_OPTOUT`` AC-2).
+
+   **Manifest** (``packages/kanban/package.json``):
+
+   * ``contributes.configuration.properties`` gets ``jarvis.kanban.enabled``:
+     ``type: boolean``, ``default: true``, a description that names what it
+     switches (tools, commands, menus, provisioned assets, board view) and that
+     boards are never touched.
+   * Every ``commandPalette``, ``view/item/context`` and ``editor/title`` entry
+     of the package gets ``config.jarvis.kanban.enabled == true``, joined with
+     ``&&`` to the ``when`` it already has.
+   * Each of the nine ``languageModelTools`` entries gets
+     ``"when": "config.jarvis.kanban.enabled == true"``. The runtime disposal below
+     is what guarantees ``REQ_KAN_ENABLE`` AC-2; the manifest ``when`` is the
+     hiding from the "Configure Tools" picker. If the installed VS Code does not
+     accept ``when`` on a tool entry, the Developer leaves it out and records it
+     as a deviation; the behaviour does not depend on it.
+   * ``customEditors`` and ``yamlValidation`` stay static (a manifest contribution
+     cannot be made conditional).
+
+   **Runtime** (``packages/kanban/src/extension.ts``):
+
+   1. ``isKanbanEnabled()`` reads ``jarvis.kanban`` ``enabled`` with fallback
+      ``true``.
+   2. The four commands and the nine ``api.registerTool`` registrations move into
+      one function ``registerFeature(): vscode.Disposable`` (the bodies are
+      unchanged). ``activate`` keeps one ``featureHandle: vscode.Disposable |
+      undefined``.
+   3. ``applyEnabled()``: if enabled and ``featureHandle`` is undefined, call
+      ``rebuildIndex(api)`` and ``registerFeature()``; if not enabled and
+      ``featureHandle`` is set, dispose it and clear it. It runs once at the end
+      of ``activate`` and from the configuration listener of step 5.
+   4. **Provisioning** (``registerKanbanProvisioning``): ``enabled`` is
+      ``isKanbanEnabled()``; the read of ``jarvis.kanban.autoProvision`` is
+      removed. The per-asset ``excludeInstructions`` / ``excludeSkills`` stay as
+      they are. The ``provision`` function runs at activation and on a change of
+      ``jarvis.kanban.enabled``, ``jarvis.kanban.provision.yaml`` or
+      ``jarvis.kanban.provision.board``. A change of ``jarvis.kanban.enabled``
+      reports no unowned-file warning (``notifyUnownedAssets`` stays empty): it is
+      not a direct per-asset toggle (``REQ_MOD_SKILL_OPTOUT`` AC-10).
+   5. ``vscode.workspace.onDidChangeConfiguration`` with
+      ``affectsConfiguration('jarvis.kanban.enabled')`` calls ``applyEnabled()``
+      (the provisioning listener of step 4 handles the assets).
+   6. **Board view while off.** ``KanbanEditorProvider`` stays registered for
+      ``jarvis.kanbanEditor``, because a manifest ``customEditors`` entry without
+      a registered provider makes VS Code fail to open the file. When
+      ``isKanbanEnabled()`` is ``false`` in ``resolveCustomTextEditor``, the
+      provider calls ``vscode.commands.executeCommand('vscode.openWith', uri,
+      'default')`` and disposes its panel; it renders no board, reads no file
+      content and starts no file watcher. The commands and tools that open
+      boards are not registered (step 2), so ``openKanbanPanel`` is unreachable.
+   7. Tabs, panels and file watchers that exist when the setting turns ``false``
+      are not closed (``REQ_KAN_ENABLE`` AC-7); they stay until the user closes
+      them and are not recreated.
+
+   **Why the editor provider is not disposed with the rest:** the registration
+   is the only way for the static ``customEditors`` entry to resolve, so the
+   provider stays and refuses itself in one place instead of leaving a file that
+   cannot be opened.
+
+   **Why ``jarvis.kanban.autoProvision`` is dropped and not kept as an alias:**
+   two switches that both mean "no Kanban assets" disagree when one is ``true``
+   and the other ``false``; ``enabled`` already covers the provisioning case, and
+   the old key was never declared in the manifest. Residual: a workspace that set
+   ``autoProvision: false`` before gets its assets back until it sets
+   ``jarvis.kanban.enabled: false``. USER REVIEW REQUIRED (unattended Contract;
+   the alias is a cheap re-addition if the user wants one).
+
+   **Out of scope:** changing the ``jarvis.provisioning.assets`` map, other
+   modules, ``yamlValidation``.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``package.json`` declares ``jarvis.kanban.enabled`` (boolean, default
+     ``true``), the ``when`` clause on every command, menu and tool entry, and no
+     ``jarvis.kanban.autoProvision``.
+   * AC-2: With the setting ``false`` at activation, none of the nine tools and
+     none of the four commands is registered, and ``provisionModuleAssets`` is
+     called with ``enabled: false`` for the namespace ``jarvis-kanban``.
+   * AC-3: Turning the setting from ``true`` to ``false`` disposes the nine tool
+     registrations and the four command registrations and calls
+     ``provisionModuleAssets`` with ``enabled: false``; turning it back registers
+     them again and calls ``provisionModuleAssets`` with ``enabled: true`` under
+     the current per-asset settings, in both cases without a window reload.
+   * AC-4: A value of ``jarvis.kanban.autoProvision`` has no effect on the
+     ``enabled`` passed to ``provisionModuleAssets``.
+   * AC-5: With the setting ``false``, resolving ``jarvis.kanbanEditor`` for a
+     board file asks VS Code to open that file with the default text editor and
+     renders no board; the file content is unchanged.
+   * AC-6: Turning the setting off closes no editor tab, writes no board file and
+     reports no unowned-file warning.

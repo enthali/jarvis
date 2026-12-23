@@ -154,7 +154,7 @@ function renderBoard(board: BoardData): void {
         html += renderLanes(board, statusField.options, otherFields);
     } else {
     // Columns container
-    html += '<div style="display:flex;gap:12px;padding:12px 16px;overflow-x:auto;height:calc(100% - 50px);">';
+    html += '<div style="display:flex;gap:12px;padding:12px 16px;flex:1;min-height:0;box-sizing:border-box;overflow-x:auto;overflow-y:hidden;">';
 
     for (let i = 0; i < statusField.options.length; i++) {
         const option = statusField.options[i];
@@ -222,7 +222,7 @@ function renderLanes(board: BoardData, options: FieldOption[], otherFields: Fiel
     const lanes = buildLanes(board, shown);
     const grid = `display:grid;grid-template-columns:repeat(${options.length},minmax(250px,1fr));gap:12px;`;
 
-    let html = '<div style="padding:12px 16px;overflow:auto;height:calc(100% - 50px);">';
+    let html = '<div style="padding:12px 16px;flex:1;min-height:0;box-sizing:border-box;overflow:auto;">';
     html += `<div style="${grid}margin-bottom:8px;">`;
     options.forEach((option, i) => {
         const color = option.color || defaultColors[i % defaultColors.length];

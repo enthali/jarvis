@@ -2,7 +2,7 @@
   "name": "jarvis-recorder",
   "displayName": "Jarvis Recorder",
   "description": "Jarvis Recorder — records a meeting from microphone and speaker output, transcribes it locally and hands the transcript to an Actor (Windows only)",
-  "version": "0.44.0",
+  "version": "0.45.0",
   "publisher": "enthali",
   "repository": {
     "type": "git",
@@ -80,12 +80,12 @@
       "view/item/context": [
         {
           "command": "jarvis.startRecording",
-          "when": "view == jarvisActors && viewItem == jarvisActor && config.jarvis.recording.enabled == true && jarvis.recordingRunning != true",
+          "when": "view == jarvisActors && viewItem =~ /^jarvisActor(:|$)/ && config.jarvis.recording.enabled == true && jarvis.recordingRunning != true",
           "group": "inline"
         },
         {
           "command": "jarvis.showRecording",
-          "when": "view == jarvisActors && viewItem == jarvisActor && jarvis.recordingRunning == true",
+          "when": "view == jarvisActors && viewItem =~ /^jarvisActor(:|$)/ && jarvis.recordingRunning == true",
           "group": "inline"
         },
         {

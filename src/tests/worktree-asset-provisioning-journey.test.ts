@@ -334,15 +334,15 @@ describe('AC_WORKTREE_ASSET_PROVISION_JOURNEY step 1: startup', () => {
         }) as vscode.ExtensionContext;
         const log = { warn: (message: string) => w.warnings.push(message) };
         settings.set('jarvis.actor.autoProvision', false);
-        settings.set('jarvis.kanban.autoProvision', false);
+        settings.set('jarvis.kanban.enabled', false);
         registerActorProvisioning(context('core'), w.engine, true, log);
         registerKanbanProvisioning(context('kanban'), w.engine, log);
         await Promise.all(pending.splice(0));
         expect([root, wt].every(folder => !has(folder, CORE_SKILL) && !has(folder, KANBAN_SKILL))).toBe(true);
         settings.set('jarvis.actor.autoProvision', true);
         await emit('jarvis.actor.autoProvision');
-        settings.set('jarvis.kanban.autoProvision', true);
-        await emit('jarvis.kanban.autoProvision');
+        settings.set('jarvis.kanban.enabled', true);
+        await emit('jarvis.kanban.enabled');
         expect([root, wt].every(folder => hasAllCore(folder) && hasKanban(folder))).toBe(true);
         for (const folder of [root, wt]) {
             fs.writeFileSync(path.join(folder, '.github', 'skills', 'jarvis-kanban.board', 'notes.md'), 'user');
@@ -384,11 +384,11 @@ describe('AC_WORKTREE_ASSET_PROVISION_JOURNEY step 1: startup', () => {
         settings.set('jarvis.actor.autoProvision', true);
         await emit('jarvis.actor.autoProvision');
         expect([root, wt].every(folder => hasAllCore(folder))).toBe(true);
-        settings.set('jarvis.kanban.autoProvision', false);
-        await emit('jarvis.kanban.autoProvision');
+        settings.set('jarvis.kanban.enabled', false);
+        await emit('jarvis.kanban.enabled');
         expect([root, wt].every(folder => !has(folder, KANBAN_RULE))).toBe(true);
-        settings.set('jarvis.kanban.autoProvision', true);
-        await emit('jarvis.kanban.autoProvision');
+        settings.set('jarvis.kanban.enabled', true);
+        await emit('jarvis.kanban.enabled');
         expect([root, wt].every(folder => has(folder, KANBAN_RULE))).toBe(true);
         settings.set('jarvis.kanban.provision.yaml', false);
         const disabling = emit('jarvis.kanban.provision.yaml');

@@ -10,7 +10,8 @@ Actor Design Specifications
 .. spec:: Actor Scanner
    :id: SPEC_ACTOR_SCANNER
    :status: implemented
-   :links: REQ_ACTOR_SCHEMA; REQ_ACTOR_ACTIVATION; REQ_ACTOR_TREE; REQ_ACTOR_WORKTREE; REQ_ACTOR_ADDRESS; SPEC_ACTOR_WORKTREE; SPEC_ACTOR_ADDRESS; REQ_EXP_REACTIVECACHE; REQ_CFG_SCANINTERVAL; SPEC_CFG_PATHRESOLVER; SPEC_AUT_HEARTBEAT_RESOLVER_REUSE; SPEC_AUT_JOBREG; SPEC_ENG_ACTORINDICATOR
+   :details: REQ_ACTOR_SCHEMA; REQ_ACTOR_ACTIVATION; REQ_ACTOR_TREE; REQ_ACTOR_WORKTREE; REQ_ACTOR_ADDRESS; REQ_EXP_REACTIVECACHE; REQ_CFG_SCANINTERVAL
+   :links: SPEC_ACTOR_WORKTREE; SPEC_ACTOR_ADDRESS; SPEC_CFG_PATHRESOLVER; SPEC_AUT_HEARTBEAT_RESOLVER_REUSE; SPEC_AUT_JOBREG; SPEC_ENG_ACTORINDICATOR
 
    **Description:**
    ``ActorScanner`` (``engine/actors/actorScanner.ts``) is the single source
@@ -221,7 +222,7 @@ Actor Design Specifications
 .. spec:: Actor Schema
    :id: SPEC_ACTOR_SCHEMA
    :status: implemented
-   :links: REQ_ACTOR_SCHEMA
+   :details: REQ_ACTOR_SCHEMA
 
    **Description:**
    ``schemas/actor.schema.json`` (JSON Schema draft-07) describes
@@ -263,7 +264,8 @@ Actor Design Specifications
 .. spec:: ACTORS Tree Provider
    :id: SPEC_ACTOR_TREE
    :status: implemented
-   :links: REQ_ACTOR_TREE; REQ_ACTOR_WORKTREE; REQ_EXP_TREEVIEW; SPEC_ACTOR_SCANNER; SPEC_ACTOR_FILES; SPEC_COM_STATE; SPEC_COM_OPEN; SPEC_ENG_ACTORMARK; SPEC_ENG_ACTORINDICATOR
+   :details: REQ_ACTOR_TREE; REQ_ACTOR_WORKTREE; REQ_EXP_TREEVIEW
+   :links: SPEC_ACTOR_SCANNER; SPEC_ACTOR_FILES; SPEC_COM_STATE; SPEC_COM_OPEN; SPEC_ENG_ACTORMARK; SPEC_ENG_ACTORINDICATOR
 
    **Description:**
    ``ActorTreeProvider`` (``engine/actors/actorTreeProvider.ts``) is the
@@ -449,13 +451,14 @@ Actor Design Specifications
 .. spec:: Actor File Children
    :id: SPEC_ACTOR_FILES
    :status: implemented
-   :links: REQ_ACTOR_FILES_TREE; SPEC_ACTOR_TREE; SPEC_ACTOR_AGENT_DISCOVERY; SPEC_MSG_EDITORPLACEMENT
+   :details: REQ_ACTOR_FILES_TREE
+   :links: SPEC_ACTOR_TREE; SPEC_ACTOR_AGENT_DISCOVERY; SPEC_MSG_EDITORPLACEMENT
 
    **Description:**
-   An Actor node expands into an "Agent" category (conditional), a
-   "Context" category (always), followed directly by recent-file nodes
-   (``SPEC_ACTOR_RECENTFILES``: ``Touched`` and/or per-day date nodes). All
-   are computed on each expansion; nothing is cached in the scanner
+   An Actor node expands into a "Context" category (always) and the other
+   children in the order given by AC-1, ending with the recent-file nodes
+   (``SPEC_ACTOR_RECENTFILES``). There is no "Agent" category. All are
+   computed on each expansion; nothing is cached in the scanner
    (``REQ_ACTOR_FILES_TREE`` AC-10).
 
    **Node types:**
@@ -464,7 +467,7 @@ Actor Design Specifications
 
       interface ActorFileCategoryNode {
           kind: 'actorFileCategory';
-          category: 'agent' | 'context';
+          category: 'context';
           actorId: string;      // owning ActorEntry.id — re-resolved on expansion
       }
       interface ActorFileNode {
@@ -484,32 +487,20 @@ Actor Design Specifications
 
       async function actorChildren(actor: ActorEntry): Promise<ActorTreeNode[]> {
           const nodes: ActorTreeNode[] = [];
-          if (await resolveAgentFile(actor)) {
-              nodes.push({ kind: 'actorFileCategory', category: 'agent', actorId: actor.id });
-          }
           nodes.push({ kind: 'actorFileCategory', category: 'context', actorId: actor.id });
+          // Automations and add-on folders are appended here (SPEC_ACTOR_AUTOMATIONS, SPEC_ENG_ACTORCHILDREN)
           nodes.push(...await buildRecentNodes(actor));
           return nodes;
       }
 
-   ``resolveAgentFile(actor)`` returns the absolute path of the
-   ``*.agent.md`` whose identity equals ``actor.name`` (the canonical name:
-   bare name for a root Actor, ``<name>@<worktree>`` for a worktree Actor),
-   using ``discoverAgentModes()`` for a root Actor and
-   ``discoverAgentModes(<worktree folder>)`` for a worktree Actor
-   (``SPEC_ACTOR_AGENT_DISCOVERY``, ``SPEC_ACTOR_WORKTREE``). It returns
-   ``undefined`` when no agent carries that name; the category is then
-   omitted without error (``REQ_ACTOR_FILES_TREE`` AC-4). Discovery runs on
-   every call; the former module-level cache (``getAgentModesCached``) is
-   removed, because ``REQ_ACTOR_AGENT_DISCOVERY`` AC-6 forbids a persistent
-   cache and the check must follow each refresh (``REQ_ACTOR_FILES_TREE``
-   AC-9).
+   The tree does not resolve the Actor's agent file: ``resolveAgentFile`` is
+   removed from ``actorFiles.ts`` because the tree was its only production
+   caller. Agent discovery itself (``discoverAgentModes``,
+   ``SPEC_ACTOR_AGENT_DISCOVERY``) is unchanged, runs on every call, and keeps
+   no cache (``REQ_ACTOR_AGENT_DISCOVERY`` AC-6).
 
    **Category and folder expansion:**
 
-   * ``agent`` → exactly one ``ActorFileNode`` whose label is the bare file
-     name ``<basename>`` (for example ``Architect.agent.md``), without a
-     prefix.
    * ``context`` → ``listFolder(actor.folder)``.
    * ``actorFileFolder`` → ``listFolder(folderPath)``.
 
@@ -538,9 +529,9 @@ Actor Design Specifications
       * - Node
         - State
         - ``contextValue`` / other
-      * - category ``agent`` / ``context``
+      * - category ``context``
         - Collapsed
-        - ``jarvisActorFileCategory:agent`` / ``jarvisActorFileCategory:context``; label "Agent" / "Context"
+        - ``jarvisActorFileCategory:context``; label "Context"
       * - ``actorFileFolder``
         - Collapsed
         - ``jarvisActorFileFolder``; tooltip = absolute path, forward slashes
@@ -573,15 +564,15 @@ Actor Design Specifications
 
    **Acceptance Criteria:**
 
-   * AC-1: An Actor node's children are "Agent" (only when the Actor's own
-     agent is found by the Actor name), followed by "Context", followed
-     directly by the Actor's recent-file nodes (``Touched`` and/or per-day
-     date nodes, ``SPEC_ACTOR_RECENTFILES``).
+   * AC-1: An Actor node's children are "Context", the optional
+     ``Automations`` node, the add-on contributed folders, then the Actor's
+     recent-file nodes (today's date node, then ``Older``,
+     ``SPEC_ACTOR_RECENTFILES``), in this order; no "Agent" node is ever
+     produced.
    * AC-2: "Context" and every subfolder are listed by ``readdir`` on each
      expansion, alphabetically, hidden entries included.
-   * AC-3: Agent resolution calls ``discoverAgentModes()`` on each
-     evaluation, for the working folder of the Actor; no module-level cache
-     remains.
+   * AC-3: ``actorChildren`` never resolves or lists the Actor's agent file,
+     and ``actorFiles.ts`` no longer exports ``resolveAgentFile``.
    * AC-4: ``contextValue`` values are exactly those in the table.
    * AC-5: Clicking a file child opens it via ``jarvis.openActorFile``:
      ``.md`` as Markdown Preview in the Docs column, other files in preview
@@ -592,14 +583,18 @@ Actor Design Specifications
 .. spec:: Actor Recent Files Tree
    :id: SPEC_ACTOR_RECENTFILES
    :status: implemented
-   :links: REQ_ACTOR_RECENTFILES; SPEC_ACTOR_TREE; SPEC_ACTOR_FILES; SPEC_COM_CLIENTMODULE; SPEC_ACTOR_CONTEXTMENU
+   :details: REQ_ACTOR_RECENTFILES
+   :links: SPEC_ACTOR_TREE; SPEC_ACTOR_FILES; SPEC_COM_CLIENTMODULE; SPEC_ACTOR_CONTEXTMENU
 
    **Description:**
-   Appends recent-file nodes directly beneath an expanded Actor node (after
-   ``Context``, ``SPEC_ACTOR_FILES``) — a ``Touched`` node for the full window
-   and/or per-day date nodes, each toggled by its own setting — by reading the
-   Actor's AHP session history lazily on Actor expansion and updating live on
-   ``chat/toolCallComplete``.
+   Appends at most two recent-file nodes as the last children of an expanded Actor
+   node (after ``Context``, ``Automations`` and add-on folders,
+   ``SPEC_ACTOR_FILES``) — a date node for today and
+   one ``Older`` node holding every earlier active day, both ``Collapsed``
+   with the ``calendar`` icon — by reading the Actor's AHP session history
+   lazily on Actor expansion and updating live on ``chat/toolCallComplete``.
+   The nodes have no settings: the whole history is used, and files of the
+   Actor's own context folder are included.
 
    **Pure extraction and tree-building module** (``packages/core/src/engine/ahp/recentFiles.ts``,
    no ``vscode`` import per ``SPEC_COM_CLIENTMODULE``):
@@ -642,12 +637,8 @@ Actor Design Specifications
       export function extractRecentFileTouches(turns: readonly unknown[], workingFolder?: string): RecentFileTouch[];
       export function groupRecentFilesByDay(
           touches: readonly RecentFileTouch[],
-          options: { nowMs: number; days: number; existingPaths: ReadonlySet<string>; hideFolder?: string; platform?: NodeJS.Platform },
+          options: { nowMs: number; existingPaths: ReadonlySet<string>; platform?: NodeJS.Platform },
       ): RecentDayGroup[];
-      export function groupRecentFilesFlat(
-          touches: readonly RecentFileTouch[],
-          options: { nowMs: number; days: number; existingPaths: ReadonlySet<string>; hideFolder?: string; platform?: NodeJS.Platform },
-      ): RecentFileEntry[];
       export function buildFileTree(
           files: readonly RecentFileEntry[],
           workingFolder: string,
@@ -671,21 +662,16 @@ Actor Design Specifications
      paths resolve directly; relative paths resolve against ``workingFolder``
      (skipped when ``workingFolder`` is absent).
    * **Day grouping & filtering (``groupRecentFilesByDay``):** Computes the
-     local calendar day ``YYYY-MM-DD`` for each touch, keeps touches from
-     today back ``Math.max(1, Math.floor(days)) - 1`` local calendar days,
-     filters to ``existingPaths``, and when ``hideFolder`` is supplied omits
-     paths located inside ``hideFolder`` (case-insensitive on ``win32``).
-     Deduplicates multiple touches of the same file within a day
-     (case-insensitive on ``win32``), sorts each file's touches ascending by
-     ``timestampMs``, sorts days newest first, and drops days with no
-     remaining files.
-   * **Window grouping & filtering (``groupRecentFilesFlat``):** Applies the
-     exact same day-window, ``existingPaths``, and ``hideFolder`` filters,
-     deduplicates each file across the entire window (case-insensitive on
-     ``win32``), sorts each file's touches ascending by ``timestampMs``, and
-     orders files descending by their latest ``timestampMs``.
-   * **Compact folder tree (``buildFileTree``):** Used under both ``Touched``
-     and each date node. Partitions files into paths inside ``workingFolder``
+     local calendar day ``YYYY-MM-DD`` for each touch, keeps every touch
+     of today and earlier days regardless of age (no day window; days after
+     the local day of ``nowMs`` are dropped from the view, never from the
+     history), filters to ``existingPaths`` (no
+     context-folder filter), deduplicates multiple touches of the same file
+     within a day (case-insensitive on ``win32``), sorts each file's touches
+     ascending by ``timestampMs``, sorts days newest first, and drops days
+     with no remaining files. ``isToday`` compares the day with the local day
+     of ``nowMs``. ``groupRecentFilesFlat`` is removed (no ``Touched`` node).
+   * **Compact folder tree (``buildFileTree``):** Used under every date node. Partitions files into paths inside ``workingFolder``
      (relative tree) and paths outside ``workingFolder`` (``External``). In
      the relative tree, consecutive single-child folder nodes with no direct
      file children collapse into one node labelled with ``/``-joined segments
@@ -721,41 +707,35 @@ Actor Design Specifications
       * - Node
         - State
         - ``contextValue`` / rendering
-      * - ``actorRecentTouched``
-        - ``Collapsed``
-        - ``jarvisActorRecentTouched``; ``label`` = ``"Touched"``; ``description`` = ``"N file(s)"``; ``iconPath`` = ``new vscode.ThemeIcon('history')``
       * - ``actorRecentDay``
-        - ``Expanded`` (today) / ``Collapsed`` (older)
-        - ``jarvisActorRecentDay``; ``label`` = ``YYYY-MM-DD``; ``description`` = ``"Today · N file(s)"`` (today) or ``"N file(s)"`` (older); ``iconPath`` = ``new vscode.ThemeIcon('calendar')``
+        - ``Collapsed``
+        - ``jarvisActorRecentDay``; ``label`` = ``YYYY-MM-DD``; ``description`` = ``"Today · N file(s)"`` (today) or ``"N file(s)"`` (inside ``Older``); ``iconPath`` = ``new vscode.ThemeIcon('calendar')``
       * - ``actorRecentOlder``
         - ``Collapsed``
-        - ``jarvisActorRecentOlder``; ``label`` = ``"Older"``; ``description`` = ``"N day"`` / ``"N days"``; ``iconPath`` = ``vscode.ThemeIcon.Folder``; children = ``ActorRecentDayNode[]`` (newest day first, each ``Collapsed``)
+        - ``jarvisActorRecentOlder``; ``label`` = ``"Older"``; ``description`` = ``"N day"`` / ``"N days"``; ``iconPath`` = ``new vscode.ThemeIcon('calendar')``; children = ``ActorRecentDayNode[]`` (newest day first, each ``Collapsed``)
       * - ``actorRecentFolder``
         - ``Collapsed``
         - ``jarvisActorRecentExternal`` (``isExternal``) or ``jarvisActorRecentFolder``; ``label`` = compacted relative path or ``"External"``; folder icon
       * - ``actorRecentFile``
         - ``None``
-        - ``jarvisActorRecentFile``; ``resourceUri`` = ``vscode.Uri.file(filePath)``; ``command`` = ``vscode.open`` with ``[resourceUri]``; plain-string ``tooltip`` = ``<filePath>\n<HH:MM> <kind>...`` (date node) or ``<filePath>\n<YYYY-MM-DD HH:MM> <kind>...`` (``Touched``)
+        - ``jarvisActorRecentFile``; ``resourceUri`` = ``vscode.Uri.file(filePath)``; ``command`` = ``vscode.open`` with ``[resourceUri]``; plain-string ``tooltip`` = ``<filePath>\n<HH:MM> <kind>...``
 
-   * On Actor expansion, ``buildRecentNodes(actor)`` reads
-     ``jarvis.actors.recentFilesDays`` (default ``7``, min ``1``),
-     ``jarvis.actors.recentFilesShowTouched`` (default ``true``),
-     ``jarvis.actors.recentFilesShowByDate`` (default ``true``), and
-     ``jarvis.actors.recentFilesHideContext`` (default ``true``). If both
-     show-toggles are ``false``, it returns ``[]`` without querying AHP.
-     Otherwise it calls ``ahpClient.readActorChatHistory(actor.name,
-     workingFolder)``, checks existence of candidate paths with
-     ``fs.promises.access``, appends ``actorRecentTouched`` (when enabled and
-     non-empty, children built via ``buildFileTree``) followed by
-     ``actorRecentDay[]`` (when enabled, children built via ``buildFileTree``):
-     when ``groupRecentFilesByDay`` returns more than ``RECENT_DAYS_DIRECT_LIMIT``
-     (``5``) days, the first 5 ``actorRecentDay`` nodes are appended directly
-     under the Actor node (preserving ``Today`` expanded state) and the
-     remaining older ``actorRecentDay`` nodes (newest first, each collapsed)
-     are wrapped in one ``actorRecentOlder`` node (``{ kind: 'actorRecentOlder',
-     children }``); when 5 or fewer days are returned, all are appended
-     directly with no ``actorRecentOlder`` node. It also remembers the
-     subscribed ``chat`` id and the exact ``ActorNode`` object reference
+   * On Actor expansion, ``buildRecentNodes(actor)`` takes no settings. It
+     calls ``ahpClient.readActorChatHistory(actor.name, workingFolder)``,
+     checks existence of candidate paths with ``fs.promises.access``, and
+     groups with ``groupRecentFilesByDay``. The day whose ``isToday`` is true
+     becomes one ``actorRecentDay`` node (children built via
+     ``buildFileTree``), appended only when it exists; every other day
+     (day key before today's) becomes an ``actorRecentDay`` child of one ``actorRecentOlder`` node
+     (``{ kind: 'actorRecentOlder', count, children }``, ``count`` = number
+     of older days), appended after today's node only when at least one
+     older day exists. Neither the constant ``RECENT_DAYS_DIRECT_LIMIT`` nor
+     the settings ``jarvis.actors.recentFilesDays``,
+     ``recentFilesShowTouched``, ``recentFilesShowByDate`` and
+     ``recentFilesHideContext`` exist any more
+     (``SPEC_CFG_MANIFEST``). The provider's ``RecentFilesDeps`` keeps only
+     ``workingFolder``, ``readActorChatHistory`` and ``now``. It also remembers
+     the subscribed ``chat`` id and the exact ``ActorNode`` object reference
      returned by ``getChildren()`` so ``ahpClient.onToolCallComplete`` fires
      ``_onDidChangeTreeData.fire(registeredActorNode)`` by reference identity
      (matching VS Code's ``ExtHostTreeView`` node lookup) for expanded Actors
@@ -770,31 +750,29 @@ Actor Design Specifications
      calls in ``activeTurn``) carrying valid ``path`` strings, and skips
      in-flight calls, malformed ``toolInput``, missing/non-string ``path``,
      and non-file/shell tools without throwing.
-   * AC-2: ``groupRecentFilesByDay`` and ``groupRecentFilesFlat`` enforce the
-     ``recentFilesDays`` local day window, drop missing files, optionally hide
-     files under ``actor.folder`` when ``recentFilesHideContext`` is ``true``,
-     and deduplicate touches (newest day first for date nodes; deduplicated
-     across the window for ``Touched``).
+   * AC-2: ``groupRecentFilesByDay`` keeps every day up to today (no day
+     window; future-dated days are dropped from the view), drops missing files, keeps files under ``actor.folder``, and
+     deduplicates touches per file per day (newest day first).
    * AC-3: ``buildFileTree`` compacts single-child relative folder chains
      inside the Actor's working folder and groups files outside it under
-     ``External`` for both ``Touched`` and each date node.
+     ``External`` for each date node.
    * AC-4: ``readActorChatHistory`` includes ``chatState.turns[]`` and
      ``chatState.activeTurn`` (when present), never creates a session or
      restores an archived chat, and returns ``undefined`` cleanly when
-     disconnected or when no chat exists (and is skipped when both
-     show-toggles are ``false``).
-   * AC-5: Under an Actor after ``Context`` (and ``Automations`` when
-     present), ``actorRecentTouched`` (when enabled, codicon ``history``,
-     ``Collapsed``) appears before ``actorRecentDay`` nodes (when enabled,
-     codicon ``calendar``, today ``Expanded``, older ``Collapsed``); when more
-     than 5 active days exist, the 5 most recent ``actorRecentDay`` nodes
-     appear directly and all remaining older days (newest first, collapsed)
-     appear inside one collapsed ``actorRecentOlder`` node (``label = "Older"``,
-     description ``N day`` / ``N days``, ``contextValue = jarvisActorRecentOlder``),
-     and when 5 or fewer active days exist no ``actorRecentOlder`` node is
-     emitted; ``actorRecentFile`` nodes set ``resourceUri``, open via
-     ``vscode.open``, carry ``contextValue = jarvisActorRecentFile``, and
-     render the plain-string tooltip.
+     disconnected or when no chat exists.
+   * AC-5: Under an Actor, after the children ordered by
+     ``SPEC_ACTOR_FILES`` AC-1 (``Context``, ``Automations`` when present,
+     add-on folders), at most two recent-file nodes appear, both ``Collapsed`` with
+     codicon ``calendar``: today's ``actorRecentDay`` (label ``YYYY-MM-DD``,
+     description ``Today · N file(s)``, omitted when today has no existing
+     file) followed by ``actorRecentOlder`` (label ``Older``, description
+     ``N day`` / ``N days``, ``contextValue = jarvisActorRecentOlder``,
+     omitted when no earlier day exists) whose children are every earlier
+     ``actorRecentDay`` newest first, each ``Collapsed`` and uncapped. No
+     ``actorRecentTouched`` node exists and no other day node appears
+     directly under the Actor. ``actorRecentFile`` nodes set ``resourceUri``,
+     open via ``vscode.open``, carry ``contextValue = jarvisActorRecentFile``,
+     and render the plain-string tooltip.
    * AC-6: ``chat/toolCallComplete`` notifications for an expanded Actor's
      subscribed chat trigger a live tree refresh targeting the exact
      registered ``ActorNode`` object reference returned by ``getChildren()``.
@@ -803,7 +781,8 @@ Actor Design Specifications
 .. spec:: Actor Automations Node
    :id: SPEC_ACTOR_AUTOMATIONS
    :status: implemented
-   :links: REQ_ACTOR_AUTOMATIONS; SPEC_ACTOR_TREE; SPEC_COM_AUTOMATIONS
+   :details: REQ_ACTOR_AUTOMATIONS
+   :links: SPEC_ACTOR_TREE; SPEC_COM_AUTOMATIONS
 
    **Description:**
    ``ActorTreeProvider`` (``packages/core/src/engine/actors/actorTreeProvider.ts``)
@@ -885,7 +864,8 @@ Actor Design Specifications
 .. spec:: Actor Context Menus
    :id: SPEC_ACTOR_CONTEXTMENU
    :status: implemented
-   :links: REQ_ACTOR_CONTEXTACTIONS; REQ_ACTOR_FILES_TREE; REQ_ACTOR_RECENTFILES; SPEC_ACTOR_SESSIONRESET; SPEC_ACTOR_TREE; SPEC_ACTOR_FILES; SPEC_ACTOR_RECENTFILES; SPEC_COM_OPEN
+   :details: REQ_ACTOR_CONTEXTACTIONS; REQ_ACTOR_FILES_TREE; REQ_ACTOR_RECENTFILES
+   :links: SPEC_ACTOR_SESSIONRESET; SPEC_ACTOR_TREE; SPEC_ACTOR_FILES; SPEC_ACTOR_RECENTFILES; SPEC_COM_OPEN
 
    **Description:**
    Right-click menus on Actor nodes, Context file children, and Recent Files
@@ -956,7 +936,8 @@ Actor Design Specifications
 .. spec:: Reset an Actor's Chat
    :id: SPEC_ACTOR_SESSIONRESET
    :status: implemented
-   :links: REQ_ACTOR_SESSIONRESET; SPEC_ACTOR_CONTEXTMENU; SPEC_ACTOR_TREE; SPEC_COM_BINDING; SPEC_COM_OPEN; SPEC_COM_STATE; SPEC_COM_CLIENTMODULE
+   :details: REQ_ACTOR_SESSIONRESET
+   :links: SPEC_ACTOR_CONTEXTMENU; SPEC_ACTOR_TREE; SPEC_COM_BINDING; SPEC_COM_OPEN; SPEC_COM_STATE; SPEC_COM_CLIENTMODULE
 
    **Description:**
    The command ``jarvis.resetActorSession`` is registered in ``extension.ts``
@@ -1025,7 +1006,8 @@ Actor Design Specifications
 .. spec:: Actor Creation
    :id: SPEC_ACTOR_CREATE
    :status: implemented
-   :links: REQ_ACTOR_CREATE; REQ_ACTOR_CREATETOOL; REQ_ACTOR_WORKTREECREATE; REQ_ACTOR_SCHEMA; SPEC_ACTOR_SCANNER; SPEC_ACTOR_WHOAMI; SPEC_COM_OPEN; SPEC_AUT_LISTMODELS
+   :details: REQ_ACTOR_CREATE; REQ_ACTOR_CREATETOOL; REQ_ACTOR_WORKTREECREATE; REQ_ACTOR_SCHEMA
+   :links: SPEC_ACTOR_SCANNER; SPEC_ACTOR_WHOAMI; SPEC_COM_OPEN; SPEC_AUT_LISTMODELS
 
    **Description:**
    ``engine/actors/actorCreation.ts`` owns everything that touches the file
@@ -1164,7 +1146,8 @@ Actor Design Specifications
 .. spec:: jarvis_createActor Tool
    :id: SPEC_ACTOR_CREATETOOL
    :status: implemented
-   :links: REQ_ACTOR_CREATETOOL; REQ_ACTOR_WORKTREECREATE; SPEC_ACTOR_WORKTREE; SPEC_ACTOR_CREATE; SPEC_ACTOR_WHOAMI; SPEC_COM_OPEN; SPEC_ENG_REGISTER_TOOL; SPEC_MSG_QUEUESTORE; REQ_ENG_TOOLREF; SPEC_AUT_LISTMODELS
+   :details: REQ_ACTOR_CREATETOOL; REQ_ACTOR_WORKTREECREATE; REQ_ENG_TOOLREF
+   :links: SPEC_ACTOR_WORKTREE; SPEC_ACTOR_CREATE; SPEC_ACTOR_WHOAMI; SPEC_COM_OPEN; SPEC_ENG_REGISTER_TOOL; SPEC_MSG_QUEUESTORE; SPEC_AUT_LISTMODELS
 
    **Description:**
    ``jarvis_createActor`` is registered with ``engine.registerTool()``
@@ -1283,7 +1266,8 @@ Actor Design Specifications
 .. spec:: Actor Identity via Own Agent
    :id: SPEC_ACTOR_WHOAMI
    :status: implemented
-   :links: REQ_ACTOR_WHOAMI; REQ_ACTOR_WORKTREE; REQ_ACTOR_BINDING; SPEC_ACTOR_WORKTREE; SPEC_ACTOR_AGENT_DISCOVERY; SPEC_ACTOR_SCANNER; SPEC_ACTOR_CREATE
+   :details: REQ_ACTOR_WHOAMI; REQ_ACTOR_WORKTREE; REQ_ACTOR_BINDING
+   :links: SPEC_ACTOR_WORKTREE; SPEC_ACTOR_AGENT_DISCOVERY; SPEC_ACTOR_SCANNER; SPEC_ACTOR_CREATE
 
    **Description:**
    ``engine/actors/actorAgent.ts`` owns the Actor's agent file. Its one
@@ -1490,7 +1474,8 @@ Actor Design Specifications
 .. spec:: Agent Discovery
    :id: SPEC_ACTOR_AGENT_DISCOVERY
    :status: implemented
-   :links: REQ_ACTOR_AGENT_DISCOVERY; REQ_ACTOR_WORKTREE; REQ_ACTOR_FILES_TREE; SPEC_ACTOR_WHOAMI
+   :details: REQ_ACTOR_AGENT_DISCOVERY; REQ_ACTOR_WORKTREE; REQ_ACTOR_FILES_TREE
+   :links: SPEC_ACTOR_WHOAMI
 
    **Description:**
    ``engine/sessions/agentDiscovery.ts`` finds the agents of the workspace, or
@@ -1532,7 +1517,8 @@ Actor Design Specifications
 .. spec:: Actor Worktrees
    :id: SPEC_ACTOR_WORKTREE
    :status: implemented
-   :links: REQ_ACTOR_WORKTREE; REQ_ACTOR_WORKTREECREATE; SPEC_ACTOR_SCANNER; SPEC_ACTOR_CREATE
+   :details: REQ_ACTOR_WORKTREE; REQ_ACTOR_WORKTREECREATE
+   :links: SPEC_ACTOR_SCANNER; SPEC_ACTOR_CREATE
 
    **Description:**
    ``engine/actors/actorWorktree.ts`` holds everything that knows where a
@@ -1601,7 +1587,8 @@ Actor Design Specifications
 .. spec:: Actor Addresses
    :id: SPEC_ACTOR_ADDRESS
    :status: implemented
-   :links: REQ_ACTOR_ADDRESS; REQ_ACTOR_WORKTREE; REQ_MSG_WSREGISTRY; SPEC_ACTOR_SCANNER; SPEC_ACTOR_WORKTREE; SPEC_MSG_WSREGISTRY
+   :details: REQ_ACTOR_ADDRESS; REQ_ACTOR_WORKTREE; REQ_MSG_WSREGISTRY
+   :links: SPEC_ACTOR_SCANNER; SPEC_ACTOR_WORKTREE; SPEC_MSG_WSREGISTRY
 
    **Description:**
    ``ActorScanner`` (``engine/actors/actorScanner.ts``) owns the address of
@@ -1645,7 +1632,7 @@ Actor Design Specifications
    returned as ``name@worktree`` regardless of ``from`` (matching its tree
    label, tab title and agent name); a root Actor is returned as ``name@`` when
    ``from`` is a worktree and as bare ``name`` when ``from`` is the root. This
-   is the form of ``jarvis_receiveMessage`` ``sender``, of the ``name`` of each
+   is the form of the direct delivery preamble ``sender``, of the ``name`` of each
    ``jarvis_listActors`` entry, and of the valid-addresses error list
    (``SPEC_COM_TOOLS``). Local bare-name resolution in ``resolveAddress`` stays
    in place so a worktree Actor can still address its own team by bare name
@@ -1695,7 +1682,8 @@ Actor Design Specifications
 .. spec:: Actor Session Initialization Prompt
    :id: SPEC_ACTOR_INITPROMPT
    :status: approved
-   :links: REQ_ACTOR_INITPROMPT; SPEC_ACTOR_WHOAMI
+   :details: REQ_ACTOR_INITPROMPT
+   :links: SPEC_ACTOR_WHOAMI
 
    **Description:**
    The start-up instruction is composed in one place: ``startupTextFor`` in
@@ -1754,7 +1742,8 @@ Actor Design Specifications
 .. spec:: Actor-Skills Convention (Shared and Private)
    :id: SPEC_ACTOR_SKILLS
    :status: implemented
-   :links: REQ_ACTOR_SKILLS; SPEC_MOD_ACTORRULES
+   :details: REQ_ACTOR_SKILLS
+   :links: SPEC_MOD_ACTORRULES
 
    **Description:**
    Defines the two-level Actor-Skills layout (shared and private), the
@@ -1855,7 +1844,8 @@ Actor Design Specifications
    Update the link, ownership/write-boundary, and Actor-Skills bullets while
    keeping the combined size of
    ``jarvis-actor.{kernel,memory,authoring}.instructions.md`` within the
-   existing ``<= 4,500``-byte cap (``SPEC_MOD_ACTORRULES`` AC-7):
+   ``<= 5,000``-byte cap (``SPEC_MOD_ACTORRULES`` AC-7, raised from 4,500 for
+   ``SPEC_ACTOR_MEMORYLEARNING``):
 
    .. code-block:: markdown
 
@@ -1912,7 +1902,7 @@ Actor Design Specifications
      ``<actors-folder>/skills/<name>/SKILL.md``, ``## Actor-Skills``,
      single-source / link-based duplicate resolution, observed-only/no-secrets,
      and ``.github/skills/``, while the combined byte length of
-     ``kernel + memory + authoring`` stays ``<= 4,500`` bytes.
+     ``kernel + memory + authoring`` stays ``<= 5,000`` bytes.
    * AC-3: ``docs/user guides/core.md`` and ``packages/core/README.md``
      consistently document both private and shared Actor-Skills, the
      single-source ``## Actor-Skills`` index, external links and write
@@ -1925,3 +1915,49 @@ Actor Design Specifications
      top-level ``skills`` directory (case-insensitive) so
      ``<actors-folder>/skills/`` is never discovered as an Actor or worktree
      group.
+
+.. spec:: Actor Memory Outcome Learning And Consolidation
+   :id: SPEC_ACTOR_MEMORYLEARNING
+   :status: implemented
+   :details: REQ_ACTOR_MEMORYLEARNING
+   :links: SPEC_MOD_ACTORRULES; SPEC_ACTOR_SKILLS
+
+   **Description:**
+   Adds two bullets to the end of the bundled
+   ``packages/core/assets/instructions/jarvis-actor.memory.instructions.md``,
+   after the Actor-Skills bullet, verbatim and in this order:
+
+   .. code-block:: markdown
+
+      - Learn from outcomes: identify which decision would have produced a better outcome, why, and under which conditions it applies. Preserve actionable insights that improve future decisions, not descriptions of what went wrong.
+      - When new learning supersedes or generalizes existing knowledge, consolidate the affected entries into the simplest actionable guidance.
+
+   The two bullets add about 380 bytes. The combined size of
+   ``kernel + memory + authoring`` was 4,391 bytes against a cap of 4,500, so
+   the cap of ``SPEC_MOD_ACTORRULES`` AC-7 and the test that guards it are
+   raised to 5,000 bytes (the alternative of shortening existing rules is out of
+   scope because the eight existing rules stay unchanged). No other file,
+   ``assetProvisioning.ts``, setting, runtime code or add-on package changes;
+   delivery to workspaces and worktrees is the unchanged ``provisionModuleAssets``
+   path of ``SPEC_MOD_ACTORRULES``.
+
+   **Checks:**
+
+   * The existing memory-instruction invariant test is extended with the two
+     bullets (a distinctive phrase of each, e.g. ``Learn from outcomes`` and
+     ``supersedes or generalizes``), and its combined-size assertion is raised
+     from ``4500`` to ``5000``.
+   * A provisioning check confirms the packaged and provisioned copy carries
+     both bullets (the existing provisioning tests already compare the
+     provisioned file with the bundled asset).
+
+   **Acceptance Criteria:**
+
+   * AC-1: The bundled memory instruction file contains both bullets verbatim,
+     after the eight existing bullets, and the eight existing bullets and the
+     ``applyTo: "**"`` frontmatter are byte-identical to before.
+   * AC-2: ``kernel + memory + authoring`` is ``<= 5,000`` bytes, and
+     ``SPEC_MOD_ACTORRULES`` AC-7 and ``SPEC_ACTOR_SKILLS`` state that cap.
+   * AC-3: The kernel and authoring instruction files are unchanged, and the
+     provisioned ``.github/instructions/jarvis-actor.memory.instructions.md``
+     (workspace root and worktrees) equals the bundled file.

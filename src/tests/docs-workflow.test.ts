@@ -90,16 +90,14 @@ describe('REQ_REL_DOCSWORKFLOW AC-9: Release Contract watches docs.yml', () => {
     const release = read('docs/Jarvis Contracts/release.md');
 
     it('Publication gate, step 4 and evidence table all name docs.yml', () => {
-        const gate = release.split('\n').find(l => l.startsWith('| Publication |')) ?? '';
-        expect(gate).toContain('| Publication | Admin |');
-        expect(gate).toContain('docs.yml');
-        const step = release.split('\n').find(l => /^4\. Watch/.test(l)) ?? '';
-        expect(step).toMatch(/^4\. Watch `release\.yml` on the tag and `docs\.yml` on `main` to completion/);
-        expect(release).toMatch(/\| Docs workflow run \(`docs\.yml` on `main`\) \|/);
+        const text = release.replace(/\s+/g, ' ');
+        expect(text).toContain('`release.yml` runs on the tag and `docs.yml` on `main`; both are watched to completion');
+        expect(text).toMatch(/Workflow \/ publication evidence \(`release\.yml`, `docs\.yml`,/);
     });
 
     it('a failed deploy job is re-run alone; a failed build job is a finding', () => {
-        expect(release).toMatch(/failed `deploy` job of `docs\.yml` is re-run on its own/);
-        expect(release).toMatch(/failed `build` job is a finding/);
+        const text = release.replace(/\s+/g, ' ');
+        expect(text).toMatch(/failed `deploy` job of `docs\.yml` is re-run alone/);
+        expect(text).toMatch(/failed `build` job is a finding/);
     });
 });

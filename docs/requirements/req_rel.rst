@@ -5,7 +5,7 @@ Release Requirements
    :id: REQ_REL_SEMVER
    :status: implemented
    :priority: mandatory
-   :links: US_REL_VERSION
+   :implements: US_REL_VERSION
 
    **Description:**
    The Jarvis extension SHALL use Semantic Versioning (MAJOR.MINOR.PATCH).
@@ -21,7 +21,7 @@ Release Requirements
    :id: REQ_REL_DOCSWORKFLOW
    :status: implemented
    :priority: mandatory
-   :links: US_REL_DOCS
+   :implements: US_REL_DOCS
 
    **Description:**
    A GitHub Actions workflow SHALL build the Sphinx documentation and deploy it
@@ -48,16 +48,17 @@ Release Requirements
      each of which runs on Node 24, so that the runner reports no Node
      deprecation warning for it
    * AC-9: The Release Contract (``docs/Jarvis Contracts/release.md``) requires
-     Release to watch the ``docs.yml`` run on ``main`` to completion, next to
-     ``release.yml``, and to record that run in the Publication evidence, so
-     that a failed Pages deployment is not overlooked at a release
+     the ``docs.yml`` run on ``main`` to be watched to completion, next to
+     ``release.yml``, and recorded in the Publication evidence, so that a
+     failed Pages deployment is not overlooked at a release
 
 
 .. req:: Release GitHub Action
    :id: REQ_REL_RELEASEACTION
    :status: implemented
    :priority: mandatory
-   :links: US_REL_RELEASE; REQ_REL_PKGCONTRACT; REQ_REL_CHANNEL; REQ_REL_MKTPUBLISH
+   :implements: US_REL_RELEASE
+   :links: REQ_REL_PKGCONTRACT; REQ_REL_CHANNEL; REQ_REL_MKTPUBLISH
 
    **Description:**
    A GitHub Actions workflow SHALL trigger on ``push: tags: v*``, build the
@@ -86,8 +87,8 @@ Release Requirements
      then publish the draft. Any verification mismatch SHALL fail the workflow,
      leave the draft unpublished, and prevent Marketplace publication
      (``REQ_REL_MKTPUBLISH``) from running.
-   * AC-8: The Release Contract template (``docs/Jarvis Contracts/release.md``)
-     SHALL record User approval of the exact public GitHub Release title and
+   * AC-8: The Release Contract (``docs/Jarvis Contracts/release.md``) SHALL
+     record the User's check of the exact public GitHub Release title and
      body before the release tag is pushed.
 
 
@@ -95,7 +96,8 @@ Release Requirements
    :id: REQ_REL_VSCEPKG
    :status: implemented
    :priority: mandatory
-   :links: US_REL_RELEASE; REQ_REL_PKGCONTRACT
+   :implements: US_REL_RELEASE
+   :links: REQ_REL_PKGCONTRACT
 
    **Description:**
    Each code extension package SHALL be bundled with esbuild and packaged as a
@@ -121,7 +123,7 @@ Release Requirements
    :id: REQ_REL_BRANCHNAMING
    :status: implemented
    :priority: mandatory
-   :links: US_REL_GITWORKFLOW
+   :implements: US_REL_GITWORKFLOW
 
    **Description:**
    All feature branches SHALL follow the naming convention `feature/<change-name>`
@@ -137,7 +139,7 @@ Release Requirements
    :id: REQ_REL_AGENTPOLICY
    :status: implemented
    :priority: mandatory
-   :links: US_REL_GITWORKFLOW
+   :implements: US_REL_GITWORKFLOW
 
    **Description:**
    The Release Agent SHALL document and enforce the squash merge strategy so that
@@ -153,7 +155,7 @@ Release Requirements
    :id: REQ_REL_BRANCHRETENTION
    :status: implemented
    :priority: mandatory
-   :links: US_REL_GITWORKFLOW
+   :implements: US_REL_GITWORKFLOW
 
    **Description:**
    Feature branches SHALL be kept locally after merging to `main` but SHALL
@@ -169,7 +171,7 @@ Release Requirements
    :id: REQ_REL_NOHOTFIX
    :status: implemented
    :priority: mandatory
-   :links: US_REL_GITWORKFLOW
+   :implements: US_REL_GITWORKFLOW
 
    **Description:**
    All changes including hotfixes SHALL go through the syspilot Change process.
@@ -185,7 +187,7 @@ Release Requirements
    :id: REQ_REL_SPHINXCOMPAT
    :status: implemented
    :priority: mandatory
-   :links: US_REL_DOCS
+   :implements: US_REL_DOCS
 
    **Description:**
    The Sphinx docs build configuration SHALL use only non-deprecated sphinx-needs API and
@@ -207,7 +209,7 @@ Release Requirements
    :id: REQ_REL_UPDATECHECK
    :status: implemented
    :priority: mandatory
-   :links: US_REL_SELFUPDATE
+   :implements: US_REL_SELFUPDATE
 
    **Description:**
    The extension SHALL query the GitHub Releases API for the latest release of
@@ -229,7 +231,7 @@ Release Requirements
    :id: REQ_REL_UPDATENOTIFY
    :status: implemented
    :priority: mandatory
-   :links: US_REL_SELFUPDATE
+   :implements: US_REL_SELFUPDATE
 
    **Description:**
    When a newer release is detected, the extension SHALL display an information
@@ -250,7 +252,8 @@ Release Requirements
   :id: REQ_REL_UPDATEINSTALL
   :status: implemented
   :priority: mandatory
-  :links: US_REL_SELFUPDATE; REQ_MOD_READINESS
+  :implements: US_REL_SELFUPDATE
+  :links: REQ_MOD_READINESS
 
    **Description:**
    The "Download & Install" action SHALL identify which ``enthali.jarvis*``
@@ -291,7 +294,7 @@ Release Requirements
    :id: REQ_REL_UPDATECOMMAND
    :status: implemented
    :priority: mandatory
-   :links: US_REL_SELFUPDATE
+   :implements: US_REL_SELFUPDATE
 
    **Description:**
    A command ``Jarvis: Check for Updates`` SHALL trigger the same update-check
@@ -311,7 +314,7 @@ Release Requirements
    :id: REQ_REL_NOTESTARGET
    :status: implemented
    :priority: required
-   :links: US_REL_WHATSNEW
+   :implements: US_REL_WHATSNEW
 
    **Description:**
    Both the automatic trigger (``REQ_REL_NOTESONCE``) and the manual command
@@ -405,7 +408,8 @@ Release Requirements
    :id: REQ_REL_NOTESMARKER
    :status: implemented
    :priority: required
-   :links: US_REL_WHATSNEW; REQ_REL_NOTESONCE; REQ_CFG_FIXEDPATHS; REQ_CFG_IGNOREPATTERNS
+   :implements: US_REL_WHATSNEW
+   :links: REQ_REL_NOTESONCE; REQ_CFG_FIXEDPATHS; REQ_CFG_IGNOREPATTERNS
 
    **Description:**
    A marker records the version for which release notes have already been
@@ -465,7 +469,8 @@ Release Requirements
    :id: REQ_REL_NOTESONCE
    :status: implemented
    :priority: required
-   :links: US_REL_WHATSNEW; REQ_REL_NOTESMARKER; REQ_REL_NOTESTARGET; REQ_REL_NOTESSETTING
+   :implements: US_REL_WHATSNEW
+   :links: REQ_REL_NOTESMARKER; REQ_REL_NOTESTARGET; REQ_REL_NOTESSETTING
 
    **Description:**
    On activation, Jarvis compares the installed version against the marker and
@@ -517,7 +522,8 @@ Release Requirements
    :id: REQ_REL_NOTESCOMMAND
    :status: implemented
    :priority: required
-   :links: US_REL_WHATSNEW; REQ_REL_NOTESTARGET
+   :implements: US_REL_WHATSNEW
+   :links: REQ_REL_NOTESTARGET
 
    **Description:**
    A Command Palette command opens the installed version's release notes on
@@ -542,7 +548,8 @@ Release Requirements
    :id: REQ_REL_NOTESSETTING
    :status: implemented
    :priority: required
-   :links: US_REL_WHATSNEW; REQ_REL_NOTESONCE
+   :implements: US_REL_WHATSNEW
+   :links: REQ_REL_NOTESONCE
 
    **Description:**
    A setting governs whether the release notes open by themselves.
@@ -576,7 +583,7 @@ Release Requirements
    :id: REQ_REL_MKTMETA
    :status: implemented
    :priority: mandatory
-   :links: US_REL_MARKETPLACE
+   :implements: US_REL_MARKETPLACE
 
    **Description:**
    The ``packages/core/package.json`` SHALL include all fields required for a
@@ -596,7 +603,8 @@ Release Requirements
    :id: REQ_REL_MKTPUBLISH
    :status: implemented
    :priority: mandatory
-   :links: US_REL_MARKETPLACE; REQ_REL_PKGCONTRACT
+   :implements: US_REL_MARKETPLACE
+   :links: REQ_REL_PKGCONTRACT
 
    **Description:**
    The GitHub Actions release workflow SHALL publish the packaged ``.vsix`` of
@@ -629,7 +637,8 @@ Release Requirements
    :id: REQ_REL_CHANNEL
    :status: implemented
    :priority: required
-   :links: US_REL_PRERELEASE; US_REL_PRERELEASEOPTIN; REQ_REL_RELEASEACTION; REQ_REL_MKTPUBLISH
+   :implements: US_REL_PRERELEASE; US_REL_PRERELEASEOPTIN
+   :links: REQ_REL_RELEASEACTION; REQ_REL_MKTPUBLISH
 
    **Description:**
    Every version SHALL be shipped on exactly one of two channels, **release** or
@@ -668,11 +677,11 @@ Release Requirements
      ends in ``-pre``. Consequently ``releases/latest``, which
      ``REQ_REL_UPDATECHECK`` queries, never returns a pre-release, and a user on
      the GitHub update path is never offered one
-   * AC-7: The Release Contract (``docs/Jarvis Contracts/release.md``) records the
-     channel in its header, tags ``v{version}`` for a release and
-     ``v{version}-pre`` for a pre-release, and requires the heading of a
-     pre-release in ``docs/releasenotes.md`` to carry ``(Pre-Release)``, so that
-     the channel is decided in the Contract before the tag is pushed
+   * AC-7: The Release Contract (``docs/Jarvis Contracts/release.md``) states the
+     tag ``v{version}`` for a release and ``v{version}-pre`` for a pre-release,
+     and requires the heading of a pre-release in ``docs/releasenotes.md`` to
+     carry ``(Pre-Release)``, so that the channel is decided in the Contract
+     before the tag is pushed
    * AC-8: The user guide explains that Jarvis Core and each installed add-on are
      switched to pre-release individually, with *Switch to Pre-Release Version*,
      and switched back with *Switch to Release Version*
@@ -682,7 +691,7 @@ Release Requirements
    :id: REQ_REL_PKGCONTRACT
    :status: implemented
    :priority: mandatory
-   :links: US_REL_PKGCONTRACT
+   :implements: US_REL_PKGCONTRACT
 
    **Description:**
    Every publishable Jarvis extension package (core and all add-ons) SHALL follow a
@@ -720,7 +729,7 @@ Release Requirements
    :id: REQ_REL_ICONALIGN
    :status: implemented
    :priority: mandatory
-   :links: US_REL_PKGCONTRACT
+   :implements: US_REL_PKGCONTRACT
 
    **Description:**
    All Jarvis extension icons SHALL be derived from a single source SVG so that the
@@ -743,7 +752,7 @@ Release Requirements
    :id: REQ_REL_NEEDSCHECK
    :status: implemented
    :priority: mandatory
-   :links: US_REL_GITWORKFLOW
+   :implements: US_REL_GITWORKFLOW
 
    **Description:**
    A check SHALL compare the Needs a feature branch changed with the branch's Change
@@ -755,7 +764,9 @@ Release Requirements
 
    * AC-1: The check takes the Change Contract and a base ref. Without a Contract path it
      uses ``docs/changes/<name>.md`` for the branch ``feature/<name>``; without a base ref it
-     uses ``development``.
+     uses ``development``. The Contract follows the Change Contract format of
+     ``docs/Jarvis Contracts/change.md``: a ``## Goals`` table, and the ``### Impact`` and
+     ``### Verification`` records.
    * AC-2: The changed Needs are those whose ID is new, or whose status or content differs,
      between the merge base with the base ref and the branch head. A Need that no longer
      exists is not a changed Need, and neither is a Need whose links alone changed.
@@ -763,17 +774,34 @@ Release Requirements
      ``implemented`` or ``verified``. A changed ``ac`` has the status
      ``approved`` or ``verified``: an ``ac`` is defined before it is run, so
      ``approved`` is a complete state for a criterion the Contract does not execute.
-   * AC-4: Every changed ``story`` is named in the User
-     validation section of the Contract.
-   * AC-5: A changed ``ac`` has the status ``verified`` if it is
-     named in the User validation section or in the Test Execution subsection of the
-     Contract, and ``approved`` otherwise. Naming an ``ac`` states that the Contract
-     executed it; ``verified`` records that the result is on file.
-   * AC-6: When any changed ``story`` or ``ac`` is named in the User validation section,
-     that section's status line is ``accepted`` or ``explicit User delegation``, optionally
-     preceded by ``not applicable:``. A status line that opens with anything else, such as
-     ``pending`` or ``changes requested``, does not satisfy this criterion.
-   * AC-7: The check exits with 0 when AC-3 to AC-6 hold. Otherwise it exits non-zero and
+   * AC-4: Every changed ``story`` is named in a Verification row owned by the User, which
+     is the User's validation recorded in the Contract, unless the ``User Validation`` goal
+     is explicitly waived (AC-11).
+   * AC-5: A changed ``ac`` has the status ``verified`` if it is named in any row of the
+     Contract's ``### Verification`` record, and ``approved`` otherwise. Naming an ``ac``
+     states that the Contract executed it; ``verified`` records that the result is on file.
+   * AC-6: When any changed ``story`` or ``ac`` is named in a Verification row owned by the
+     User, the Outcome of that row opens with ``accepted`` and the ``User Validation`` goal
+     of the Goals table has the status ``checked @ <sha>``. Any other outcome or status,
+     such as ``rejected``, ``open`` or ``checked-later``, does not satisfy this criterion.
+     When the ``User Validation`` goal is explicitly waived (AC-11), this criterion is not
+     applied.
+   * AC-7: The check exits with 0 when AC-3 to AC-6 and AC-9 hold (AC-4 and AC-6 are
+     not applied under AC-11). Otherwise it exits 1 and
      names each violating Need ID with the violated criterion.
    * AC-8: The check reads only the repository: the built Needs data of the two commits and
      the Contract file. It starts no network access.
+   * AC-9: Every Need ID the ``### Impact`` record of the Contract names exists in the Needs
+     data of the merge base or of the branch head, so that a mistyped or invented ID is
+     reported before Quality reviews the Contract. A token that starts with a type prefix of
+     the Jarvis Ontology is an ID, whether or not any Need of that type exists; a token that
+     looks like an ID but starts with no such prefix is reported as unknown. A family
+     reference that ends in ``*``, such as ``REQ_REL_*``, is not an ID.
+   * AC-10: A Contract without a ``## Goals`` table is not checked: the check exits with 2
+     and says so. Contracts of the earlier format are not supported.
+   * AC-11: The ``User Validation`` goal is explicitly waived when its status cell is ``n/a``,
+     optionally followed by a reason in parentheses, such as ``n/a (not requested;
+     validated before Release)``. Only then are AC-4 and AC-6 not applied, whatever the
+     Verification rows say. Every other status, ``open``, ``rejected``, ``checked-later``,
+     an empty cell, a missing row, or any other text, leaves AC-4 and AC-6 in force. AC-3,
+     AC-5 and AC-9 apply in every case.

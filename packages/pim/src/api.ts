@@ -3,14 +3,20 @@
 
 import type * as vscode from 'vscode';
 import type { Category, ICategoryProvider } from './ICategoryProvider';
-import type { ITaskProvider, Task, TaskPriority, TaskStatus } from './ITaskProvider';
+import { DEFAULT_TASK_LIST, type ITaskProvider, type Task, type TaskListInfo, type TaskPriority, type TaskQuery, type TaskStatus } from './ITaskProvider';
 import type { MailFacet } from './MailFacet';
+import type { CalendarFacet } from './CalendarFacet';
 
-export type { Category, Task, TaskPriority, TaskStatus };
+export { DEFAULT_TASK_LIST };
+export type { Category, Task, TaskListInfo, TaskPriority, TaskQuery, TaskStatus };
+export type {
+    CalendarFacet, CalendarInfo, CalendarEventsQuery, CalendarEvent, CalendarAttendee, CalendarEventDetail, CalendarEventList,
+} from './CalendarFacet';
 export type {
     MailFacet, MailQuery, MailAddress, MailSummary, MailMessage, MailScopeInfo, ScopeStatus,
-    MailFlagChange, EnsureScopeParams, EnsureScopeResult, ReplyDraftParams,
+    MailFlagChange, EnsureScopeParams, EnsureScopeResult, ReplyDraftParams, ForwardDraftParams, MailMeeting, RevealParams,
     MailAttachment, SaveAttachmentParams, SavedAttachment,
+    MailSearchQuery, ThreadQuery, MailThread,
 } from './MailFacet';
 
 export type PimErrorCode =
@@ -38,7 +44,9 @@ export type TaskFacet = Omit<ITaskProvider, 'source'>;
 export interface ProviderCapabilities {
     readonly mail?: ReadonlyArray<
         'list' | 'get' | 'scopes' | 'scopeStatus' |
-        'setRead' | 'setFlag' | 'assignScope' | 'ensureScope' | 'createReplyDraft' | 'reveal' | 'saveAttachment'>;
+        'setRead' | 'setFlag' | 'assignScope' | 'ensureScope' | 'createReplyDraft' | 'createForwardDraft' | 'reveal' | 'saveAttachment' |
+        'search' | 'thread'>;
+    readonly calendar?: ReadonlyArray<'calendars' | 'list' | 'get' | 'reveal'>;
     readonly tasks?: ReadonlyArray<'read' | 'create' | 'update' | 'delete'>;
     readonly categories?: ReadonlyArray<'read' | 'set' | 'delete' | 'rename'>;
 }
@@ -49,11 +57,23 @@ export interface PimProvider {
     readonly capabilities: ProviderCapabilities;
     accounts(options?: CallOptions): Promise<PimAccount[]>;
     readonly mail?: MailFacet;
+    readonly calendar?: CalendarFacet;
     readonly tasks?: TaskFacet;
     readonly categories?: CategoryFacet;
+}
+
+export type SyncFinding =
+    | { kind: 'conflict'; ref: ItemRef; candidateScopes: string[] }   // two or more scopes claim the item
+    | { kind: 'orphan'; ref: ItemRef; orphanedScope: string };        // the scope names no known Actor
+
+export interface SyncFindingsReport {
+    provider: string;          // the id of a registered provider
+    findings: SyncFinding[];   // at most the provider's own cap; PIM cuts at 50
 }
 
 export interface JarvisPimApi {
     readonly version: 2;
     registerProvider(provider: PimProvider): vscode.Disposable;
+    /** Additive member (version stays 2): never throws, never rejects (SPEC_PIM_SYNCFINDINGS). */
+    reportSyncFindings?(report: SyncFindingsReport): void;
 }

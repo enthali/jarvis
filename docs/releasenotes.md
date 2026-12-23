@@ -1,5 +1,73 @@
 # Release Notes
 
+## v0.45.0 (Pre-Release) - Calendar and Tasks in Jarvis PIM, a Steadier Agent Host Connection, and Quick-Send Buttons
+
+*2026-12-23*
+
+### Changes
+
+**Agent Host connection**
+
+- **A connection that stays up:** Jarvis keeps the Agent Host connection alive while you are idle, reconnects cleanly, and no longer stalls multi-actor workflows with "running on another client... skip?" prompts.
+- **Isolated from editor stalls:** The Agent Host connection now runs in its own worker process, so a long-running task in the editor (for example a slow Git or build step) no longer drops it.
+- **Actor sessions you can configure:** Heartbeat and automation messages now carry the actor's own agent. Two opt-in settings, `jarvis.actors.autoApprove` and `jarvis.actors.sandboxOff`, set *Allow All* and turn the sandbox off on actor sessions; both are off by default.
+- **Simpler message delivery:** The `jarvis_receiveMessage` tool is removed. Messages are delivered directly into the actor's chat, and pausing or resuming delivery stays under your control in the Messages view.
+
+**Actors in the sidebar**
+
+- **Quick-send for mail:** An actor with unread mail or a flagged mail shows a mail or flag button that opens the actor and sends a configurable prompt (`jarvis.pim.mail.quickSendUnreadText`, `jarvis.pim.mail.quickSendFlaggedText`).
+- **Quick-send for tasks:** An actor with overdue, due-today or upcoming tasks shows a button that sends a configurable prompt (`jarvis.pim.tasks.quickSendUrgentText`, `jarvis.pim.tasks.quickSendSoonText`).
+- **Bell icons for tasks:** Urgent tasks show an orange `bell-dot`, upcoming ones a `bell`, so you can tell them apart at a glance.
+- **A calmer actor tree:** Under each actor, recent files appear as today's date and one collapsed `Older` node; the `Agent` folder, the flat `Touched` row and the four `jarvis.actors.recentFiles*` settings are gone.
+- **Next trigger time first:** Items under HEARTBEAT and REMINDERS start with their next trigger time, with the full schedule in the tooltip.
+- **Actor details for coordinators:** `jarvis_listActors` can optionally return each actor's full `actor.yaml` from your own workspace (`includeYaml`).
+- **Better actor memory:** Actors now record the lesson behind a decision, not just what happened, and consolidate older entries a newer insight supersedes. The bundled memory instructions no longer require Git, so actor folders on OneDrive and other non-Git locations work cleanly.
+
+**Calendar**
+
+- **Read your calendar:** Actors can read your Outlook calendar through `jarvis_pim_calendar`, including recurring events that began before the requested window. Nothing is ever changed or sent.
+- **A calendar view:** A new read-only Day and Working-Week view shows events, all-day items and actor badges, and opens an event in Outlook with one click.
+- **Choose your calendars:** One visible-calendar setting, `jarvis.pim.calendar.visible` (default `@Default`), applies to the view and to actors; the cache keeps the view fresh without reloading.
+
+**Tasks**
+
+- **Tasks under your actors:** Tasks appear in a redesigned Task View and in a `Tasks` folder under each actor, with a four-level checklist indicator.
+- **Choose your task lists:** `jarvis.pim.tasks.visible` and a `Lists` filter in the Task View narrow the lists you see; by default all lists are active. A new `TASKS` sidebar view and a checklist button on ACTORS reach unassigned tasks.
+- **Reliable task loading:** Tasks no longer come up empty on a cold start or manual refresh, redundant Outlook reads are avoided, and the sidebar shows a clear empty state.
+- **Long titles stay readable:** A long task subject wraps and the field grows with the text.
+- **Refresh buttons:** CATEGORIES and TASKS have working refresh icons.
+
+**Mail and Outlook**
+
+- **Faster Outlook:** Outlook COM operations share one long-lived session instead of starting PowerShell on every call.
+- **More mail tools for actors:** Actors can search mail across folders, read whole conversations, and see the Sent folder (`@Sent`); apply read, flag and scope changes to many mails at once; and prepare forward drafts or add `cc` to reply drafts. Nothing is ever sent or deleted.
+- **Dependable mail handles:** Mail references are short and safe for models to repeat, unknown accounts report `notFound`, and PDF and other document attachments can be saved instead of being skipped as inline images.
+- **Certificate-protected mail:** Once you unlock an S/MIME mail in Outlook, actors can read it; an explicit unlock option on `reveal` asks Outlook for your PIN, while background reads never open a dialog.
+- **No Inbox leaks:** `@Inbox` lists and searches no longer include mails that sit in actor subfolders.
+- **Actor scopes in folders and categories:** Map actors to Outlook folders, categories or both (`jarvis.outlook.scope.useFolders`, `jarvis.outlook.scope.useCategories`); Jarvis manages only its own categories and keeps them in sync with the folders.
+- **Shorter category names:** Actor categories use a short `* ` prefix such as `* GenAI` instead of `Jarvis: `, so they stay readable in narrow panes.
+- **A ready-made PIM actor:** Enabling Jarvis PIM creates a default actor (`Jarvis` by default, configurable) with a starter triage workflow, and sync conflicts such as duplicate assignments are reported to it once per sync.
+
+**Kanban**
+
+- **Kanban off per workspace:** `jarvis.kanban.enabled` turns Kanban off for one workspace: its tools, menus and provisioned files go away.
+- **Safer Kanban tools:** Bad tool arguments fail with a clear message, writes are validated and rolled back on failure, and tool descriptions include example calls.
+- **Scrollbar at the bottom:** The Kanban board's horizontal scrollbar stays pinned to the bottom while each column scrolls on its own.
+
+**Docs and maturity**
+
+- **Jarvis PIM is now ALPHA:** The maturity label changes from EXPERIMENTAL to ALPHA; the documentation cites the Hewitt, Bishop and Steiger (1973) Actor paper that inspired Jarvis.
+
+### Limits
+
+- Jarvis PIM remains ALPHA: mail is draft-only (no send or delete), and Calendar is read-only.
+- Shared Microsoft To Do lists that live only in the cloud are not available through classic Outlook COM.
+- Mail and calendar access is Windows-only and needs classic Outlook with the `Jarvis PIM Outlook COM` extension.
+- Removed: the `jarvis_receiveMessage` tool and the `jarvis.actors.recentFiles*` settings. Update prompts or skills that still call the tool.
+- This is a pre-release: please report anything unexpected, especially S/MIME mail, task views, quick-send buttons, long task titles and the worker-process connection, which still need live checks.
+
+---
+
 ## v0.44.0 (Pre-Release) - Guided Mail Skill and Mail Attachments
 
 *2026-12-17*

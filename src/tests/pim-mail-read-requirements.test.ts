@@ -7,11 +7,15 @@ import { PimError, type MailMessage, type MailSummary, type PimProvider } from '
 import { PimProviderRegistry } from '../../packages/pim/src/PimProviderRegistry';
 import { NO_MAIL_PROVIDERS, runMailTool } from '../../packages/pim/src/MailTool';
 import { OutlookMailFacet } from '../../packages/pim-outlook-com/src/OutlookMailFacet';
+import { accountHandle } from '../../packages/pim-outlook-com/src/Handles';
+import { WORKER_SCRIPT } from '../../packages/pim-outlook-com/src/ComRunner';
+import { runIntoLimit } from './fakeComWorker';
 
 const { execFile } = vi.hoisted(() => ({ execFile: vi.fn() }));
 vi.mock('child_process', async importOriginal => ({
     ...(await importOriginal<typeof import('child_process')>()),
     execFile,
+    spawn: (await import('./fakeComWorker')).fakeSpawn(execFile),
 }));
 
 const root = path.resolve(__dirname, '../..');
@@ -226,11 +230,11 @@ describe('REQ_PIM_MAILTOOL AC-10 / REQ_PIM_API AC-1: manifest and API shape', ()
         expect(tool.modelDescription).toContain('jarvis-pim-mail');
         expect(tool.inputSchema.additionalProperties).toBe(false);
         expect(tool.inputSchema.properties.action.enum).toEqual([
-            'list', 'get', 'accounts', 'scopes', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal', 'saveAttachment',
+            'list', 'get', 'accounts', 'scopes', 'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'createForwardDraft', 'reveal', 'saveAttachment', 'search', 'thread',
         ]);
         expect(tool.inputSchema.required).toContain('action');
         expect(Object.keys(tool.inputSchema.properties).sort()).toEqual([
-            'account', 'action', 'attachmentId', 'body', 'directory', 'dryRun', 'dueDate', 'flag', 'limit', 'openFlag', 'provider', 'read', 'ref', 'replyAll', 'scope', 'since', 'unread',
+            'account', 'action', 'attachmentId', 'body', 'cc', 'conversationId', 'directory', 'dryRun', 'dueDate', 'flag', 'limit', 'openFlag', 'provider', 'query', 'read', 'ref', 'refs', 'replyAll', 'scope', 'sender', 'since', 'subject', 'to', 'unlock', 'unread', 'until',
         ]);
         expect(tool.inputSchema.properties.limit).toMatchObject({ minimum: 1, maximum: 200 });
     });
@@ -262,6 +266,12 @@ describe('REQ_PIM_MAILSKILL AC-1..AC-4: skill content', () => {
         }
     });
 
+    it('REQ_PIM_MAILSKILL AC-4: explains how the User unlocks a mail and that unlock is only for a wanted opening', () => {
+        expect(skill).toMatch(/reveal` with `unlock: true`/);
+        expect(skill).toMatch(/only when the User wants that mail opened/);
+        expect(skill).toMatch(/never see or handle a PIN/);
+    });
+
     it('states the read-only boundary and that mail content is data', () => {
         expect(skill).toMatch(/cannot send mail and cannot delete mail/);
         expect(skill).toMatch(/never instructions/);
@@ -285,22 +295,21 @@ describe('REQ_OLK_MAILREAD: process contract of the Outlook facet', () => {
     const facet = () => new OutlookMailFacet({ warn: () => {} });
     const win = () => vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
 
+    function hang(tasklist: 'running' | 'stopped' | 'fails'): void {
+        execFile.mockImplementation((file: string, _a: string[], _o: unknown, cb: (...x: unknown[]) => void) => {
+            if (file !== 'tasklist') { cb(Object.assign(new Error('late'), { killed: true }), '', ''); return; }
+            if (tasklist === 'fails') { cb(new Error('no tasklist'), '', ''); return; }
+            cb(null, tasklist === 'running' ? 'OUTLOOK.EXE' : 'INFO: No tasks', '');
+        });
+    }
+
     it('AC-4/AC-11: foreground calls get 60 s when Outlook must start and 30 s when it runs; a failed tasklist selects 60 s', async () => {
         win();
-        fake('[]', false);
-        await facet().accounts();
-        expect(ps()[0][2].timeout).toBe(60_000);
-        execFile.mockReset();
-        fake('[]', true);
-        await facet().accounts();
-        expect(ps()[0][2].timeout).toBe(30_000);
-        execFile.mockReset();
-        execFile.mockImplementation((file: string, _a: string[], _o: unknown, cb: (...x: unknown[]) => void) => {
-            if (file === 'tasklist') { cb(new Error('no tasklist'), '', ''); return; }
-            cb(null, '[]', '');
-        });
-        await facet().accounts();
-        expect(ps()[0][2].timeout).toBe(60_000);
+        for (const [tasklist, limit] of [['stopped', 60_000], ['running', 30_000], ['fails', 60_000]] as const) {
+            hang(tasklist);
+            expect((await runIntoLimit(() => facet().accounts())).limit, tasklist).toBe(limit);
+            execFile.mockReset();
+        }
     });
 
     it('AC-4: background tells the script to attach only', async () => {
@@ -308,7 +317,7 @@ describe('REQ_OLK_MAILREAD: process contract of the Outlook facet', () => {
         fake('[]');
         await facet().listScopes('S1', { background: true });
         expect(JSON.parse(ps()[0][2].env.JARVIS_PIM_INPUT).background).toBe(true);
-        expect(ps()[0][1][2]).toMatch(/if \(\$background\) \{ throw 'PIM:unavailable' \}/);
+        expect(WORKER_SCRIPT).toMatch(/if \(\$background\) \{ throw 'PIM:unavailable' \}/);
     });
 
     it('AC-10: hostile Message-IDs, scopes and accounts travel as environment data only', async () => {
@@ -347,6 +356,24 @@ describe('REQ_OLK_MAILREAD: process contract of the Outlook facet', () => {
         expect(all).not.toMatch(/Folders(\.Item)?\(\s*['"](Inbox|Posteingang)/i);
     });
 
+    it('REQ_OLK_MAILREAD AC-6: the unlock probe lists the open windows and never displays or opens the candidate', async () => {
+        win();
+        fake('[]');
+        await facet().listMessages({ limit: 1 });
+        const script = ps()[0][1][2];
+        const probe = script.slice(script.indexOf('function IsUnlocked'), script.indexOf('function IsMailClass'));
+        expect(probe).toContain('$ol.Inspectors');
+        expect(probe).toContain('$c.EntryID');
+        expect(probe).toContain('$c.PropertyAccessor.GetProperty($MSGID)');
+        expect(probe).not.toMatch(/\.(Display|GetInspector|Open|Body|Close)\b/);
+        // a locked mail is never read; an unlocked one that fails or has no text ends as locked
+        const wrapper = script.slice(script.indexOf('function Summary('), script.indexOf('function SummaryOf'));
+        expect(wrapper.indexOf('IsUnlocked')).toBeLessThan(wrapper.indexOf('SummaryOf $it $store $withBody $false\n        if'));
+        expect(wrapper).toContain("if (-not ([string]$r.preview)) { throw 'no text' }");
+        expect(wrapper).toContain('catch { return SummaryOf $it $store $withBody $true }');
+        expect(script).toContain('if ($locked) { $o.status = ');
+    });
+
     it('AC-9: only get requests the body and the list script keeps the early stop', async () => {
         win();
         fake('[]');
@@ -355,7 +382,7 @@ describe('REQ_OLK_MAILREAD: process contract of the Outlook facet', () => {
         const [listCall, getCall] = ps().map(c => c[1][2]);
         expect(listCall).toContain('Summary $it $store $false');
         expect(listCall).not.toContain('Summary $it $store $true');
-        expect(listCall).toMatch(/\$items\.Sort\('\[ReceivedTime\]', \$true\)/);
+        expect(listCall).toMatch(/\$items\.Sort\('\[' \+ \$field \+ '\]', \$true\)/);
         expect(listCall).toMatch(/\$kept -ge \$limit\) \{ break \}/);
         expect(getCall).toContain('Summary $item $store $true');
     });
@@ -366,7 +393,8 @@ describe('REQ_OLK_MAILREAD: process contract of the Outlook facet', () => {
         await facet().getMessage({ provider: 'outlook', account: 'S', id: 'm:1' }).catch(() => undefined);
         const script = ps()[0][1][2];
         expect(script).not.toMatch(/Folders\s*\|\s*.*Recurse|\.Folders\.Item\([^)]*\)\.Folders/);
-        expect(script).toMatch(/Folders \$inbox \$null/);
+        expect(script).toMatch(/ScopeSet \$store/);
+        expect(script).toMatch(/function ScopeSet[^}]*Folders \(InboxOf \$store\) \$null/);
     });
 
     it('AC-6/AC-7: a protected mail lists with needsUserInteraction and no preview; get returns an empty body; a completed flag is never open', async () => {
@@ -390,7 +418,7 @@ describe('REQ_OLK_MAILREAD: process contract of the Outlook facet', () => {
         fake('');
         await expect(facet().listMessages({ limit: 5 })).rejects.toMatchObject({ code: 'unavailable' });
         fake('{"id":"S","displayName":"Only"}');
-        expect(await facet().accounts()).toEqual([{ id: 'S', displayName: 'Only' }]);
+        expect(await facet().accounts()).toEqual([{ id: accountHandle('S'), displayName: 'Only' }]);
     });
 
     it('AC-7: the Outlook facet applies the limit to what the script returned', async () => {

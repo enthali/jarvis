@@ -86,11 +86,10 @@ Run the four journeys in the order given; the third relies on
       cannot send the extra input)
       **Then** the call succeeds, the tree shows ``ToolIdentity``, and its chat
       opens in the agent ``ToolIdentity``, not ``OtherPersona``.
-   2. **When** I refresh the ACTORS tree, expand the ``LegacyIdentity`` node and
-      its Agent category, and open the child
-      **Then** there is one child labelled with the bare file name
-      ``LegacyIdentity.agent.md``, and it opens
-      ``LegacyIdentity.agent.md`` in the Markdown preview, not a file of
+   2. **When** I refresh the ACTORS tree, expand the ``LegacyIdentity`` node, and
+      then click the node itself
+      **Then** its children include ``Context`` but no ``Agent`` node, and the
+      click opens its chat in the agent ``LegacyIdentity``, not
       ``OtherPersona``.
 
 .. ac:: A refused creation leaves nothing behind and an Actor without a summary still gets an agent

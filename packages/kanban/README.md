@@ -31,6 +31,12 @@ The board view is read-only. Its header offers read-only swimlanes (by another
 
 Supply `ownerName` explicitly for every Kanban tool; it is not inferred from the calling session.
 
+The five write tools validate required parameters, types, and unknown parameters
+before touching disk, and board-mutating writes validate the resulting board
+against the Kanban schema and semantic rules before saving, leaving the file
+untouched if a change would introduce a new error. See the
+[Kanban guide](https://github.com/enthali/Jarvis/blob/main/docs/user%20guides/kanban.md).
+
 ## Board Schema
 
 See `schemas/kanban.schema.json` for the full JSON Schema definition.
@@ -62,17 +68,17 @@ Undeclared field keys on items are allowed but produce a validator warning.
 
 ## Configuration
 
-On activation, this extension self-provisions its bundled Copilot Skill and
-Instructions files (namespace `jarvis-kanban`) into the workspace's
-`.github/skills/` and `.github/instructions/`, teaching agents how to read
-and write `kanban.yaml` boards.
+While `jarvis.kanban.enabled` is `true` (the default), this extension
+self-provisions its bundled Copilot Skill and Instructions files (namespace
+`jarvis-kanban`) into the workspace's `.github/skills/` and
+`.github/instructions/`, teaching agents how to read and write `kanban.yaml`
+boards.
 
 | Setting | Description | Default |
 |---------|-------------|---------|
-| `jarvis.kanban.provision.yaml` | Provision `jarvis-kanban.yaml.instructions.md`. Unchecking removes any Jarvis-managed copy and overrides `jarvis.provisioning.assets` (warns without touching unowned files). | `true` |
-| `jarvis.kanban.provision.board` | Provision the `jarvis-kanban.board` skill. Unchecking removes any Jarvis-managed copy and overrides `jarvis.provisioning.assets` (warns without touching unowned files). | `true` |
-
-(Any existing explicit `"jarvis.kanban.autoProvision": false` entry in `settings.json` continues to work as an opt-out, though it is omitted from the Settings UI.)
+| `jarvis.kanban.enabled` | Turn Kanban on or off for this workspace (live, no window reload required). When `false`, Kanban LM tools, commands, menus, and Jarvis-managed provisioned assets are removed, and board files open as text; existing boards and already-open tabs are left untouched. Replaces the former `jarvis.kanban.autoProvision` setting (no longer read). | `true` |
+| `jarvis.kanban.provision.yaml` | Provision `jarvis-kanban.yaml.instructions.md` (requires `jarvis.kanban.enabled`). Unchecking removes any Jarvis-managed copy and overrides `jarvis.provisioning.assets` (warns without touching unowned files). | `true` |
+| `jarvis.kanban.provision.board` | Provision the `jarvis-kanban.board` skill (requires `jarvis.kanban.enabled`). Unchecking removes any Jarvis-managed copy and overrides `jarvis.provisioning.assets` (warns without touching unowned files). | `true` |
 
 ## Requirements
 

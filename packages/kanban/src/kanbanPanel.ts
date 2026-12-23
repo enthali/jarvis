@@ -40,7 +40,7 @@ function renderHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
   <title>Kanban Board</title>
   <style>
     html, body { height: 100%; margin: 0; padding: 0; background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); font-family: var(--vscode-font-family); }
-    #kanban-root { width: 100%; height: 100%; overflow: auto; }
+    #kanban-root { width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
   </style>
 </head>
 <body>
