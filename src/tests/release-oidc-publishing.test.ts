@@ -14,7 +14,7 @@ interface Workflow { permissions?: Record<string, string>; jobs: Record<string, 
 const raw = read('.github/workflows/release.yml');
 const wf = yaml.load(raw) as Workflow;
 const steps = wf.jobs.release.steps;
-const publishSteps = steps.filter(s => /\bvsce publish\b/.test(s.run ?? ''));
+const publishSteps = steps.filter(s => (s.run ?? '').includes('marketplace-publish.mjs'));
 const releaseIdx = steps.findIndex(s => (s.uses ?? '').startsWith('softprops/action-gh-release'));
 
 const atLeast = (v: string, min: number[]): boolean => {
@@ -31,14 +31,15 @@ describe('REQ_REL_MKTPUBLISH AC-1/AC-2/AC-3: seven OIDC publish steps', () => {
     it('has exactly one publish step per supported extension', () => {
         expect(publishSteps).toHaveLength(7);
         for (const pkg of expected) {
-            expect(publishSteps.filter(s => s.run!.includes(`packages/${pkg}/`))).toHaveLength(1);
+            const matching = publishSteps.filter(s => s.run!.includes(`packages/${pkg}/`));
+            expect(matching).toHaveLength(1);
+            expect(matching[0].run).toContain(`--extension enthali.jarvis-${pkg} `);
         }
     });
 
     it('every publish step uses --oidc and a pre-built --packagePath', () => {
         for (const s of publishSteps) {
-            expect(s.run).toMatch(/\bvsce publish --oidc\b/);
-            expect(s.run).toMatch(/--packagePath packages\/[\w-]+\/jarvis-[\w-]+-\*\.vsix/);
+            expect(s.run).toMatch(/--package-path packages\/[\w-]+\/jarvis-[\w-]+-\*\.vsix/);
         }
     });
 

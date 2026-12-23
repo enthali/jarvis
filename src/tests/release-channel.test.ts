@@ -19,7 +19,7 @@ const wf = yaml.load(read('.github/workflows/release.yml')) as Workflow;
 const job = wf.jobs.release;
 const steps = job.steps;
 const packageSteps = steps.filter(s => /\bvsce package\b/.test(s.run ?? ''));
-const publishSteps = steps.filter(s => /\bvsce publish\b/.test(s.run ?? ''));
+const publishSteps = steps.filter(s => (s.run ?? '').includes('marketplace-publish.mjs'));
 const marketplace = ['core', 'pim', 'pim-outlook-com', 'recorder', 'mcp', 'flow', 'kanban'];
 const IS_PRE = "endsWith(github.ref_name, '-pre')";
 

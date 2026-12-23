@@ -202,6 +202,8 @@ Release User Stories
      of Jarvis Core and of each supported add-on to the Marketplace without manual
      intervention
    * AC-4: The existing GitHub Releases auto-update path continues to work unchanged
+   * AC-5: When a release run is repeated after a partial Marketplace failure, only
+     the versions not yet published are published, with no version bump
 
 
 .. story:: Pre-Release Channel

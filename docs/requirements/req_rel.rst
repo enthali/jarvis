@@ -613,13 +613,17 @@ Release Requirements
    GitHub Release. The workflow SHALL authenticate to the Marketplace by OIDC
    Trusted Publishing: the run proves its identity with a short-lived GitHub
    OIDC token and no Personal Access Token is stored in the repository.
+   Publishing SHALL be repeatable: a version the Marketplace already holds is
+   skipped, and a transient publish failure is retried, so that re-running the
+   workflow after a partial Marketplace failure completes the remaining
+   extensions without a version bump.
 
    **Acceptance Criteria:**
 
-   * AC-1: One ``vsce publish`` step per published extension runs after the GitHub
-     Release step in ``release.yml``
+   * AC-1: One publish step per published extension runs after the GitHub
+     Release step in ``release.yml``; each step publishes through ``vsce publish``
    * AC-2: Each step uses the pre-built ``.vsix`` (``--packagePath``) to avoid double-bundling
-   * AC-3: Each publish step authenticates with ``vsce publish --oidc``; no publish step
+   * AC-3: Each publish uses ``vsce publish --oidc``; no publish step
      passes a token, and ``release.yml`` references no ``VSCE_PAT`` secret
    * AC-4: The GitHub Release step precedes the publish steps and uploads every
      ``.vsix``, so a Marketplace failure cannot prevent the GitHub Release
@@ -631,6 +635,21 @@ Release Requirements
      (``actions/checkout``, ``actions/setup-node``, ``softprops/action-gh-release``),
      each of which runs on Node 24, so that the runner reports no Node deprecation
      warning for it
+   * AC-8: Before publishing an extension the workflow asks the Marketplace which
+     versions it holds; when the version of the ``.vsix`` is listed, the step
+     succeeds without publishing
+   * AC-9: A failed ``vsce publish`` is retried up to three attempts in total with a
+     growing pause; before each retry the Marketplace is asked again, and a version
+     now listed counts as published
+   * AC-10: A failure that persists through all attempts fails its step and the job,
+     and does not stop the publish steps of the other extensions
+   * AC-11: Skip, retry and the channel flag operate together: a retried or
+     resumed publish uses the same ``--pre-release`` or stable channel as the
+     first attempt
+   * AC-12: Re-running the workflow for a tag whose GitHub Release is already
+     public reuses that Release: its assets are not replaced, it is checked for
+     the approved notes and all seven ``.vsix`` assets as uploaded and nonempty, and the Marketplace steps
+     still run
 
 
 .. req:: Release Channels

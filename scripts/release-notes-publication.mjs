@@ -9,6 +9,13 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const TAG = /^v(\d+\.\d+\.\d+)(-pre)?$/;
+const MARKETPLACE_PACKAGES = ['core', 'pim', 'pim-outlook-com', 'recorder', 'mcp', 'flow', 'kanban'];
+
+/** Expected VSIX asset names for `tag`. */
+export function expectedAssets(tag) {
+    const { version } = parseTag(tag);
+    return MARKETPLACE_PACKAGES.map(name => `jarvis-${name}-${version}.vsix`);
+}
 
 /** `{ version, prerelease, title }` of a release tag; throws for any other tag. */
 export function parseTag(tag) {
@@ -50,26 +57,42 @@ export function extractReleaseBody(notes, tag) {
 
 const normalizeBody = text => (text ?? '').replace(/\r\n?/g, '\n').trim();
 
-/** Names every field of a draft release that differs from the expectation; an empty list means it matches. */
-export function compareDraft(release, { tag, body }) {
+/** Names every field of a draft or published release that differs from the expectation; an empty list means it matches. */
+export function compareDraft(release, { tag, body, assets }) {
     const { prerelease, title } = parseTag(tag);
     const differences = [];
     if (release?.name !== title) { differences.push(`name: expected "${title}", got "${release?.name}"`); }
     if (normalizeBody(release?.body) !== normalizeBody(body)) { differences.push('body: differs from the committed release notes'); }
     if (release?.prerelease !== prerelease) { differences.push(`prerelease: expected ${prerelease}, got ${release?.prerelease}`); }
+    if (Array.isArray(assets)) {
+        const byName = new Map((Array.isArray(release?.assets) ? release.assets : [])
+            .filter(asset => asset?.name)
+            .map(asset => [asset.name, asset]));
+        const missing = assets.filter(name => !byName.has(name));
+        if (missing.length > 0) { differences.push(`assets: missing ${missing.join(', ')}`); }
+        const incomplete = assets.flatMap(name => {
+            const asset = byName.get(name);
+            if (!asset) { return []; }
+            const reasons = [];
+            if (asset.state !== 'uploaded') { reasons.push(`state "${asset.state}"`); }
+            if (!(Number.isFinite(asset.size) && asset.size > 0)) { reasons.push(`size ${asset.size}`); }
+            return reasons.length > 0 ? [`${name} (${reasons.join(', ')})`] : [];
+        });
+        if (incomplete.length > 0) { differences.push(`assets: incomplete ${incomplete.join(', ')}`); }
+    }
     return differences;
 }
 
-/** Fetches the draft by release ID (the tag endpoint answers 404 for drafts) and throws when it does not match. */
-export async function verifyDraft({ tag, body, repo, releaseId, token, fetchImpl = fetch }) {
+/** Fetches the release by ID (the tag endpoint answers 404 for drafts) and throws when it does not match. */
+export async function verifyDraft({ tag, body, repo, releaseId, token, assets, fetchImpl = fetch }) {
     if (!/^[\w-][\w.-]*\/[\w-][\w.-]*$/.test(repo ?? '')) { throw new Error(`Invalid repository "${repo}".`); }
     if (!/^\d+$/.test(String(releaseId ?? ''))) { throw new Error(`Invalid release id "${releaseId}".`); }
     const response = await fetchImpl(`https://api.github.com/repos/${repo}/releases/${releaseId}`, {
         headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' },
     });
     if (!response.ok) { throw new Error(`Fetching release ${releaseId} failed: HTTP ${response.status}.`); }
-    const differences = compareDraft(await response.json(), { tag, body });
-    if (differences.length > 0) { throw new Error(`Draft release ${releaseId} does not match ${tag}:\n  ${differences.join('\n  ')}`); }
+    const differences = compareDraft(await response.json(), { tag, body, assets });
+    if (differences.length > 0) { throw new Error(`Release ${releaseId} does not match ${tag}:\n  ${differences.join('\n  ')}`); }
 }
 
 function parseArgs(argv) {
@@ -105,6 +128,7 @@ export async function main(argv, env = process.env) {
             repo: options.repo,
             releaseId: options['release-id'],
             token: env.GH_TOKEN,
+            assets: expectedAssets(options.tag),
         });
     } else {
         throw new Error('Usage: release-notes-publication.mjs extract|verify ...');

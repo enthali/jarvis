@@ -249,8 +249,10 @@ Release Design Specifications
    5. **Publish verified draft:** ``PATCH /repos/{owner}/{repo}/releases/{id}``
       with ``{ "draft": false }`` using ``GITHUB_TOKEN``. The verified title and
       body are the first content ever made public for this release.
-   6. **Marketplace publish:** the seven sequential ``vsce publish --oidc`` steps
-      (``SPEC_REL_MKTPUBLISH``).
+   6. **Marketplace publish:** the seven sequential Marketplace publish steps
+      (``SPEC_REL_MKTPUBLISH``). A re-run of the same tag reuses an already
+      public Release instead of recreating it (``SPEC_REL_MKTPUBLISH``, same-tag
+      recovery).
 
    **Release Contract (``docs/Jarvis Contracts/release.md``):**
    The User's check of the Contract's release-notes goal is the approval of the
@@ -370,9 +372,11 @@ Release Design Specifications
         id-token: write
 
       - name: Publish enthali.jarvis-core to Marketplace
-        run: npx vsce publish --oidc --packagePath packages/core/jarvis-core-*.vsix --no-dependencies
+        if: ${{ !cancelled() && steps.verify_release.conclusion == 'success' && steps.publish_release.conclusion != 'failure' }}
+        run: node scripts/marketplace-publish.mjs --extension enthali.jarvis-core --package-path packages/core/jarvis-core-*.vsix $CHANNEL_FLAG
 
-   * Uses ``--packagePath`` to publish the already-built VSIX — no double-bundle.
+   * The helper publishes the already-built VSIX with ``vsce publish --oidc
+     --packagePath`` — no double-bundle (see Idempotent publish).
    * No ``env`` block and no ``secrets.*`` reference: the identity is the run itself.
    * The add-on steps use the same shape with ``packages/<name>/jarvis-<name>-*.vsix``.
    * ``@vscode/vsce`` in the root ``package.json`` is ``^4.1.1``; ``--oidc`` is not in
@@ -396,16 +400,73 @@ Release Design Specifications
      its package directory before the Release step; core is bundled first with
      ``node packages/core/build.js --minify``.
 
+   **Idempotent publish.** Each ``Publish … to Marketplace`` step runs
+   ``node scripts/marketplace-publish.mjs --extension <publisher.name>
+   --package-path <glob> [$CHANNEL_FLAG]`` instead of calling ``vsce publish``
+   directly. The script is the one place that decides skip, retry and failure:
+
+   #. It reads the version from the ``.vsix`` file name
+      (``jarvis-<name>-MAJOR.MINOR.PATCH.vsix``); there is no second source.
+   #. It runs ``vsce show <extension> --json`` and, when that version is among the
+      listed versions, prints that it is already published and exits 0. A
+      Marketplace version is unique per extension, so the check ignores the
+      channel: a stable release cannot be published over a pre-release of the
+      same number either. When ``vsce show`` itself fails, the answer is unknown
+      and the script goes on to publish; publishing is the authority.
+   #. It runs ``vsce publish --oidc --packagePath <vsix> --no-dependencies
+      [--pre-release]`` with the flag it received, so every attempt keeps the
+      channel of the first.
+   #. When the publish exits non-zero it waits (15 s, then 45 s), runs the
+      ``vsce show`` check again and, when the version is now listed, exits 0,
+      because a timeout can happen after the Marketplace accepted the upload.
+      Otherwise it retries, three attempts in total, and exits 1 after the last.
+   #. The publish steps run under the gate of Same-tag recovery, not only when
+      every earlier publish step succeeded. One persistent failure therefore
+      fails the job at the end but does not strand the extensions after it.
+
+   The script exposes its decision functions (version from file name, is the
+   version listed, retry loop with injectable ``show``, ``publish`` and ``sleep``)
+   so tests run it without network, as ``scripts/release-notes-publication.mjs``
+   does. Because every publish step logs which of skip, published or retried
+   happened, a re-run is reviewable from the log. A re-run is started from the
+   workflow run (re-run failed jobs) for the same tag; no tag, version or secret
+   changes.
+
+   **Same-tag recovery.** Re-running the job executes every step again, including
+   the GitHub Release steps. ``softprops/action-gh-release`` would then upload the
+   seven VSIXs over the assets of an already public Release, which can disturb the
+   public download path and is rejected by immutable releases. The workflow
+   therefore decides before the Release steps:
+
+   #. A step ``find_release`` reads ``GET /repos/{owner}/{repo}/releases/tags/{tag}``
+      with ``GITHUB_TOKEN``. The endpoint answers 404 for a draft, so a published
+      Release is the one it finds; it reports ``published`` and the release id.
+   #. ``Create draft GitHub Release`` and ``Publish verified GitHub Release`` run
+      only when no published Release exists, so a public Release is never
+      uploaded over or edited.
+   #. ``verify_release`` runs in both cases, on the id of the draft just created
+      or of the published Release found. Beside the title and body it requires the
+      seven VSIX assets by name, each uploaded and of nonzero size; a missing
+      or incomplete asset or a body mismatch fails the job with a diagnostic
+      naming the asset, and is never accepted silently. The job never repairs or
+      replaces a public asset by itself.
+   #. The Marketplace steps need ``verify_release`` to have succeeded and
+      ``publish_release`` not to have failed (it is skipped on a recovery run).
+
+   A first run is unchanged: no published Release exists, so the draft is created,
+   verified and published as before. Draft handling is untouched: a draft left by
+   a failed verification is updated in place by the next run.
+
    **Acceptance Criteria (testable)**
 
    * AC-1: ``.github/workflows/release.yml`` contains a ``Publish … to Marketplace``
      step for ``enthali.jarvis-core`` and for each supported add-on defined in
      ``SPEC_MOD_MONOREPO`` (PIM, PIM Outlook COM, Recorder, MCP, Flow, Kanban),
      with no legacy ``enthali.jarvis`` or retired Suite step
-   * AC-2: Each step uses ``--packagePath`` pointing to
+   * AC-2: Each step passes ``--package-path`` pointing to
      ``packages/<name>/jarvis-<name>-*.vsix`` (``packages/core/jarvis-core-*.vsix``
-     for core)
-   * AC-3: Every publish step runs ``vsce publish --oidc`` and ``release.yml``
+     for core) to ``scripts/marketplace-publish.mjs``
+   * AC-3: The helper publishes with ``vsce publish --oidc`` and ``release.yml``
      contains neither ``VSCE_PAT`` nor ``secrets.VSCE_PAT``
    * AC-4: The Create GitHub Release step ``files`` pattern covers all seven
      VSIX locations and precedes every publish step
@@ -415,6 +476,28 @@ Release Design Specifications
      and ``package-lock.json`` resolves it to ``4.1.1`` or newer
    * AC-7: ``release.yml`` uses ``actions/checkout@v7``, ``actions/setup-node@v7`` and
      ``softprops/action-gh-release@v3``, and no action pinned to a Node-20 major
+   * AC-8: Every ``Publish … to Marketplace`` step runs
+     ``scripts/marketplace-publish.mjs`` with ``--extension``, ``--package-path``
+     of its own package and ``$CHANNEL_FLAG``, carries no ``env`` block, and has
+     an ``if`` that does not require the previous publish step to have succeeded
+   * AC-9: The script skips and exits 0 when the version from the ``.vsix`` file
+     name is in the ``vsce show --json`` version list, and calls no publish
+   * AC-10: The script publishes when the version is not listed or ``vsce show``
+     fails, always passing ``--oidc``, ``--packagePath`` and the received channel flag
+   * AC-11: After a failed publish the script retries up to three attempts in
+     total, pausing before each retry and checking the version list again; a
+     version found listed ends the run with exit 0, and exhausted attempts end it
+     with exit 1
+   * AC-12: ``release.yml`` has a ``find_release`` step before the Release steps;
+     ``Create draft GitHub Release`` and ``Publish verified GitHub Release`` are
+     skipped when it reports a published Release, and ``verify_release`` runs
+     either way on the draft or published release id
+   * AC-13: ``verify_release`` fails, naming the asset, when the Release lacks
+     any of the seven VSIX asset names or lists one that is not uploaded or has
+     size zero, and when its body differs from the approved release notes
+   * AC-14: Every Marketplace step requires ``verify_release`` to have succeeded
+     and ``publish_release`` not to have failed, so a recovery run reaches the
+     Marketplace steps with the original channel flag
 
 
 .. spec:: Release Channels in release.yml

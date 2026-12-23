@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 // @ts-expect-error plain ESM script without declarations
-import { extractReleaseBody, verifyDraft, compareDraft } from '../../scripts/release-notes-publication.mjs';
+import { extractReleaseBody, verifyDraft, compareDraft, expectedAssets } from '../../scripts/release-notes-publication.mjs';
 
 const root = path.resolve(__dirname, '../..');
 const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -22,10 +22,11 @@ const wf = yaml.load(rawWorkflow) as { jobs: Record<string, { steps: Step[] }> }
 const steps = wf.jobs.release.steps;
 const indexOf = (pred: (s: Step) => boolean): number => steps.findIndex(pred);
 const iExtract = indexOf(s => (s.run ?? '').includes('release-notes-publication.mjs extract'));
+const iFind = indexOf(s => s.id === 'find_release');
 const iCreate = indexOf(s => (s.uses ?? '').startsWith('softprops/action-gh-release'));
 const iVerify = indexOf(s => (s.run ?? '').includes('release-notes-publication.mjs verify'));
 const iPublish = indexOf(s => /gh api\b.*PATCH|PATCH.*gh api\b/.test(s.run ?? ''));
-const marketplace = steps.map((s, i) => ({ s, i })).filter(({ s }) => /\bvsce publish\b/.test(s.run ?? ''));
+const marketplace = steps.map((s, i) => ({ s, i })).filter(({ s }) => (s.run ?? '').includes('marketplace-publish.mjs'));
 const packaging = steps.map((s, i) => ({ s, i })).filter(({ s }) => /\bvsce package\b/.test(s.run ?? ''));
 
 const tmps: string[] = [];
@@ -36,9 +37,10 @@ afterEach(() => { for (const d of tmps.splice(0)) { fs.rmSync(d, { recursive: tr
 function words(line: string): string[] {
     return [...line.matchAll(/"([^"]*)"|(\S+)/g)].map(m => m[1] ?? m[2]);
 }
-/** Expands `$VAR` and the `create_release` id expression of a workflow command line. */
+/** Expands `$VAR` and the release id expression of a workflow command line. */
 function expand(line: string, env: Record<string, string>, id = '4242'): string {
     return line
+        .replace(/\$\{\{\s*steps\.find_release\.outputs\.published == 'true' && steps\.find_release\.outputs\.id \|\| steps\.create_release\.outputs\.id\s*\}\}/g, id)
         .replace(/\$\{\{\s*steps\.create_release\.outputs\.id\s*\}\}/g, id)
         .replace(/\$([A-Z_]+)/g, (_m, name) => env[name] ?? '');
 }
@@ -256,12 +258,16 @@ describe('REQ_REL_RELEASEACTION AC-7, SPEC_REL_RELEASEACTION AC-4: draft verific
         expect(compareDraft({ name: 'x', body: 'y', prerelease: true }, { tag: 'v1.0.0', body })).toHaveLength(3);
         expect(compareDraft(good, { tag: 'v1.0.0', body })).toEqual([]);
         expect(compareDraft(undefined, { tag: 'v1.0.0', body })).toHaveLength(3);
+        expect(compareDraft({ ...good, assets: [] }, { tag: 'v1.0.0', body, assets: expectedAssets('v1.0.0') })).toEqual([
+            expect.stringMatching(/^assets: missing /),
+        ]);
     });
 });
 
 describe('REQ_REL_RELEASEACTION AC-7: the workflow verify command against a stubbed GitHub', () => {
     const verifyStep = steps[iVerify];
     const body = '## v1.0.0 - T\n\nBody.';
+    const allAssets = expectedAssets('v1.0.0').map((name: string) => ({ name, state: 'uploaded', size: 1024 }));
 
     /** Runs the workflow's verify command with `fetch` replaced by a stub that serves `release`. */
     function verifyWith(release: unknown, opts: { status?: number; token?: string } = {}) {
@@ -283,17 +289,21 @@ describe('REQ_REL_RELEASEACTION AC-7: the workflow verify command against a stub
         return { ...r, calls };
     }
 
-    it('passes for a matching draft and asked GitHub for exactly that release id', () => {
-        const r = verifyWith({ name: 'v1.0.0', body, prerelease: false });
+    it('passes for a matching release with all seven VSIX assets and asked GitHub for exactly that release id', () => {
+        const r = verifyWith({ name: 'v1.0.0', body, prerelease: false, assets: allAssets });
         expect(r).toMatchObject({ code: 0, err: '' });
         expect(r.calls).toEqual([{ url: 'https://api.github.com/repos/enthali/jarvis/releases/4242', auth: 'Bearer tok' }]);
     });
 
     it.each([
-        ['title', { name: 'v1.0.0-x', body, prerelease: false }, /name:/],
-        ['body', { name: 'v1.0.0', body: 'GitHub generated notes', prerelease: false }, /body:/],
-        ['channel', { name: 'v1.0.0', body, prerelease: true }, /prerelease:/],
-    ])('exits non-zero for a draft with the wrong %s, so the next steps do not run', (_n, release, field) => {
+        ['title', { name: 'v1.0.0-x', body, prerelease: false, assets: allAssets }, /name:/],
+        ['body', { name: 'v1.0.0', body: 'GitHub generated notes', prerelease: false, assets: allAssets }, /body:/],
+        ['channel', { name: 'v1.0.0', body, prerelease: true, assets: allAssets }, /prerelease:/],
+        ['missing VSIX asset', { name: 'v1.0.0', body, prerelease: false, assets: allAssets.slice(1) }, /assets: missing jarvis-core-1\.0\.0\.vsix/],
+        ['no assets', { name: 'v1.0.0', body, prerelease: false, assets: [] }, /assets: missing /],
+        ['starter empty asset', { name: 'v1.0.0', body, prerelease: false, assets: [{ name: allAssets[0].name, state: 'starter', size: 0 }, ...allAssets.slice(1)] }, /assets: incomplete jarvis-core-1\.0\.0\.vsix \(state "starter", size 0\)/],
+        ['zero-size uploaded asset', { name: 'v1.0.0', body, prerelease: false, assets: [{ name: allAssets[0].name, state: 'uploaded', size: 0 }, ...allAssets.slice(1)] }, /assets: incomplete jarvis-core-1\.0\.0\.vsix \(size 0\)/],
+    ])('exits non-zero for a release with the wrong %s, so the next steps do not run', (_n, release, field) => {
         const r = verifyWith(release);
         expect(r.code).toBe(1);
         expect(r.err).toMatch(field);
@@ -302,7 +312,7 @@ describe('REQ_REL_RELEASEACTION AC-7: the workflow verify command against a stub
 
     it('exits non-zero when GitHub answers 404 or no token is set', () => {
         expect(verifyWith({}, { status: 404 }).code).toBe(1);
-        const noToken = verifyWith({ name: 'v1.0.0', body, prerelease: false }, { token: '' });
+        const noToken = verifyWith({ name: 'v1.0.0', body, prerelease: false, assets: allAssets }, { token: '' });
         expect(noToken.code).toBe(1);
         expect(noToken.err).toMatch(/GH_TOKEN/);
         expect(noToken.calls).toEqual([]);
@@ -310,15 +320,16 @@ describe('REQ_REL_RELEASEACTION AC-7: the workflow verify command against a stub
 });
 
 describe('REQ_REL_RELEASEACTION AC-6/AC-7, SPEC_REL_RELEASEACTION AC-3/AC-5: release.yml order and gates', () => {
-    it('runs extract, packaging, draft, verify, publish and Marketplace in that order, each once', () => {
-        expect([iExtract, iCreate, iVerify, iPublish].every(i => i >= 0)).toBe(true);
+    it('runs extract, packaging, find, draft, verify, publish and Marketplace in that order, each once', () => {
+        expect([iExtract, iFind, iCreate, iVerify, iPublish].every(i => i >= 0)).toBe(true);
         expect(steps.filter(s => (s.run ?? '').includes('release-notes-publication.mjs extract'))).toHaveLength(1);
         expect(steps.filter(s => (s.run ?? '').includes('release-notes-publication.mjs verify'))).toHaveLength(1);
         expect(packaging).toHaveLength(7);
         expect(marketplace).toHaveLength(7);
         expect(iExtract).toBeLessThan(Math.min(...packaging.map(p => p.i)));
         expect(iExtract).toBeLessThan(indexOf(s => s.run === 'npm ci'));
-        expect(Math.max(...packaging.map(p => p.i))).toBeLessThan(iCreate);
+        expect(Math.max(...packaging.map(p => p.i))).toBeLessThan(iFind);
+        expect(iFind).toBeLessThan(iCreate);
         expect(iCreate).toBeLessThan(iVerify);
         expect(iVerify).toBeLessThan(iPublish);
         expect(iPublish).toBeLessThan(Math.min(...marketplace.map(m => m.i)));
@@ -327,6 +338,7 @@ describe('REQ_REL_RELEASEACTION AC-6/AC-7, SPEC_REL_RELEASEACTION AC-3/AC-5: rel
     it('creates only a draft with the committed body, the tag as title and no generated notes', () => {
         const w = steps[iCreate].with!;
         expect(steps[iCreate].id).toBe('create_release');
+        expect(steps[iCreate].if).toBe("${{ steps.find_release.outputs.published != 'true' }}");
         expect(w.draft).toBe(true);
         expect(w.generate_release_notes).toBe(false);
         expect(w.name).toBe('${{ github.ref_name }}');
@@ -338,16 +350,19 @@ describe('REQ_REL_RELEASEACTION AC-6/AC-7, SPEC_REL_RELEASEACTION AC-3/AC-5: rel
         for (const f of files) { expect(fs.existsSync(path.join(root, path.dirname(f))), f).toBe(true); }
     });
 
-    it('the extract and the verify steps use the file the draft step reads', () => {
+    it('the extract and the verify steps use the file the draft step reads, and verify runs on the found or created id', () => {
         expect(steps[iExtract].run).toContain('--out "$RUNNER_TEMP/release-body.md"');
+        expect(steps[iVerify].id).toBe('verify_release');
+        expect(steps[iVerify].if).toBeUndefined();
         expect(steps[iVerify].run).toContain('--body-file "$RUNNER_TEMP/release-body.md"');
         expect(steps[iVerify].run).toContain('--tag "$GITHUB_REF_NAME"');
-        expect(steps[iVerify].run).toContain('--release-id "${{ steps.create_release.outputs.id }}"');
+        expect(steps[iVerify].run).toContain('--release-id "${{ steps.find_release.outputs.published == \'true\' && steps.find_release.outputs.id || steps.create_release.outputs.id }}"');
         expect(steps[iVerify].env?.GH_TOKEN).toBe('${{ github.token }}');
     });
 
-    it('publishes only the verified id, by clearing the draft flag, and nowhere else', () => {
+    it('publishes only the verified id when no published Release exists, by clearing the draft flag, and nowhere else', () => {
         const pub = steps[iPublish];
+        expect(pub.if).toBe("${{ steps.find_release.outputs.published != 'true' }}");
         expect(pub.run).toBe('gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/${{ steps.create_release.outputs.id }}" -F draft=false');
         expect(pub.env?.GH_TOKEN).toBe('${{ github.token }}');
         expect(rawWorkflow.match(/draft: false|draft=false/g)).toHaveLength(1);
@@ -355,20 +370,32 @@ describe('REQ_REL_RELEASEACTION AC-6/AC-7, SPEC_REL_RELEASEACTION AC-3/AC-5: rel
         expect(rawWorkflow).not.toMatch(/generate_release_notes: true/);
     });
 
-    it('lets nothing bypass a failed step: no condition, continue-on-error or second job on the gating steps', () => {
+    it('lets nothing bypass a failed step: only the recovery guards and Marketplace continuation carry conditions', () => {
         expect(Object.keys(wf.jobs)).toEqual(['release']);
+        const publishing = new Set(marketplace.map(({ s }) => s));
+        const recovery = new Set([steps[iCreate], steps[iPublish]]);
         for (const s of steps) {
             expect(s['continue-on-error'], s.name ?? s.run).toBeUndefined();
-            expect(s.if, s.name ?? s.run).toBeUndefined();
+            if (!publishing.has(s) && !recovery.has(s)) { expect(s.if, s.name ?? s.run).toBeUndefined(); }
         }
-        expect(rawWorkflow).not.toMatch(/always\(\)|failure\(\)|cancelled\(\)/);
+        expect(rawWorkflow.replace(/!cancelled\(\)/g, '')).not.toMatch(/always\(\)|failure\(\)|cancelled\(\)/);
+    });
+
+    it('lets a Marketplace step run only after the Release was verified and publish did not fail, even when an earlier publish step failed', () => {
+        expect(steps[iFind].id).toBe('find_release');
+        expect(steps[iVerify].id).toBe('verify_release');
+        expect(steps[iPublish].id).toBe('publish_release');
+        for (const { s, i } of marketplace) {
+            expect(i).toBeGreaterThan(iPublish);
+            expect(s.if).toBe("${{ !cancelled() && steps.verify_release.conclusion == 'success' && steps.publish_release.conclusion != 'failure' }}");
+        }
     });
 
     it('keeps the trigger, the permissions and the OIDC publication of the earlier Changes', () => {
         const parsed = yaml.load(rawWorkflow) as { on: { push: { tags: string[] } }; permissions: Record<string, string> };
         expect(parsed.on.push.tags).toEqual(['v*']);
         expect(parsed.permissions).toEqual({ contents: 'write', 'id-token': 'write' });
-        for (const { s } of marketplace) { expect(s.run).toMatch(/vsce publish --oidc --packagePath packages\/[\w-]+\/jarvis-[\w-]+-\*\.vsix --no-dependencies \$CHANNEL_FLAG$/); }
+        for (const { s } of marketplace) { expect(s.run).toMatch(/marketplace-publish\.mjs --extension enthali\.jarvis-[\w-]+ --package-path packages\/[\w-]+\/jarvis-[\w-]+-\*\.vsix \$CHANNEL_FLAG$/); }
     });
 });
 
