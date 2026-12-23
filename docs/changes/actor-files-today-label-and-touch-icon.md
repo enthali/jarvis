@@ -1,9 +1,9 @@
 # Change Contract: actor-files-today-label-and-touch-icon
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-23<br>
 **Assigned crew:** Crew2<br>
@@ -23,13 +23,14 @@
 | 2026-12-23T15:36Z | Technical Writer@Crew2 | Tester@Crew2 | User Documentation `done @ 3c4c9391`: updated `docs/user guides/core.md`, `docs/user guides/getting-started.md`, and `packages/core/README.md` for the `Today` label (`<n> file(s)`, ISO date tooltip), `folder-library` icon on `Today`/`Older`, and `calendar` icon on nested day/month/year rows (`DOC_CORE` and root `README.md` verified unchanged). Next: Acceptance Testing. |
 | 2026-12-23T15:39Z | Tester@Crew2 | Quality@Crew2 | Acceptance Testing `done @ 60381830`: verified `Today` label/description/ISO tooltip and `folder-library` icon on `Today`/`Older` vs. `calendar` on nested day/month/year rows, added ISO label & unset-tooltip assertion on non-today day node in `actor-recent-files.test.ts`, confirmed 0 active stale `Today ·` hits, and passed lint (0 warnings), build (exit 0), and full Vitest (132/132 files, 2196 passed, 3 skipped). Next: Quality review. |
 | 2026-12-23T15:43Z | Quality@Crew2 | Project Manager | Round 1: proceed to Integration & Closure. The provider no longer puts the ISO date in the Today label; its tooltip and both icon roles are verified at the tree item boundary. No live sidebar walkthrough was run. |
+| 2026-12-23T15:44Z | Project Manager | — | `Integration & Closure` complete: squash-merged `feature/actor-files-today-label-and-touch-icon` (`7c00ba13`) into `development` (`964a141c`, branch retained), generated `.syspilot/stats/actor-files-today-label-and-touch-icon-stat.md`, pushed `development`, detached `Crew2` onto `development`, and released `development` and `Crew2`. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew2` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew2` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -49,7 +50,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ 7331f9a4 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 7331f9a4 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 964a141c |
 
 ## Records
 
