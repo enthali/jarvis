@@ -2,7 +2,7 @@
   "name": "jarvis-pim-outlook-com",
   "displayName": "Jarvis PIM Outlook COM",
   "description": "ALPHA — Classic Outlook COM category, task, and Actor mail providers for Jarvis PIM",
-  "version": "0.45.0",
+  "version": "0.45.1",
   "publisher": "enthali",
   "repository": {
     "type": "git",

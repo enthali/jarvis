@@ -2737,9 +2737,13 @@ PIM Design Specifications
 
    **Setting** (``packages/pim/package.json``, group "Jarvis PIM", the only
    configuration group of ``enthali.jarvis-pim``): ``jarvis.pim.defaultActor``,
-   ``string``, default ``"Jarvis"``, description "Name of the default Actor that
-   triages unassigned mail and receives mail sorting findings. Created when
-   missing; empty switches it off."
+   ``string``, default ``""`` (empty, opt-in; K174), description naming
+   ``Jarvis`` and ``Inbox`` as examples: "Optional name of the default Actor
+   that triages unassigned mail and receives mail sorting findings (for example,
+   Jarvis or Inbox). Created when missing; empty (default) switches it off."
+   ``packages/pim/src/DefaultActor.ts`` and ``packages/pim/src/extension.ts``
+   use ``""`` as the fallback when the setting is unset so no Actor folder is
+   created without explicit opt-in.
 
    **Algorithm:**
 

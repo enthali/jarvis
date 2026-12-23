@@ -554,19 +554,20 @@ PIM User Stories
    :links: US_PIM_MAILSCOPE; US_ACTOR_MAIL
 
    **As a** Jarvis User,
-   **I want** a default Actor that is there for me from the start, files my
-   unassigned mail to the right Actors, and tells me when the sorting of my mail
-   meets a conflict or a leftover,
-   **so that** my mail reaches the right Actor without my sorting it by hand and
-   I learn about sorting problems without searching for them.
+   **I want** an opt-in default Actor that, when I name one, handles my
+   unassigned mail and tells me when the sorting of my mail meets a conflict or
+   a leftover,
+   **so that** workspaces where I do not configure a default Actor are left
+   untouched, while configured workspaces route mail and report sorting
+   problems without manual searching.
 
    **Acceptance Criteria:**
 
-   * AC-1: The default Actor has a name that I can choose. Until I change it, the
-     name is "Jarvis".
-   * AC-2: When Jarvis starts and no Actor with that name exists, the Actor is
-     created for me with everything it needs to start its work. When it exists,
-     Jarvis changes nothing of it.
+   * AC-1: The default Actor is opt-in with a name I can choose. When I leave it
+     unset or empty, no default Actor is created and nothing is written.
+   * AC-2: When I configure a name and Jarvis starts without an Actor of that
+     name, the Actor is created for me with everything it needs to start its
+     work. When it exists, Jarvis changes nothing of it.
    * AC-3: Creating the Actor does not open a chat for it.
    * AC-4: When mail is claimed by more than one Actor, or belongs to an Actor
      that does not exist, the default Actor is told once per completed sorting

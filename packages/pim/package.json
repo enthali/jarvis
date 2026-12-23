@@ -2,7 +2,7 @@
   "name": "jarvis-pim",
   "displayName": "Jarvis PIM",
   "description": "ALPHA — Jarvis PIM provides provider-agnostic category, task, read-only mail and Actor mail integration. Email triage is not part of a Jarvis PIM release; it remains in an externally maintained skill.",
-  "version": "0.45.0",
+  "version": "0.45.1",
   "publisher": "enthali",
   "repository": {
     "type": "git",
@@ -52,8 +52,8 @@
         "properties": {
           "jarvis.pim.defaultActor": {
             "type": "string",
-            "default": "Jarvis",
-            "description": "Name of the default Actor that triages unassigned mail and receives mail sorting findings. Created when missing; empty switches it off."
+            "default": "",
+            "description": "Name of the optional default Actor that triages unassigned mail and receives mail sorting findings (for example, \"Jarvis\" or \"Inbox\"). Empty (default) switches provisioning off; when set, the Actor is created if missing."
           },
           "jarvis.pim.calendar.visible": {
             "type": "array",
