@@ -1,9 +1,9 @@
 # Change Contract: pim-calendar-write-appointments
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-23<br>
 **Assigned crew:** Crew1<br>
@@ -40,13 +40,14 @@
 | 2026-12-23T18:58Z | Quality@Crew1 | Tester@Crew1 | User accepted the live EDH Calendar UI at `35bb68d0` after Developer adopted the accepted Research panel design and fixed immediate visual feedback. Because that post-gate rewrite changed 1,273 webview lines and the executable harness now fails 4/5, Acceptance Testing is reopened without reopening the accepted visual decision. Update the harness to the accepted unified panel behavior, verify the correction delta and full suite at `35bb68d0`, then return to Quality for the final User Validation record. Non-blocking follow-ups accepted by User: serialized/debounced COM writes, per-event timezone switching, and a process rule to link Research prototype folders directly in Change Contracts. |
 | 2026-12-23T19:06Z | Tester@Crew1 | Quality@Crew1 | `Acceptance Testing` `done @ 61375fe0`: updated `src/tests/pim-calendar-webview-harness.test.ts` for the User-accepted unified panel at `35bb68d0` (`Q4-1` resolved @ `61375fe0`: `style.setProperty` stub, immediate final writes, `Close` discard toast, calendar/Actor selectors, detail-before-edit, unchanged/changed/truncated body + `Edit in Outlook`, failed-write retention, scroll/focus preservation). Focused suites 4/4 (38/38), lint exit 0, and full Vitest suite 134/134 (2210 passed, 3 skipped, 0 flakes) all green. Next: Quality final `User Validation` record. |
 | 2026-12-23T19:06Z | Quality@Crew1 | Project Manager | Final Quality judgment: `proceed`. User accepted the live unified Calendar panel at `35bb68d0`; Tester restored executable coverage at `61375fe0`, and the full suite is green. Non-blocking follow-ups remain outside Slice A: serialize/debounce immediate COM writes, per-event timezone switching, and directly link governing Research prototype folders/commits in Change Contracts. Next: Integration & Closure. |
+| 2026-12-23T22:57Z | Project Manager | — | `Integration & Closure` complete: squash-merged `feature/pim-calendar-write-appointments` (`adb6b0d9`) into `development` (`b971c3dc`, branch retained), generated `.syspilot/stats/pim-calendar-write-appointments-stat.md`, pushed `development`, detached `Crew1` onto `development`, and released `development` and `Crew1`. (Observer `ack-wakeup-cost` trial on `Crew1`: Change 3/5 completed. Follow-ups queued as K184/K185/process note.) |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew1` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew1` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -66,7 +67,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ 024f53af |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 61375fe0 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | checked @ 35bb68d0 |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ b971c3dc |
 
 ## Records
 
