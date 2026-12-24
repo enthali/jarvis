@@ -492,9 +492,9 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             return actorScanner.actors.flatMap(actor => actor.address && !paused.has(actor.address) ? [actor.address] : []);
         },
         isAutoDeliveryEnabled: actorName => !readDeliveryPaused(configPaths.getDeliveryPausedPath()).includes(actorName),
-        announce: async (actorName, messages, allPending) => {
+        announce: async (actorName, messages, allPending, options) => {
             const actor = await resolveActorForChat(actorName);
-            const delivered = await ahpClient!.deliverMessages(actor, messages, allPending);
+            const delivered = await ahpClient!.deliverMessages(actor, messages, allPending, options);
             return { batchId: delivered.batchId, messageIds: delivered.messageIds };
         },
         changed: () => messageProvider.reload(),

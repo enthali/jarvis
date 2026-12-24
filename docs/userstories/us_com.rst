@@ -111,7 +111,7 @@ Actor Communication User Stories
 
 .. story:: The User Controls Whether Messages Make Actors Act
    :id: US_COM_DELIVERY
-   :status: approved
+   :status: implemented
    :tracked_by: MOD_MESSAGING
    :priority: required
 
@@ -136,6 +136,10 @@ Actor Communication User Stories
      turn (default, combining messages that arrive while the Actor is busy into
      one waiting delivery in arrival order) or steer an active turn, without
      losing or duplicating waiting messages.
+   * AC-5: A message whose earlier delivery did not lead to the Actor acting on
+     it is delivered again, by automatic delivery after a short wait or at once
+     when the User asks for delivery, so no message stays waiting silently. A
+     message known to have been started on is not delivered again.
 
 
 .. story:: The User Can Follow Every Delivery and Review the History

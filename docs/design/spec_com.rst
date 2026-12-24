@@ -588,8 +588,9 @@ confirm** are assumptions that no run has checked yet.
       messages queued while the workspace was closed are delivered on startup.
       For each discovered addressable Actor whose canonical address is NOT in
       ``delivery-paused.json`` and that has at least one message whose
-      ``notified`` is not set, the extension asks the client to deliver waiting
-      messages to that Actor's chat. The automatic sweep MUST re-check whether
+      ``notified`` is not set, or at least one stamped message (``notified``
+      with ``batchId``; the batch may have stalled, step 7), the extension asks
+      the client to deliver waiting messages to that Actor's chat. The automatic sweep MUST re-check whether
       the next Actor is currently eligible (not paused in
       ``delivery-paused.json``) immediately before delivering to it, so pausing
       Actor B while Actor A's delivery is in flight prevents B from receiving
@@ -668,6 +669,16 @@ confirm** are assumptions that no run has checked yet.
    6. If the User deletes a message
       from ``inbox/`` while a batch is waiting, ``consumeMessages`` safely skips
       already-missing IDs.
+   7. **Stalled-batch recovery (``REQ_COM_NOTIFY`` AC-9):** ``Announcer.runAuto``
+      passes the unnotified messages as ``messages`` (possibly empty) and every
+      pending message as ``allPending``, and runs ``deliverMessages`` for an
+      Actor whose pending messages include a stamped one. When ``messages`` is
+      empty and nothing needs recovery, ``deliverMessages`` dispatches nothing
+      and returns ``{ ...chat, batchId: '', messageIds: [] }``, so a live
+      waiting batch is never rewritten and ``markNotified`` is skipped. Manual
+      delivery keeps ignoring ``notified`` and applies the same recovery without
+      the grace period. ``MessagePath`` decides what is stalled or orphaned
+      (``SPEC_COM_INJECT`` step 9).
 
    **No connection:** While the client has no connection to the Agent Host, for
    example in a remote window that finds no host, or before the host has
@@ -936,6 +947,74 @@ confirm** are assumptions that no run has checked yet.
             ``pendingBatches`` entry whose ``batchId`` is no longer queued.
           * Unnotified messages without a ``batchId`` are never retired by
             reconciliation.
+       9. **Stalled and orphaned batches (``REQ_COM_NOTIFY`` AC-9; K189):**
+          Observed 2026-12-24: after the Agent Host resumed an evicted session,
+          accepted batches never started a turn, their files stayed
+          ``notified: true`` with a ``batchId``, and every later delivery
+          logged ``delivered N waiting message(s)`` without a turn. The
+          ``Announcer`` skipped notified messages, and a manual delivery only
+          re-sent them under the same waiting entry. Why the host did not
+          start the entry is **open** (not shown by the logs); recovery
+          therefore must not depend on it. After step 8 (so started messages
+          are already retired), ``deliverMessages`` classifies every stamped,
+          unconsumed message of ``allPending`` against the fresh snapshot:
+
+          * **live:** ``batchId`` is in ``state.queuedMessages`` and
+            ``state.activeTurn`` is set; left alone (the in-place update of
+            step 2 still applies when newly eligible messages arrive);
+          * **stalled:** ``batchId`` is in ``state.queuedMessages`` and there is
+            no ``state.activeTurn``;
+          * **orphaned:** ``batchId`` is in neither ``state.queuedMessages``,
+            ``consumedBatchIds``, nor a started turn.
+
+          A stalled or orphaned message is *due* when this ``MessagePath`` did
+          not dispatch its batch, or when the batch was accepted at least
+          ``stallGraceMs`` ago (``MessagePathOptions.stallGraceMs``, default
+          30000 ms; the in-memory map ``acceptedAt: Map<batchId, epoch ms>`` is
+          set on promotion in step 5). The grace period keeps the sweep that
+          ``markNotified`` itself triggers from judging a batch that the host is
+          about to start. Manual delivery treats every stalled or orphaned
+          message as due. For due messages:
+
+          * **Idle chat (no ``state.activeTurn``):** dispatch
+            ``chat/pendingMessageRemoved`` (``kind: 'queued'``) for each stalled
+            ``batchId`` and drop its ``pendingBatches`` entry; then deliver the
+            due messages together with the newly eligible ones as one
+            ``steering`` message with a fresh ``jarvis:<UUID>`` id, regardless
+            of ``jarvis.messages.deliveryMode``, with the acceptance rules and
+            consume-on-acceptance of the ``steering`` branch (a ``steering``
+            message starts a turn immediately on an idle chat,
+            ``FI-2026-12-04-ahp-steering-pending-message.md``).
+          * **Busy chat:** nothing is removed, because a busy chat cannot have
+            a stalled entry. In every delivery mode due orphans join the
+            waiting batch of step 2 (live entry extension or ``Fresh batch``,
+            ``kind: 'queued'``), never a ``steering`` send into the active
+            turn, and are archived when that batch starts (in ``steering``
+            mode the newly eligible arrivals still steer as before, and the
+            orphans take the separate queued entry). The in-place merge keeps
+            the live entry's members and the newly eligible arrivals, and omits
+            an orphan that is still within the grace period, so an early replay
+            and a re-stamp of that orphan cannot occur.
+
+          A rejection or missing echo throws without archiving; the records
+          stay in ``inbox/``, and ``MessagePath`` logs the recovery failure at
+          ``warn`` level once per ``batchId`` so a later sweep does not repeat
+          the warning. Every recovery logs
+          ``recovered <n> stalled|orphaned message(s)`` for the Actor at
+          ``warn`` level (metadata only, ``SPEC_COM_LOGGING``).
+          The removal of a stalled entry requires confirmed host echo (unlike
+          ``removeQueued`` in the in-place path, which only warns on a missing
+          echo); on a missing echo or rejection the steering delivery is not
+          sent and the records stay in ``inbox/`` for the next sweep, because
+          the old entry may still start. Live members of a busy chat are never
+          sent as steering during manual delivery; they stay with their queued
+          entry (in-place merge, step 2).
+          **Guarantee (settled by the Architect in autonomous mode, USER REVIEW
+          REQUIRED):** unstarted messages are retried and a confirmed start is
+          never knowingly replayed; exactly-once action is not promised.
+          **Residual (named):** a manual delivery in the instant before a host
+          start can duplicate a message; step 8 runs first and the idle check
+          follows the same snapshot, so the window is one host round trip.
 
 .. spec:: Actor Session Binding
    :id: SPEC_COM_BINDING

@@ -246,8 +246,8 @@ export class AhpClient {
     }
 
     /** Tells the chat of an Actor, creating it first when needed, that messages are waiting. */
-    async deliverMessages(req: ActorChatRequest, messages: DeliveryMessage[], allPending: DeliveryMessage[]): Promise<{ session: string; created: boolean; batchId: string; messageIds: string[] }> {
-        return this.needPath().deliverMessages(req, messages, allPending);
+    async deliverMessages(req: ActorChatRequest, messages: DeliveryMessage[], allPending: DeliveryMessage[], options?: { manual?: boolean }): Promise<{ session: string; created: boolean; batchId: string; messageIds: string[] }> {
+        return this.needPath().deliverMessages(req, messages, allPending, options);
     }
 
     /** Compatibility seam for code that still requests the legacy waiting-text notification. */

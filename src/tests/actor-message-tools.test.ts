@@ -469,4 +469,33 @@ describe('SPEC_COM_INBOX: the announcer', () => {
         expect(started).toEqual([1, 2]);
         expect(t.announced).toHaveLength(2);
     });
+
+    it('invokes announce for stamped-only pending messages and skips markNotified when nothing is dispatched', async () => {
+        const queue: InboxMessage[] = [
+            { id: 's1.json', destination: 'Dev', sender: 'Arch', text: 'stale', timestamp: 't1', notified: true, batchId: 'jarvis:b1' },
+        ];
+        const calls: Array<{ count: number; allCount: number; manual?: boolean }> = [];
+        let marked = 0;
+        let changed = 0;
+        const announcer = createAnnouncer({
+            readQueue: () => queue.map(m => ({ ...m })),
+            markNotified: () => { marked += 1; },
+            autoDelivery: () => ['Dev'],
+            isAutoDeliveryEnabled: () => true,
+            announce: async (_name, messages, allPending, options) => {
+                calls.push({ count: messages.length, allCount: allPending.length, manual: options?.manual });
+                return { batchId: '', messageIds: [] };
+            },
+            changed: () => { changed += 1; },
+            log: () => undefined,
+        });
+
+        await announcer.runAuto();
+        expect(calls).toEqual([{ count: 0, allCount: 1, manual: undefined }]);
+        expect(marked).toBe(0);
+        expect(changed).toBe(0);
+
+        await announcer.deliver('Dev');
+        expect(calls[1]).toEqual({ count: 1, allCount: 1, manual: true });
+    });
 });

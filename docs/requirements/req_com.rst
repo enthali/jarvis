@@ -258,6 +258,31 @@ Actor Communication Requirements
      is the sole delivery path, and Pause/Play stays strictly under human
      control in the Messages view (``jarvis.pauseDelivery`` /
      ``jarvis.resumeDelivery``).
+   * AC-9: A delivered message whose batch the Agent Host does not start SHALL
+     be recovered, never left waiting silently. A batch counts as stalled when
+     its waiting entry sits in ``state.queuedMessages`` while the chat has no
+     active turn, and as orphaned when it is absent from
+     ``state.queuedMessages`` and from the started turn history. Automatic
+     delivery (startup, reconnect, inbox changes) and manual delivery SHALL
+     redeliver the messages of a stalled or orphaned batch (a batch that this
+     process dispatched only after a grace period has passed; manual delivery
+     needs no grace period). On an idle chat,
+     recovery SHALL remove a stale waiting entry and deliver the recovered and
+     newly eligible messages as one ``steering`` delivery with a fresh ``id``,
+     whatever the configured delivery mode; on a busy chat the recovered
+     messages SHALL join a waiting batch in every delivery mode, never steer
+     the active turn, and are archived when it starts (AC-7). Messages that are already started, or wait in a live batch of a busy chat,
+     SHALL NOT be redelivered, and a message of an orphaned batch that is still
+     within the grace period SHALL NOT be added to a waiting batch by a
+     newly arrived message. Recovery SHALL be logged at
+     ``warn`` level with Actor, count and class only (never message text), and a
+     rejected or unacknowledged recovery SHALL leave the inbox records intact
+     (AC-7). Removal of the stale waiting entry SHALL be confirmed by the host
+     before the recovered messages are delivered; without confirmation the
+     records stay pending for the next sweep. The guarantee is retry of
+     unstarted messages and no knowing replay of a confirmed start; it is not
+     exactly-once action, because a start that the host has not yet reported
+     when recovery runs can be repeated.
 
 .. req:: Only Jarvis Writes Into an Actor Chat
    :id: REQ_COM_INJECT

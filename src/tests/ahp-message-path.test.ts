@@ -12,6 +12,7 @@ import { AhpClient, NotConnectedError, announcementText, type AhpToolSpec, type 
 import { MessagePath, formatDeliveryBatch, type DeliveryMessage } from '../../packages/core/src/engine/ahp/messagePath';
 import { fileUri, folderKey, sessionHasFolder } from '../../packages/core/src/engine/ahp/protocol';
 import { registryEntriesDir } from '../../packages/core/src/engine/ahp/registry';
+import { createAnnouncer, type InboxMessage } from '../../packages/core/src/engine/sessions/actorAnnouncements';
 import { appendMessage, consumeMessages, markNotified, readQueue } from '../../packages/core/src/engine/sessions/messageQueue';
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -74,6 +75,8 @@ class RichHost {
     agents: { name: string; uri: string }[] = [];
     /** Action types the host rejects. */
     reject = new Set<string>();
+    /** Optional per-action rejection predicate. */
+    rejectWhen?: (action: Record<string, unknown>) => string | undefined;
     /** Action types the host does not echo at all. */
     silent = new Set<string>();
     delayedEcho = new Map<string, number>();
@@ -152,7 +155,10 @@ class RichHost {
                 chatSession.queuedMessages = chatSession.queuedMessages.filter(message => message.id !== action.id);
             }
             if (this.silent.has(action.type)) { return; }
-            const rejection = this.reject.has(action.type) ? { rejectionReason: 'not allowed in this test' } : {};
+            const customRejection = this.rejectWhen?.(action);
+            const rejection = customRejection
+                ? { rejectionReason: customRejection }
+                : this.reject.has(action.type) ? { rejectionReason: 'not allowed in this test' } : {};
             const echo = () => this.push(channel, action, { origin: { clientId: this.clientIds[this.clientIds.length - 1], clientSeq }, ...rejection });
             const delay = this.delayedEcho.get(action.type);
             if (delay) { setTimeout(echo, delay); } else { echo(); }
@@ -243,11 +249,13 @@ async function connected(host: RichHost, over: {
     agentWaitCreateMs?: number;
     agentWaitExistingMs?: number;
     ackTimeoutMs?: number;
+    stallGraceMs?: number;
     deliveryMode?: () => 'queued' | 'steering';
     sessionConfig?: () => { autoApprove?: boolean; sandboxOff?: boolean };
     formatSender?: (sender: string, receiverAddress: string) => string;
     onBatchConsumed?: (ids: string[]) => void;
     lookupPendingMessages?: (actorName: string, workingFolder: string) => DeliveryMessage[];
+    lookupBatchIds?: (batchId: string) => string[];
     onUserPrompt?: (event: import('../../packages/core/src/engine/ahp/messagePath').UserPromptEvent) => void;
 } = {}) {
     const lines: string[] = [];
@@ -264,11 +272,13 @@ async function connected(host: RichHost, over: {
             agentWaitCreateMs: over.agentWaitCreateMs ?? 300,
             agentWaitExistingMs: over.agentWaitExistingMs ?? 100,
             ackTimeoutMs: over.ackTimeoutMs ?? 500,
+            stallGraceMs: over.stallGraceMs,
             deliveryMode: over.deliveryMode,
             sessionConfig: over.sessionConfig,
             formatSender: over.formatSender,
             onBatchConsumed: over.onBatchConsumed,
             lookupPendingMessages: over.lookupPendingMessages,
+            lookupBatchIds: over.lookupBatchIds,
             onUserPrompt: over.onUserPrompt,
         },
     });
@@ -955,6 +965,7 @@ describe('SPEC_COM_INBOX / SPEC_COM_INJECT: the announcement (REQ_COM_NOTIFY)', 
         });
         await until(() => consumed.length === 1, 'completed-turn reconciliation');
 
+        dev.activeTurn = { id: 'busy-turn', message: { text: 'working' } };
         await client.deliverMessages(
             REQ('Developer'),
             [embedded, waiting, bareEnd, incompleteNextFrame],
@@ -1442,6 +1453,464 @@ describe('SPEC_COM_SESSIONCONFIG: opt-in approval and sandbox settings (REQ_COM_
         const chat = await client.ensureActorChat(REQ('Developer'));
         expect(chat).toEqual({ session: existing.uri, created: false });
         expect(lines.some(line => line.startsWith('warn ') && line.includes('Developer') && line.includes('autoApprove'))).toBe(true);
+    });
+});
+
+describe('SPEC_COM_INJECT step 9: stalled and orphaned batch recovery', () => {
+    it('removes a stalled batch on an idle chat, redelivers as steering with a fresh id, and warns without message text', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const consumed: string[][] = [];
+        const { client, lines } = await connected(host, {
+            deliveryMode: () => 'queued',
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        const staleId = 'jarvis:stale-1';
+        dev.queuedMessages.push({
+            id: staleId,
+            kind: 'queued',
+            message: { text: '[Jarvis Message | from: Lead | 2026-12-24T03:00:00Z]\nsecret stalled body' },
+        });
+        const stamped = {
+            id: 's1.json',
+            destination: 'Developer',
+            sender: 'Lead',
+            text: 'secret stalled body',
+            timestamp: '2026-12-24T03:00:00Z',
+            batchId: staleId,
+        };
+
+        const result = await client.deliverMessages(REQ('Developer'), [], [stamped]);
+
+        const removed = host.ofType('chat/pendingMessageRemoved');
+        expect(removed).toHaveLength(1);
+        expect(removed[0].action).toMatchObject({ kind: 'queued', id: staleId });
+        const sent = host.ofType('chat/pendingMessageSet');
+        expect(sent).toHaveLength(1);
+        expect(sent[0].action.kind).toBe('steering');
+        expect(sent[0].action.id).not.toBe(staleId);
+        expect(result.batchId).toBe(sent[0].action.id);
+        expect(result.messageIds).toEqual(['s1.json']);
+        expect(consumed).toEqual([['s1.json']]);
+        const warns = lines.filter(l => l.startsWith('warn '));
+        expect(warns.some(l => l.includes('recovered 1 stalled message(s)'))).toBe(true);
+        expect(warns.some(l => l.includes('secret stalled body'))).toBe(false);
+    });
+
+    it('respects stallGraceMs for batches dispatched by this process and lets manual delivery bypass it', async () => {
+        const host = await new RichHost().start();
+        host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const consumed: string[][] = [];
+        const { client } = await connected(host, {
+            deliveryMode: () => 'queued',
+            stallGraceMs: 60_000,
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        const msg = { id: 'g1.json', destination: 'Developer', sender: 'Lead', text: 'grace', timestamp: '2026-12-24T03:00:00Z' };
+        const initial = await client.deliverMessages(REQ('Developer'), [msg], [msg]);
+        const stamped = { ...msg, batchId: initial.batchId };
+
+        const auto = await client.deliverMessages(REQ('Developer'), [], [stamped]);
+        expect(auto.batchId).toBe('');
+        expect(auto.messageIds).toEqual([]);
+        expect(host.ofType('chat/pendingMessageRemoved')).toHaveLength(0);
+        expect(host.ofType('chat/pendingMessageSet')).toHaveLength(1);
+
+        const manual = await client.deliverMessages(REQ('Developer'), [stamped], [stamped], { manual: true });
+        expect(manual.batchId).not.toBe('');
+        expect(manual.batchId).not.toBe(initial.batchId);
+        expect(host.ofType('chat/pendingMessageRemoved')).toHaveLength(1);
+        expect(host.ofType('chat/pendingMessageSet').at(-1)!.action.kind).toBe('steering');
+        expect(consumed).toEqual([['g1.json']]);
+    });
+
+    it('leaves a live batch on a busy chat alone when no new messages arrive', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const { client } = await connected(host, { deliveryMode: () => 'queued' });
+        const liveId = 'jarvis:live-1';
+        dev.activeTurn = { id: 'turn-1', message: { text: 'working' } };
+        dev.queuedMessages.push({ id: liveId, kind: 'queued', message: { text: '[Jarvis Message | from: Lead | t]\nlive' } });
+        const stamped = { id: 'l1.json', destination: 'Developer', sender: 'Lead', text: 'live', timestamp: '2026-12-24T03:00:00Z', batchId: liveId };
+
+        const result = await client.deliverMessages(REQ('Developer'), [], [stamped]);
+
+        expect(result.batchId).toBe('');
+        expect(result.messageIds).toEqual([]);
+        expect(host.ofType('chat/pendingMessageSet')).toHaveLength(0);
+        expect(host.ofType('chat/pendingMessageRemoved')).toHaveLength(0);
+    });
+
+    it('recovers an orphaned batch on an idle chat via steering and on a busy chat into a queued batch', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const consumed: string[][] = [];
+        const { client, lines } = await connected(host, {
+            deliveryMode: () => 'queued',
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        const orphanIdle = { id: 'o1.json', destination: 'Developer', sender: 'Lead', text: 'orphan idle', timestamp: '2026-12-24T03:00:00Z', batchId: 'jarvis:gone-1' };
+        const fresh = { id: 'n1.json', destination: 'Developer', sender: 'Lead', text: 'new msg', timestamp: '2026-12-24T03:01:00Z' };
+
+        const idleResult = await client.deliverMessages(REQ('Developer'), [fresh], [orphanIdle, fresh]);
+        expect(host.ofType('chat/pendingMessageSet')[0].action.kind).toBe('steering');
+        expect(idleResult.messageIds).toEqual(['o1.json', 'n1.json']);
+        expect(consumed).toEqual([['o1.json', 'n1.json']]);
+
+        dev.activeTurn = { id: 'turn-2', message: { text: 'busy' } };
+        const orphanBusy = { id: 'o2.json', destination: 'Developer', sender: 'Lead', text: 'orphan busy', timestamp: '2026-12-24T03:02:00Z', batchId: 'jarvis:gone-2' };
+        const busyResult = await client.deliverMessages(REQ('Developer'), [], [orphanBusy]);
+        expect(host.ofType('chat/pendingMessageSet').at(-1)!.action.kind).toBe('queued');
+        expect(busyResult.messageIds).toEqual(['o2.json']);
+        expect(lines.filter(l => l.startsWith('warn ') && l.includes('recovered 1 orphaned message(s)'))).toHaveLength(2);
+    });
+
+    it('keeps inbox records intact on rejected recovery and logs the failure once per batchId', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        host.reject.add('chat/pendingMessageSet');
+        const consumed: string[][] = [];
+        const { client, lines } = await connected(host, {
+            deliveryMode: () => 'queued',
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        const staleId = 'jarvis:stale-rej';
+        dev.queuedMessages.push({ id: staleId, kind: 'queued', message: { text: '[Jarvis Message | from: Lead | t]\nstale' } });
+        const stamped = { id: 'r1.json', destination: 'Developer', sender: 'Lead', text: 'stale', timestamp: '2026-12-24T03:00:00Z', batchId: staleId };
+
+        await expect(client.deliverMessages(REQ('Developer'), [], [stamped])).rejects.toThrow();
+        await expect(client.deliverMessages(REQ('Developer'), [], [stamped])).rejects.toThrow();
+
+        expect(consumed).toEqual([]);
+        expect(lines.filter(l => l.startsWith('warn ') && l.includes(`batch ${staleId}`))).toHaveLength(1);
+    });
+
+    it('does not redeliver an orphaned batch whose framed message already started a turn', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const consumed: string[][] = [];
+        const started = {
+            id: 't1.json',
+            destination: 'Developer',
+            sender: 'Lead',
+            text: 'already started body',
+            timestamp: '2026-12-24T03:00:00Z',
+            batchId: 'jarvis:started-1',
+        };
+        dev.turns = [{
+            id: 'turn-started',
+            message: { text: '[Jarvis Message | from: Lead | 2026-12-24T03:00:00Z]\nalready started body' },
+        }];
+        const { client, lines } = await connected(host, {
+            deliveryMode: () => 'queued',
+            lookupPendingMessages: () => [started],
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+
+        const result = await client.deliverMessages(REQ('Developer'), [], [started]);
+
+        expect(result.batchId).toBe('');
+        expect(result.messageIds).toEqual([]);
+        expect(consumed).toEqual([['t1.json']]);
+        expect(host.ofType('chat/pendingMessageSet')).toHaveLength(0);
+        expect(host.ofType('chat/pendingMessageRemoved')).toHaveLength(0);
+        expect(lines.filter(l => l.includes('recovered '))).toHaveLength(0);
+    });
+
+    it('recovers a stalled batch automatically once stallGraceMs elapses', async () => {
+        const host = await new RichHost().start();
+        host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const consumed: string[][] = [];
+        const { client, lines } = await connected(host, {
+            deliveryMode: () => 'queued',
+            stallGraceMs: 40,
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        const msg = { id: 'ge1.json', destination: 'Developer', sender: 'Lead', text: 'after grace', timestamp: '2026-12-24T03:00:00Z' };
+        const initial = await client.deliverMessages(REQ('Developer'), [msg], [msg]);
+        const stamped = { ...msg, batchId: initial.batchId };
+
+        const withinGrace = await client.deliverMessages(REQ('Developer'), [], [stamped]);
+        expect(withinGrace.batchId).toBe('');
+        expect(withinGrace.messageIds).toEqual([]);
+
+        await new Promise(resolve => setTimeout(resolve, 65));
+
+        const afterGrace = await client.deliverMessages(REQ('Developer'), [], [stamped]);
+        expect(afterGrace.batchId).not.toBe('');
+        expect(afterGrace.batchId).not.toBe(initial.batchId);
+        expect(afterGrace.messageIds).toEqual(['ge1.json']);
+        expect(host.ofType('chat/pendingMessageRemoved')).toHaveLength(1);
+        expect(host.ofType('chat/pendingMessageSet').at(-1)!.action.kind).toBe('steering');
+        expect(consumed).toEqual([['ge1.json']]);
+        expect(lines.some(l => l.startsWith('warn ') && l.includes('recovered 1 stalled message(s)'))).toBe(true);
+    });
+
+    it('combines multiple stalled batches, an orphaned batch, and a fresh message into one steering delivery on an idle chat', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const consumed: string[][] = [];
+        const { client, lines } = await connected(host, {
+            deliveryMode: () => 'queued',
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        dev.queuedMessages.push(
+            { id: 'jarvis:stalled-a', kind: 'queued', message: { text: '[Jarvis Message | from: A | t1]\nmsg a' } },
+            { id: 'jarvis:stalled-b', kind: 'queued', message: { text: '[Jarvis Message | from: B | t2]\nmsg b' } },
+        );
+        const sA = { id: 'sa.json', destination: 'Developer', sender: 'A', text: 'msg a', timestamp: 't1', batchId: 'jarvis:stalled-a' };
+        const sB = { id: 'sb.json', destination: 'Developer', sender: 'B', text: 'msg b', timestamp: 't2', batchId: 'jarvis:stalled-b' };
+        const oC = { id: 'oc.json', destination: 'Developer', sender: 'C', text: 'msg c', timestamp: 't3', batchId: 'jarvis:orphan-c' };
+        const fresh = { id: 'fd.json', destination: 'Developer', sender: 'D', text: 'msg d', timestamp: 't4' };
+
+        const result = await client.deliverMessages(REQ('Developer'), [fresh], [sA, sB, oC, fresh]);
+
+        const removedIds = host.ofType('chat/pendingMessageRemoved').map(r => r.action.id).sort();
+        expect(removedIds).toEqual(['jarvis:stalled-a', 'jarvis:stalled-b']);
+        const sent = host.ofType('chat/pendingMessageSet');
+        expect(sent).toHaveLength(1);
+        expect(sent[0].action.kind).toBe('steering');
+        expect(result.messageIds).toEqual(['sa.json', 'sb.json', 'oc.json', 'fd.json']);
+        expect(consumed).toEqual([['sa.json', 'sb.json', 'oc.json', 'fd.json']]);
+        expect(lines.some(l => l.startsWith('warn ') && l.includes('recovered 2 stalled message(s)'))).toBe(true);
+        expect(lines.some(l => l.startsWith('warn ') && l.includes('recovered 1 orphaned message(s)'))).toBe(true);
+    });
+
+    it('merges an orphaned batch into an existing live queued batch on a busy chat without removing it', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const { client, lines } = await connected(host, {
+            deliveryMode: () => 'queued',
+            lookupBatchIds: id => id === 'jarvis:live-busy' ? ['lb.json'] : [],
+        });
+        dev.activeTurn = { id: 'turn-busy', message: { text: 'working' } };
+        dev.queuedMessages.push({
+            id: 'jarvis:live-busy',
+            kind: 'queued',
+            message: { text: '[Jarvis Message | from: A | t1]\nlive msg' },
+        });
+        const live = { id: 'lb.json', destination: 'Developer', sender: 'A', text: 'live msg', timestamp: 't1', batchId: 'jarvis:live-busy' };
+        const orphan = { id: 'ob.json', destination: 'Developer', sender: 'B', text: 'orphan msg', timestamp: 't2', batchId: 'jarvis:orphan-busy' };
+
+        const result = await client.deliverMessages(REQ('Developer'), [], [live, orphan]);
+
+        expect(host.ofType('chat/pendingMessageRemoved')).toHaveLength(0);
+        const sent = host.ofType('chat/pendingMessageSet');
+        expect(sent).toHaveLength(1);
+        expect(sent[0].action.kind).toBe('queued');
+        expect(sent[0].action.id).toBe('jarvis:live-busy');
+        const sentText = String((sent[0].action.message as { text?: unknown }).text ?? '');
+        expect(sentText).toContain('live msg');
+        expect(sentText).toContain('orphan msg');
+        expect(result.batchId).toBe('jarvis:live-busy');
+        expect(result.messageIds).toEqual(['lb.json', 'ob.json']);
+        expect(lines.some(l => l.startsWith('warn ') && l.includes('recovered 1 orphaned message(s)'))).toBe(true);
+    });
+
+    it('F2: does not send steering or consume inbox when stalled removal echo is missing', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        host.silent.add('chat/pendingMessageRemoved');
+        const consumed: string[][] = [];
+        const { client, lines } = await connected(host, {
+            deliveryMode: () => 'queued',
+            ackTimeoutMs: 40,
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        const staleId = 'jarvis:stale-noecho';
+        dev.queuedMessages.push({
+            id: staleId,
+            kind: 'queued',
+            message: { text: '[Jarvis Message | from: Lead | 2026-12-24T03:00:00Z]\nno echo body' },
+        });
+        const stamped = { id: 'f2.json', destination: 'Developer', sender: 'Lead', text: 'no echo body', timestamp: '2026-12-24T03:00:00Z', batchId: staleId };
+
+        await expect(client.deliverMessages(REQ('Developer'), [], [stamped])).rejects.toThrow(/chat\/pendingMessageRemoved.*no echo/);
+        // Simulate the unacknowledged removal leaving the entry queued on the host.
+        if (!dev.queuedMessages.some(entry => entry.id === staleId)) {
+            dev.queuedMessages.push({
+                id: staleId,
+                kind: 'queued',
+                message: { text: '[Jarvis Message | from: Lead | 2026-12-24T03:00:00Z]\nno echo body' },
+            });
+        }
+        await expect(client.deliverMessages(REQ('Developer'), [], [stamped])).rejects.toThrow(/chat\/pendingMessageRemoved.*no echo/);
+
+        expect(host.ofType('chat/pendingMessageSet')).toHaveLength(0);
+        expect(consumed).toEqual([]);
+        expect(lines.filter(l => l.startsWith('warn ') && l.includes(`batch ${staleId}`))).toHaveLength(1);
+    });
+
+    it('F3/F5: manual Play on a busy chat in steering mode queues the due orphan without steering or consuming live members', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const consumed: string[][] = [];
+        const { client } = await connected(host, {
+            deliveryMode: () => 'steering',
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        const liveId = 'jarvis:live-f3';
+        dev.activeTurn = { id: 'turn-f3', message: { text: 'busy' } };
+        dev.queuedMessages.push({
+            id: liveId,
+            kind: 'queued',
+            message: { text: '[Jarvis Message | from: Lead | 2026-12-24T03:00:00Z]\nlive body' },
+        });
+        const live = { id: 'live.json', destination: 'Developer', sender: 'Lead', text: 'live body', timestamp: '2026-12-24T03:00:00Z', batchId: liveId };
+        const orphan = { id: 'orphan.json', destination: 'Developer', sender: 'Lead', text: 'orphan body', timestamp: '2026-12-24T03:01:00Z', batchId: 'jarvis:orphan-f3' };
+        const fresh = { id: 'fresh.json', destination: 'Developer', sender: 'Lead', text: 'fresh arrival', timestamp: '2026-12-24T03:02:00Z' };
+
+        const result = await client.deliverMessages(REQ('Developer'), [live, orphan, fresh], [live, orphan, fresh], { manual: true });
+
+        const sent = host.ofType('chat/pendingMessageSet');
+        expect(sent).toHaveLength(2);
+        // New arrival still steers as configured; orphan joins the queued waiting batch.
+        expect(sent[0].action.kind).toBe('steering');
+        expect(sent[0].action.message.text).toContain('fresh arrival');
+        expect(sent[0].action.message.text).not.toContain('live body');
+        expect(sent[0].action.message.text).not.toContain('orphan body');
+        expect(sent[1].action.kind).toBe('queued');
+        expect(sent[1].action.id).toBe(liveId);
+        expect(sent[1].action.message.text).toContain('live body');
+        expect(sent[1].action.message.text).toContain('orphan body');
+        expect(sent[1].action.message.text).not.toContain('fresh arrival');
+        expect(result.batchId).toBe(liveId);
+        expect(result.messageIds).toEqual(['live.json', 'orphan.json']);
+        expect(consumed).toEqual([['fresh.json']]);
+
+        const liveOnly = await client.deliverMessages(REQ('Developer'), [live], [live], { manual: true });
+        expect(liveOnly.batchId).toBe('');
+        expect(liveOnly.messageIds).toEqual([]);
+        expect(host.ofType('chat/pendingMessageSet')).toHaveLength(2);
+    });
+
+    it('F6: omits an orphan still within grace from a busy-chat live queued merge and does not re-stamp it', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const { client } = await connected(host, {
+            deliveryMode: () => 'queued',
+            stallGraceMs: 60_000,
+        });
+        // Dispatch the orphan batch in this process so it enters acceptedAt (within grace),
+        // then remove it from queuedMessages to simulate an orphan still inside the grace window.
+        const graceOrphanBase = { id: 'grace-orphan.json', destination: 'Developer', sender: 'Lead', text: 'within grace orphan', timestamp: '2026-12-24T03:00:00Z' };
+        const initial = await client.deliverMessages(REQ('Developer'), [graceOrphanBase], [graceOrphanBase]);
+        const graceOrphan = { ...graceOrphanBase, batchId: initial.batchId };
+        dev.activeTurn = { id: 'turn-f6', message: { text: 'busy' } };
+        const liveId = 'jarvis:live-f6';
+        dev.queuedMessages = [{
+            id: liveId,
+            kind: 'queued',
+            message: { text: '[Jarvis Message | from: Lead | 2026-12-24T03:01:00Z]\nlive entry' },
+        }];
+        const live = { id: 'live-f6.json', destination: 'Developer', sender: 'Lead', text: 'live entry', timestamp: '2026-12-24T03:01:00Z', batchId: liveId };
+        const fresh = { id: 'fresh-f6.json', destination: 'Developer', sender: 'Lead', text: 'fresh arrival', timestamp: '2026-12-24T03:02:00Z' };
+
+        const result = await client.deliverMessages(REQ('Developer'), [fresh], [graceOrphan, live, fresh]);
+
+        const merged = host.ofType('chat/pendingMessageSet').at(-1)!.action;
+        expect(merged.kind).toBe('queued');
+        expect(merged.id).toBe(liveId);
+        expect(merged.message.text).toContain('live entry');
+        expect(merged.message.text).toContain('fresh arrival');
+        expect(merged.message.text).not.toContain('within grace orphan');
+        expect(result.messageIds).toEqual(['live-f6.json', 'fresh-f6.json']);
+        expect(result.messageIds).not.toContain('grace-orphan.json');
+    });
+
+    it('F7: still queues and stamps due orphans when fresh steering is rejected on a busy chat', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        host.rejectWhen = action => action.type === 'chat/pendingMessageSet' && action.kind === 'steering'
+            ? 'steering rejected in test'
+            : undefined;
+        const consumed: string[][] = [];
+        const { client, lines } = await connected(host, {
+            deliveryMode: () => 'steering',
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        dev.activeTurn = { id: 'turn-f7', message: { text: 'busy' } };
+        const orphan = { id: 'orphan-f7.json', destination: 'Developer', sender: 'Lead', text: 'orphan body', timestamp: '2026-12-24T03:00:00Z', batchId: 'jarvis:orphan-f7' };
+        const fresh = { id: 'fresh-f7.json', destination: 'Developer', sender: 'Lead', text: 'fresh body', timestamp: '2026-12-24T03:01:00Z' };
+
+        const result = await client.deliverMessages(REQ('Developer'), [fresh], [orphan, fresh]);
+
+        const sent = host.ofType('chat/pendingMessageSet');
+        expect(sent).toHaveLength(2);
+        expect(sent[0].action.kind).toBe('steering');
+        expect(sent[1].action.kind).toBe('queued');
+        expect(sent[1].action.message.text).toContain('orphan body');
+        expect(sent[1].action.message.text).not.toContain('fresh body');
+        // Persisted batch membership covers only the accepted queued orphan; nothing archived early.
+        expect(result.batchId).toBe(sent[1].action.id);
+        expect(result.messageIds).toEqual(['orphan-f7.json']);
+        expect(consumed).toEqual([]);
+        expect(lines.some(l => l.startsWith('warn ') && l.includes('steering delivery failed') && l.includes('steering rejected in test'))).toBe(true);
+        expect(lines.some(l => l.startsWith('warn ') && l.includes('recovered 1 orphaned message(s)'))).toBe(true);
+    });
+
+    it('F7 (through Announcer): stamps only the accepted orphan queued batch and leaves failed fresh steering pending', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        host.rejectWhen = action => action.type === 'chat/pendingMessageSet' && action.kind === 'steering'
+            ? 'steering rejected in test'
+            : undefined;
+        const consumed: string[][] = [];
+        const { client } = await connected(host, {
+            deliveryMode: () => 'steering',
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        dev.activeTurn = { id: 'turn-f7-ann', message: { text: 'busy' } };
+
+        const queue: InboxMessage[] = [
+            { id: 'orphan-ann.json', destination: 'Developer', sender: 'Lead', text: 'orphan body', timestamp: '2026-12-24T03:00:00Z', notified: true, batchId: 'jarvis:orphan-ann' },
+            { id: 'fresh-ann.json', destination: 'Developer', sender: 'Lead', text: 'fresh body', timestamp: '2026-12-24T03:01:00Z' },
+        ];
+        const markedCalls: Array<{ ids: string[]; batchId: string }> = [];
+        let changed = 0;
+        const announcer = createAnnouncer({
+            readQueue: () => queue.map(m => ({ ...m })),
+            markNotified: (ids, batchId) => {
+                markedCalls.push({ ids, batchId });
+                for (const m of queue) {
+                    if (ids.includes(m.id)) { m.notified = true; m.batchId = batchId; }
+                }
+            },
+            autoDelivery: () => ['Developer'],
+            isAutoDeliveryEnabled: () => true,
+            announce: async (actorName, messages, allPending, options) => {
+                const delivered = await client.deliverMessages(REQ(actorName), messages, allPending, options);
+                return { batchId: delivered.batchId, messageIds: delivered.messageIds };
+            },
+            changed: () => { changed += 1; },
+            log: () => undefined,
+        });
+
+        await announcer.runAuto();
+
+        const queuedAction = host.ofType('chat/pendingMessageSet').find(entry => entry.action.kind === 'queued');
+        expect(queuedAction).toBeDefined();
+        const newBatchId = String(queuedAction!.action.id);
+        expect(markedCalls).toEqual([{ ids: ['orphan-ann.json'], batchId: newBatchId }]);
+        expect(changed).toBe(1);
+        expect(consumed).toEqual([]);
+        expect(queue.find(m => m.id === 'orphan-ann.json')).toMatchObject({ notified: true, batchId: newBatchId });
+        expect(queue.find(m => m.id === 'fresh-ann.json')?.notified).toBeUndefined();
+        expect(queue.find(m => m.id === 'fresh-ann.json')?.batchId).toBeUndefined();
     });
 });
 
