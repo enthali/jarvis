@@ -32,13 +32,14 @@ import { readAssetProvisioningOverrides, setAssetProvisioningLogger } from './en
 import { announceIfNewVersion, showReleaseNotes } from './engine/core/releaseNotes';
 import { ActorScanner, ActorEntry, ambiguousActorMessage } from './engine/actors/actorScanner';
 import { actorWorkingFolder } from './engine/actors/actorWorktree';
-import { ActorActivity } from './engine/actors/actorActivity';
+import { ActorActivity, activityForStatus } from './engine/actors/actorActivity';
 import { ActorTreeProvider, ActorNode, actorSortMode, type ActorSortMode } from './engine/actors/actorTreeProvider';
 import { actorNameProblem, actorSummaryProblem, existingActorFolder, writeActorFiles } from './engine/actors/actorCreation';
 import { ensureActorAgent, setActorAgentLogger } from './engine/actors/actorAgent';
 import { createActorHandler } from './engine/actors/actorRuntime';
 import { registerJarvisYamlSchemaContributor } from './engine/core/yamlSchemaContributor';
 import { AhpClient, userDataDirFromGlobalStorage, desktopUserDataDir } from './engine/ahp';
+import { modifiedTime, sessionHasFolder } from './engine/ahp/protocol';
 import { sessionListFingerprint } from './engine/ahp/sessionState';
 import type { ActorChatRequest } from './engine/ahp/messagePath';
 import { createActorMessageTools } from './engine/sessions/actorMessageTools';
@@ -420,8 +421,15 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         let lastSessionsFingerprint: string | undefined;
         context.subscriptions.push(
             { dispose: () => ahpClient?.dispose() },
+            { dispose: ahpClient.onChatErrorState((session, failed) => activity.setSessionFailed(session, failed)) },
             { dispose: ahpClient.onSessionsChanged(sessions => {
                 activity.update(sessions);
+                for (const session of sessions) {
+                    if (!session.resource || !session.title || activityForStatus(session.status ?? 0) !== 'idle') { continue; }
+                    const owners = actorScanner.actors.filter(a => a.name === session.title && sessionHasFolder(session, workingFolderOf(a)));
+                    if (owners.length !== 1) { continue; }
+                    void ahpClient?.checkSessionLastTurnError(session.resource, modifiedTime(session));
+                }
                 const nextFingerprint = sessionListFingerprint(sessions);
                 if (nextFingerprint !== lastSessionsFingerprint) {
                     lastSessionsFingerprint = nextFingerprint;

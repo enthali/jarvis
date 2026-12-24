@@ -1914,6 +1914,297 @@ describe('SPEC_COM_INJECT step 9: stalled and orphaned batch recovery', () => {
     });
 });
 
+describe('K190: held chat, removal by kind, and last-turn Error state', () => {
+    it('removes a stalled steering entry using kind steering and fails if the entry remains queued after echo', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const consumed: string[][] = [];
+        const { client } = await connected(host, {
+            deliveryMode: () => 'queued',
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        const staleId = 'jarvis:stale-steering';
+        dev.queuedMessages.push({
+            id: staleId,
+            kind: 'steering',
+            message: { text: '[Jarvis Message | from: Lead | 2026-12-24T03:00:00Z]\nsteering stalled' },
+        });
+        const stamped = { id: 'k190-s.json', destination: 'Developer', sender: 'Lead', text: 'steering stalled', timestamp: '2026-12-24T03:00:00Z', batchId: staleId };
+
+        await client.deliverMessages(REQ('Developer'), [], [stamped]);
+
+        const removed = host.ofType('chat/pendingMessageRemoved');
+        expect(removed).toHaveLength(1);
+        expect(removed[0].action).toMatchObject({ kind: 'steering', id: staleId });
+        expect(consumed).toEqual([['k190-s.json']]);
+    });
+
+    it('rejects stalled recovery when the host echoes removal but leaves the entry queued', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const consumed: string[][] = [];
+        const { client } = await connected(host, {
+            deliveryMode: () => 'queued',
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        const staleId = 'jarvis:ghost-entry';
+        dev.queuedMessages.push({
+            id: staleId,
+            kind: 'steering',
+            message: { text: '[Jarvis Message | from: Lead | 2026-12-24T03:00:00Z]\nghost body' },
+        });
+        const origFilter = dev.queuedMessages.filter.bind(dev.queuedMessages);
+        dev.queuedMessages.filter = ((fn: unknown) => {
+            if (host.ofType('chat/pendingMessageRemoved').some(e => e.action.id === staleId)) {
+                return dev.queuedMessages;
+            }
+            return origFilter(fn as Parameters<typeof origFilter>[0]);
+        }) as typeof dev.queuedMessages.filter;
+        const stamped = { id: 'k190-ghost.json', destination: 'Developer', sender: 'Lead', text: 'ghost body', timestamp: '2026-12-24T03:00:00Z', batchId: staleId };
+
+        await expect(client.deliverMessages(REQ('Developer'), [], [stamped])).rejects.toThrow(/still queued/);
+        expect(host.ofType('chat/pendingMessageSet')).toHaveLength(0);
+        expect(consumed).toEqual([]);
+    });
+
+    it('holds waiting messages on a resumable-error tail without removing, replacing, or logging delivered', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const consumed: string[][] = [];
+        const { client, lines } = await connected(host, {
+            deliveryMode: () => 'steering',
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        dev.turns = [{
+            id: 'turn-err',
+            state: 'error',
+            responseParts: [{ kind: 'error', resumable: true, error: { message: 'rate limit' } }],
+        }];
+        const waitingId = 'jarvis:held-1';
+        dev.queuedMessages.push({
+            id: waitingId,
+            kind: 'queued',
+            message: { text: '[Jarvis Message | from: Lead | 2026-12-24T03:00:00Z]\nalready waiting' },
+        });
+        const waiting = { id: 'held-w.json', destination: 'Developer', sender: 'Lead', text: 'already waiting', timestamp: '2026-12-24T03:00:00Z', batchId: waitingId };
+        const fresh = { id: 'held-n.json', destination: 'Developer', sender: 'Lead', text: 'new while held', timestamp: '2026-12-24T03:01:00Z' };
+
+        const idleHeld = await client.deliverMessages(REQ('Developer'), [], [waiting]);
+        expect(idleHeld.batchId).toBe('');
+        expect(idleHeld.messageIds).toEqual([]);
+        expect(host.ofType('chat/pendingMessageRemoved')).toHaveLength(0);
+        expect(host.ofType('chat/pendingMessageSet')).toHaveLength(0);
+        expect(lines.some(l => l.startsWith('warn ') && l.includes('1 message(s) held until the chat is retried'))).toBe(true);
+        expect(lines.some(l => l.includes('delivered '))).toBe(false);
+
+        const enqueued = await client.deliverMessages(REQ('Developer'), [fresh], [waiting, fresh]);
+        const sent = host.ofType('chat/pendingMessageSet');
+        expect(sent).toHaveLength(1);
+        expect(sent[0].action.kind).toBe('queued');
+        expect(sent[0].action.id).not.toBe(waitingId);
+        expect(enqueued.messageIds).toEqual(['held-n.json']);
+        expect(consumed).toEqual([]);
+        expect(lines.some(l => l.startsWith('warn ') && l.includes('2 message(s) held until the chat is retried'))).toBe(true);
+        expect(lines.some(l => l.includes('delivered '))).toBe(false);
+    });
+
+    it('reads last-turn error state once per (session, modifiedAt) and emits on change', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-12-24T10:00:00Z');
+        const { client } = await connected(host);
+        const events: Array<{ session: string; failed: boolean }> = [];
+        client.onChatErrorState((session, failed) => events.push({ session, failed }));
+
+        dev.turns = [{ id: 't1', state: 'error' }];
+        expect(await client.checkSessionLastTurnError(dev.uri, 100)).toBe(true);
+        // Same modifiedAt returns cached value without re-reading the changed turn list.
+        dev.turns = [{ id: 't2', state: 'completed' }];
+        expect(await client.checkSessionLastTurnError(dev.uri, 100)).toBe(true);
+        // New modifiedAt re-reads and clears the Error state.
+        expect(await client.checkSessionLastTurnError(dev.uri, 200)).toBe(false);
+        expect(events).toEqual([
+            { session: dev.uri, failed: true },
+            { session: dev.uri, failed: false },
+        ]);
+    });
+
+    it('F2: does not replay a stalled message that started between snapshot and removal confirmation', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        const consumed: string[][] = [];
+        const staleId = 'jarvis:raced-start';
+        const stamped = {
+            id: 'f2-race.json',
+            destination: 'Developer',
+            sender: 'Lead',
+            text: 'raced body',
+            timestamp: '2026-12-24T03:00:00Z',
+            batchId: staleId,
+        };
+        const { client } = await connected(host, {
+            deliveryMode: () => 'queued',
+            lookupPendingMessages: () => [stamped],
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        dev.queuedMessages.push({
+            id: staleId,
+            kind: 'queued',
+            message: { text: formatDeliveryBatch([stamped], s => s) },
+        });
+        dev.turns = [];
+        // Simulate the host starting the turn right as removeQueued arrives.
+        const origFilter = dev.queuedMessages.filter.bind(dev.queuedMessages);
+        dev.queuedMessages.filter = ((fn: unknown) => {
+            if (host.ofType('chat/pendingMessageRemoved').some(e => e.action.id === staleId) && dev.turns!.length === 0) {
+                dev.turns!.push({ id: 'turn-started-race', message: { text: formatDeliveryBatch([stamped], s => s) } });
+            }
+            return origFilter(fn as Parameters<typeof origFilter>[0]);
+        }) as typeof dev.queuedMessages.filter;
+
+        const result = await client.deliverMessages(REQ('Developer'), [], [stamped]);
+
+        expect(result.batchId).toBe('');
+        expect(result.messageIds).toEqual([]);
+        expect(host.ofType('chat/pendingMessageSet')).toHaveLength(0);
+        expect(consumed).toEqual([['f2-race.json']]);
+    });
+
+    it('F3: logs a warning and keeps last known state when checkSessionLastTurnError fails, retrying on next read', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-12-24T10:00:00Z');
+        const { client, lines } = await connected(host);
+        const events: Array<{ session: string; failed: boolean }> = [];
+        client.onChatErrorState((session, failed) => events.push({ session, failed }));
+
+        dev.turns = [{ id: 't1', state: 'error' }];
+        expect(await client.checkSessionLastTurnError(dev.uri, 100)).toBe(true);
+
+        const path = Reflect.get(client, 'path') as MessagePath;
+        const origSnapshot = Reflect.get(path, 'snapshot') as (ch: string) => Promise<unknown>;
+        Reflect.set(path, 'snapshot', async () => { throw new Error('transient subscribe error'); });
+        expect(await client.checkSessionLastTurnError(dev.uri, 200)).toBe(true);
+        expect(lines.some(l => l.startsWith('warn ') && l.includes('cannot check last-turn error state') && l.includes('transient subscribe error'))).toBe(true);
+        expect(events).toEqual([{ session: dev.uri, failed: true }]);
+
+        // Same modifiedAt retries after failure because the failed read was not cached.
+        Reflect.set(path, 'snapshot', origSnapshot.bind(path));
+        dev.turns = [{ id: 't2', state: 'completed' }];
+        expect(await client.checkSessionLastTurnError(dev.uri, 200)).toBe(false);
+        expect(events).toEqual([
+            { session: dev.uri, failed: true },
+            { session: dev.uri, failed: false },
+        ]);
+    });
+
+    it('K190: manual Play on a held chat with only waiting messages changes nothing and logs held', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        dev.turns = [{
+            id: 'turn-err-play',
+            state: 'error',
+            responseParts: [{ kind: 'error', resumable: true, error: { message: 'quota' } }],
+        }];
+        const waitingId = 'jarvis:held-play-1';
+        dev.queuedMessages.push({
+            id: waitingId,
+            kind: 'queued',
+            message: { text: '[Jarvis Message | from: Lead | 2026-12-24T03:00:00Z]\nwaiting on held' },
+        });
+        const consumed: string[][] = [];
+        const { client, lines } = await connected(host, {
+            deliveryMode: () => 'queued',
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        const waiting = { id: 'hp1.json', destination: 'Developer', sender: 'Lead', text: 'waiting on held', timestamp: '2026-12-24T03:00:00Z', batchId: waitingId };
+
+        const result = await client.deliverMessages(REQ('Developer'), [waiting], [waiting], { manual: true });
+
+        expect(result.batchId).toBe('');
+        expect(result.messageIds).toEqual([]);
+        expect(host.ofType('chat/pendingMessageRemoved')).toHaveLength(0);
+        expect(host.ofType('chat/pendingMessageSet')).toHaveLength(0);
+        expect(consumed).toEqual([]);
+        expect(lines.some(l => l.startsWith('warn ') && l.includes('1 message(s) held until the chat is retried'))).toBe(true);
+        expect(lines.some(l => l.includes('delivered '))).toBe(false);
+    });
+
+    it('K190: non-resumable error tail is not treated as held and recovers via steering', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        dev.turns = [{
+            id: 'turn-nonresumable',
+            state: 'error',
+            responseParts: [{ kind: 'error', resumable: false, error: { message: 'fatal' } }],
+        }];
+        const staleId = 'jarvis:stale-nonresumable';
+        dev.queuedMessages.push({
+            id: staleId,
+            kind: 'queued',
+            message: { text: '[Jarvis Message | from: Lead | 2026-12-24T03:00:00Z]\nrecover me' },
+        });
+        const consumed: string[][] = [];
+        const { client, lines } = await connected(host, {
+            deliveryMode: () => 'queued',
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        const stamped = { id: 'nr1.json', destination: 'Developer', sender: 'Lead', text: 'recover me', timestamp: '2026-12-24T03:00:00Z', batchId: staleId };
+
+        const result = await client.deliverMessages(REQ('Developer'), [], [stamped]);
+
+        expect(host.ofType('chat/pendingMessageRemoved')).toHaveLength(1);
+        const sent = host.ofType('chat/pendingMessageSet');
+        expect(sent).toHaveLength(1);
+        expect(sent[0].action.kind).toBe('steering');
+        expect(result.messageIds).toEqual(['nr1.json']);
+        expect(consumed).toEqual([['nr1.json']]);
+        expect(lines.some(l => l.includes('held until the chat is retried'))).toBe(false);
+    });
+
+    it('K190: held chat queues a due orphan even in steering mode without touching the waiting batch or archiving early', async () => {
+        const host = await new RichHost().start();
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
+        dev.turns = [{
+            id: 'turn-err-orphan',
+            state: 'error',
+            responseParts: [{ kind: 'error', resumable: true, error: { message: 'rate limit' } }],
+        }];
+        const waitingId = 'jarvis:held-wait-o';
+        dev.queuedMessages.push({
+            id: waitingId,
+            kind: 'queued',
+            message: { text: '[Jarvis Message | from: Lead | 2026-12-24T03:00:00Z]\nalready waiting' },
+        });
+        const consumed: string[][] = [];
+        const { client, lines } = await connected(host, {
+            deliveryMode: () => 'steering',
+            onBatchConsumed: ids => consumed.push(ids),
+        });
+        const waiting = { id: 'ho-w.json', destination: 'Developer', sender: 'Lead', text: 'already waiting', timestamp: '2026-12-24T03:00:00Z', batchId: waitingId };
+        const orphan = { id: 'ho-o.json', destination: 'Developer', sender: 'Lead', text: 'orphaned while held', timestamp: '2026-12-24T03:01:00Z', batchId: 'jarvis:gone-while-held' };
+
+        const result = await client.deliverMessages(REQ('Developer'), [], [waiting, orphan]);
+
+        expect(host.ofType('chat/pendingMessageRemoved')).toHaveLength(0);
+        const sent = host.ofType('chat/pendingMessageSet');
+        expect(sent).toHaveLength(1);
+        expect(sent[0].action.kind).toBe('queued');
+        expect(sent[0].action.id).not.toBe(waitingId);
+        expect(sent[0].action.message.text).toContain('orphaned while held');
+        expect(sent[0].action.message.text).not.toContain('already waiting');
+        expect(result.messageIds).toEqual(['ho-o.json']);
+        expect(consumed).toEqual([]);
+        expect(lines.some(l => l.startsWith('warn ') && l.includes('2 message(s) held until the chat is retried'))).toBe(true);
+        expect(lines.some(l => l.includes('delivered '))).toBe(false);
+    });
+});
+
 describe('module boundary of the message path', () => {
     it('no file of the module imports vscode, and the tool and announcement modules next to the sessions neither', () => {
         const files = [

@@ -225,6 +225,16 @@ export class AhpClient {
         return this.path.onUserPrompt(listener);
     }
 
+    onChatErrorState(listener: (session: string, failed: boolean) => void): () => void {
+        if (!this.path) { return () => undefined; }
+        return this.path.onChatErrorState(listener);
+    }
+
+    async checkSessionLastTurnError(session: string, modifiedAt: number): Promise<boolean> {
+        if (!this.path) { return false; }
+        return this.path.checkSessionLastTurnError(session, modifiedAt);
+    }
+
     async findActorChat(actorName: string, workingFolder: string): Promise<string | undefined> { return this.needPath().findActorChat(actorName, workingFolder); }
 
     /** Every session of an Actor (name and working folder), archived ones too. */

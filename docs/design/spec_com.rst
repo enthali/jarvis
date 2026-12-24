@@ -954,8 +954,9 @@ confirm** are assumptions that no run has checked yet.
           logged ``delivered N waiting message(s)`` without a turn. The
           ``Announcer`` skipped notified messages, and a manual delivery only
           re-sent them under the same waiting entry. Why the host did not
-          start the entry is **open** (not shown by the logs); recovery
-          therefore must not depend on it. After step 8 (so started messages
+          start the entry was **open** in K189 and is the held chat below
+          (K190); other causes are not shown by the logs, so recovery does not
+          depend on a cause. After step 8 (so started messages
           are already retired), ``deliverMessages`` classifies every stamped,
           unconsumed message of ``allPending`` against the fresh snapshot:
 
@@ -976,8 +977,28 @@ confirm** are assumptions that no run has checked yet.
           about to start. Manual delivery treats every stalled or orphaned
           message as due. For due messages:
 
-          * **Idle chat (no ``state.activeTurn``):** dispatch
-            ``chat/pendingMessageRemoved`` (``kind: 'queued'``) for each stalled
+          * **Held chat (K190, ``REQ_COM_NOTIFY`` AC-10):** no
+            ``state.activeTurn`` and the last entry of ``state.turns`` has
+            ``state: 'error'`` and a last response part of kind ``error`` with
+            ``resumable: true``. The host's ``_tryConsumeNextQueuedMessage``
+            (VS Code 1.150) returns before it picks any entry, queued or
+            steering, so a recovery cannot start anything; the User retries the
+            request in the chat (``Try Again``) and the host then starts the
+            queued entry. Jarvis does not bypass the gate with
+            ``chat/turnStarted`` (User decision, K190). Nothing is removed,
+            replaced or re-stamped, and stalled batches stay as they are
+            (``stalled`` does not apply). Newly eligible messages and due
+            orphans join the waiting batch of step 2 (live entry extension or
+            ``Fresh batch``, ``kind: 'queued'``) even in ``steering`` mode,
+            because a ``steering`` entry is held in the same way. The log line
+            is ``<n> message(s) held until the chat is retried`` at ``warn``
+            level, never ``delivered``; step 8 consumes them on
+            ``chat/turnStarted``. If the host later reports the chat not held
+            (the User sent a message or the tail is no longer resumable), the
+            normal classification applies.
+          * **Idle chat (no ``state.activeTurn``, not held):** dispatch
+            ``chat/pendingMessageRemoved`` with the ``kind`` of that entry in
+            ``state.queuedMessages`` (``queued`` when it has none) for each stalled
             ``batchId`` and drop its ``pendingBatches`` entry; then deliver the
             due messages together with the newly eligible ones as one
             ``steering`` message with a fresh ``jarvis:<UUID>`` id, regardless
@@ -1002,9 +1023,13 @@ confirm** are assumptions that no run has checked yet.
           the warning. Every recovery logs
           ``recovered <n> stalled|orphaned message(s)`` for the Actor at
           ``warn`` level (metadata only, ``SPEC_COM_LOGGING``).
-          The removal of a stalled entry requires confirmed host echo (unlike
-          ``removeQueued`` in the in-place path, which only warns on a missing
-          echo); on a missing echo or rejection the steering delivery is not
+          The host matches ``chat/pendingMessageRemoved`` on ``id`` AND ``kind``
+          and still echoes it when nothing matches, so ``removeQueued`` always
+          uses the entry's own ``kind`` (a ``steering`` entry sent as ``queued``
+          stayed behind and stacked duplicates, K190). The removal of a stalled
+          entry requires confirmed host echo and the entry's absence from the
+          next ``state.queuedMessages`` (unlike ``removeQueued`` in the in-place
+          path, which only warns on a missing echo); on a missing echo or rejection the steering delivery is not
           sent and the records stay in ``inbox/`` for the next sweep, because
           the old entry may still start. Live members of a busy chat are never
           sent as steering during manual delivery; they stay with their queued
@@ -1290,6 +1315,22 @@ confirm** are assumptions that no run has checked yet.
    otherwise Error when ``Error`` is set, otherwise Idle. A cancelled turn gives
    Idle. A failed turn keeps Error until the next turn runs. A client tool in
    flight, a compaction and a subagent change nothing.
+
+   **Failed last turn (K190, ``REQ_COM_STATE`` AC-9):** The host sets the
+   ``Error`` bit only when the ``chat/error`` action is applied; every later
+   recomputation of the chat status (``ZC`` in VS Code 1.150
+   ``agentHostMain.js``) yields exactly one of Idle, InProgress or InputNeeded.
+   Whether a restored chat such as ``Presentations`` (``52fb2a61``) reports
+   ``Error`` was not observable without a live host and is **open**: the
+   Developer records the status of that session from a real host before the
+   fix. The state therefore does not rest on the bit alone: for a session of an
+   Actor whose status shows Idle, the client reads the last turn of its default
+   chat from the chat snapshot (the one ``MessagePath`` already subscribes to)
+   and the Actor is in Error when that turn has ``state: 'error'``. The read
+   happens once per session and ``modifiedAt`` value, so the tree stays fresh
+   after a failure and after the next turn without polling. The Developer
+   proposes the exact owner (``ActorActivity`` input from the client) in the
+   Design Review.
 
    **Actor:** A session belongs to the Actor whose name equals its title and whose
    working folder is the working folder of the Actor (``SPEC_COM_BINDING``), so

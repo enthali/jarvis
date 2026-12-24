@@ -278,11 +278,21 @@ Actor Communication Requirements
      ``warn`` level with Actor, count and class only (never message text), and a
      rejected or unacknowledged recovery SHALL leave the inbox records intact
      (AC-7). Removal of the stale waiting entry SHALL be confirmed by the host
-     before the recovered messages are delivered; without confirmation the
+     before the recovered messages are delivered, and an acknowledged removal
+     that leaves the entry in place is no confirmation; without confirmation the
      records stay pending for the next sweep. The guarantee is retry of
      unstarted messages and no knowing replay of a confirmed start; it is not
      exactly-once action, because a start that the host has not yet reported
-     when recovery runs can be repeated.
+     when recovery runs can be repeated. AC-10 takes precedence on a held chat.
+   * AC-10: When the Agent Host holds the queue of an idle chat because its last
+     turn ended with a resumable error (it starts nothing until the User
+     retries), Jarvis SHALL NOT recover, replace, re-stamp or re-send the
+     waiting messages of that chat, and SHALL NOT report them as delivered.
+     Messages not yet sent are sent once, as one waiting batch in every delivery
+     mode; each sweep logs at ``warn`` level, with Actor and count only, that
+     the messages are held until the User retries the failed request. They start
+     and are archived when the User retries (AC-7). Jarvis does not retry the
+     failed request itself (User decision, K190).
 
 .. req:: Only Jarvis Writes Into an Actor Chat
    :id: REQ_COM_INJECT
@@ -421,7 +431,7 @@ Actor Communication Requirements
    **Acceptance Criteria:**
 
    * AC-1: The state of a chat is the status that the Agent Host reports for
-     its session. No mapping through session ids is used.
+     its session, completed by AC-9. No mapping through session ids is used.
    * AC-2: The client learns the state of all sessions when it connects, and each
      change afterwards without asking again. A change shows in the tree within
      two seconds.
@@ -445,11 +455,14 @@ Actor Communication Requirements
    * AC-8: Every failed request shows as Error, whatever the cause (rate limit,
      quota, sign-in, model not available). The kind of error is not
      distinguished (User, 2026-10-28).
+   * AC-9: A chat whose last turn ended with an error is in Error until its next
+     turn runs, also when the status that the Agent Host reports for its session
+     does not carry Error (K190).
 
    **Note:**
-   The Agent Host leaves messages that are queued behind a failed or cancelled
-   request waiting until a new message is queued (``FI-2026-10-28``). The Error
-   state is the visible sign of it.
+   The Agent Host starts no message that is queued behind a failed request that
+   it marks as resumable until the User retries the request in the chat
+   (VS Code 1.150). The Error state is the visible sign of it.
 
 .. req:: Opening an Actor Chat
    :id: REQ_COM_OPEN

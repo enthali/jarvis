@@ -151,6 +151,26 @@ interface HostAction {
 }
 interface Envelope { channel?: string; action?: HostAction; origin?: { clientId?: string; clientSeq?: number }; rejectionReason?: string }
 
+function isTurnError(turn: unknown): boolean {
+    return Boolean(turn && typeof turn === 'object' && (turn as { state?: unknown }).state === 'error');
+}
+
+/** True when an idle chat's last turn ended in an error marked resumable (REQ_COM_NOTIFY AC-10, K190). */
+function isHeldChat(state: HostSnapshot): boolean {
+    if (state.activeTurn && typeof state.activeTurn === 'object') { return false; }
+    const turns = Array.isArray(state.turns) ? state.turns : [];
+    const last = turns[turns.length - 1];
+    if (!isTurnError(last)) { return false; }
+    const parts = (last as { responseParts?: unknown }).responseParts;
+    if (!Array.isArray(parts) || parts.length === 0) { return false; }
+    const lastPart = parts[parts.length - 1];
+    return Boolean(
+        lastPart && typeof lastPart === 'object'
+        && (lastPart as { kind?: unknown }).kind === 'error'
+        && (lastPart as { resumable?: unknown }).resumable === true,
+    );
+}
+
 const DISPLAY_NAME = 'Jarvis';
 
 export class MessagePath {
@@ -177,6 +197,8 @@ export class MessagePath {
     private readonly toolsByName: Map<string, AhpToolSpec>;
     private readonly toolCallCompleteListeners = new Set<(chat: string) => void>();
     private readonly userPromptListeners = new Set<(event: UserPromptEvent) => void>();
+    private readonly chatErrorListeners = new Set<(session: string, failed: boolean) => void>();
+    private readonly lastTurnErrors = new Map<string, { modifiedAt: number; failed: boolean }>();
     private sessionKeysLogged = false;
 
     constructor(private readonly options: MessagePathOptions, private readonly log: AhpLog) {
@@ -203,6 +225,7 @@ export class MessagePath {
         this.announcedIds.clear();
         this.subscribes.clear();
         this.publishing.clear();
+        this.lastTurnErrors.clear();
         for (const [chat, batch] of this.pendingBatches) {
             batch.inFlight = undefined;
             if (batch.committedIds.length === 0) { this.pendingBatches.delete(chat); }
@@ -251,6 +274,38 @@ export class MessagePath {
     onUserPrompt(listener: (event: UserPromptEvent) => void): () => void {
         this.userPromptListeners.add(listener);
         return () => this.userPromptListeners.delete(listener);
+    }
+
+    onChatErrorState(listener: (session: string, failed: boolean) => void): () => void {
+        this.chatErrorListeners.add(listener);
+        return () => this.chatErrorListeners.delete(listener);
+    }
+
+    private emitChatErrorState(session: string, failed: boolean): void {
+        for (const listener of this.chatErrorListeners) {
+            try { listener(session, failed); } catch { /* one subscriber must not block the rest */ }
+        }
+    }
+
+    /** Reads the last turn of an Idle session's default chat once per (session, modifiedAt) (REQ_COM_STATE AC-9, K190). */
+    async checkSessionLastTurnError(session: string, modifiedAt: number): Promise<boolean> {
+        const cached = this.lastTurnErrors.get(session);
+        if (cached && cached.modifiedAt === modifiedAt) { return cached.failed; }
+        try {
+            const sessionState = await this.snapshot(session);
+            const chat = typeof sessionState.defaultChat === 'string' ? sessionState.defaultChat : undefined;
+            if (!chat) { return cached?.failed ?? false; }
+            const chatState = await this.snapshot(chat);
+            const turns = Array.isArray(chatState.turns) ? chatState.turns : [];
+            const failed = turns.length > 0 && isTurnError(turns[turns.length - 1]);
+            const prev = this.lastTurnErrors.get(session)?.failed;
+            this.lastTurnErrors.set(session, { modifiedAt, failed });
+            if (prev !== failed) { this.emitChatErrorState(session, failed); }
+            return failed;
+        } catch (err) {
+            this.log('warn', `cannot check last-turn error state for session ${session}: ${err instanceof Error ? err.message : err}`);
+            return cached?.failed ?? false;
+        }
     }
 
     /** The chat that carries the name of the Actor and its working folder; the one modified last when several do (titles are not unique). An archived chat is used only when no other carries the name, and is restored first. */
@@ -325,6 +380,7 @@ export class MessagePath {
         this.appliedConfigKeys.delete(session);
         this.publishing.delete(session);
         this.subscribes.delete(session);
+        this.lastTurnErrors.delete(session);
         for (const chat of chats) {
             this.chatToSession.delete(chat);
             this.subscribes.delete(chat);
@@ -451,7 +507,14 @@ export class MessagePath {
         const queued = (Array.isArray(state.queuedMessages) ? state.queuedMessages as Record<string, unknown>[] : [])
             .filter(item => typeof item.id !== 'string' || !this.consumedBatchIds.has(item.id));
         const queuedIds = new Set(queued.flatMap(item => typeof item.id === 'string' ? [item.id] : []));
+        const queuedKindById = new Map<string, 'queued' | 'steering'>();
+        for (const item of queued) {
+            if (typeof item.id === 'string') {
+                queuedKindById.set(item.id, item.kind === 'steering' ? 'steering' : 'queued');
+            }
+        }
         const isBusy = Boolean(state.activeTurn && typeof state.activeTurn === 'object');
+        const held = isHeldChat(state);
         const manual = options?.manual === true;
         const graceMs = this.options.stallGraceMs ?? 30000;
         const now = Date.now();
@@ -467,7 +530,7 @@ export class MessagePath {
         for (const message of deliverablePending) {
             if (!message.batchId || this.consumedBatchIds.has(message.batchId)) { continue; }
             if (queuedIds.has(message.batchId)) {
-                if (isBusy) {
+                if (isBusy || held) {
                     liveIds.add(message.id);
                 } else if (isDue(message.batchId)) {
                     dueStalled.push(message);
@@ -490,6 +553,25 @@ export class MessagePath {
             }
             return merged;
         };
+        if (held) {
+            const dueOrphanIdSet = new Set(dueOrphaned.map(m => m.id));
+            const toHold = mergeUnique(
+                deliverable.filter(m => !liveIds.has(m.id) && !graceOrphanIds.has(m.id) && !dueOrphanIdSet.has(m.id)),
+                dueOrphaned,
+            );
+            const waitingCount = mergeUnique(deliverablePending.filter(m => liveIds.has(m.id)), toHold).length;
+            if (toHold.length === 0) {
+                if (waitingCount > 0) {
+                    this.log('warn', `${waitingCount} message(s) held until the chat is retried for Actor "${req.name}" (${chat.session})`);
+                }
+                return { ...chat, batchId: '', messageIds: [] };
+            }
+            const holdBatchId = `jarvis:${randomUUID()}`;
+            const holdText = formatDeliveryBatch(toHold, sender => this.options.formatSender?.(sender, req.address) ?? sender);
+            await this.queueMessages(chatChannel, holdText, agent, req.name, 'queued', holdBatchId, true);
+            this.log('warn', `${waitingCount} message(s) held until the chat is retried for Actor "${req.name}" (${chat.session})`);
+            return { ...chat, batchId: holdBatchId, messageIds: toHold.map(m => m.id) };
+        }
         const logRecoveryFailed = (batchIds: string[], err: unknown): void => {
             const detail = err instanceof Error ? err.message : String(err);
             for (const id of batchIds) {
@@ -517,23 +599,41 @@ export class MessagePath {
             const stalledBatchIds = [...new Set(dueStalled.map(m => m.batchId!))];
             const dueBatchIds = [...new Set([...dueStalled, ...dueOrphaned].map(m => m.batchId!))];
             const batchId = `jarvis:${randomUUID()}`;
+            let remaining = recoveryMessages;
             try {
+                let latestSnapshot: HostSnapshot | undefined;
                 for (const stalledId of stalledBatchIds) {
-                    await this.removeQueued(chatChannel, stalledId, true);
+                    latestSnapshot = await this.removeQueued(chatChannel, stalledId, queuedKindById.get(stalledId) ?? 'queued', true);
                     if (this.pendingBatches.get(chatChannel)?.batchId === stalledId) {
                         this.pendingBatches.delete(chatChannel);
                     }
                 }
-                const text = formatDeliveryBatch(recoveryMessages, sender => this.options.formatSender?.(sender, req.address) ?? sender);
+                if (latestSnapshot) {
+                    this.reconcileStartedMessages(
+                        chatChannel,
+                        latestSnapshot,
+                        this.options.lookupPendingMessages?.(req.name, req.workingFolder) ?? [],
+                    );
+                }
+                remaining = recoveryMessages.filter(message => !this.consumedMessageIds.has(message.id));
+                if (remaining.length === 0) {
+                    clearRecovered(dueBatchIds);
+                    return { ...chat, batchId: '', messageIds: [] };
+                }
+                const text = formatDeliveryBatch(remaining, sender => this.options.formatSender?.(sender, req.address) ?? sender);
                 await this.queueMessages(chatChannel, text, agent, req.name, 'steering', batchId, true);
             } catch (err) {
                 logRecoveryFailed(dueBatchIds, err);
                 throw err;
             }
-            const recoveryIds = recoveryMessages.map(message => message.id);
+            const recoveryIds = remaining.map(message => message.id);
+            const remainingIds = new Set(recoveryIds);
             this.consumeBatch(recoveryIds);
             clearRecovered(dueBatchIds);
-            logRecovered(dueStalled.length, dueOrphaned.length);
+            logRecovered(
+                dueStalled.filter(message => remainingIds.has(message.id)).length,
+                dueOrphaned.filter(message => remainingIds.has(message.id)).length,
+            );
             return { ...chat, batchId, messageIds: recoveryIds };
         }
         const dueOrphanIds = new Set(dueOrphaned.map(m => m.id));
@@ -1016,13 +1116,20 @@ export class MessagePath {
         catch (err) { this.log('warn', `cannot consume delivered message batch: ${err instanceof Error ? err.message : err}`); }
     }
 
-    private async removeQueued(chat: string, id: string, requireAccepted = false): Promise<void> {
-        const action = { type: 'chat/pendingMessageRemoved', kind: 'queued', id };
-        if (!requireAccepted) { await this.send(chat, action); return; }
+    private async removeQueued(chat: string, id: string, kind: 'queued' | 'steering' = 'queued', requireAccepted = false): Promise<HostSnapshot | undefined> {
+        const action = { type: 'chat/pendingMessageRemoved', kind, id };
+        if (!requireAccepted) { await this.send(chat, action); return undefined; }
         const seq = this.need().dispatch(chat, action);
         const outcome = await this.waitForEcho(seq);
         if (outcome === 'no echo') { throw new Error(`chat/pendingMessageRemoved on ${chat}: no echo`); }
         if (outcome) { throw new Error(`chat/pendingMessageRemoved on ${chat}: ${outcome}`); }
+        const after = await this.snapshot(chat);
+        const stillQueued = Array.isArray(after.queuedMessages)
+            && (after.queuedMessages as Record<string, unknown>[]).some(entry => entry.id === id);
+        if (stillQueued) {
+            throw new Error(`chat/pendingMessageRemoved on ${chat}: entry ${id} still queued`);
+        }
+        return after;
     }
 
     private reconcileStartedMessages(chatChannel: string, state: HostSnapshot, pending: DeliveryMessage[]): void {

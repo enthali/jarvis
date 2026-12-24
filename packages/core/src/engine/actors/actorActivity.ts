@@ -18,6 +18,7 @@ export class ActorActivity {
     private sessions: SessionSummary[] = [];
     private states = new Map<string, ActorActivityState>();
     private lastActive = new Map<string, number>();
+    private readonly failedSessions = new Map<string, boolean>();
 
     constructor(private readonly actors: () => ActivityActor[], private readonly changed: () => void) {}
 
@@ -26,6 +27,14 @@ export class ActorActivity {
 
     /** Most recent matching session activity for this Actor, or zero when none exists. */
     lastActiveAt(id: string): number { return this.lastActive.get(id) ?? 0; }
+
+    /** Records whether a session's last turn ended in error (REQ_COM_STATE AC-9, K190). */
+    setSessionFailed(session: string, failed: boolean): void {
+        if ((this.failedSessions.get(session) ?? false) === failed) { return; }
+        if (failed) { this.failedSessions.set(session, true); }
+        else { this.failedSessions.delete(session); }
+        this.refresh();
+    }
 
     update(sessions: SessionSummary[]): void {
         this.sessions = sessions;
@@ -42,7 +51,8 @@ export class ActorActivity {
             const owners = actors.filter(a => a.name === session.title && sessionHasFolder(session, a.workingFolder));
             if (owners.length !== 1) { continue; }
             const id = owners[0].id;
-            const state = activityForStatus(session.status ?? 0);
+            const raw = activityForStatus(session.status ?? 0);
+            const state = raw === 'idle' && session.resource && this.failedSessions.get(session.resource) === true ? 'error' : raw;
             if (priority[state] > priority[next.get(id) ?? 'idle']) { next.set(id, state); }
             const modifiedAt = modifiedTime(session);
             if (modifiedAt > (nextLastActive.get(id) ?? 0)) { nextLastActive.set(id, modifiedAt); }

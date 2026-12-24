@@ -92,6 +92,32 @@ describe('SPEC_COM_STATE Actor activity', () => {
         expect(activity.lastActiveAt('dev')).toBe(Date.parse('2026-12-11T11:00:00Z'));
         expect(changes).toBe(2);
     });
+
+    it('promotes an Idle session to error when its last turn failed and clears it on recovery (REQ_COM_STATE AC-9, K190)', () => {
+        const actors = [{ id: 'dev', name: 'Dev', workingFolder: '/workspace' }];
+        let changes = 0;
+        const activity = new ActorActivity(() => actors, () => { changes++; });
+        activity.update([{ resource: 's1', title: 'Dev', status: 1, workingDirectories: ['/workspace'] }]);
+        expect(activity.state('dev')).toBe('idle');
+
+        activity.setSessionFailed('s1', true);
+        expect(activity.state('dev')).toBe('error');
+        expect(changes).toBe(1);
+
+        // Redundant call does not trigger an extra refresh.
+        activity.setSessionFailed('s1', true);
+        expect(changes).toBe(1);
+
+        // Working / waiting still outrank Idle+failed promotion rules when status is not Idle.
+        activity.update([{ resource: 's1', title: 'Dev', status: 8, workingDirectories: ['/workspace'] }]);
+        expect(activity.state('dev')).toBe('working');
+
+        activity.update([{ resource: 's1', title: 'Dev', status: 1, workingDirectories: ['/workspace'] }]);
+        expect(activity.state('dev')).toBe('error');
+
+        activity.setSessionFailed('s1', false);
+        expect(activity.state('dev')).toBe('idle');
+    });
 });
 
 let hostSeq = 0;

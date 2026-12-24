@@ -140,6 +140,9 @@ Actor Communication User Stories
      it is delivered again, by automatic delivery after a short wait or at once
      when the User asks for delivery, so no message stays waiting silently. A
      message known to have been started on is not delivered again.
+   * AC-6: When the chat of an Actor holds its waiting messages until I retry a
+     failed request, they stay waiting there without being delivered again or
+     doubled, the Actor shows as in error, and they are acted on when I retry.
 
 
 .. story:: The User Can Follow Every Delivery and Review the History
