@@ -1,9 +1,9 @@
 # Update Contract: syspilot-tool-dev-v0.14.0
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/update.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-24<br>
 **Assigned crew:** Crew3<br>
@@ -22,13 +22,14 @@
 | 2026-12-24T05:15Z | Quality@Crew3 | Admin@Crew3 | `Revalidation` `checked @ ad0196da`: independently reran unittest, needs check, Vitest (4 files) and strict sphinx; all pass. Next: `Verified Baseline` (write `source_tag = "v0.14.0"` and the 40-char `source_commit` `ca1955cddc8a64e65041ffb375b0929e373f3b2f` in `.syspilot/project.toml`). |
 | 2026-12-24T04:12Z | Admin@Crew3 | Quality@Crew3 | `Verified Baseline` `done @ 90722a3c`: `.syspilot/project.toml` updated to `source_tag = "v0.14.0"`, exact 40-char `source_commit` written directly from `git ls-remote --tags https://github.com/enthali/syspilot refs/tags/v0.14.0^{}` (`baseline_status = "verified"`, parsed with `tomllib`). Confirmed `docs/Jarvis Contracts/index.md` and active Contract lines match the exact live SHA. Next: check `Verified Baseline`. |
 | 2026-12-24T05:20Z | Quality@Crew3 | Project Manager | `Verified Baseline` `checked @ 90722a3c`: `.syspilot/project.toml` diff is only `source_tag = "v0.14.0"` and `source_commit = ca1955cd…3f2f`, which equals `git rev-parse 'v0.14.0^{}'` in a fresh clone; `tomllib` parses, `baseline_status = "verified"`, `installed_contracts` unchanged. All Goals before `Integration & Closure` are checked. Next: Integration & Closure. |
+| 2026-12-24T04:13Z | Project Manager | — | `Integration & Closure` complete: squash-merged `update/syspilot-v0.14.0` (`68397c66`) into `development` (`3e38c893`, branch retained), pushed `development`, detached `Crew3` onto `development`, and released `development` and `Crew3`. Skills updated in `actor-context@44a3059`; ontology migration queued as K173; K172 convergence unlocked. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew3` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew3` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -45,7 +46,7 @@
 | **Apply Update** | Developer | Approved decisions are applied against the target, deviations have reasons, dependent checks are migrated, and historical records remain unchanged. | Quality | checked @ 58532692 |
 | **Revalidation** | Tester | Agreed checks pass; failures and exact-base comparisons are recorded and unresolved failures block. | Quality | checked @ ad0196da |
 | **Verified Baseline** | Admin | After Apply Update and Revalidation are checked and agreed checks succeed, the installed baseline records the exact verified target pin and approved selections. | Quality | checked @ 90722a3c |
-| **Integration & Closure** | Project Manager | All other Goals are checked; integration, remote disposition and resource release are recorded. | — | open |
+| **Integration & Closure** | Project Manager | All other Goals are checked; integration, remote disposition and resource release are recorded. | — | done @ 3e38c893 |
 
 ## Records
 
@@ -120,3 +121,4 @@ For an approved read-only pair:
 
 | Verified baseline commit | Integration / remote disposition | Resource release | Evidence |
 |---|---|---|---|
+| `v0.14.0` / `ca1955cddc8a64e65041ffb375b529e373f3b2f` (`.syspilot/project.toml` verified) | Squash-merged `update/syspilot-v0.14.0` (`68397c66`) into `development` (`3e38c893`), branch retained locally, pushed to `origin/development` | `development` and `Crew3` released (`Crew3` detached onto `development`) | `actor-context@44a3059` (skills); `syspilot` K55 (`822d97f`); Sphinx/Needs/unittest 33/33/Vitest 81/81 green |
