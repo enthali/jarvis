@@ -1,9 +1,9 @@
 # Change Contract: fix-resumable-error-queue-gate
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-24<br>
 **Assigned crew:** Crew2<br>
@@ -28,13 +28,14 @@
 | 2026-12-24T12:42Z | Developer@Crew2 | Tester@Crew2 | Review round 1 F2 & F3 resolved @ a17c8d82: `removeQueued(..., true)` returns the post-removal snapshot so idle recovery runs `reconcileStartedMessages` on it and excludes newly confirmed starts (returning empty if nothing remains); `checkSessionLastTurnError` logs `warn` on failure, keeps last known state without emitting or caching `false`, so the next eligible read retries. Added F2 & F3 regression tests (`ahp-message-path`: 92/92, `ahp-session-state`: 7/7); lint, compile (all 7 packages + `pim` webview) passed. Live checks remain deferred per F1/F4. Next: Tester acceptance rerun. |
 | 2026-12-24T11:44Z | Tester@Crew2 | Quality@Crew2 | `Acceptance Testing` done @ a17c8d82: reviewed F2 (`removeQueued(..., true)` returns post-removal snapshot, reconciles confirmed starts, skips steering when none remain) and F3 (`checkSessionLastTurnError` logs `warn`, preserves last known state without caching `false`, retries next read). Full gate passed: lint (0 warnings), build (all 7 packages + `pim` webview), full Vitest (134/134 files, 2236 passed, 3 skipped, 69.65s), and `check_contract_needs.py` exit 0. F4 live checks (`Presentations` `52fb2a61` status, Error icon after restart, `Try Again` drain/archive) remain explicitly **deferred / not run** per PM/User deferral recorded at `c79947ac` (pre-`v0.46.0` User Validation via local VSIX). Next: Quality round 2 review. |
 | 2026-12-24T11:46Z | Quality@Crew2 | Project Manager | Round 2: approved for integration @ 5147435c. F1–F3 resolved; F4 remains deferred / not run and must be carried into User Validation via local VSIX before stable `v0.46.0`. Next: Integration & Closure. |
+| 2026-12-24T11:48Z | Project Manager | — | `Integration & Closure` complete: squash-merged `feature/fix-resumable-error-queue-gate` (`d1d14b4d`) into `development` (`5375e9cb`, branch retained), generated `.syspilot/stats/fix-resumable-error-queue-gate-stat.md`, pushed `development`, detached `Crew2` onto `development`, and released `development` and `Crew2`. F4 live checks deferred to pre-stable-`v0.46.0` User Validation via local VSIX. First live trial of PM `root-cause` skill succeeded! |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew2` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew2` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -54,7 +55,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ 5147435c |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 5147435c |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (live checks deferred to User Validation via local VSIX before stable `v0.46.0`; not run in this Change) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 5375e9cb |
 
 ## Records
 
