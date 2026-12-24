@@ -12,8 +12,6 @@
 	],
 	"settings": {
 		"chat.copilot.modelRouter.enabled": true,
-		"jarvis.outlook.categories.enabled": false,
-		"jarvis.outlook.tasks.enabled": false,
 		"jarvis.projects.enabled": false,
 		"jarvis.mcp.enabled": true,
 		"jarvis.recording.enabled": false,
@@ -35,5 +33,10 @@
 		],
 		"powershell.cwd": "jarvis",
 		"jarvis.messages.deliveryMode": "steering",
+		"chat.editing.autoAcceptDelay": 1,
+		"jarvis.actors.autoApprove": true,
+		"jarvis.actors.sandboxOff": true,
+		"jarvis.actors.recentFilesDays": 8,
+		"jarvis.pim.defaultActor": "",
 	}
 }
