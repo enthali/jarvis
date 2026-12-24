@@ -1,9 +1,9 @@
 # Change Contract: fix-stuck-notified-inbox-batches
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-24<br>
 **Assigned crew:** Crew2<br>
@@ -35,13 +35,14 @@
 | 2026-12-24T05:19Z | Developer@Crew2 | Tester@Crew2 | Review round 3 F7 resolved @ 55667a72: isolated busy-chat `steering` send from orphan `queued` batch so rejected fresh steering logs `warn`, leaves fresh record pending/un-stamped, and still runs and returns the accepted queued orphan batch membership for `Announcer.markNotified`. Added F7 regression test (`ahp-message-path.test.ts` 82/82 passed); lint, compile (all 7 packages + `pim` webview) passed. Next: Tester reruns acceptance (F4 remains deferred by PM). |
 | 2026-12-24T04:20Z | Tester@Crew2 | Quality@Crew2 | `Acceptance Testing` done @ dc3b541f: reviewed F7 (`55667a72`) and added `F7 (through Announcer)` test (`dc3b541f`) wiring `createAnnouncer` over `client.deliverMessages` to confirm only the accepted orphan queued batch is re-stamped, `changed()` fires once, nothing is consumed early, and the rejected fresh steering record remains pending/unstamped. Lint (0 warnings), 3 targeted suites (`ahp-message-path`, `actor-message-tools`, `autodelivery-opt-out-system`: 120/120 passed), and `check_contract_needs.py` exit 0. F4 remains deferred / not run per PM decision **(a)**. Next: Quality round 4 review. |
 | 2026-12-24T04:23Z | Quality@Crew2 | Project Manager | Round 4: approved for integration @ d6a14942. F7 resolved; build, full Vitest and Needs gate passed. F4 remains a pre-release User Validation check, not run here. Next: Integration & Closure. |
+| 2026-12-24T04:24Z | Project Manager | — | `Integration & Closure` complete: squash-merged `feature/fix-stuck-notified-inbox-batches` (`3f76afba`) into `development` (`24716b31`, branch retained), generated `.syspilot/stats/fix-stuck-notified-inbox-batches-stat.md`, pushed `development`, detached `Crew2` onto `development`, and released `development` and `Crew2`. F4 live EDH check remains deferred to pre-release User Validation. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew2` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew2` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -61,7 +62,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ 01fe941f |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ d6a14942 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 24716b31 |
 
 ## Records
 
