@@ -1,6 +1,6 @@
 # Jarvis Actors
 
-Role cards of the eight persistent Jarvis roles, adopted from Syspilot `v0.13.0` (`profiles/tool-dev`). Which actor participates when is decided per Goal in the applicable Contract (see [Jarvis Contracts](../Jarvis%20Contracts/index.md)).
+Role cards of the eight persistent Jarvis roles, adopted from Syspilot `v0.14.0` (`profiles/tool-dev`). Which actor participates when is decided per Goal in the applicable Contract (see [Jarvis Contracts](../Jarvis%20Contracts/index.md)).
 
 ## Roster
 
