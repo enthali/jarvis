@@ -1,9 +1,9 @@
 # Change Contract: converge-check-contract-needs
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager@<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-25<br>
 **Assigned crew:** Crew1<br>
@@ -26,13 +26,14 @@
 | 2026-12-25T21:10Z | Developer@Crew1 | Tester@Crew1 | Q1 `resolved @ 745c826b`; `Implementation` `done @ 745c826b`. The three files stay untracked on the Crew1 disk (the User's test actor), so the gate's clean-tree precondition fails in this worktree: run it in a clean detached worktree of the branch head with `--contract`, or move the files aside first (Project Manager, at integration). Next: `Acceptance Testing`, then `Quality@Crew1` round 2. |
 | 2026-12-25T21:22Z | Tester@Crew1 | Quality@Crew1 | `Acceptance Testing` `done @ 745c826b` (retired files absent, zero callers, strict Sphinx exit 0, lint exit 0, 10/10 waiver & exit-code adversarial probes passed, clean-tree precondition verified, clean detached worktree gate exit 0, full Vitest 135/135 files 2274 passed / 3 skipped; `ack-wakeup-cost` trial silent ACK 5/5 done). Next: `Quality@Crew1` round 2. |
 | 2026-12-25T21:22Z | Quality@Crew1 | Project Manager@ | Review round 2: `proceed @ 745c826b`; Q1 is resolved, corrected scope contains only the Contract, two Need files, and three retired scripts, and Acceptance Testing passed. All Quality-owned Goals are checked or reasoned `n/a`. Next: Integration & Closure. |
+| 2026-12-25T21:27Z | Project Manager | — | `Integration & Closure` complete: squash-merged `feature/converge-check-contract-needs` (`25a61f96`) into `development` (`d7af0189`, branch retained, zero stray `testdata/` files), generated `.syspilot/stats/converge-check-contract-needs-stat.md`, pushed `development`, detached `Crew1` onto `development`, and released `development` and `Crew1`. (`ack-wakeup-cost` trial on `Crew1` reached **5/5 Changes** — handed off to `Research@Lab` for measurement & verdict!) |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew1` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew1` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -51,7 +52,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | n/a (no user-facing mention of check_contract_needs, needs-check or Needs check in README, CONTRIBUTING, user guides or package READMEs) |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 745c826b |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ d7af0189 |
 
 ## Records
 
