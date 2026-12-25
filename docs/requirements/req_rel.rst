@@ -774,53 +774,23 @@ Release Requirements
    :implements: US_REL_GITWORKFLOW
 
    **Description:**
-   A check SHALL compare the Needs a feature branch changed with the branch's Change
-   Contract, so that the specification and the User's validation are demonstrably complete
-   before the branch is integrated. User validation is recorded only in the Contract; the
-   check is what ties it back to the Needs.
+   A single shared check (``syspilot.needs-check``) SHALL compare the Needs a feature
+   branch changed with the branch's Change Contract before integration, so that
+   specification and User validation are demonstrably complete without maintaining a
+   duplicate checker in Jarvis. The authoritative rule definitions live in the shared
+   skill's ``SKILL.md``; Jarvis owns only the gate contract below.
 
    **Acceptance Criteria:**
 
-   * AC-1: The check takes the Change Contract and a base ref. Without a Contract path it
-     uses ``docs/changes/<name>.md`` for the branch ``feature/<name>``; without a base ref it
-     uses ``development``. The Contract follows the Change Contract format of
-     ``docs/Jarvis Contracts/change.md``: a ``## Goals`` table, and the ``### Impact`` and
-     ``### Verification`` records.
-   * AC-2: The changed Needs are those whose ID is new, or whose status or content differs,
-     between the merge base with the base ref and the branch head. A Need that no longer
-     exists is not a changed Need, and neither is a Need whose links alone changed.
-   * AC-3: Every changed Need of type ``story``, ``req`` or ``spec`` has the status
-     ``implemented`` or ``verified``. A changed ``ac`` has the status
-     ``approved`` or ``verified``: an ``ac`` is defined before it is run, so
-     ``approved`` is a complete state for a criterion the Contract does not execute.
-   * AC-4: Every changed ``story`` is named in a Verification row owned by the User, which
-     is the User's validation recorded in the Contract, unless the ``User Validation`` goal
-     is explicitly waived (AC-11).
-   * AC-5: A changed ``ac`` has the status ``verified`` if it is named in any row of the
-     Contract's ``### Verification`` record, and ``approved`` otherwise. Naming an ``ac``
-     states that the Contract executed it; ``verified`` records that the result is on file.
-   * AC-6: When any changed ``story`` or ``ac`` is named in a Verification row owned by the
-     User, the Outcome of that row opens with ``accepted`` and the ``User Validation`` goal
-     of the Goals table has the status ``checked @ <sha>``. Any other outcome or status,
-     such as ``rejected``, ``open`` or ``checked-later``, does not satisfy this criterion.
-     When the ``User Validation`` goal is explicitly waived (AC-11), this criterion is not
-     applied.
-   * AC-7: The check exits with 0 when AC-3 to AC-6 and AC-9 hold (AC-4 and AC-6 are
-     not applied under AC-11). Otherwise it exits 1 and
-     names each violating Need ID with the violated criterion.
-   * AC-8: The check reads only the repository: the built Needs data of the two commits and
-     the Contract file. It starts no network access.
-   * AC-9: Every Need ID the ``### Impact`` record of the Contract names exists in the Needs
-     data of the merge base or of the branch head, so that a mistyped or invented ID is
-     reported before Quality reviews the Contract. A token that starts with a type prefix of
-     the Jarvis Ontology is an ID, whether or not any Need of that type exists; a token that
-     looks like an ID but starts with no such prefix is reported as unknown. A family
-     reference that ends in ``*``, such as ``REQ_REL_*``, is not an ID.
-   * AC-10: A Contract without a ``## Goals`` table is not checked: the check exits with 2
-     and says so. Contracts of the earlier format are not supported.
-   * AC-11: The ``User Validation`` goal is explicitly waived when its status cell is ``n/a``,
-     optionally followed by a reason in parentheses, such as ``n/a (not requested;
-     validated before Release)``. Only then are AC-4 and AC-6 not applied, whatever the
-     Verification rows say. Every other status, ``open``, ``rejected``, ``checked-later``,
-     an empty cell, a missing row, or any other text, leaves AC-4 and AC-6 in force. AC-3,
-     AC-5 and AC-9 apply in every case.
+   * AC-1: Before squash integration into ``development``, the check runs against the
+     branch's Change Contract and exits with 0 (exit 1 on rule violations, exit 2 when
+     the check cannot run).
+   * AC-2: The gate evaluates committed branch state only (clean working tree) against the
+     merge base with ``development``, so uncommitted edits cannot pass the gate and
+     unrelated changes on ``development`` after branching are not attributed to the
+     branch.
+   * AC-3: The check is read-only and local: it starts no network access and leaves the
+     caller's checkout untouched.
+   * AC-4: Rules for changed Needs, type-to-status mapping, ``### Impact`` coverage,
+     ``### Verification`` naming, and ``User Validation`` waiver (``n/a (<reason>)`` —
+     bare ``n/a`` is not accepted) are governed by ``syspilot.needs-check/SKILL.md``.

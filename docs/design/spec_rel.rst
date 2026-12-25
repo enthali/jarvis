@@ -1290,54 +1290,44 @@ Release Design Specifications
    :details: REQ_REL_NEEDSCHECK
 
    **Description:**
-   A Python script ``scripts/check_contract_needs.py`` implements the check. It builds the
-   documentation of two commits, reads their ``needs.json`` output, and evaluates the
-   Contract.
+   Jarvis delegates the Needs check to the shared ``syspilot.needs-check`` skill script
+   at ``<jarvis-actors-folder>/skills/syspilot.needs-check/scripts/check_contract_needs.py``
+   (standard library only, seeded from Syspilot ``v0.14.0``). Rule semantics and CLI
+   details are maintained in ``syspilot.needs-check/SKILL.md``; release QA for the
+   script lives in Syspilot's repository test suite. The duplicated repo-local script
+   ``scripts/check_contract_needs.py`` and its coupled unit tests
+   (``scripts/test_check_contract_needs.py``,
+   ``scripts/test_check_contract_needs_adversarial.py``) are retired.
 
-   Procedure:
+   Gate invocation (run by Project Manager before squash integration into
+   ``development``):
 
-   1. Resolve the base ref (default ``development``) and the merge base with the branch head.
-      Resolve the Contract path from the branch name ``feature/<name>`` when none is given.
-   2. Build the documentation at the merge base in a temporary git worktree and at the
-      head, each with ``sphinx-build -b needs``, and load both ``needs.json`` files.
-   3. A Need is changed when its ID is missing from the base data or its ``status`` or
-      ``content`` differs; links are not compared.
-   4. Parse the Contract. Without a ``## Goals`` table the check stops with exit 2.
-      From the ``### Verification`` table collect every ``US_*`` and ``AC_*`` ID of each
-      row, and separately those of rows whose ``Owner`` cell is ``User`` and whose
-      ``Outcome`` cell opens with ``accepted``. Read the status cell of the ``User
-      Validation`` row of the Goals table; it is satisfied when it matches
-      ``checked @ <sha>`` with a hexadecimal SHA, so ``checked-later`` does not count. It
-      is waived when the whole cell, trimmed and case-insensitive, matches ``n/a`` or
-      ``n/a (<text>)``; text such as ``n/a-ish``, ``n/a later`` or ``open / n/a`` does not.
-   5. For each changed Need apply the status rule of its type. A ``story`` must be named in
-      an accepted User-owned row. An ``ac`` must be ``verified`` when named in any row and
-      ``approved`` otherwise. When a User-owned row names a changed ``story`` or ``ac``,
-      the status of the ``User Validation`` goal must be satisfied. When the goal is waived,
-      the User-owned-row rule for a ``story`` and the accepted-row and goal-status rule are
-      skipped; the status rules of step 5 and step 6 still apply.
-   6. Collect from the ``### Impact`` section the upper-case tokens of the form
-      ``PREFIX_NAME`` that do not end in ``*``. The accepted prefixes are the ``prefix``
-      values of the ``[[needs.types]]`` of the head's ontology file, not the prefixes found
-      in the data, so a type without Needs is covered. A token with no accepted prefix, or
-      an ID missing from the base and head data, is a violation.
-   7. Print one line per violation as ``<ID>: <rule>``; exit 1 if any exist, else 0.
+   .. code-block:: powershell
 
-   The script is run by the Project Manager as the last gate before the squash integration
-   into ``development``; whether CI also runs it is decided with Admin when the workflow is
-   changed. The statuses it requires are defined in the Jarvis Ontology.
+      # Precondition: working tree is clean (the shared script reads HEAD docs and
+      # the Contract from the working tree, not from a detached HEAD worktree).
+      if (git status --porcelain) { throw "Working tree must be clean before running Needs check." }
+      $base = git merge-base development HEAD
+      $skill = "<jarvis-actors-folder>/skills/syspilot.needs-check"
+      python "$skill/scripts/check_contract_needs.py" --base $base --mode after-validation
+
+   Accepted delta from the retired repo-local script:
+
+   * Bare ``n/a`` is no longer accepted as a ``User Validation`` waiver; a non-empty
+     reason in parentheses (``n/a (<reason>)``) is required.
+   * Because the shared script builds head from the working tree and checks out
+     ``--base`` directly (no internal ``merge-base``), the gate invocation above
+     enforces a clean tree and passes ``git merge-base development HEAD`` explicitly.
+
+   Whether CI also runs the check is decided with Admin when the workflow is changed.
 
    **Acceptance Criteria:**
 
-   * AC-1: ``--contract`` and ``--base`` override the two defaults of REQ_REL_NEEDSCHECK AC-1.
-   * AC-2: Both builds use the same ontology file of the head, so a status vocabulary change
-     is not itself reported as a content change.
-   * AC-3: The script contains no network call and changes no file of the repository; the
-     worktree and build output live in a temporary directory that is removed on exit.
-   * AC-4: A unit test per rule of REQ_REL_NEEDSCHECK AC-3 to AC-11 feeds the script two
-     small ``needs.json`` fixtures and a Contract fixture and asserts the exit code and the
-     named IDs, including AC-11.
-   * AC-5: A waived ``User Validation`` goal (REQ_REL_NEEDSCHECK AC-11) exits 0 for a changed
-     ``story`` without a User-owned row; ``open``, ``rejected``, ``checked-later``, an empty
-     cell, a missing row and ``n/a``-prefixed text such as ``n/a later`` still exit 1 for it;
-     the waiver does not suppress the AC-3, AC-5 or AC-9 violations.
+   * AC-1: No duplicate ``scripts/check_contract_needs.py`` or repo-local
+     ``test_check_contract_needs*.py`` remains in Jarvis.
+   * AC-2: The gate invocation checks a clean working tree against
+     ``git merge-base development HEAD`` using ``syspilot.needs-check`` with no network
+     call or repository modification.
+   * AC-3: Accepted deltas from the retired script (required ``n/a (<reason>)`` waiver;
+     explicit clean-tree and ``--base`` preconditions) are documented here without
+     duplicating the rule catalog from ``syspilot.needs-check/SKILL.md``.
