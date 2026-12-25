@@ -1,9 +1,9 @@
 # Change Contract: pim-calendar-write-complete
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-24<br>
 **Assigned crew:** Crew1<br>
@@ -39,13 +39,14 @@
 | 2026-12-25T01:14Z | Architect@Crew1 | Developer@Crew1 | `ACK` verified silently (`ack-wakeup-cost` trial). Completed reopened `Architecture & Specification` (`done @ b09a1559`): fixed **Q1** in `SPEC_PIM_CALENDARTOOL` (`docs/design/spec_pim.rst`: enumerated `participants`, `teamsMeeting`, `startTimeZone`, `endTimeZone` on `create`/`update`, `seriesScope` on `update`/`delete`, and rejected only `attendees`, `send`, `invite`, `respond`, `undoId`); decided **Q4** (`testdata/.jarvis/actors/Jarvis/{actor.yaml,context.md,memory/routing-rules.md}` from `1a28a0ce` are outside Calendar scope — remove them on this branch). Strict Sphinx `-W` exit 0 (0 schema warnings). Next: Developer resolves **Q2**, **Q3**, and removes the **Q4** fixture files, then hands back to Quality for round 2. |
 | 2026-12-25T09:06Z | Developer@Crew1 | Quality@Crew1 | Quality follow-up done: **Q2** and **Q3** resolved @ `eb93a075`, **Q4** resolved @ `9fbe347d`; `Implementation` `done @ eb93a075`. The full gate could not complete in the Developer's sandboxed shell (symlinks, hard links and local connections are refused), so round 2 needs it rerun on `eb93a075`; all 45 test files that load PIM code or check specs: 804 passed, 1 `EPERM` symlink test. `Acceptance Testing` evidence predates these code changes. Next: `Quality` round 2. |
 | 2026-12-25T09:58Z | Quality@Crew1 | Project Manager | Quality round 2 `proceed`: Q1-Q4 resolved; compile, lint and strict docs passed; full Vitest passed after one known Windows `EPERM` atomic-rename flake reran 22/22. User accepted the live split-package EDH/Outlook walkthrough on `eb93a075`: new online meeting/send, update/send, cancel/send, invitation accept, occurrence/series edits, whole-series participant send, and auto-send on/off worked. German Outlook UI was not tested (English Office). Backlog candidate only: while auto-send is on, consider hiding `Send to participants` and sending on panel close; User wants experience first. Next: Integration & Closure. |
+| 2026-12-25T10:01Z | Project Manager | — | `Integration & Closure` complete: squash-merged `feature/pim-calendar-write-complete` (`7e20a90f`) into `development` (`dd35eefe`, branch retained), generated `.syspilot/stats/pim-calendar-write-complete-stat.md`, pushed `development`, detached `Crew1` onto `development`, and released `development` and `Crew1`. (Observer `ack-wakeup-cost` trial on `Crew1`: **4/5 Changes completed**.) German Outlook UI untested (English Office). Backlog candidate noted: consider hiding `Send to participants` while auto-send is on after field experience. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew1` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew1` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -65,7 +66,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ f5b08e6f |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs (including live `hw-outlook-com` probes where safe), and one full-suite gate prove the outcome. | Quality | checked @ eb93a075 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree (live EDH walkthrough with Developer) and accepted directly by User. | User | checked @ eb93a075 |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ dd35eefe |
 
 ## Records
 
