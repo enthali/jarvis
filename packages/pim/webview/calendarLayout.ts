@@ -150,16 +150,14 @@ export interface LayoutEvent {
     meetingStatus?: 'nonMeeting' | 'meeting' | 'received' | 'canceled' | 'receivedAndCanceled';
     hasParticipants?: boolean;
     lastModified?: string;
-}
-
-/** Pure Q3-1 body-preservation rule: include `body` in an edit patch only when loaded, non-truncated, and actually modified. */
-export function shouldIncludeBodyPatch(draft: {
-    bodyLoaded: boolean;
-    bodyTruncated: boolean;
-    body: string;
-    initialBody: string;
-}): boolean {
-    return draft.bodyLoaded && !draft.bodyTruncated && draft.body !== draft.initialBody;
+    startTimeZone?: string;
+    endTimeZone?: string;
+    /** Wall-clock time in the item's own zone, without offset. */
+    startInStartTimeZone?: string;
+    endInEndTimeZone?: string;
+    waiting?: boolean;
+    waitingId?: string;
+    waitingKind?: 'newMeeting' | 'updateMeeting' | 'cancelMeeting';
 }
 
 export interface AllDayBar<E extends LayoutEvent = LayoutEvent> {

@@ -511,7 +511,7 @@ Outlook Requirements
      way. The provider SHALL still contain no call that sends a mail.
 
 
-.. req:: Outlook COM Calendar Read and Slice A Write
+.. req:: Outlook COM Calendar Read, Write, Time Zones, and View-Only Send
    :id: REQ_OLK_CALENDAR
    :status: implemented
    :priority: required
@@ -522,16 +522,22 @@ Outlook Requirements
    While ``jarvis.outlook.enabled`` is ``true``, the Outlook COM provider
    SHALL offer the ``calendar`` facet of ``REQ_PIM_CALENDAR`` over the Outlook
    calendars of every store, through the persistent worker of
-   ``REQ_OLK_WORKER``, supporting reading and Slice A writes (create, update,
-   delete, setScope, setCategories) for appointments without participants. It
-   SHALL NOT edit participants, respond to meetings, or send invitations.
+   ``REQ_OLK_WORKER``, supporting reading, time-zone listing (K185), participant
+   resolution (K186 Slice B), immediate writes for appointments without
+   participants, and recurring occurrence/series handling. Public
+   ``CalendarFacet`` exposes no send/cancel/respond method; an internal
+   view-only bridge executes ``Send to participants`` (with optional Teams link
+   via ``Display()``), cancellation send, and ``Accept`` / ``Tentative`` /
+   ``Decline`` solely when invoked by the Calendar view on User click (or
+   view-configured auto-send).
 
    **Acceptance Criteria:**
 
    * AC-1: The provider SHALL list ``calendars``, ``list``, ``get``, ``reveal``,
-     ``create``, ``update``, ``delete``, ``setScope``, and ``setCategories`` in
-     ``capabilities.calendar`` and SHALL offer no send, invite, or respond
-     operation. The facet SHALL appear and disappear with the provider
+     ``timeZones``, ``resolveParticipants``, ``create``, ``update``, ``delete``,
+     ``setScope``, and ``setCategories`` in ``capabilities.calendar`` and SHALL
+     offer no send, invite, or respond operation on the public ``CalendarFacet``.
+     The facet SHALL appear and disappear with the provider
      (``REQ_OLK_ENABLE``) and SHALL have no setting of its own.
    * AC-2: A store SHALL offer ``@Default`` (its default calendar folder) and
      each direct child folder of it that holds appointments, by folder name; a
@@ -559,11 +565,13 @@ Outlook Requirements
    * AC-8: Read operations SHALL leave every appointment, its categories, the
      calendar folders and the Master Category List as they were, and no
      input value SHALL appear in a script text or a log line. Write operations
-     (Slice A) SHALL call ``Save()`` (never ``Send()`` or ``Display()``),
-     check ``LastModificationTime`` against ``expectedModified`` (failing with
-     ``staleRef`` on mismatch), reject ``update``/``delete`` when the item has
-     participants (``needsUserInteraction``), re-read the item after save before
-     returning, and pass all input strictly via JSON ``$in``.
+     (immediate) SHALL call ``Save()`` (never ``Send()`` or ``Display()``),
+     require ``expectedModified`` and check ``LastModificationTime`` against it
+     (``REQ_PIM_API`` AC-11: missing token rejected explicitly, mismatch fails
+     with ``staleRef`` — no time-window read heuristic), reject
+     ``update``/``delete`` when the item has participants
+     (``needsUserInteraction``), re-read the item after save before returning,
+     and pass all input strictly via JSON ``$in``.
    * AC-9: An event SHALL carry the names of all its Outlook categories
      (``categories``), whether it has attachments (``hasAttachments``), whether
      it is an online meeting (``onlineMeeting``) and up to 10 display names of its

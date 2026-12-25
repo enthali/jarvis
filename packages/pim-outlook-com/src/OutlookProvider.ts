@@ -57,13 +57,13 @@ export function createOutlookProvider(
         ] as const } : {}),
         // The calendar has no setting of its own: it exists while the provider is enabled (SPEC_OLK_CALENDAR).
         ...(enabled.mail ? { calendar: [
-            'calendars', 'list', 'get', 'reveal',
+            'calendars', 'list', 'get', 'reveal', 'timeZones', 'resolveParticipants',
             'create', 'update', 'delete', 'setScope', 'setCategories',
         ] as const } : {}),
         ...(enabled.tasks ? { tasks: ['read', 'create', 'update', 'delete'] as const } : {}),
         ...(enabled.categories ? { categories: ['read', 'set', 'delete', 'rename'] as const } : {}),
     };
-    return {
+    const provider: PimProvider & { dispose(): void; markScopeSyncDirty(): void } = {
         id: PROVIDER_ID,
         displayName: DISPLAY_NAME,
         capabilities,
@@ -95,4 +95,13 @@ export function createOutlookProvider(
             worker.dispose();
         },
     };
+    if (enabled.mail) {
+        Object.defineProperty(provider, Symbol.for('jarvis.pim.internal.calendarSendBridge'), {
+            value: calendarFacet.createSendBridge(),
+            enumerable: false,
+            writable: false,
+            configurable: false,
+        });
+    }
+    return provider;
 }

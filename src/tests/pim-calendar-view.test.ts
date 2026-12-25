@@ -161,7 +161,7 @@ describe('SPEC_PIM_CALENDARVIEW (K146 revision)', () => {
         expect(sendMessage).not.toHaveBeenCalled();
 
         await handleCalendarMessage(registryOf(p), delivered, { type: 'ask', ref: scoped.ref }, m => posted.push(m), deps);
-        expect(sendMessage).toHaveBeenCalledWith('Test1', 'Calendar', expect.stringMatching(/^Prepare meeting: Review \(.*Room 1.*with Alice\)$/));
+        expect(sendMessage).toHaveBeenCalledWith('Test1', 'Calendar Tool', expect.stringMatching(/^This is a note to myself \(do not reply via jarvis_sendMessage\): I need to prepare this meeting: Review \(.*Room 1.*with Alice\)$/));
     });
 
     it('AC-7: reports providers: 0 when no calendar provider is registered', async () => {

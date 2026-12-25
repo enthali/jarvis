@@ -733,3 +733,45 @@ Engine Design Specifications
      ``listJobs`` without importing ``heartbeat.ts``.
    * AC-2: ``registerJob`` rejects explicitly; ``unregisterJob`` is a no-op;
      ``listJobs`` returns ``[]``.
+
+
+.. spec:: Read-Before-Write Optimistic Concurrency Contract
+   :id: SPEC_ENG_OPTIMISTIC
+   :status: implemented
+   :details: REQ_ENG_OPTIMISTIC
+   :links: SPEC_ENG_API
+
+   **Description:**
+   Shared contract for mutable domain items across Jarvis modules (PIM, Kanban,
+   and other versioned records) replacing time-window read rules. No runtime
+   helper or breaking ``JarvisCoreApi`` change is required: each adopting
+   module exposes a concurrency token on read and enforces token validation
+   before writing.
+
+   **Contract shape:**
+
+   * **Read:** every mutable item returned by a list or get call carries a
+     concurrency token — ISO-8601 modification timestamp (``lastModified``),
+     version string (``version``), or content hash.
+   * **Write:** every mutating call on an existing item accepts/requires the
+     previously read token (``expectedModified`` / ``expectedVersion``):
+
+     * missing token → reject with an explicit validation error naming the
+       parameter (no silent overwrite);
+     * mismatched token vs live item → reject with ``staleRef`` without
+       modifying the item;
+     * matching token → commit the write, re-read the item, and return the
+       fresh item and new token (read-after-write confirmation).
+
+   * **Adoption scope:** in ``pim-calendar-write-complete``, Calendar
+     (``SPEC_PIM_CALENDAR``, ``SPEC_PIM_CALENDARTOOL``, ``SPEC_OLK_CALENDAR``)
+     implements this contract; ``SPEC_PIM_API`` references it via
+     ``VersionedCallOptions``. Other modules and facets (mail, tasks,
+     categories, Kanban) remain untouched and adopt it in separate Changes.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Adopting modules return a concurrency token on reads and enforce
+     missing-token rejection and ``staleRef`` mismatch rejection on mutations.
+   * AC-2: Successful mutations return the freshly re-read item with its new
+     token so chained writes advance without time-window read rules.

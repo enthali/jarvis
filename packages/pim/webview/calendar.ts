@@ -6,10 +6,15 @@ import {
     allDayBars, blockBox, cardLevel, categoriesOf, categoryColor, categoryKey, dayHasEvents,
     daySegments, entryCounts, eventColor, HOUR_PX, hourRange, isRealDate, isScopeCategory, layoutColumns, marks,
     matchesFilter, MAX_EXTRA_ZONES, miniMonth, monthCells, NEUTRAL_COLOR, quickActors, rangeTitle,
-    rangeToLoad, SCHEDULE_FIRST_HOUR, SCHEDULE_LAST_HOUR, scheduleLanes, shouldIncludeBodyPatch, step, todayLocal,
+    rangeToLoad, SCHEDULE_FIRST_HOUR, SCHEDULE_LAST_HOUR, scheduleLanes, step, todayLocal,
     visibleDays, WORK_FIRST_HOUR, WORK_LAST_HOUR, ZONE_CATALOG, zoneLabels, zoneOffset,
     type CalendarFilter, type LayoutEvent, type ScopeColor, type ViewMode,
 } from './calendarLayout';
+import {
+    capabilitiesOf, formFromEvent, isForeignWall, isPast, paneStateOf, participantsSendable, rangeOf, SMTP_RE,
+    type PaneDetail, type PaneForm, type Participant,
+} from './paneModel';
+import { nextRequestId, PaneSession, type SessionHost } from './paneSession';
 
 interface VsCodeApi {
     postMessage(msg: unknown): void;
@@ -27,20 +32,6 @@ interface CalendarState {
     text: string;
     pinned: string[];
     zones: string[];
-}
-
-interface Attendee {
-    name: string;
-    address: string;
-    role: 'required' | 'optional' | 'resource';
-    response: LayoutEvent['responseStatus'];
-}
-
-interface EventDetail extends Omit<LayoutEvent, 'attendees'> {
-    body: string;
-    bodyTruncated: boolean;
-    attendees: Attendee[];
-    attendeesTruncated: boolean;
 }
 
 interface HostError {
@@ -64,6 +55,41 @@ interface CalendarEntryInfo {
     visible: boolean;
 }
 
+interface TimeZoneInfo {
+    id: string;
+    name: string;
+    biasMinutes: number;
+}
+
+interface WaitingItem {
+    id: string;
+    kind: 'newMeeting' | 'updateMeeting' | 'cancelMeeting';
+    provider: string;
+    account: string;
+    calendar: string;
+    scope?: string | null;
+    subject: string;
+    start: string;
+    end: string;
+    allDay?: boolean;
+    location?: string;
+    busyStatus?: LayoutEvent['busyStatus'];
+    sensitivity?: LayoutEvent['sensitivity'];
+    categories?: string[];
+    previousStart?: string;
+    previousEnd?: string;
+    participants: Participant[];
+    teamsMeeting?: boolean;
+    updatedAt: string;
+}
+
+interface ParticipantResolution {
+    input: string;
+    resolved: boolean;
+    name: string;
+    address: string;
+}
+
 type HostMessage =
     | {
         type: 'events';
@@ -75,6 +101,8 @@ type HostMessage =
         categories?: CategoryInfo[];
         actors?: string[];
         calendars?: CalendarEntryInfo[];
+        waitingItems?: WaitingItem[];
+        autoSend?: Record<string, boolean>;
     }
     | {
         type: 'silentUpdate';
@@ -84,18 +112,25 @@ type HostMessage =
         truncated: boolean;
         errors: HostError[];
         calendars?: CalendarEntryInfo[];
+        waitingItems?: WaitingItem[];
+        autoSend?: Record<string, boolean>;
     }
-    | { type: 'detail'; requestId: number; event: EventDetail }
+    | { type: 'detail'; requestId: number; event: PaneDetail }
     | { type: 'detail'; requestId: number; error: { code: string; message: string } }
-    | { type: 'actionResult'; action: 'reveal' | 'openActor' | 'ask'; ok: boolean; message: string }
+    | { type: 'actionResult'; action: 'reveal' | 'openActor' | 'ask' | 'send'; ok: boolean; message: string }
     | {
         type: 'writeResult';
         requestId: number;
-        action: 'create' | 'update' | 'delete' | 'setScope' | 'setCategories';
+        action: string;
         ok: boolean;
-        event?: EventDetail;
+        event?: PaneDetail;
+        waitingItem?: WaitingItem;
         error?: { code: string; message: string };
     }
+    | { type: 'timeZones'; requestId: number; zones: TimeZoneInfo[]; localZoneId: string }
+    | { type: 'participantsResolved'; requestId: number; results: ParticipantResolution[] }
+    | { type: 'focusWaiting'; actor?: string; waitingId?: string }
+    | { type: 'focusEvent'; ref: LayoutEvent['ref'] }
     | { type: 'visible' };
 
 const VIEW_LABELS: Record<ViewMode, string> = {
@@ -241,7 +276,6 @@ function applyCardColor(node: HTMLElement, color: ScopeColor): void {
 
 let state: CalendarState = readInitialState();
 let eventsRequestId = 0;
-let detailRequestId = 0;
 let currentItems: LayoutEvent[] = [];
 let currentTruncated = false;
 let currentErrors: HostError[] = [];
@@ -251,10 +285,6 @@ let categoryColorMap = new Map<string, number>();
 let knownActors: string[] = [];
 let knownCalendars: CalendarEntryInfo[] = [];
 let loading = false;
-let selectedEvent: LayoutEvent | undefined;
-let selectedDetail: EventDetail | undefined;
-let detailError: string | undefined;
-let detailLoading = false;
 let hasScrolledInitial = false;
 let allDayExpanded = false;
 let scrollBodyEl: HTMLElement | undefined;
@@ -263,6 +293,9 @@ let miniMonthIdx = Number(state.date.slice(5, 7)) - 1;
 let openPopover: 'mini' | 'zones' | 'calendars' | 'cats' | 'actors' | 'view' | undefined;
 let toastTimer: number | undefined;
 let contextEvent: LayoutEvent | undefined;
+let waitingItems: WaitingItem[] = [];
+let autoSendByProvider: Record<string, boolean> = {};
+let providerTimeZones: TimeZoneInfo[] = [];
 
 const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
@@ -344,9 +377,19 @@ searchWrap.append(searchInput);
 const spacer = el('div', 'cal-spacer');
 
 const rightGroup = el('div', 'cal-group');
-const btnNew = el('button', 'cal-btn cal-btn-primary', '+ New');
+const autoSendLabel = el('label', 'cal-autosend');
+autoSendLabel.setAttribute('title', 'Only a click here can switch this on');
+const autoSendCheck = el('input') as HTMLInputElement;
+autoSendCheck.type = 'checkbox';
+autoSendCheck.setAttribute('aria-label', 'Auto-send');
+autoSendLabel.append(autoSendCheck, el('span', '', 'Auto-send'));
+
+const btnWaiting = el('button', 'cal-btn cal-btn-waiting cal-hidden', '');
+btnWaiting.setAttribute('type', 'button');
+
+const btnNew = el('button', 'cal-btn cal-btn-primary', '+ New event');
 btnNew.setAttribute('type', 'button');
-btnNew.setAttribute('title', 'New appointment (without participants)');
+btnNew.setAttribute('title', 'New appointment or meeting');
 const btnZones = el('button', 'cal-btn', 'Zones');
 btnZones.setAttribute('type', 'button');
 const btnView = el('button', 'cal-btn cal-dropdown-btn');
@@ -358,7 +401,7 @@ btnRefresh.setAttribute('type', 'button');
 btnRefresh.setAttribute('title', 'Refresh');
 btnRefresh.setAttribute('aria-label', 'Refresh');
 btnRefresh.append(refreshSvg());
-rightGroup.append(btnNew, btnView, btnRefresh);
+rightGroup.append(autoSendLabel, btnWaiting, btnNew, btnView, btnRefresh);
 toolbar.append(navGroup, btnDateTitle, searchWrap, spacer, rightGroup);
 
 // --- Filter Bar (Calendars [n] ▾ | Categories [n] ▾ | Actors [n] ▾ | Quick-Pills hotlist | Reset | x / y in view) ---
@@ -385,12 +428,17 @@ mainEl.append(gridPane, detailPane);
 const popoverEl = el('div', 'cal-popover cal-hidden');
 const ctxMenuEl = el('div', 'cal-ctx-menu cal-hidden');
 const toastEl = el('div', 'cal-toast cal-hidden');
-app.append(toolbar, filterBar, bannerEl, mainEl, popoverEl, ctxMenuEl, toastEl);
+const loadingEl = el('div', 'cal-loading cal-hidden');
+loadingEl.setAttribute('role', 'status');
+loadingEl.append(el('span', 'jv-spinner'), 'Loading calendar…');
+app.append(toolbar, filterBar, bannerEl, mainEl, popoverEl, ctxMenuEl, toastEl, loadingEl);
 
-function showToast(text: string, isError: boolean): void {
+function showToast(text: string, isError: boolean, busy = false): void {
     toastEl.textContent = text;
     toastEl.className = isError ? 'cal-toast cal-toast-error' : 'cal-toast cal-toast-ok';
+    if (busy) { toastEl.prepend(el('span', 'jv-spinner')); }
     if (toastTimer !== undefined) { window.clearTimeout(toastTimer); }
+    if (busy) { return; }
     toastTimer = window.setTimeout(() => {
         toastEl.classList.add('cal-hidden');
         toastTimer = undefined;
@@ -444,6 +492,10 @@ function updateTriggerButton(btn: HTMLButtonElement, label: string, selectedCoun
     );
 }
 
+function primaryProviderId(): string | undefined {
+    return knownCalendars[0]?.provider ?? currentItems[0]?.ref.provider;
+}
+
 function updateToolbar(): void {
     const days = visibleDays(state.view, state.date);
     titleEl.textContent = rangeTitle(state.view, days);
@@ -456,14 +508,67 @@ function updateToolbar(): void {
     updateTriggerButton(btnCats, 'Categories', state.categories === null ? null : state.categories.length, catKeys.length);
     updateTriggerButton(btnActors, 'Actors', state.actors === null ? null : state.actors.length, actKeys.length);
     btnReset.classList.toggle('cal-hidden', !hasActiveFilter());
+    const pid = primaryProviderId();
+    autoSendCheck.checked = pid ? autoSendByProvider[pid] === true : false;
+    autoSendCheck.disabled = !pid;
+    if (waitingItems.length > 0) {
+        btnWaiting.textContent = `${waitingItems.length} not sent`;
+        btnWaiting.classList.remove('cal-hidden');
+    } else {
+        btnWaiting.classList.add('cal-hidden');
+    }
 }
 
-function requestLoad(force: boolean): void {
+autoSendCheck.addEventListener('change', () => {
+    const pid = primaryProviderId();
+    if (!pid) { return; }
+    autoSendByProvider[pid] = autoSendCheck.checked;
+    vscode.postMessage({ type: 'setAutoSend', provider: pid, enabled: autoSendCheck.checked });
+});
+
+function focusWaitingItem(item: WaitingItem): void {
+    const match = currentItems.find(ev => ev.ref.id === `waiting:${item.id}`)
+        ?? currentItems.find(ev => ev.waitingId === item.id);
+    selectEvent(match ?? {
+        ref: { provider: item.provider, account: item.account, id: `waiting:${item.id}` },
+        calendar: item.calendar,
+        subject: item.subject,
+        start: item.start,
+        end: item.end,
+        allDay: Boolean(item.allDay),
+        location: item.location ?? '',
+        organizer: null,
+        recurring: false,
+        busyStatus: item.busyStatus ?? 'busy',
+        responseStatus: 'organized',
+        sensitivity: item.sensitivity ?? 'normal',
+        ...(item.scope ? { scope: item.scope } : {}),
+        ...(item.categories ? { categories: item.categories } : {}),
+        onlineMeeting: Boolean(item.teamsMeeting),
+        attendees: item.participants.map(p => p.name || p.address),
+        hasParticipants: true,
+        meetingStatus: 'meeting',
+        lastModified: item.updatedAt,
+        waiting: true,
+        waitingId: item.id,
+        waitingKind: item.kind,
+    });
+}
+
+btnWaiting.addEventListener('click', () => {
+    if (waitingItems.length === 0) { return; }
+    focusWaitingItem(waitingItems[0]);
+});
+
+/** `quiet` reloads after a write: a loading banner would push the grid down for a moment. */
+function requestLoad(force: boolean, quiet = false): void {
     const { from, to } = rangeToLoad(state.view, state.date);
     const requestId = ++eventsRequestId;
-    loading = true;
-    renderBanners();
-    renderAll();
+    if (!quiet) {
+        loading = true;
+        renderBanners();
+        renderAll();
+    }
     vscode.postMessage({ type: 'load', requestId, from, to, force });
 }
 
@@ -483,37 +588,9 @@ function setFilterOnly(next: CalendarState): void {
     renderAll();
 }
 
-let pendingEditAfterDetail: string | undefined;
-
-function selectEvent(event: LayoutEvent): void {
-    closeContextMenu();
-    if (pendingEditAfterDetail !== refKey(event.ref)) {
-        pendingEditAfterDetail = undefined;
-    }
-    selectedEvent = event;
-    selectedDetail = undefined;
-    detailError = undefined;
-    detailLoading = true;
-    const requestId = ++detailRequestId;
-    renderAll();
-    vscode.postMessage({ type: 'detail', requestId, ref: event.ref });
-}
-
-function closeDetail(): void {
-    pendingEditAfterDetail = undefined;
-    selectedEvent = undefined;
-    selectedDetail = undefined;
-    detailError = undefined;
-    detailLoading = false;
-    detailRequestId++;
-    renderAll();
-}
-
 function renderBanners(): void {
     clear(bannerEl);
-    if (loading) {
-        bannerEl.append(el('div', 'cal-banner cal-banner-info', 'Loading calendar…'));
-    }
+    loadingEl.classList.toggle('cal-hidden', !loading);
     if (currentTruncated) {
         bannerEl.append(el('div', 'cal-banner cal-banner-warn', 'Some events were truncated by the provider limit.'));
     }
@@ -594,10 +671,6 @@ const pillObserver = typeof ResizeObserver !== 'undefined'
     : undefined;
 pillObserver?.observe(filterBar);
 
-function hasEventParticipants(ev: LayoutEvent): boolean {
-    return ev.hasParticipants === true || (ev.meetingStatus !== undefined && ev.meetingStatus !== 'nonMeeting');
-}
-
 function openContextMenu(e: MouseEvent, ev: LayoutEvent): void {
     e.preventDefault();
     e.stopPropagation();
@@ -613,24 +686,26 @@ function openContextMenu(e: MouseEvent, ev: LayoutEvent): void {
         });
         ctxMenuEl.append(btn);
     };
+    const paneState = paneStateOf(false, ev, formFromEvent(ev, undefined, waitingOf(ev)));
+    const caps = capabilitiesOf(paneState, { loaded: false, truncated: false, onlineMeeting: false });
+    const waiting = waitingOf(ev);
     addItem('View details', () => selectEvent(ev));
-    if (!hasEventParticipants(ev)) {
-        addItem('Edit appointment', () => {
-            if (selectedEvent && refKey(selectedEvent.ref) === refKey(ev.ref) && selectedDetail) {
-                openEditDraft(ev, selectedDetail);
-            } else {
-                pendingEditAfterDetail = refKey(ev.ref);
-                selectEvent(ev);
-            }
-        });
-        addItem('Delete appointment', () => {
-            const expectedModified = (selectedEvent && refKey(selectedEvent.ref) === refKey(ev.ref) ? selectedDetail?.lastModified : undefined) ?? ev.lastModified;
-            vscode.postMessage({
-                type: 'deleteEvent',
-                requestId: ++writeRequestId,
-                ref: ev.ref,
-                ...(expectedModified ? { expectedModified } : {}),
-            });
+    if (caps.content) {
+        addItem('Edit appointment', () => selectEvent(ev));
+    }
+    if (caps.send && waiting) {
+        addItem('Send to participants', () => sendWaiting(waiting.id));
+        addItem('Discard unsent change', () => discardWaiting(waiting.id));
+    }
+    if (caps.respond) {
+        addItem('Accept', () => respondTo(ev, 'accept'));
+        addItem('Tentative', () => respondTo(ev, 'tentative'));
+        addItem('Decline', () => respondTo(ev, 'decline'));
+    }
+    if (caps.remove) {
+        addItem(caps.remove === 'delete' ? 'Delete appointment' : 'Cancel meeting', () => {
+            selectEvent(ev);
+            removeOpenEvent();
         });
     }
     addItem('Open in Outlook', () => vscode.postMessage({ type: 'reveal', ref: ev.ref }));
@@ -641,6 +716,11 @@ function openContextMenu(e: MouseEvent, ev: LayoutEvent): void {
     ctxMenuEl.classList.remove('cal-hidden');
     ctxMenuEl.style.left = `${Math.max(8, Math.min(window.innerWidth - 200, e.clientX))}px`;
     ctxMenuEl.style.top = `${Math.max(8, Math.min(window.innerHeight - 200, e.clientY))}px`;
+}
+
+function waitingClass(ev: LayoutEvent): string {
+    if (!ev.waiting) { return ''; }
+    return ev.waitingKind === 'cancelMeeting' ? ' waiting jv-cancel' : ' waiting';
 }
 
 function appendMarkIcons(target: HTMLElement, evMarks: ReturnType<typeof marks>): void {
@@ -674,7 +754,7 @@ function updateNowLines(): void {
 function renderTimeGrid(items: LayoutEvent[], days: string[]): void {
     const prevScrollTop = scrollBodyEl ? scrollBodyEl.scrollTop : undefined;
     const today = todayLocal();
-    const selectedKey = selectedEvent ? refKey(selectedEvent.ref) : undefined;
+    const selectedKey = session?.ref ? refKey(session.ref) : undefined;
     const extraZones = state.zones;
     const gutterWidth = 56 + extraZones.length * 58;
     const colsTemplate = `${gutterWidth}px repeat(${days.length}, minmax(0, 1fr))`;
@@ -746,7 +826,7 @@ function renderTimeGrid(items: LayoutEvent[], days: string[]): void {
         strip.append(label);
         for (const bar of visibleBars) {
             const color = eventColor(bar.event, categoryColorMap);
-            const btn = el('button', 'cal-allday-bar');
+            const btn = el('button', `cal-allday-bar${waitingClass(bar.event)}`);
             btn.setAttribute('type', 'button');
             btn.setAttribute('title', eventTooltip(bar.event));
             btn.style.gridColumn = `${bar.startCol + 2} / ${bar.endCol + 3}`;
@@ -817,6 +897,7 @@ function renderTimeGrid(items: LayoutEvent[], days: string[]): void {
             const color = eventColor(ev, categoryColorMap);
             const evMarks = marks(ev);
             const classes = ['cal-event', ...evMarks.map(m => `mark-${m}`)];
+            if (ev.waiting) { classes.push(...waitingClass(ev).trim().split(' ')); }
             if (selectedKey && refKey(ev.ref) === selectedKey) { classes.push('selected'); }
 
             const block = el('button', classes.join(' '));
@@ -890,7 +971,7 @@ function renderMonthView(items: LayoutEvent[], days: string[]): void {
         numRow.append(numBtn, addBtn);
         box.append(numRow);
         for (const ev of cell.shown) {
-            const pill = el('button', 'cal-month-pill');
+            const pill = el('button', `cal-month-pill${waitingClass(ev)}`);
             pill.setAttribute('type', 'button');
             pill.setAttribute('title', eventTooltip(ev));
             applyCardColor(pill, eventColor(ev, categoryColorMap));
@@ -992,53 +1073,54 @@ function renderGrid(): void {
     }
 }
 
-function fieldBox(label: string, value: string): HTMLElement {
-    const wrap = el('div', 'cal-field');
-    wrap.append(el('div', 'cal-field-label', label), el('div', 'cal-field-value', value || '—'));
-    return wrap;
-}
-
-interface DraftState {
-    mode: 'create' | 'edit';
-    calendarKey: string;
-    ref?: LayoutEvent['ref'];
-    expectedModified?: string;
-    subject: string;
-    day: string;
-    endDay: string;
-    fromTime: string;
-    toTime: string;
-    allDay: boolean;
-    location: string;
-    body: string;
-    initialBody: string;
-    bodyLoaded: boolean;
-    bodyTruncated: boolean;
-    scope: string;
-    categories: string[];
-    busyStatus: LayoutEvent['busyStatus'];
-    sensitivity: LayoutEvent['sensitivity'];
-    reminderMinutes: string;
-    error?: string;
-    saving: boolean;
-}
-
-let draft: DraftState | undefined;
 let paneOverlay = true;
-let writeRequestId = 0;
 let catPopEl: HTMLElement | undefined;
 let clockPopEl: HTMLElement | undefined;
+let tzPopEl: HTMLElement | undefined;
 
 function closePanePopovers(): void {
     catPopEl?.remove();
     catPopEl = undefined;
     clockPopEl?.remove();
     clockPopEl = undefined;
+    tzPopEl?.remove();
+    tzPopEl = undefined;
+}
+
+function openTimeZonePopover(
+    anchor: HTMLElement,
+    currentTz: string,
+    choices: readonly (readonly [string, string])[],
+    onSelect: (tzId: string) => void,
+): void {
+    const wasSame = tzPopEl !== undefined && tzPopEl.getAttribute('data-anchor') === anchor.getAttribute('aria-label');
+    closePanePopovers();
+    if (wasSame) { return; }
+    const pop = el('div', 'jv-tzpop');
+    pop.setAttribute('data-anchor', anchor.getAttribute('aria-label') ?? '');
+    const r = anchor.getBoundingClientRect();
+    pop.style.top = `${Math.min(window.innerHeight - 260, r.bottom + 4)}px`;
+    pop.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
+    const list = el('div', 'jv-tzpop-list');
+    const allOptions: readonly (readonly [string, string])[] = [['', `${localZone} (local)`], ...choices];
+    for (const [id, label] of allOptions) {
+        const btn = el('button', id === currentTz ? 'jv-tzpop-item selected' : 'jv-tzpop-item', label) as HTMLButtonElement;
+        btn.type = 'button';
+        btn.addEventListener('click', ev => {
+            ev.stopPropagation();
+            closePanePopovers();
+            onSelect(id);
+        });
+        list.append(btn);
+    }
+    pop.append(list);
+    document.body.append(pop);
+    tzPopEl = pop;
 }
 
 document.addEventListener('click', () => closePanePopovers());
 document.addEventListener('keydown', (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && (catPopEl || clockPopEl)) {
+    if (e.key === 'Escape' && (catPopEl || clockPopEl || tzPopEl)) {
         e.stopPropagation();
         closePanePopovers();
     }
@@ -1243,17 +1325,6 @@ function defaultCalendarKey(): string {
     return preferred?.key ?? '';
 }
 
-function parseCalendarKey(key: string): { provider: string; account: string; calendar: string } | undefined {
-    const first = key.indexOf(':');
-    if (first <= 0) { return undefined; }
-    const second = key.indexOf(':', first + 1);
-    if (second <= first + 1) { return undefined; }
-    const provider = key.slice(0, first);
-    const account = key.slice(first + 1, second);
-    const calendar = key.slice(second + 1);
-    return provider && account && calendar ? { provider, account, calendar } : undefined;
-}
-
 function defaultDraftTimes(startHour?: number): { fromTime: string; toTime: string } {
     const now = new Date();
     const hour = startHour !== undefined ? Math.min(22, Math.max(0, startHour)) : Math.min(22, Math.max(8, now.getHours() + 1));
@@ -1263,175 +1334,226 @@ function defaultDraftTimes(startHour?: number): { fromTime: string; toTime: stri
     };
 }
 
-function addMinutesToTime(day: string, hm: string, mins: number): { day: string; hm: string } {
-    const [y, m, d] = day.split('-').map(Number);
-    const [hh, mm] = hm.split(':').map(Number);
-    const dt = new Date(y, m - 1, d, hh, mm + mins);
-    return {
-        day: `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`,
-        hm: `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`,
-    };
+let session: PaneSession | undefined;
+const closing = new Set<PaneSession>();
+type ActionKind = 'delete' | 'sendWaiting' | 'discardWaiting' | 'respond';
+/** Requests sent outside a session save, answered by `writeResult`; `key` names the item they act on. */
+const pendingActions = new Map<number, { kind: ActionKind; key: string }>();
+const BUSY_LABEL: Record<ActionKind, string> = {
+    delete: 'Deleting…', sendWaiting: 'Sending…', discardWaiting: 'Discarding…', respond: 'Sending your answer…',
+};
+const pendingResolves = new Map<number, { target: PaneSession; query: string }>();
+let localZoneId = '';
+
+let renderQueued = false;
+
+const sessionHost: SessionHost = {
+    post: msg => vscode.postMessage(msg),
+    setTimer: (fn, ms) => window.setTimeout(fn, ms),
+    clearTimer: handle => window.clearTimeout(handle),
+    // After the current event, so Tab or a click has already moved the focus
+    render: () => {
+        if (renderQueued) { return; }
+        renderQueued = true;
+        window.setTimeout(() => { renderQueued = false; renderDetail(); }, 0);
+    },
+    toast: (text, isError) => showToast(text, isError),
+    closed: done => {
+        closing.delete(done);
+        const waitingId = done.ev?.waitingId;
+        if (done.touched && waitingId) {
+            if (autoSendByProvider[done.ev!.ref.provider]) { showToast('Sending…', false, true); }
+            vscode.postMessage({ type: 'paneClosed', waitingId });
+        }
+    },
+};
+
+function waitingOf(ev: LayoutEvent | PaneDetail | undefined): WaitingItem | undefined {
+    const id = ev?.waitingId;
+    return id ? waitingItems.find(w => w.id === id) : undefined;
+}
+
+/** A change event only fires on blur; commit the focused field before the panel is replaced. */
+function commitFocusedField(): void {
+    const active = document.activeElement as HTMLElement | null;
+    if (active && detailPane.contains?.(active)) { active.blur(); }
+}
+
+function replaceSession(next: PaneSession | undefined): void {
+    commitFocusedField();
+    const old = session;
+    session = next;
+    if (old && old !== next) {
+        closing.add(old);
+        old.close();
+    }
+}
+
+/** The older version of a changed meeting opens the waiting change, so only one version is edited. */
+function resolveOpenTarget(ev: LayoutEvent): LayoutEvent {
+    if (!ev.waitingId || ev.ref.id.startsWith('waiting:')) { return ev; }
+    return currentItems.find(i => i.ref.id === `waiting:${ev.waitingId}`) ?? ev;
+}
+
+function selectEvent(event: LayoutEvent): void {
+    closeContextMenu();
+    const target = resolveOpenTarget(event);
+    if (!session?.ref || refKey(session.ref) !== refKey(target.ref)) {
+        replaceSession(PaneSession.forEvent(sessionHost, target, waitingOf(target)));
+    }
+    renderAll();
+    renderDetail();
+}
+
+function closeDetail(): void {
+    commitFocusedField();
+    const current = session;
+    if (current?.isDraft && !current.form.subject.trim()) {
+        showToast('Appointment without title discarded.', false);
+    }
+    replaceSession(undefined);
+    renderAll();
+    renderDetail();
 }
 
 function openNewDraft(dateStr?: string, startHour?: number): void {
     const targetDate = dateStr && isRealDate(dateStr) ? dateStr : state.date;
     const { fromTime, toTime } = defaultDraftTimes(startHour);
-    selectedEvent = undefined;
-    selectedDetail = undefined;
-    detailError = undefined;
-    detailLoading = false;
-    pendingEditAfterDetail = undefined;
-    draft = {
-        mode: 'create',
-        calendarKey: defaultCalendarKey(),
-        subject: '',
-        day: targetDate,
-        endDay: targetDate,
-        fromTime,
-        toTime,
-        allDay: false,
-        location: '',
-        body: '',
-        initialBody: '',
-        bodyLoaded: true,
-        bodyTruncated: false,
-        scope: '',
-        categories: [],
-        busyStatus: 'busy',
-        sensitivity: 'normal',
-        reminderMinutes: '15',
-        saving: false,
-    };
+    replaceSession(PaneSession.draft(sessionHost, targetDate, fromTime, toTime, defaultCalendarKey()));
+    renderAll();
     renderDetail();
-    const titleEl = detailPane.querySelector<HTMLInputElement>('[data-k="subject"]');
-    titleEl?.focus();
+    detailPane.querySelector<HTMLElement>('[data-k="subject"]')?.focus();
 }
 
-function openEditDraft(ev: LayoutEvent, detail?: EventDetail): void {
-    const day = ev.start.slice(0, 10);
-    const endDay = ev.allDay ? ev.end.slice(0, 10) : ev.end.slice(0, 10);
-    const fromTime = ev.allDay ? '09:00' : (ev.start.slice(11, 16) || '09:00');
-    const toTime = ev.allDay ? '10:00' : (ev.end.slice(11, 16) || '10:00');
-    draft = {
-        mode: 'edit',
-        calendarKey: `${ev.ref.provider}:${ev.ref.account}:${ev.calendar}`,
-        ref: ev.ref,
-        expectedModified: detail?.lastModified ?? ev.lastModified,
-        subject: ev.subject,
-        day,
-        endDay: endDay < day ? day : endDay,
-        fromTime,
-        toTime,
-        allDay: ev.allDay,
-        location: ev.location,
-        body: detail?.body ?? '',
-        initialBody: detail?.body ?? '',
-        bodyLoaded: detail !== undefined,
-        bodyTruncated: detail?.bodyTruncated === true,
-        scope: ev.scope ?? '',
-        categories: categoriesOf(ev).filter(c => !isScopeCategory(c)),
-        busyStatus: ev.busyStatus,
-        sensitivity: ev.sensitivity,
-        reminderMinutes: ev.reminderMinutes != null ? String(ev.reminderMinutes) : '',
-        saving: false,
-    };
-    renderDetail();
+function showChoice(text: string, choices: readonly (readonly [string, () => void])[]): void {
+    const overlay = el('div', 'jv-modal');
+    const box = el('div', 'jv-dialog');
+    const row = el('div', 'jv-dialog-row');
+    for (const [label, action] of choices) {
+        const button = el('button', 'cal-btn', label);
+        button.setAttribute('type', 'button');
+        button.addEventListener('click', () => { overlay.remove(); action(); });
+        row.append(button);
+    }
+    box.append(el('div', '', text), row);
+    overlay.append(box);
+    app.append(overlay);
 }
 
-function cancelDraft(): void {
-    const wasUntitledCreate = draft?.mode === 'create' && !draft.subject.trim();
-    draft = undefined;
-    if (wasUntitledCreate) {
-        showToast('Appointment without title discarded.', false);
-    }
-    renderDetail();
+/** Recurring items ask once per opened event whether a change is meant for one occurrence or the series. */
+function withSeriesScope(target: PaneSession, text: string, run: () => void): void {
+    if (!target.ev?.recurring || target.seriesScope) { run(); return; }
+    showChoice(text, [
+        ['This occurrence', () => { target.seriesScope = 'occurrence'; run(); }],
+        ['Whole series', () => { target.seriesScope = 'series'; run(); }],
+        ['Cancel', () => renderDetail()],
+    ]);
 }
 
-function composeIso(day: string, hm: string, allDay: boolean): string {
-    return allDay ? day : `${day}T${hm || '09:00'}`;
-}
-
-function commitDraft(patch: Partial<DraftState>): void {
-    if (!draft) { return; }
-    Object.assign(draft, patch);
-    if (draft.endDay < draft.day) {
-        draft.endDay = draft.day;
-    }
-    if (!draft.allDay && draft.endDay === draft.day && draft.toTime <= draft.fromTime) {
-        const next = addMinutesToTime(draft.day, draft.fromTime, 30);
-        draft.endDay = next.day;
-        draft.toTime = next.hm;
-    }
-    draft.error = undefined;
-
-    const subject = draft.subject.trim();
-    if (draft.mode === 'create') {
-        if (!subject) {
-            renderDetail();
-            return;
-        }
-        const target = parseCalendarKey(draft.calendarKey);
-        if (!target) {
-            draft.error = 'No target calendar available.';
-            renderDetail();
-            return;
-        }
-        const remTrim = draft.reminderMinutes.trim();
-        const reminderMinutes = remTrim === '' ? null : Number(remTrim);
-        draft.saving = true;
-        renderDetail();
-        vscode.postMessage({
-            type: 'createEvent',
-            requestId: ++writeRequestId,
-            input: {
-                provider: target.provider,
-                account: target.account,
-                calendar: target.calendar,
-                subject,
-                start: composeIso(draft.day, draft.fromTime, draft.allDay),
-                end: composeIso(draft.endDay, draft.toTime, draft.allDay),
-                allDay: draft.allDay,
-                location: draft.location,
-                body: draft.body,
-                busyStatus: draft.busyStatus,
-                sensitivity: draft.sensitivity,
-                reminderMinutes,
-                categories: draft.categories,
-                scope: draft.scope.trim() || null,
-            },
-        });
-        return;
-    }
-
-    if (!subject) {
-        draft.error = 'Title is required.';
-        renderDetail();
-        return;
-    }
-    if (!draft.ref) { return; }
-    const remTrim = draft.reminderMinutes.trim();
-    const reminderMinutes = remTrim === '' ? null : Number(remTrim);
-    draft.saving = true;
-    renderDetail();
-    vscode.postMessage({
-        type: 'updateEvent',
-        requestId: ++writeRequestId,
-        ref: draft.ref,
-        patch: {
-            subject,
-            start: composeIso(draft.day, draft.fromTime, draft.allDay),
-            end: composeIso(draft.endDay, draft.toTime, draft.allDay),
-            allDay: draft.allDay,
-            location: draft.location,
-            ...(shouldIncludeBodyPatch(draft) ? { body: draft.body } : {}),
-            busyStatus: draft.busyStatus,
-            sensitivity: draft.sensitivity,
-            reminderMinutes,
-            categories: draft.categories,
-            scope: draft.scope.trim() || null,
-            ...(draft.expectedModified ? { expectedModified: draft.expectedModified } : {}),
-        },
+function editPane(patch: Partial<PaneForm>): void {
+    const target = session;
+    if (!target) { return; }
+    withSeriesScope(target, 'This appointment is part of a series. Change …', () => {
+        target.edit(patch);
     });
+}
+
+const actionKey = (ev: LayoutEvent): string => ev.waitingId ?? refKey(ev.ref);
+
+/** What currently runs for the opened item, if anything. */
+function busyOf(ev: LayoutEvent | undefined): ActionKind | undefined {
+    if (!ev) { return undefined; }
+    const key = actionKey(ev);
+    return [...pendingActions.values()].find(p => p.key === key)?.kind;
+}
+
+/** Marks the item busy at once and returns how to send the request, or how to give up. */
+function startAction(kind: ActionKind, key: string, warning?: string): { post: (msg: Record<string, unknown>) => void; abort: () => void } {
+    const requestId = nextRequestId();
+    pendingActions.set(requestId, { kind, key });
+    // The open panel shows progress itself; the toast is for warnings and the context menu
+    const shown = session?.ev && actionKey(session.ev) === key;
+    if (warning || !shown) { showToast(warning ?? BUSY_LABEL[kind], false, true); }
+    renderDetail();
+    return {
+        post: msg => vscode.postMessage({ ...msg, requestId }),
+        abort: () => {
+            pendingActions.delete(requestId);
+            showToast('Nothing was done: the change above is not saved yet.', true);
+            renderDetail();
+        },
+    };
+}
+
+function removeOpenEvent(): void {
+    const target = session;
+    const ev = target?.ev;
+    if (!target || !ev || busyOf(ev)) { return; }
+    const run = (): void => {
+        const action = startAction('delete', actionKey(ev));
+        target.discardPending();
+        target.afterSave(() => action.post({
+            type: 'deleteEvent',
+            ref: target.ref,
+            ...(target.expectedModified ? { expectedModified: target.expectedModified } : {}),
+            ...(target.seriesScope ? { seriesScope: target.seriesScope } : {}),
+        }), action.abort);
+    };
+    withSeriesScope(target, 'This appointment is part of a series. Delete …', run);
+}
+
+function sendWaiting(waitingId: string): void {
+    if ([...pendingActions.values()].some(p => p.key === waitingId)) { return; }
+    const item = waitingItems.find(w => w.id === waitingId);
+    // The Teams link needs an Outlook window, where keystrokes would land in the meeting
+    const action = startAction('sendWaiting', waitingId, item?.teamsMeeting && item.kind !== 'cancelMeeting'
+        ? 'Outlook may open a window; please do not type until it closes.'
+        : undefined);
+    const send = (): void => action.post({ type: 'sendWaiting', waitingId });
+    if (session?.ev?.waitingId === waitingId) { session.afterSave(send, action.abort); }
+    else { send(); }
+}
+
+function discardWaiting(waitingId: string): void {
+    if ([...pendingActions.values()].some(p => p.key === waitingId)) { return; }
+    if (session?.ev?.waitingId === waitingId) { session.discardPending(); }
+    startAction('discardWaiting', waitingId).post({ type: 'discardWaiting', waitingId });
+}
+
+function respondTo(ev: LayoutEvent, response: 'accept' | 'tentative' | 'decline'): void {
+    if (busyOf(ev)) { return; }
+    startAction('respond', actionKey(ev)).post({
+        type: 'respondInvitation', ref: ev.ref, response,
+        ...(session?.seriesScope ? { seriesScope: session.seriesScope } : {}),
+    });
+}
+
+function addParticipant(query: string): void {
+    const target = session;
+    if (!target) { return; }
+    const requestId = nextRequestId();
+    pendingResolves.set(requestId, { target, query });
+    const provider = target.ref?.provider ?? target.calendarKey.split(':')[0];
+    vscode.postMessage({ type: 'resolveParticipants', requestId, ...(provider ? { provider } : {}), queries: [query] });
+    sessionHost.render();
+}
+
+function onResolved(requestId: number, results: ParticipantResolution[]): void {
+    const pending = pendingResolves.get(requestId);
+    pendingResolves.delete(requestId);
+    if (!pending) { return; }
+    const { target, query } = pending;
+    // Without an answer the entry is still shown, as unknown
+    const answers = results.length ? results : [{ input: query, resolved: false, name: query, address: '' }];
+    const added: Participant[] = answers.map(r => ({
+        name: r.name || r.input,
+        address: r.address || (SMTP_RE.test(r.input) ? r.input : ''),
+        role: 'required',
+        ...(r.resolved || SMTP_RE.test(r.input) ? {} : { resolved: false }),
+    }));
+    const known = new Set(target.form.participants.map(p => (p.address || p.name || '').toLowerCase()));
+    const next = [...target.form.participants, ...added.filter(p => !known.has((p.address || p.name || '').toLowerCase()))];
+    target.edit({ participants: next });
 }
 
 btnNew.addEventListener('click', () => openNewDraft());
@@ -1461,8 +1583,19 @@ function makePaneInput(
     input.disabled = disabled;
     input.setAttribute('data-k', key);
     if (placeholder) { input.setAttribute('placeholder', placeholder); }
-    input.addEventListener('change', () => onChange(input.value));
+    bindCommit(input, onChange);
     return input;
+}
+
+function bindCommit(input: HTMLInputElement | HTMLTextAreaElement, onChange: (val: string) => void): void {
+    input.setAttribute('data-r', input.value);
+    input.addEventListener('change', () => {
+        input.setAttribute('data-r', input.value);
+        onChange(input.value);
+    });
+    input.addEventListener('blur', () => {
+        if (renderDeferred && !pointerDown) { window.setTimeout(renderDetail, 0); }
+    });
 }
 
 function makePaneSelect(
@@ -1501,378 +1634,395 @@ function makeTwoCol(a: HTMLElement, b: HTMLElement): HTMLElement {
     return r;
 }
 
-function renderUnifiedPane(opts: {
-    isDraft: boolean;
-    hasParts: boolean;
-    title: string;
-    calendarKey: string;
-    day: string;
-    endDay: string;
-    fromTime: string;
-    toTime: string;
-    allDay: boolean;
-    location: string;
-    body: string;
-    bodyLoaded: boolean;
-    bodyTruncated: boolean;
-    scope: string;
-    categories: string[];
-    busyStatus: LayoutEvent['busyStatus'];
-    sensitivity: LayoutEvent['sensitivity'];
-    reminderMinutes: string;
-    error?: string;
-    saving?: boolean;
-    ref?: LayoutEvent['ref'];
-    expectedModified?: string;
-    ev?: LayoutEvent;
-    onChange: (patch: Partial<DraftState>) => void;
-    onMetadataChange?: (scope: string | null, categories: string[]) => void;
-    onClose: () => void;
-}): void {
+let renderedSession: PaneSession | undefined;
+let pointerDown = false;
+let renderDeferred = false;
+
+/** Text the User typed but did not commit yet would be lost by a re-render. */
+function isTyping(): boolean {
+    const active = document.activeElement as HTMLInputElement | null;
+    if (!active || !detailPane.contains?.(active)) { return false; }
+    const rendered = active.getAttribute('data-r');
+    return rendered !== null && active.value !== rendered;
+}
+
+// A re-render between mousedown and mouseup would swallow the click or the focus
+detailPane.addEventListener('mousedown', () => { pointerDown = true; });
+window.addEventListener('mouseup', () => {
+    pointerDown = false;
+    if (renderDeferred) { window.setTimeout(renderDetail, 0); }
+});
+
+function renderDetail(): void {
+    if (session && renderedSession === session && (pointerDown || isTyping())) {
+        renderDeferred = true;
+        return;
+    }
+    renderDeferred = false;
+    renderedSession = session;
+    const active = detailPane.contains?.(document.activeElement) ? document.activeElement as HTMLElement : undefined;
+    const focusKey = active?.getAttribute?.('data-k') ?? undefined;
+    const caret = (active as HTMLTextAreaElement | undefined)?.selectionStart ?? undefined;
+    const caretEnd = (active as HTMLTextAreaElement | undefined)?.selectionEnd ?? undefined;
+    const scrollTop = detailPane.querySelector<HTMLElement>('.jv-scroll')?.scrollTop ?? 0;
     closePanePopovers();
+    clear(detailPane);
+    const current = session;
+    if (!current) {
+        detailPane.classList.add('cal-hidden');
+        return;
+    }
     detailPane.classList.remove('cal-hidden');
     detailPane.classList.add('jv-pane');
     detailPane.classList.toggle('overlay', paneOverlay);
-    const ro = opts.hasParts;
 
-    // --- Header (exact accepted 0dcbc7d layout: wrapping title + icons, status + equal Actor buttons) ---
+    const form = current.form;
+    const ev = current.ev;
+    const detail = current.detail;
+    const waiting = waitingOf(ev);
+    const paneState = paneStateOf(current.isDraft, ev, form);
+    const caps = capabilitiesOf(paneState, {
+        loaded: current.isDraft || detail !== undefined,
+        truncated: detail?.bodyTruncated === true,
+        onlineMeeting: (detail ?? ev)?.onlineMeeting === true,
+    });
+    const ro = !caps.content;
+    const busy = busyOf(ev);
+    const past = isPast(ev?.end ?? rangeOf(form).end);
+    /** Names still being looked up for this item. */
+    const resolving = [...pendingResolves.values()].filter(p => p.target === current);
+
+    // --- Fixed top bar: title first, what goes out below it ---
     const bar = el('div', 'jv-bar');
     const titleInput = el('textarea', 'jv-title') as HTMLTextAreaElement;
     titleInput.rows = 1;
-    titleInput.value = opts.title;
+    titleInput.value = form.subject;
     titleInput.placeholder = 'Add a title';
     titleInput.disabled = ro;
     titleInput.setAttribute('data-k', 'subject');
-    titleInput.addEventListener('change', () => opts.onChange({ subject: titleInput.value }));
-    titleInput.addEventListener('keydown', ev => {
-        if (ev.key === 'Enter' && !ev.shiftKey) {
-            ev.preventDefault();
+    bindCommit(titleInput, value => editPane({ subject: value }));
+    titleInput.addEventListener('keydown', key => {
+        if (key.key === 'Enter' && !key.shiftKey) {
+            key.preventDefault();
             titleInput.blur();
         }
     });
     bar.append(titleInput);
 
-    if (!opts.isDraft && !opts.hasParts && opts.ref) {
-        const ref = opts.ref;
-        const expectedModified = opts.expectedModified;
-        bar.append(makePaneIconBtn('trash', 'Delete appointment', () => {
-            vscode.postMessage({
-                type: 'deleteEvent',
-                requestId: ++writeRequestId,
-                ref,
-                ...(expectedModified ? { expectedModified } : {}),
-            });
-        }, 'cal-btn cal-btn-icon jv-danger'));
+    if (caps.remove && !current.isDraft) {
+        const label = caps.remove === 'delete' ? 'Delete appointment' : 'Cancel meeting';
+        bar.append(makePaneIconBtn('trash', label, removeOpenEvent, 'cal-btn cal-btn-icon jv-danger'));
     }
     bar.append(makePaneIconBtn(
         paneOverlay ? 'dock' : 'undock',
         paneOverlay ? 'Dock panel beside calendar' : 'Float panel wider over calendar',
         () => {
             paneOverlay = !paneOverlay;
-            detailPane.classList.toggle('overlay', paneOverlay);
             renderDetail();
         },
     ));
-    if (!opts.isDraft && opts.ref) {
-        const ref = opts.ref;
+    if (current.ref) {
+        const ref = current.ref;
         bar.append(makePaneIconBtn('external', 'Open in Outlook', () => vscode.postMessage({ type: 'reveal', ref })));
     }
-    bar.append(makePaneIconBtn('close', 'Close', opts.onClose));
+    bar.append(makePaneIconBtn('close', 'Close', closeDetail));
 
-    // Second header row: status left, equal Actor buttons right
     const actionsRow = el('div', 'jv-actions');
-    const statusText = opts.error
-        ? 'Not saved'
-        : opts.saving
-            ? 'Saving…'
-            : opts.isDraft
-                ? 'Draft — saved as soon as it has a title'
-                : '✓ Saved';
-    actionsRow.append(el('span', opts.error ? 'jv-status jv-unsaved' : 'jv-status', statusText));
+    const paneButton = (label: string, cls: string, onClick: () => void): HTMLButtonElement => {
+        const button = el('button', cls, label) as HTMLButtonElement;
+        button.type = 'button';
+        button.addEventListener('click', onClick);
+        return button;
+    };
+    const unsaved = current.inConflict || current.error !== undefined;
+    if (caps.respond && ev) {
+        for (const [response, label, answered] of [
+            ['accept', '✓ Accept', 'accepted'], ['tentative', '? Tentative', 'tentative'], ['decline', '✕ Decline', 'declined'],
+        ] as const) {
+            const button = paneButton(label, ev.responseStatus === answered ? 'cal-btn cal-btn-primary' : 'cal-btn', () => respondTo(ev, response));
+            button.disabled = busy !== undefined;
+            actionsRow.append(button);
+        }
+    } else if (caps.send && waiting) {
+        const go = paneButton(busy === 'sendWaiting' ? 'Sending…' : '▷ Send to participants', 'cal-btn cal-btn-send', () => sendWaiting(waiting.id));
+        go.disabled = busy !== undefined || unsaved || resolving.length > 0 || (past && waiting.kind !== 'cancelMeeting')
+            || (waiting.kind !== 'cancelMeeting' && !participantsSendable(form.participants));
+        if (busy === 'sendWaiting') { go.prepend(el('span', 'jv-spinner')); }
+        const discard = paneButton('Discard', 'cal-btn', () => discardWaiting(waiting.id));
+        discard.disabled = busy !== undefined;
+        actionsRow.append(go, discard);
+    }
+    // The send button shows its own progress; a failed save has its own bar below
+    const progress = busy && busy !== 'sendWaiting' ? BUSY_LABEL[busy] : undefined;
+    const statusText = progress ?? (current.isDraft && !unsaved ? 'Draft — saved as soon as it has a title' : undefined);
+    if (statusText) {
+        const status = el('span', 'jv-status', statusText);
+        if (progress) { status.prepend(el('span', 'jv-spinner')); }
+        actionsRow.append(status);
+    }
     actionsRow.append(el('span', 'jv-grow'));
 
-    const who = opts.scope;
-    const askBtn = el('button', 'cal-btn jv-actor') as HTMLButtonElement;
-    askBtn.type = 'button';
-    askBtn.append(jarvisSvg(), el('span', '', who ? `Ask @${who}` : 'Ask Actor'));
-    askBtn.disabled = !who || opts.isDraft || !opts.ref;
-    if (opts.ref) {
-        const ref = opts.ref;
+    const who = form.scope;
+    if (who && current.ref) {
+        const ref = current.ref;
+        const askBtn = el('button', 'cal-btn jv-actor') as HTMLButtonElement;
+        askBtn.type = 'button';
+        askBtn.title = `Ask @${who} to prepare this meeting`;
+        askBtn.append(jarvisSvg(), el('span', '', `Ask @${who}`));
         askBtn.addEventListener('click', () => vscode.postMessage({ type: 'ask', ref }));
+        actionsRow.append(askBtn, paneButton('Open chat', 'cal-btn', () => vscode.postMessage({ type: 'openActor', ref })));
     }
-    const chatBtn = el('button', 'cal-btn') as HTMLButtonElement;
-    chatBtn.type = 'button';
-    chatBtn.textContent = 'Open chat';
-    chatBtn.disabled = !who || opts.isDraft || !opts.ref;
-    if (opts.ref) {
-        const ref = opts.ref;
-        chatBtn.addEventListener('click', () => vscode.postMessage({ type: 'openActor', ref }));
-    }
-    actionsRow.append(askBtn, chatBtn);
     bar.append(actionsRow);
+    // Problems sit in the fixed bar, so they stay visible however far the panel is scrolled
+    if (current.inConflict) {
+        const remote = current.conflict;
+        const banner = el('div', 'jv-waiting-bar');
+        banner.append(el('span', 'jv-waiting-text', remote
+            ? `Not saved: changed in Outlook in the meantime. Outlook now has “${remote.subject}”, ${formatEventWhen({ ...remote, attendees: [] })}.`
+            : 'Not saved: changed in Outlook in the meantime.'));
+        if (remote) {
+            banner.append(
+                paneButton('Save mine', 'cal-btn cal-btn-primary', () => current.saveMine()),
+                paneButton('Take Outlook’s', 'cal-btn', () => current.takeTheirs(waitingOf(remote))),
+            );
+        }
+        bar.append(banner);
+    } else if (current.error) {
+        const banner = el('div', 'cal-banner cal-banner-error');
+        banner.append(el('span', 'jv-waiting-text', `Not saved: ${current.error}`),
+            paneButton('Try again', 'cal-btn cal-btn-xs', () => current.retry()));
+        // A draft has no saved state to go back to; closing it discards it
+        if (!current.isDraft) { banner.append(paneButton('Undo my change', 'cal-btn cal-btn-xs', () => current.revert())); }
+        bar.append(banner);
+    } else if (current.notice) {
+        bar.append(el('div', 'cal-banner cal-banner-error', current.notice));
+    }
     detailPane.append(bar);
 
-    if (opts.error) {
-        detailPane.append(el('div', 'cal-banner cal-banner-error', opts.error));
+    const scroll = el('div', 'jv-scroll');
+    if (waiting && ev) {
+        const list = waitingItems;
+        const index = list.findIndex(w => w.id === waiting.id);
+        const banner = el('div', 'jv-waiting-bar');
+        const previous = waiting.previousStart
+            ? formatEventWhen({ ...ev, start: waiting.previousStart, end: waiting.previousEnd ?? waiting.previousStart })
+            : '';
+        const notice = waiting.kind === 'cancelMeeting'
+            ? 'Cancellation not sent. The meeting still exists for everyone.'
+            : waiting.kind === 'updateMeeting'
+                ? `Change not sent. Outlook and participants still have ${previous}.`
+                : 'Participants are not invited yet.';
+        banner.append(el('span', 'jv-waiting-text', notice));
+        if (list.length > 1) {
+            banner.append(el('span', 'jv-waiting-count', `${index + 1} of ${list.length}`));
+            const next = paneButton('›', 'cal-btn cal-btn-icon', () => focusWaitingItem(list[(index + 1) % list.length]));
+            next.title = 'Next waiting item';
+            banner.append(next);
+        }
+        if (caps.send && waiting.kind !== 'cancelMeeting' && !participantsSendable(form.participants)) {
+            banner.append(el('span', 'cal-detail-hint', 'An unknown participant blocks sending.'));
+        }
+        if (past && waiting.kind !== 'cancelMeeting') {
+            banner.append(el('span', 'cal-detail-hint', 'This time is in the past. Move it to send.'));
+        }
+        scroll.append(banner);
+    }
+    if (paneState === 'received' && ev) {
+        const organizer = ev.organizer?.name || ev.organizer?.address || 'someone else';
+        const answer = ev.responseStatus === 'notResponded' || ev.responseStatus === 'none' ? 'not answered' : ev.responseStatus;
+        scroll.append(el('div', 'jv-waiting-bar', `Invitation from ${organizer} — ${answer}`));
+    }
+    if (ev?.recurring) {
+        scroll.append(el('div', 'jv-series-warn', 'Recurring item: a time change of the whole series may reset moved occurrences.'));
     }
 
-    const scroll = el('div', 'jv-scroll');
     const body = el('div', 'cal-detail-body-wrap');
-
-    // --- Time block: START & END rows with date + time + clock picker + timezone globe ---
-    const makeWhenRow = (label: string, dayVal: string, timeVal: string, onDay: (v: string) => void, onTime: (v: string) => void): HTMLElement => {
+    const tzChoices: readonly (readonly [string, string])[] = providerTimeZones.length > 0
+        ? providerTimeZones.filter(z => z.id !== localZoneId).map(z => [z.id, z.name] as const)
+        : [];
+    const makeWhenRow = (label: 'Start' | 'End'): HTMLElement => {
+        const start = label === 'Start';
         const row = el('div', 'jv-when');
-        const dateIn = makePaneInput('date', label === 'Start' ? 'day' : 'endDay', dayVal, ro, onDay);
-        row.append(dateIn);
-        if (!opts.allDay) {
-            const timeWrap = el('div', 'jv-time');
-            const timeIn = makePaneInput('time', label === 'Start' ? 'fromTime' : 'toTime', timeVal, ro, onTime);
-            const clockBtn = el('button', 'cal-btn cal-btn-icon') as HTMLButtonElement;
-            clockBtn.type = 'button';
-            clockBtn.title = 'Pick time';
-            clockBtn.disabled = ro;
-            clockBtn.append(paneIconSvg('clock'));
-            clockBtn.addEventListener('click', ev => {
-                ev.stopPropagation();
-                openClockPicker(clockBtn, timeVal, onTime);
-            });
-            timeWrap.append(timeIn, clockBtn);
-            row.append(timeWrap);
-        }
-        const globe = el('span', 'jv-globe');
-        globe.title = `Time zone: ${localZone}`;
+        row.append(makePaneInput('date', start ? 'day' : 'endDay', start ? form.day : form.endDay, ro,
+            value => editPane(start ? { day: value } : { endDay: value })));
+        if (form.allDay) { return makePaneField(label, row); }
+        const timeValue = start ? form.fromTime : form.toTime;
+        const pick = (value: string): void => editPane(start ? { fromTime: value } : { toTime: value });
+        const timeWrap = el('div', 'jv-time');
+        const clockBtn = el('button', 'cal-btn cal-btn-icon') as HTMLButtonElement;
+        clockBtn.type = 'button';
+        clockBtn.title = 'Pick time';
+        clockBtn.disabled = ro;
+        clockBtn.append(paneIconSvg('clock'));
+        clockBtn.addEventListener('click', click => {
+            click.stopPropagation();
+            openClockPicker(clockBtn, timeValue, pick);
+        });
+        timeWrap.append(makePaneInput('time', start ? 'fromTime' : 'toTime', timeValue, ro, pick), clockBtn);
+        row.append(timeWrap);
+
+        const zone = start ? form.startZone : form.endZone;
+        const saved = start ? [ev?.startTimeZone, ev?.start, ev?.startInStartTimeZone] : [ev?.endTimeZone, ev?.end, ev?.endInEndTimeZone];
+        const foreign = zone !== '' && zone !== localZoneId
+            && (zone !== saved[0] || isForeignWall(saved[1] ?? '', saved[2]));
+        const zoneName = zone === '' || zone === localZoneId
+            ? `${localZone} (local)`
+            : providerTimeZones.find(z => z.id === zone)?.name ?? zone;
+        const globe = el('button', foreign ? 'jv-globe jv-globe-btn non-local' : 'jv-globe jv-globe-btn') as HTMLButtonElement;
+        globe.type = 'button';
+        globe.disabled = ro;
+        globe.setAttribute('aria-label', `${label} time zone`);
+        globe.title = `${label} time zone: ${zoneName}`;
         globe.append(paneIconSvg('globe'));
+        globe.addEventListener('click', click => {
+            click.stopPropagation();
+            openTimeZonePopover(globe, zone === localZoneId ? '' : zone, tzChoices,
+                value => editPane(start ? { startZone: value || localZoneId } : { endZone: value || localZoneId }));
+        });
         row.append(globe);
         return makePaneField(label, row);
     };
+    body.append(makeWhenRow('Start'), makeWhenRow('End'));
+    if (ev && !form.allDay && !current.isDirty && (isForeignWall(ev.start, ev.startInStartTimeZone) || isForeignWall(ev.end, ev.endInEndTimeZone))) {
+        body.append(el('div', 'jv-local', `Your time (${localZone}): ${formatEventWhen(ev)}`));
+    }
 
-    body.append(makeWhenRow('Start', opts.day, opts.fromTime, val => opts.onChange({ day: val }), val => opts.onChange({ fromTime: val })));
-    body.append(makeWhenRow('End', opts.endDay, opts.toTime, val => opts.onChange({ endDay: val }), val => opts.onChange({ toTime: val })));
-
-    // Timing row: All day + bell reminder + Show As
     const timing = el('div', 'jv-timing');
-    timing.append(makePaneCheck('All day', opts.allDay, ro, val => opts.onChange({ allDay: val })));
+    timing.append(makePaneCheck('All day', form.allDay, ro, value => editPane({ allDay: value })));
+    const reminderOptions: [string, string][] = [['', 'No reminder'], ['0', 'At start'], ['5', '5 min before'], ['15', '15 min before'], ['60', '1 hour before'], ['1440', '1 day before']];
+    const reminder = form.reminderMinutes === null ? '' : String(form.reminderMinutes);
+    if (!reminderOptions.some(([value]) => value === reminder)) { reminderOptions.push([reminder, `${reminder} min before`]); }
     const remWrap = el('span', 'jv-rem-wrap');
-    remWrap.append(paneIconSvg('bell'));
-    const remSelect = makePaneSelect(
-        opts.reminderMinutes,
-        [['', 'No reminder'], ['0', 'At start'], ['5', '5 min before'], ['15', '15 min before'], ['60', '1 hour before'], ['1440', '1 day before']],
+    remWrap.append(paneIconSvg('bell'), makePaneSelect(reminder, reminderOptions, ro,
+        value => editPane({ reminderMinutes: value === '' ? null : Number(value) })));
+    timing.append(remWrap, makePaneSelect(
+        form.busyStatus,
+        [['free', 'Free'], ['tentative', 'Tentative'], ['busy', 'Busy'], ['outOfOffice', 'Out of Office'], ['workingElsewhere', 'Working Elsewhere']],
         ro,
-        val => opts.onChange({ reminderMinutes: val }),
-    );
-    remWrap.append(remSelect);
-    timing.append(remWrap);
-    const showSelect = makePaneSelect(
-        opts.busyStatus,
-        [
-            ['free', 'Free'],
-            ['tentative', 'Tentative'],
-            ['busy', 'Busy'],
-            ['outOfOffice', 'Out of Office'],
-            ['workingElsewhere', 'Working Elsewhere'],
-        ],
-        ro,
-        val => opts.onChange({ busyStatus: val as LayoutEvent['busyStatus'] }),
-    );
-    timing.append(showSelect);
-    body.append(timing);
+        value => editPane({ busyStatus: value as LayoutEvent['busyStatus'] }),
+    ));
+    body.append(timing, el('hr', 'jv-sep'));
 
-    body.append(el('hr', 'jv-sep'));
-
-    // --- Actor-Tag & Categories multi-select dropdown ---
-    const actorNames = [...new Set([
-        ...knownActors,
-        ...(opts.scope ? [opts.scope] : []),
-    ])].sort((a, b) => a.localeCompare(b));
+    const actorNames = [...new Set([...knownActors, ...(form.scope ? [form.scope] : [])])].sort((a, b) => a.localeCompare(b));
     const actorSelect = makePaneSelect(
-        opts.scope,
+        form.scope,
         [['', 'None'], ...actorNames.map(a => [a, `@${a}`] as const)],
         false,
-        val => {
-            if (opts.hasParts && opts.onMetadataChange) {
-                opts.onMetadataChange(val || null, opts.categories);
-            } else {
-                opts.onChange({ scope: val });
-            }
-        },
+        value => editPane({ scope: value }),
     );
-
     const catTrigger = el('button', 'jv-input jv-multi') as HTMLButtonElement;
     catTrigger.type = 'button';
     const catChips = el('span', 'jv-chips');
-    if (opts.categories.length === 0) {
+    if (form.categories.length === 0) {
         catChips.append(el('span', 'cal-detail-hint', 'None'));
-    } else {
-        for (const catName of opts.categories) {
-            const tag = el('span', 'jv-tag', catName);
-            const colorIdx = categoryColorMap.get(categoryKey(catName));
-            const colors = colorIdx !== undefined ? categoryColor(colorIdx) : NEUTRAL_COLOR;
-            tag.style.setProperty('--cat', colors.bg);
-            tag.style.setProperty('--cat-text', colors.text);
-            catChips.append(tag);
-        }
+    }
+    for (const catName of form.categories) {
+        const tag = el('span', 'jv-tag', catName);
+        const colorIdx = categoryColorMap.get(categoryKey(catName));
+        const colors = colorIdx !== undefined ? categoryColor(colorIdx) : NEUTRAL_COLOR;
+        tag.style.setProperty('--cat', colors.bg);
+        tag.style.setProperty('--cat-text', colors.text);
+        catChips.append(tag);
     }
     catTrigger.append(catChips, el('span', 'cal-caret', '▾'));
-    catTrigger.addEventListener('click', ev => {
-        ev.stopPropagation();
-        openCategoryMultiPopover(catTrigger, opts.categories, next => {
-            if (opts.hasParts && opts.onMetadataChange) {
-                opts.onMetadataChange(opts.scope || null, next);
-            } else {
-                opts.onChange({ categories: next });
-            }
-        });
+    catTrigger.addEventListener('click', click => {
+        click.stopPropagation();
+        openCategoryMultiPopover(catTrigger, form.categories, next => editPane({ categories: next }));
     });
-
     body.append(makeTwoCol(makePaneField('Actor-Tag', actorSelect), makePaneField('Categories', catTrigger)));
 
-    // --- Organizer / Attendees (only when meeting has participants) ---
-    if (opts.ev && opts.hasParts) {
-        const peopleParts: string[] = [];
-        if (opts.ev.organizer) {
-            peopleParts.push(opts.ev.organizer.address ? `${opts.ev.organizer.name} <${opts.ev.organizer.address}>` : opts.ev.organizer.name);
+    // --- One participant section; a waiting cancellation and others' invitations only show it ---
+    const partControls: HTMLElement[] = [];
+    const chips = el('div', 'jv-participant-chips');
+    if (paneState === 'received' && (ev?.organizer?.name || ev?.organizer?.address)) {
+        chips.append(el('span', 'jv-part-chip', `${ev.organizer.name || ev.organizer.address} (organizer)`));
+    }
+    form.participants.forEach((p, index) => {
+        const bad = p.resolved === false || !SMTP_RE.test(p.address);
+        const chip = el('span', bad ? 'jv-part-chip unresolved' : 'jv-part-chip', p.name || p.address);
+        if (p.address) { chip.title = p.address; }
+        if (!ro) {
+            const remove = paneButton('✕', 'jv-part-x', () => editPane({ participants: form.participants.filter((_, i) => i !== index) }));
+            remove.setAttribute('aria-label', `Remove ${p.name || p.address}`);
+            chip.append(remove);
         }
-        if (selectedDetail && selectedDetail.attendees.length > 0) {
-            peopleParts.push(...selectedDetail.attendees.map(a => a.name || a.address));
-        } else if (opts.ev.attendees && opts.ev.attendees.length > 0) {
-            peopleParts.push(...opts.ev.attendees);
-        }
-        body.append(makePaneField('Organizer / Attendees', el('div', 'cal-field-value', peopleParts.join(', ') || '—')));
+        chips.append(chip);
+    });
+    for (const { query } of resolving) {
+        const chip = el('span', 'jv-part-chip', query);
+        chip.prepend(el('span', 'jv-spinner'));
+        chips.append(chip);
+    }
+    if (chips.children.length > 0) { partControls.push(chips); }
+    if (!ro) {
+        const partIn = el('input', 'cal-field-input') as HTMLInputElement;
+        partIn.type = 'text';
+        partIn.placeholder = 'Name or address, then Enter';
+        partIn.setAttribute('data-k', 'participant');
+        // Enter and leaving the field both take the name over
+        bindCommit(partIn, value => {
+            const query = value.trim();
+            partIn.value = '';
+            partIn.setAttribute('data-r', '');
+            if (query) { withSeriesScope(current, 'This appointment is part of a series. Invite to …', () => addParticipant(query)); }
+        });
+        partControls.push(partIn);
+        // The User alone sets it; a link that already exists cannot be taken back from here
+        const linked = detail?.onlineMeeting === true;
+        const online = makePaneCheck('Online meeting', form.teams || linked, linked || past, value => editPane({ teams: value }));
+        if (past && !linked) { online.title = 'An online meeting cannot be set up in the past.'; }
+        partControls.push(online);
+    }
+    if (partControls.length > 0) {
+        body.append(makePaneField(ro ? 'Organizer / Attendees' : 'Participants', ...partControls));
     }
 
-    // --- Location / Online Link ---
-    body.append(makePaneField('Location / Online Link', makePaneInput('text', 'location', opts.location, ro, val => opts.onChange({ location: val }), 'Room or online link')));
+    body.append(makePaneField('Location / Online Link', makePaneInput('text', 'location', form.location, ro, value => editPane({ location: value }), 'Room or online link')));
 
-    // --- Notes ---
-    const notesControls: HTMLElement[] = [];
-    if (!opts.isDraft && detailLoading) {
-        notesControls.push(el('div', 'cal-field-value cal-field-notes cal-detail-muted', 'Loading details…'));
-    } else if (!opts.isDraft && detailError) {
-        notesControls.push(el('div', 'cal-banner cal-banner-error', detailError));
+    const notes: HTMLElement[] = [];
+    // Only the first read shows a placeholder; a re-read keeps the notes in place
+    if (!current.isDraft && current.detailLoading && !detail) {
+        notes.push(el('div', 'cal-field-value cal-field-notes cal-detail-muted', 'Loading details…'));
+    } else if (!current.isDraft && current.detailError) {
+        notes.push(el('div', 'cal-banner cal-banner-error', current.detailError));
     } else {
-        const notesDisabled = ro || opts.bodyTruncated || !opts.bodyLoaded;
-        const notesArea = makePaneInput('area', 'body', opts.body, notesDisabled, val => opts.onChange({ body: val }));
-        notesArea.setAttribute('rows', '6');
-        notesControls.push(notesArea);
-        if (opts.bodyTruncated) {
-            notesControls.push(el('div', 'cal-detail-hint', 'Notes are truncated (read-only here). Use Edit in Outlook to change notes.'));
-            if (opts.ref) {
-                const ref = opts.ref;
-                const editOutBtn = el('button', 'cal-btn cal-btn-xs', 'Edit in Outlook');
-                editOutBtn.setAttribute('type', 'button');
-                editOutBtn.addEventListener('click', () => vscode.postMessage({ type: 'reveal', ref }));
-                notesControls.push(editOutBtn);
+        const area = makePaneInput('area', 'body', form.body, !caps.body, value => editPane({ body: value }));
+        area.setAttribute('rows', '6');
+        notes.push(area);
+        if (!caps.body && caps.content) {
+            notes.push(el('div', 'cal-detail-hint', detail?.bodyTruncated
+                ? 'Notes are truncated (read-only here). Use Edit in Outlook to change notes.'
+                : 'Read-only for online meetings, so the Teams block survives.'));
+            if (current.ref) {
+                const ref = current.ref;
+                notes.push(paneButton('Edit in Outlook', 'cal-btn cal-btn-xs', () => vscode.postMessage({ type: 'reveal', ref })));
             }
         }
     }
-    body.append(makePaneField('Notes', ...notesControls));
+    body.append(makePaneField('Notes', ...notes), el('hr', 'jv-sep'));
 
-    body.append(el('hr', 'jv-sep'));
-
-    // --- Bottom row: Calendar selector + Private checkbox ---
     const bottomRow = el('div', 'jv-timing');
     const calOptions: [string, string][] = knownCalendars.length > 0
         ? knownCalendars.map(c => [c.key, c.isDefault ? 'Calendar (default)' : c.calendar])
-        : [[opts.calendarKey, 'Calendar (default)']];
-    bottomRow.append(makePaneSelect(opts.calendarKey, calOptions, !opts.isDraft, val => opts.onChange({ calendarKey: val })));
-    bottomRow.append(makePaneCheck('Private', opts.sensitivity === 'private', ro, on => {
-        opts.onChange({ sensitivity: on ? 'private' : 'normal' });
-    }));
+        : [[current.calendarKey, 'Calendar (default)']];
+    bottomRow.append(makePaneSelect(current.calendarKey, calOptions, !caps.calendar, value => current.setCalendar(value)));
+    bottomRow.append(makePaneCheck('Private', form.sensitivity === 'private', ro, on => editPane({ sensitivity: on ? 'private' : 'normal' })));
     body.append(bottomRow);
 
     scroll.append(body);
     detailPane.append(scroll);
-}
-
-function renderDetail(): void {
-    clear(detailPane);
-    if (draft) {
-        const d = draft;
-        renderUnifiedPane({
-            isDraft: d.mode === 'create',
-            hasParts: false,
-            title: d.subject,
-            calendarKey: d.calendarKey,
-            day: d.day,
-            endDay: d.endDay,
-            fromTime: d.fromTime,
-            toTime: d.toTime,
-            allDay: d.allDay,
-            location: d.location,
-            body: d.body,
-            bodyLoaded: d.bodyLoaded,
-            bodyTruncated: d.bodyTruncated,
-            scope: d.scope,
-            categories: d.categories,
-            busyStatus: d.busyStatus,
-            sensitivity: d.sensitivity,
-            reminderMinutes: d.reminderMinutes,
-            error: d.error,
-            saving: d.saving,
-            ref: d.ref,
-            expectedModified: d.expectedModified,
-            onChange: patch => commitDraft(patch),
-            onClose: cancelDraft,
-        });
-        return;
+    scroll.scrollTop = scrollTop;
+    const refocus = focusKey ? detailPane.querySelector<HTMLTextAreaElement>(`[data-k="${focusKey}"]`) : null;
+    if (refocus) {
+        refocus.focus({ preventScroll: true });
+        // Date and time inputs have no caret and throw on setSelectionRange
+        if (typeof caret === 'number' && typeof caretEnd === 'number') { refocus.setSelectionRange?.(caret, caretEnd); }
     }
-    if (!selectedEvent) {
-        detailPane.classList.add('cal-hidden');
-        return;
-    }
-    const ev = selectedEvent;
-    const hasParts = hasEventParticipants(ev);
-    const day = ev.start.slice(0, 10);
-    const endDay = ev.end.slice(0, 10) < day ? day : ev.end.slice(0, 10);
-    const fromTime = ev.allDay ? '09:00' : (ev.start.slice(11, 16) || '09:00');
-    const toTime = ev.allDay ? '10:00' : (ev.end.slice(11, 16) || '10:00');
-    const cats = categoriesOf(ev).filter(c => !isScopeCategory(c));
-    const expectedModified = selectedDetail?.lastModified ?? ev.lastModified;
-
-    renderUnifiedPane({
-        isDraft: false,
-        hasParts,
-        title: ev.subject,
-        calendarKey: `${ev.ref.provider}:${ev.ref.account}:${ev.calendar}`,
-        day,
-        endDay,
-        fromTime,
-        toTime,
-        allDay: ev.allDay,
-        location: ev.location,
-        body: selectedDetail?.body ?? '',
-        bodyLoaded: selectedDetail !== undefined,
-        bodyTruncated: selectedDetail?.bodyTruncated === true,
-        scope: ev.scope ?? '',
-        categories: cats,
-        busyStatus: ev.busyStatus,
-        sensitivity: ev.sensitivity,
-        reminderMinutes: ev.reminderMinutes != null ? String(ev.reminderMinutes) : '',
-        ref: ev.ref,
-        expectedModified,
-        ev,
-        onChange: patch => {
-            openEditDraft(ev, selectedDetail);
-            commitDraft(patch);
-        },
-        onMetadataChange: (scope, categories) => {
-            vscode.postMessage({
-                type: 'setEventMetadata',
-                requestId: ++writeRequestId,
-                ref: ev.ref,
-                scope,
-                categories,
-                ...(expectedModified ? { expectedModified } : {}),
-            });
-        },
-        onClose: closeDetail,
-    });
 }
 
 function renderAll(): void {
     renderFilterPills();
     renderGrid();
-    renderDetail();
 }
 
 // --- Popovers ---
@@ -2190,20 +2340,122 @@ window.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
         if (contextEvent) { closeContextMenu(); }
         else if (openPopover) { closePopover(); }
-        else if (selectedEvent) { closeDetail(); }
+        else if (session) { closeDetail(); }
     }
 });
+
+let pendingFocus: { actor?: string; waitingId?: string; ref?: LayoutEvent['ref'] } | undefined;
+
+function applyPendingFocus(): void {
+    const request = pendingFocus;
+    if (!request || loading) { return; }
+    if (request.ref) {
+        const key = refKey(request.ref);
+        const target = currentItems.find(item => refKey(item.ref) === key);
+        if (target) {
+            pendingFocus = undefined;
+            selectEvent(target);
+        }
+        return;
+    }
+    const item = request.waitingId
+        ? waitingItems.find(w => w.id === request.waitingId)
+        : request.actor ? waitingItems.find(w => w.scope === request.actor) : waitingItems[0];
+    if (item) {
+        pendingFocus = undefined;
+        focusWaitingItem(item);
+    }
+}
+
+function dropSession(): void {
+    const current = session;
+    session = undefined;
+    current?.discardPending();
+    current?.close(false);
+    renderDetail();
+    renderAll();
+}
+
+let waitingSignature = '';
+
+function onItems(): void {
+    const current = session;
+    if (current) {
+        const before = current.ev?.waitingId;
+        current.refresh(currentItems, waitingOf(current.ev), ev => {
+            const day = ev.start.slice(0, 10);
+            const { from, to } = rangeToLoad(state.view, state.date);
+            return day >= from && day < to;
+        });
+        if (!current.open && session === current) { session = undefined; renderDetail(); }
+        else if (before && !waitingItems.some(w => w.id === before) && !current.isSaving) { dropSession(); }
+    }
+    const signature = waitingItems.map(w => `${w.id}@${w.updatedAt}`).join('|');
+    if (signature !== waitingSignature) {
+        waitingSignature = signature;
+        if (session) { renderDetail(); }
+    }
+    applyPendingFocus();
+}
+
+function upsertWaiting(item: WaitingItem | undefined): void {
+    if (!item) { return; }
+    waitingItems = [...waitingItems.filter(w => w.id !== item.id), item];
+}
+
+function onWriteResult(msg: Extract<HostMessage, { type: 'writeResult' }>): void {
+    upsertWaiting(msg.waitingItem);
+    const action = pendingActions.get(msg.requestId);
+    if (action !== undefined) {
+        pendingActions.delete(msg.requestId);
+        // The User may have opened something else while this ran
+        const current = session?.ev && actionKey(session.ev) === action.key ? session : undefined;
+        if (!msg.ok) {
+            const message = msg.error ? `${msg.error.message} (${msg.error.code})` : 'Action failed.';
+            showToast(message, true);
+            if (current) { current.notice = message; }
+            renderDetail();
+            return;
+        }
+        if (action.kind === 'respond') {
+            showToast('Response sent to the organizer.', false);
+            renderDetail();
+        } else if (action.kind === 'delete' && msg.event) {
+            showToast('Cancellation waits for Send.', false);
+            if (current) {
+                dropSession();
+                selectEvent({ ...msg.event, attendees: msg.event.attendees.map(a => a.name || a.address) });
+            }
+        } else {
+            showToast(action.kind === 'delete' ? 'Appointment deleted.' : action.kind === 'sendWaiting' ? 'Sent.' : 'Discarded.', false);
+            if (current) { dropSession(); }
+        }
+        requestLoad(false, true);
+        return;
+    }
+    const sessions = session ? [session, ...closing] : [...closing];
+    const owner = sessions.find(s => s.onWriteResult(msg, waitingOf(msg.event)));
+    if (owner && msg.ok) {
+        if (msg.action === 'create') { showToast('Appointment created.', false); }
+        // The changed item is where the User continues; reload so the grid shows it
+        requestLoad(false, true);
+    }
+}
 
 window.addEventListener('message', event => {
     const msg = event.data as HostMessage | undefined;
     if (!msg || typeof msg !== 'object') { return; }
     if (msg.type === 'events') {
         if (msg.requestId !== eventsRequestId) { return; }
+        const hadNoProviders = currentProviders <= 0;
         loading = false;
         currentItems = msg.items;
         currentTruncated = msg.truncated;
         currentErrors = msg.errors;
         currentProviders = msg.providers;
+        if (hadNoProviders && msg.providers > 0 && providerTimeZones.length === 0) {
+            vscode.postMessage({ type: 'loadTimeZones', requestId: nextRequestId() });
+        }
         if (Array.isArray(msg.categories)) {
             knownCategories = msg.categories;
             rebuildColorMap();
@@ -2214,82 +2466,66 @@ window.addEventListener('message', event => {
         if (Array.isArray(msg.calendars)) {
             knownCalendars = msg.calendars;
         }
-        if (selectedEvent && !currentItems.some(item => refKey(item.ref) === refKey(selectedEvent!.ref))) {
-            selectedEvent = undefined;
-            selectedDetail = undefined;
-            detailError = undefined;
-            detailLoading = false;
+        if (Array.isArray(msg.waitingItems)) {
+            waitingItems = msg.waitingItems;
         }
+        if (msg.autoSend && typeof msg.autoSend === 'object') {
+            autoSendByProvider = msg.autoSend;
+        }
+        onItems();
         updateToolbar();
         renderBanners();
         renderAll();
         return;
     }
     if (msg.type === 'silentUpdate') {
-        // Never close or overwrite an open popover/dropdown, context menu, or detail drawer.
+        // Never close an open popover/dropdown or context menu; the open event follows unless it has unsaved input.
         currentItems = msg.items;
         currentTruncated = msg.truncated;
         currentErrors = msg.errors;
         if (Array.isArray(msg.calendars)) {
             knownCalendars = msg.calendars;
         }
+        if (Array.isArray(msg.waitingItems)) {
+            waitingItems = msg.waitingItems;
+        }
+        if (msg.autoSend && typeof msg.autoSend === 'object') {
+            autoSendByProvider = msg.autoSend;
+        }
+        onItems();
         updateToolbar();
         renderBanners();
         renderAll();
         return;
     }
+    if (msg.type === 'timeZones') {
+        providerTimeZones = msg.zones;
+        localZoneId = msg.localZoneId;
+        if (session) { renderDetail(); }
+        return;
+    }
+    if (msg.type === 'participantsResolved') {
+        onResolved(msg.requestId, msg.results);
+        return;
+    }
+    if (msg.type === 'focusWaiting' || msg.type === 'focusEvent') {
+        pendingFocus = msg.type === 'focusEvent' ? { ref: msg.ref } : { actor: msg.actor, waitingId: msg.waitingId };
+        applyPendingFocus();
+        return;
+    }
     if (msg.type === 'detail') {
-        if (msg.requestId !== detailRequestId) { return; }
-        detailLoading = false;
-        if ('error' in msg) {
-            pendingEditAfterDetail = undefined;
-            detailError = `${msg.error.message} (${msg.error.code})`;
-            selectedDetail = undefined;
-        } else {
-            selectedDetail = msg.event;
-            detailError = undefined;
-            if (pendingEditAfterDetail === refKey(msg.event.ref)) {
-                pendingEditAfterDetail = undefined;
-                const summary = selectedEvent ?? {
-                    ...msg.event,
-                    attendees: msg.event.attendees.map(a => a.name || a.address).filter(Boolean).slice(0, 10),
-                };
-                openEditDraft(summary, msg.event);
-                return;
-            }
-        }
-        renderDetail();
+        const sessions = session ? [session, ...closing] : [...closing];
+        const detail = msg as { requestId: number; event?: PaneDetail; error?: { code: string; message: string } };
+        sessions.find(s => s.onDetail(detail, waitingOf(detail.event)));
         return;
     }
     if (msg.type === 'actionResult') {
         showToast(msg.message, !msg.ok);
+        if (msg.action === 'send' && msg.ok) { requestLoad(false, true); }
         return;
     }
     if (msg.type === 'writeResult') {
-        if (!msg.ok) {
-            const message = msg.error ? `${msg.error.message} (${msg.error.code})` : 'Save failed.';
-            if (draft) {
-                draft.saving = false;
-                draft.error = message;
-                renderDetail();
-            }
-            showToast(message, true);
-            return;
-        }
-        draft = undefined;
-        if (msg.action === 'delete') {
-            selectedEvent = undefined;
-            selectedDetail = undefined;
-            showToast('Appointment deleted.', false);
-        } else if (msg.event) {
-            selectedEvent = {
-                ...msg.event,
-                attendees: msg.event.attendees.map(a => a.name || a.address).filter(Boolean).slice(0, 10),
-            };
-            selectedDetail = msg.event;
-            showToast(msg.action === 'create' ? 'Appointment created.' : 'Appointment saved.', false);
-        }
-        renderDetail();
+        onWriteResult(msg);
         return;
     }
     if (msg.type === 'visible') {
@@ -2302,4 +2538,5 @@ setInterval(updateNowLines, 60_000);
 persistState();
 updateToolbar();
 vscode.postMessage({ type: 'ready' });
+vscode.postMessage({ type: 'loadTimeZones', requestId: nextRequestId() });
 requestLoad(false);

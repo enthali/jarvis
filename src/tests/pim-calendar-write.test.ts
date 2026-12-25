@@ -2,14 +2,16 @@
 // (REQ_PIM_CALENDAR, REQ_PIM_CALENDARTOOL, REQ_PIM_CALENDARVIEW, REQ_OLK_CALENDAR).
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
-import { findDuplicateEvent } from '../../packages/pim/src/CalendarService';
+import { execFileSync } from 'child_process';
+import { CalendarWriteQueue, findDuplicateEvent } from '../../packages/pim/src/CalendarService';
+import { CalendarWaitingStore, type MementoLike } from '../../packages/pim/src/CalendarWaitingStore';
 import { runCalendarTool } from '../../packages/pim/src/CalendarTool';
 import { createCalendarHostState, handleCalendarMessage } from '../../packages/pim/src/CalendarViewProvider';
-import { shouldIncludeBodyPatch } from '../../packages/pim/webview/calendarLayout';
 import { PimProviderRegistry } from '../../packages/pim/src/PimProviderRegistry';
 import { PimError, type CalendarEvent, type CalendarEventDetail, type ItemRef, type PimProvider } from '../../packages/pim/src/api';
-import { CALENDAR_WRITE_SCRIPTS } from '../../packages/pim-outlook-com/src/OutlookCalendarFacet';
+import { CALENDAR_BRIDGE_SCRIPTS, CALENDAR_WRITE_SCRIPTS } from '../../packages/pim-outlook-com/src/OutlookCalendarFacet';
 
 const root = path.resolve(__dirname, '..', '..');
 
@@ -139,19 +141,6 @@ describe('Q3-3: Calendar Undo is completely removed', () => {
     });
 });
 
-describe('Q3-1: shouldIncludeBodyPatch (executable body-preservation rule)', () => {
-    it('includes body only when loaded, non-truncated, and actually modified', () => {
-        // Unloaded
-        expect(shouldIncludeBodyPatch({ bodyLoaded: false, bodyTruncated: false, body: 'edited', initialBody: '' })).toBe(false);
-        // Unchanged
-        expect(shouldIncludeBodyPatch({ bodyLoaded: true, bodyTruncated: false, body: 'same', initialBody: 'same' })).toBe(false);
-        // Truncated (even if body differs)
-        expect(shouldIncludeBodyPatch({ bodyLoaded: true, bodyTruncated: true, body: 'changed', initialBody: 'long' })).toBe(false);
-        // Loaded, non-truncated, and changed
-        expect(shouldIncludeBodyPatch({ bodyLoaded: true, bodyTruncated: false, body: 'new text', initialBody: 'old text' })).toBe(true);
-    });
-});
-
 describe('findDuplicateEvent (SPEC_PIM_CALENDAR)', () => {
     const existing: CalendarEvent = {
         ...makeDetail(),
@@ -214,17 +203,30 @@ describe('runCalendarTool Slice A writes & undo (SPEC_PIM_CALENDARTOOL)', () => 
         }) as { error: { code: string } };
         expect(stale.error.code).toBe('staleRef');
 
+        await expect(runCalendarTool(registry, {
+            action: 'setScope',
+            ref: created.event.ref,
+            scope: 'Crew1',
+        })).rejects.toThrow(/expectedModified is required for setScope/i);
+
         const scoped = await runCalendarTool(registry, {
             action: 'setScope',
             ref: created.event.ref,
             scope: 'Crew1',
+            expectedModified: created.event.lastModified,
         }) as { event: CalendarEventDetail; undoId?: string };
         expect(scoped.event.scope).toBe('Crew1');
         expect(scoped.undoId).toBeUndefined();
 
+        await expect(runCalendarTool(registry, {
+            action: 'delete',
+            ref: created.event.ref,
+        })).rejects.toThrow(/expectedModified is required for delete/i);
+
         const del = await runCalendarTool(registry, {
             action: 'delete',
             ref: created.event.ref,
+            expectedModified: scoped.event.lastModified,
         }) as { deleted: boolean; undoId?: string };
         expect(del.deleted).toBe(true);
         expect(del.undoId).toBeUndefined();
@@ -313,6 +315,131 @@ describe('CalendarViewProvider Slice A host handlers (Q1-1, Q1-3)', () => {
         expect(posted).toHaveLength(1);
         expect(posted[0]).toMatchObject({ type: 'writeResult', requestId: 2, ok: true });
     });
+    it('every view write of an existing event needs the current version, also when canceling a waiting change', async () => {
+        const { registry, store } = makeWritableRegistry();
+        store.set('c:1', makeDetail());
+        const memory = new Map<string, unknown>();
+        const waitingStore = new CalendarWaitingStore({
+            get: <T>(key: string) => memory.get(key) as T | undefined,
+            update: async (key: string, value: unknown) => { memory.set(key, value); },
+        });
+        const state = createCalendarHostState();
+        const delivered = new Map<string, CalendarEvent>();
+        const ref = makeDetail().ref;
+        const write = async (message: Record<string, unknown>) => {
+            const posted: Array<{ ok: boolean; error?: { code: string; message: string }; event?: CalendarEventDetail }> = [];
+            await handleCalendarMessage(registry, delivered, { requestId: 1, ref, ...message }, out => posted.push(out as never), { waitingStore }, state);
+            return posted[0];
+        };
+        const rename = (expectedModified?: string) => write({ type: 'updateEvent', patch: { subject: 'Renamed' }, ...(expectedModified ? { expectedModified } : {}) });
+
+        for (const type of ['updateEvent', 'deleteEvent', 'setEventScope', 'setEventCategories']) {
+            const missing = await write({ type, patch: { subject: 'x' }, scope: 'x', categories: ['x'] });
+            expect([missing.ok, missing.error?.message], type).toEqual([false, expect.stringContaining('expectedModified')]);
+        }
+        expect((await rename('2020-01-01T00:00:00Z')).error?.code).toBe('staleRef');
+        const saved = await rename(makeDetail().lastModified);
+        expect(saved.ok).toBe(true);
+        expect((await rename(makeDetail().lastModified)).error?.code).toBe('staleRef');
+        expect((await rename(saved.event!.lastModified)).ok).toBe(true);
+
+        store.set('c:1', { ...store.get('c:1')!, hasParticipants: true, meetingStatus: 'meeting' });
+        const staged = await write({ type: 'updateEvent', patch: { location: 'Room' }, expectedModified: store.get('c:1')!.lastModified });
+        const waitingRef = staged.event!.ref;
+        const unchanged = store.get('c:1')!;
+        store.set('c:1', { ...unchanged, lastModified: 'changed on the phone' });
+        expect((await write({ type: 'deleteEvent', ref: waitingRef })).error?.code).toBe('staleRef');
+        expect(waitingStore.list().map(item => item.kind)).toEqual(['updateMeeting']);
+        store.set('c:1', unchanged);
+        expect((await write({ type: 'deleteEvent', ref: waitingRef })).ok).toBe(true);
+        expect(waitingStore.list().map(item => item.kind)).toEqual(['cancelMeeting']);
+    });
+});
+
+describe.skipIf(process.platform !== 'win32')('Send script: the placeholder goes only after a confirmed send (real PowerShell, fake COM)', () => {
+    const fakes = `
+function NewItem($id) {
+    $item = [pscustomobject]@{ EntryID = $id; MeetingStatus = 0; Location = ''; Body = ''; RecurrenceState = 0; Mark = 0; Parent = $folder; Recipients = NewRecipients }
+    $item | Add-Member ScriptProperty PropertyAccessor { $p = [pscustomobject]@{ item = $this }; $p | Add-Member ScriptMethod GetProperty { param($n) [datetime]::new([long]$this.item.Mark) } -PassThru }
+    $item | Add-Member ScriptMethod Save { $items[$this.EntryID] = $this }
+    $item | Add-Member ScriptMethod Close { param($mode) [void]$calls.Add("close $($this.EntryID)") }
+    $item | Add-Member ScriptMethod Display { $this.Body = 'https://teams.microsoft.com/meet/1' }
+    $item | Add-Member ScriptMethod Send { $who = ($this.Recipients.list | ForEach-Object { " $($_.Address)=$($_.Type)" }) -join ''; [void]$calls.Add("send $($this.EntryID)$who"); if ($accepts) { $this.Mark = 5 } }
+    $item | Add-Member ScriptMethod Delete { [void]$calls.Add("delete $($this.EntryID)") }
+    $items[$id] = $item
+    $item
+}
+function NewRecipient($address, $type) {
+    [pscustomobject]@{ Address = $address; Type = $type } | Add-Member ScriptMethod Resolve { $true } -PassThru
+}
+function NewRecipients {
+    $list = [pscustomobject]@{ list = New-Object System.Collections.ArrayList }
+    $list | Add-Member ScriptProperty Count { $this.list.Count }
+    $list | Add-Member ScriptMethod Item { param($i) $this.list[$i - 1] }
+    $list | Add-Member ScriptMethod Remove { param($i) $this.list.RemoveAt($i - 1) }
+    $list | Add-Member ScriptMethod Add { param($address) $r = NewRecipient $address 1; [void]$this.list.Add($r); $r }
+    $list
+}
+$items = @{}
+$folder = [pscustomobject]@{ Items = [pscustomobject]@{} }
+$folder.Items | Add-Member ScriptMethod Add { param($type) NewItem 'copy' }
+$null = NewItem 'placeholder'
+function StoreOf($a) { [pscustomobject]@{ StoreID = 'S1' } }
+function ResolveEvent($s, $e, $t) { $items[$e] }
+function CheckModified {}
+function SeriesTarget($i, $s) { $i }
+function CopyAppointment($from, $to) {}
+function OrganizerName($i) { '' }
+function OrganizerAddress($i) { '' }
+function IsOrganizer($r, $n, $a) { $false }
+function RecipientSmtp($r) { $r.Address }
+function Snapshot($i) { 'same' }
+function HasOtherParticipants($i) { $false }
+`;
+
+    function send(teamsMeeting: boolean, accepts: boolean, recurrence = 0, kind = 'newMeeting', participant = ''): { result: { sent: boolean; reason: string }; calls: string } {
+        const [address, was, wanted] = participant.split(':');
+        const script = [
+            `$accepts = $${accepts}`,
+            `$calls = New-Object System.Collections.ArrayList`,
+            `$ns = [pscustomobject]@{}`,
+            `$ns | Add-Member ScriptMethod GetItemFromID { param($id, $store) $items[$id] }`,
+            `$ol = [pscustomobject]@{ Session = $ns }`,
+            `$in = [pscustomobject]@{ account = 'S1'; entryId = 'placeholder'; start = ''; kind = '${kind}'; teamsMeeting = $${teamsMeeting}; participants = @(${participant ? `[pscustomobject]@{ address = '${address}'; role = '${wanted}' }` : ''}) }`,
+            CALENDAR_BRIDGE_SCRIPTS.sendMeeting.replace('$store = StoreOf $in.account', () => [
+                fakes,
+                `$items['placeholder'].RecurrenceState = ${recurrence}`,
+                participant ? `[void]$items['placeholder'].Recipients.list.Add((NewRecipient '${address}' ${was}))` : '',
+                '$store = StoreOf $in.account',
+            ].join('\n')),
+            `$calls -join ','`,
+        ].join('\n');
+        const file = path.join(os.tmpdir(), `jarvis-send-${process.pid}-${teamsMeeting}-${accepts}-${recurrence}-${kind}.ps1`);
+        fs.writeFileSync(file, '\ufeff' + script);
+        try {
+            const [json, calls] = execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', file], { encoding: 'utf8' })
+                .trim().split(/\r?\n/);
+            return { result: JSON.parse(json), calls };
+        } finally {
+            fs.rmSync(file, { force: true });
+        }
+    }
+
+    it.each([false, true])('new meeting, Online meeting %s', teams => {
+        const closed = teams ? 'close copy,' : '';
+        expect(send(teams, true)).toEqual({ result: { sent: true, reason: '' }, calls: `${closed}send copy,delete placeholder` });
+        const refused = send(teams, false);
+        expect(refused.result.sent).toBe(false);
+        expect(refused.calls).toBe(`${closed}send copy,delete copy`);
+    }, 60_000);
+
+    it('never copies a series, so its recurrence survives', () => {
+        expect(send(true, true, 1)).toEqual({ result: { sent: true, reason: '' }, calls: 'close placeholder,send placeholder' });
+    }, 60_000);
+
+    it('sends a changed participant role', () => {
+        expect(send(false, true, 0, 'updateMeeting', 'alex@example.com:1:optional').calls).toBe('send placeholder alex@example.com=2');
+    }, 60_000);
 });
 
 describe('CALENDAR_WRITE_SCRIPTS safety & K182 manifest button', () => {
@@ -344,12 +471,96 @@ describe('CALENDAR_WRITE_SCRIPTS safety & K182 manifest button', () => {
         });
     });
 
-    it('Q2-1 / Q3-1: context-menu Edit waits for fetched detail and guards body updates with shouldIncludeBodyPatch', () => {
-        const src = fs.readFileSync(path.join(root, 'packages/pim/webview/calendar.ts'), 'utf8');
-        expect(src).toContain('pendingEditAfterDetail = refKey(ev.ref)');
-        expect(src).toContain('selectEvent(ev)');
-        expect(src).toContain('bodyLoaded: detail !== undefined');
-        expect(src).toContain('shouldIncludeBodyPatch(draft)');
-        expect(src).toContain('Edit in Outlook');
+    it('K184: CalendarWriteQueue serializes per-provider writes in FIFO order even after rejection', async () => {
+        const queue = new CalendarWriteQueue();
+        const order: string[] = [];
+        let releaseFirst!: () => void;
+        const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
+
+        const p1 = queue.enqueue('outlook', async () => {
+            order.push('1-start');
+            await firstGate;
+            order.push('1-fail');
+            throw new Error('boom');
+        });
+        const p2 = queue.enqueue('outlook', async () => {
+            order.push('2-start');
+            order.push('2-end');
+            return 'ok';
+        });
+        await Promise.resolve();
+        expect(order).toEqual(['1-start']);
+        releaseFirst();
+        await expect(p1).rejects.toThrow('boom');
+        await expect(p2).resolves.toBe('ok');
+        expect(order).toEqual(['1-start', '1-fail', '2-start', '2-end']);
+    });
+
+    it('K185: write scripts assign StartTimeZone/EndTimeZone before StartInStartTimeZone/EndInEndTimeZone', () => {
+        const createScript = CALENDAR_WRITE_SCRIPTS.create;
+        const startTzPos = createScript.indexOf('$it.StartTimeZone = $tzStart');
+        const startInTzPos = createScript.indexOf('$it.StartInStartTimeZone =');
+        const endTzPos = createScript.indexOf('$it.EndTimeZone = $tzEnd');
+        const endInTzPos = createScript.indexOf('$it.EndInEndTimeZone =');
+        expect(startTzPos).toBeGreaterThan(-1);
+        expect(startInTzPos).toBeGreaterThan(startTzPos);
+        expect(endTzPos).toBeGreaterThan(-1);
+        expect(endInTzPos).toBeGreaterThan(endTzPos);
+    });
+
+    it('K186: CalendarTool stages participant meetings in CalendarWaitingStore and overlays them in list', async () => {
+        const memData = new Map<string, unknown>();
+        const memento: MementoLike = {
+            get: <T>(k: string) => memData.get(k) as T | undefined,
+            update: async (k: string, v: unknown) => { memData.set(k, v); },
+        };
+        const waitingStore = new CalendarWaitingStore(memento);
+        await waitingStore.setAutoSendEnabled('p1', false);
+        expect(waitingStore.isAutoSendEnabled('p1')).toBe(false);
+
+        let createCalls = 0;
+        const registry = new PimProviderRegistry();
+        registry.add({
+            id: 'p1',
+            displayName: 'TestCal',
+            capabilities: { calendar: ['calendars', 'list', 'get', 'reveal', 'create'] },
+            accounts: async () => [{ id: 'a1', displayName: 'Primary' }],
+            calendar: {
+                listCalendars: async () => [{ account: 'a1', calendar: '@Default', isDefault: true }],
+                listEvents: async () => ({ items: [], truncated: false }),
+                getEvent: async () => makeDetail({ subject: 'Design Sync' }),
+                revealEvent: async () => {},
+                createEvent: async input => {
+                    createCalls++;
+                    return makeDetail({ subject: input.subject, start: input.start, end: input.end });
+                },
+            },
+        });
+
+        const staged = await runCalendarTool(registry, {
+            action: 'create',
+            subject: 'Design Sync',
+            start: '2026-12-24T14:00:00+01:00',
+            end: '2026-12-24T15:00:00+01:00',
+            scope: 'Team',
+            participants: [{ address: 'alex@example.com', role: 'required' }],
+            teamsMeeting: true,
+        }, new Date('2026-12-24T08:00:00+01:00'), { waitingStore }) as { waiting?: boolean; waitingItem?: { id: string } };
+
+        expect(staged.waiting).toBe(true);
+        // The appointment is saved as a personal placeholder; only the invitation waits
+        expect(createCalls).toBe(1);
+        expect(waitingStore.list()).toHaveLength(1);
+
+        const listed = await runCalendarTool(registry, {
+            action: 'list',
+            from: '2026-12-24',
+            to: '2026-12-24',
+        }, new Date('2026-12-24T08:00:00+01:00'), { waitingStore }) as { items: CalendarEvent[] };
+
+        expect(listed.items).toHaveLength(1);
+        expect(listed.items[0].waiting).toBe(true);
+        expect(listed.items[0].subject).toBe('Design Sync');
+        expect(Object.keys(CALENDAR_BRIDGE_SCRIPTS)).toEqual(['sendMeeting', 'cancelMeeting', 'respondInvitation']);
     });
 });

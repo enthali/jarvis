@@ -2,11 +2,14 @@
 // Requirements: REQ_PIM_CALENDARTOOL
 
 import { PimError, type ItemRef, type PimProvider } from './api';
+import type { CalendarSendBridge } from './CalendarBridge';
 import {
     CALENDAR_MAX_DAYS,
-    type CalendarEvent, type CalendarEventUpdatePatch,
+    type CalendarEvent, type CalendarEventDetail, type CalendarEventUpdatePatch, type CalendarParticipantInput,
 } from './CalendarFacet';
+import { CalendarMeetings, WAITING_REF_PREFIX, waitingIdOf } from './CalendarMeetings';
 import { findDuplicateEvent, isCalendarVisible, parseVisibleCalendarKey } from './CalendarService';
+import { CalendarWaitingStore } from './CalendarWaitingStore';
 import type { PimProviderRegistry } from './PimProviderRegistry';
 
 export const NO_CALENDAR_PROVIDERS =
@@ -15,7 +18,25 @@ export const NO_CALENDAR_PROVIDERS =
 export interface CalendarToolDeps {
     getVisibleCalendars?: () => readonly string[] | undefined;
     setVisibleCalendars?: (keys: string[]) => Promise<void>;
-    openCalendar?: () => Promise<void>;
+    openCalendar?: (ref?: ItemRef) => Promise<void>;
+    waitingStore?: CalendarWaitingStore;
+    getSendBridge?: (providerId: string) => CalendarSendBridge | undefined;
+}
+
+/** For callers without a persisted store (tests). */
+function memoryStore(): CalendarWaitingStore {
+    const data = new Map<string, unknown>();
+    return new CalendarWaitingStore({
+        get: <T>(key: string) => data.get(key) as T | undefined,
+        update: async (key: string, value: unknown) => { data.set(key, value); },
+    });
+}
+
+/** K185: a timed value needs its offset or a time zone, so an Actor cannot shift it by accident. */
+function requireZoned(key: string, value: string, zone: string | undefined): void {
+    if (/^\d{4}-\d{2}-\d{2}T/.test(value) && !zone && !/(Z|[+-]\d{2}:\d{2})$/.test(value)) {
+        throw new Error(`${key} needs an ISO-8601 offset (for example +01:00) or ${key}TimeZone`);
+    }
 }
 
 /** Parameters each action accepts besides `action`; everything else is rejected. */
@@ -24,24 +45,28 @@ const ACTION_PARAMETERS: Record<string, readonly string[]> = {
     calendars: ['provider', 'account'],
     get: ['ref'],
     reveal: ['ref'],
-    open: [],
+    open: ['ref'],
     setVisible: ['calendars'],
     create: [
         'provider', 'account', 'calendar', 'subject', 'start', 'end', 'allDay',
         'location', 'body', 'busyStatus', 'sensitivity', 'reminderMinutes',
         'categories', 'scope', 'allowDuplicate',
+        'participants', 'teamsMeeting', 'startTimeZone', 'endTimeZone',
     ],
     update: [
         'ref', 'subject', 'start', 'end', 'allDay', 'location', 'body',
         'busyStatus', 'sensitivity', 'reminderMinutes', 'categories', 'scope',
         'expectedModified',
+        'participants', 'teamsMeeting', 'startTimeZone', 'endTimeZone', 'seriesScope',
     ],
-    delete: ['ref', 'expectedModified'],
+    delete: ['ref', 'expectedModified', 'seriesScope'],
     setScope: ['ref', 'scope', 'expectedModified'],
     setCategories: ['ref', 'categories', 'expectedModified'],
 };
 const ALL_PARAMETERS = new Set(['action', ...Object.values(ACTION_PARAMETERS).flat()]);
-const REJECTED_PARAMETERS = new Set(['attendees', 'participants', 'send', 'invite', 'undoId']);
+const REJECTED_PARAMETERS = new Set(['send', 'invite', 'respond', 'undoId']);
+const PARTICIPANT_ROLES = new Set(['required', 'optional', 'resource']);
+const SERIES_SCOPES = new Set(['occurrence', 'series']);
 const BUSY_STATUSES = new Set(['free', 'tentative', 'busy', 'outOfOffice', 'workingElsewhere']);
 const SENSITIVITIES = new Set(['normal', 'personal', 'private', 'confidential']);
 const DEFAULT_LIMIT = 50;
@@ -194,6 +219,27 @@ function parseOptionalBoolean(input: Record<string, unknown>, key: string): bool
     return value;
 }
 
+function parseOptionalParticipants(input: Record<string, unknown>): CalendarParticipantInput[] | undefined {
+    const value = input.participants;
+    if (value === undefined) { return undefined; }
+    if (!Array.isArray(value)) { throw new Error('participants must be an array'); }
+    return value.map(item => {
+        const entry = item as Record<string, unknown> | undefined;
+        if (!entry || typeof entry !== 'object' || typeof entry.address !== 'string' || !entry.address.trim()) {
+            throw new Error('each participant must have a non-empty address');
+        }
+        const role = entry.role === undefined ? 'required' : String(entry.role);
+        if (!PARTICIPANT_ROLES.has(role)) {
+            throw new Error('participant role must be required, optional, or resource');
+        }
+        return {
+            ...(typeof entry.name === 'string' && entry.name.trim() ? { name: entry.name.trim() } : {}),
+            address: entry.address.trim(),
+            role: role as CalendarParticipantInput['role'],
+        };
+    });
+}
+
 /** Handler of `jarvis_pim_calendar`; returns a plain string for the informational message, else a JSON-able object. */
 export async function runCalendarTool(
     registry: PimProviderRegistry,
@@ -203,7 +249,7 @@ export async function runCalendarTool(
 ): Promise<string | object> {
     const input = (rawInput ?? {}) as Record<string, unknown>;
     const rejectedKey = Object.keys(input).find(key => REJECTED_PARAMETERS.has(key));
-    if (rejectedKey) { throw new Error(`Parameter ${rejectedKey} is not allowed in Slice A (no participants, invitations, or send).`); }
+    if (rejectedKey) { throw new Error(`Parameter ${rejectedKey} is not allowed (sending, responding, and Undo are never tool actions).`); }
     const unknownKey = Object.keys(input).find(key => !ALL_PARAMETERS.has(key));
     if (unknownKey) { throw new Error(`Unknown parameter: ${unknownKey}`); }
     const action = input.action;
@@ -217,9 +263,21 @@ export async function runCalendarTool(
         if (!deps.openCalendar) {
             return { error: { code: 'unavailable', message: 'Calendar viewer is not available.' } };
         }
-        await deps.openCalendar();
+        await deps.openCalendar(input.ref === undefined ? undefined : parseRef(input.ref, action));
         return { opened: true };
     }
+
+    const bridgeOf = (providerId: string): CalendarSendBridge | undefined => deps.getSendBridge?.(providerId);
+    const meetings = new CalendarMeetings(registry, deps.waitingStore ?? memoryStore(), bridgeOf);
+    const localOf = async (providerId: string, wall: string, zone: string): Promise<string> =>
+        (ISO_INSTANT.test(wall) && /(Z|[+-]\d{2}:\d{2})$/.test(wall)) ? wall : (await bridgeOf(providerId)?.toLocalIso(wall, zone)) ?? wall;
+    const staged = async (event: CalendarEventDetail, waitingId: string): Promise<object> => {
+        const waitingItem = deps.waitingStore?.get(waitingId);
+        // Only the User's own auto-send switch lets this send; no tool parameter can
+        const sent = await meetings.autoSend(waitingId).catch((err: unknown) => ({ sent: false, reason: err instanceof Error ? err.message : 'send failed' }));
+        if (sent?.sent) { return { sent: true, autoSend: true }; }
+        return { waiting: true, waitingItem, event, ...(sent?.reason ? { autoSendFailed: sent.reason } : {}) };
+    };
 
     if (action === 'setVisible') {
         const raw = input.calendars;
@@ -260,6 +318,10 @@ export async function runCalendarTool(
         const categories = parseOptionalCategories(input);
         const scope = parseOptionalScope(input);
         const allowDuplicate = parseOptionalBoolean(input, 'allowDuplicate') ?? false;
+        const participants = parseOptionalParticipants(input);
+        const teamsMeeting = parseOptionalBoolean(input, 'teamsMeeting');
+        const startTimeZone = requireString(input, 'startTimeZone');
+        const endTimeZone = requireString(input, 'endTimeZone');
         const providerId = requireString(input, 'provider');
         const accountId = requireString(input, 'account');
         const calendar = requireString(input, 'calendar');
@@ -270,33 +332,38 @@ export async function runCalendarTool(
         if (!provider || !provider.calendar) {
             return { error: { code: 'notFound', message: `No calendar provider: ${providerId ?? ''}` } };
         }
+        if (!allDay) {
+            requireZoned('start', start, startTimeZone);
+            requireZoned('end', end, endTimeZone);
+        }
         try {
-            if (!provider.calendar.createEvent) {
-                throw new PimError('unsupported', `${provider.displayName} does not support calendar.create`);
-            }
             const targetAccount = accountId ?? (await provider.accounts())[0]?.id;
             if (!targetAccount) {
                 return { error: { code: 'notFound', message: 'No account available on calendar provider' } };
             }
             const targetCalendar = calendar ?? '@Default';
 
-            // Duplicate check unless explicitly overridden
+            if (!provider.calendar.createEvent) {
+                throw new PimError('unsupported', `${provider.displayName} does not support calendar.create`);
+            }
+
+            // Duplicate check unless explicitly overridden, also for meetings
             if (!allowDuplicate) {
-                const startDate = parseInstant({ start }, 'start', false)!;
-                const endDate = parseInstant({ end }, 'end', Boolean(allDay))!;
+                const startDate = new Date(startTimeZone && !allDay ? await localOf(provider.id, start, startTimeZone) : allDay ? `${start.slice(0, 10)}T00:00` : start);
+                const endDate = new Date(endTimeZone && !allDay ? await localOf(provider.id, end, endTimeZone) : allDay ? `${end.slice(0, 10)}T00:00` : end);
                 const list = await registry.calendar.list(provider, {
                     account: targetAccount,
                     calendar: targetCalendar,
                     from: toLocalIso(startDate),
-                    to: toLocalIso(endDate),
+                    to: toLocalIso(endDate.getTime() > startDate.getTime() ? endDate : new Date(startDate.getTime() + DAY_MS)),
                 });
-                const duplicate = findDuplicateEvent(list.items, subject, start, end);
+                const duplicate = findDuplicateEvent(meetings.overlay(list.items, toLocalIso(startDate), toLocalIso(endDate)), subject, toLocalIso(startDate), toLocalIso(endDate));
                 if (duplicate) {
                     return { duplicate: true, existing: duplicate };
                 }
             }
 
-            const created = await provider.calendar.createEvent({
+            const outcome = await meetings.create(provider.id, {
                 account: targetAccount,
                 calendar: targetCalendar,
                 subject,
@@ -310,15 +377,10 @@ export async function runCalendarTool(
                 ...(reminderMinutes !== undefined ? { reminderMinutes } : {}),
                 ...(categories !== undefined ? { categories } : {}),
                 ...(scope !== undefined ? { scope } : {}),
-            });
-            registry.calendar.invalidateAndNotify({
-                provider: provider.id,
-                account: targetAccount,
-                calendar: targetCalendar,
-                from: '',
-                to: '',
-            });
-            return { event: created };
+                ...(startTimeZone ? { startTimeZone } : {}),
+                ...(endTimeZone ? { endTimeZone } : {}),
+            }, participants, teamsMeeting, 'actor');
+            return outcome.waiting ? await staged(outcome.event, outcome.waiting.id) : { event: outcome.event };
         } catch (err) {
             const { code, message } = failure(provider.id, undefined, err);
             return { error: { code, message } };
@@ -328,69 +390,68 @@ export async function runCalendarTool(
     if (action === 'update' || action === 'delete' || action === 'setScope' || action === 'setCategories') {
         const ref = parseRef(input.ref, action);
         const expectedModified = requireString(input, 'expectedModified');
+        if (!expectedModified && waitingIdOf(ref) === undefined) {
+            throw new Error(`expectedModified is required for ${action} (call get first and pass its lastModified value)`);
+        }
+        const seriesScope = parseOptionalEnum<'occurrence' | 'series'>(input, 'seriesScope', SERIES_SCOPES);
         if (registry.calendarProviders().length === 0) { return NO_CALENDAR_PROVIDERS; }
-        const provider = registry.get(ref.provider);
-        if (!provider) { return { error: { code: 'notFound', message: `Unknown provider: ${ref.provider}` } }; }
-        try {
-            if (!provider.calendar) { throw new PimError('unsupported', `${provider.displayName} offers no calendar`); }
-            const before = await provider.calendar.getEvent(ref);
-            if (action === 'delete') {
-                if (!provider.calendar.deleteEvent) {
-                    throw new PimError('unsupported', `${provider.displayName} does not support calendar.delete`);
-                }
-                await provider.calendar.deleteEvent(ref, expectedModified ? { expectedModified } : undefined);
-                registry.calendar.invalidateAndNotify({
-                    provider: provider.id, account: ref.account, calendar: before.calendar, from: '', to: '',
-                });
-                return { deleted: true };
-            }
-            if (action === 'setScope') {
-                if (!Object.hasOwn(input, 'scope')) { throw new Error('scope required for setScope'); }
-                const scope = parseOptionalScope(input);
-                if (!provider.calendar.setEventScope) {
-                    throw new PimError('unsupported', `${provider.displayName} does not support calendar.setScope`);
-                }
-                const updated = await provider.calendar.setEventScope(ref, scope ?? null, expectedModified ? { expectedModified } : undefined);
-                registry.calendar.invalidateAndNotify({
-                    provider: provider.id, account: ref.account, calendar: updated.calendar, from: '', to: '',
-                });
-                return { event: updated };
-            }
-            if (action === 'setCategories') {
-                if (!Object.hasOwn(input, 'categories')) { throw new Error('categories required for setCategories'); }
-                const categories = parseOptionalCategories(input) ?? [];
-                if (!provider.calendar.setEventCategories) {
-                    throw new PimError('unsupported', `${provider.displayName} does not support calendar.setCategories`);
-                }
-                const updated = await provider.calendar.setEventCategories(ref, categories, expectedModified ? { expectedModified } : undefined);
-                registry.calendar.invalidateAndNotify({
-                    provider: provider.id, account: ref.account, calendar: updated.calendar, from: '', to: '',
-                });
-                return { event: updated };
-            }
-            // action === 'update'
-            if (!provider.calendar.updateEvent) {
-                throw new PimError('unsupported', `${provider.displayName} does not support calendar.update`);
-            }
-            const patch: CalendarEventUpdatePatch = {
+        if (!registry.get(ref.provider)) { return { error: { code: 'notFound', message: `Unknown provider: ${ref.provider}` } }; }
+        const patch: CalendarEventUpdatePatch = {};
+        let participants: CalendarParticipantInput[] | undefined;
+        let teamsMeeting: boolean | undefined;
+        if (action === 'setScope') {
+            if (!Object.hasOwn(input, 'scope')) { throw new Error('scope required for setScope'); }
+            patch.scope = parseOptionalScope(input) ?? null;
+        } else if (action === 'setCategories') {
+            if (!Object.hasOwn(input, 'categories')) { throw new Error('categories required for setCategories'); }
+            patch.categories = parseOptionalCategories(input) ?? [];
+        } else if (action === 'update') {
+            participants = parseOptionalParticipants(input);
+            teamsMeeting = parseOptionalBoolean(input, 'teamsMeeting');
+            const startTimeZone = requireString(input, 'startTimeZone');
+            const endTimeZone = requireString(input, 'endTimeZone');
+            const text = (key: 'location' | 'body'): string | undefined => {
+                const value = input[key];
+                if (value === undefined || typeof value === 'string') { return value; }
+                throw new Error(`${key} must be a string`);
+            };
+            Object.assign(patch, {
                 ...(input.subject !== undefined ? { subject: requireString(input, 'subject') } : {}),
                 ...(input.start !== undefined ? { start: requireString(input, 'start') } : {}),
                 ...(input.end !== undefined ? { end: requireString(input, 'end') } : {}),
                 ...(input.allDay !== undefined ? { allDay: parseOptionalBoolean(input, 'allDay') } : {}),
-                ...(input.location !== undefined ? { location: typeof input.location === 'string' ? input.location : (() => { throw new Error('location must be a string'); })() } : {}),
-                ...(input.body !== undefined ? { body: typeof input.body === 'string' ? input.body : (() => { throw new Error('body must be a string'); })() } : {}),
+                ...(input.location !== undefined ? { location: text('location') } : {}),
+                ...(input.body !== undefined ? { body: text('body') } : {}),
                 ...(input.busyStatus !== undefined ? { busyStatus: parseOptionalEnum<CalendarEvent['busyStatus']>(input, 'busyStatus', BUSY_STATUSES) } : {}),
                 ...(input.sensitivity !== undefined ? { sensitivity: parseOptionalEnum<CalendarEvent['sensitivity']>(input, 'sensitivity', SENSITIVITIES) } : {}),
                 ...(input.reminderMinutes !== undefined ? { reminderMinutes: parseOptionalReminder(input) } : {}),
                 ...(input.categories !== undefined ? { categories: parseOptionalCategories(input) } : {}),
                 ...(input.scope !== undefined ? { scope: parseOptionalScope(input) } : {}),
-                ...(expectedModified ? { expectedModified } : {}),
-            };
-            const updated = await provider.calendar.updateEvent(ref, patch);
-            registry.calendar.invalidateAndNotify({
-                provider: provider.id, account: ref.account, calendar: updated.calendar, from: '', to: '',
+                ...(startTimeZone ? { startTimeZone } : {}),
+                ...(endTimeZone ? { endTimeZone } : {}),
             });
-            return { event: updated };
+            if (!patch.allDay) {
+                if (patch.start !== undefined) { requireZoned('start', patch.start, startTimeZone); }
+                if (patch.end !== undefined) { requireZoned('end', patch.end, endTimeZone); }
+            }
+        }
+        try {
+            if (action === 'delete') {
+                const removed = await meetings.remove(ref, expectedModified, seriesScope, 'actor');
+                if (!removed.deleted && 'waiting' in removed) {
+                    const event = await meetings.read({ ...ref, id: `${WAITING_REF_PREFIX}${removed.waiting.id}` });
+                    return await staged(event, removed.waiting.id);
+                }
+                return { deleted: true };
+            }
+            const outcome = await meetings.update(ref, {
+                patch,
+                ...(participants !== undefined ? { participants } : {}),
+                ...(teamsMeeting !== undefined ? { teamsMeeting } : {}),
+                ...(seriesScope ? { seriesScope } : {}),
+                ...(expectedModified ? { expectedModified } : {}),
+            }, 'actor');
+            return outcome.waiting ? await staged(outcome.event, outcome.waiting.id) : { event: outcome.event };
         } catch (err) {
             const { code, message } = failure(ref.provider, undefined, err);
             return { error: { code, message } };
@@ -404,7 +465,7 @@ export async function runCalendarTool(
         if (!provider) { return { error: { code: 'notFound', message: `Unknown provider: ${ref.provider}` } }; }
         try {
             if (!provider.calendar) { throw new PimError('unsupported', `${provider.displayName} offers no calendar`); }
-            if (action === 'get') { return { event: await provider.calendar.getEvent(ref) }; }
+            if (action === 'get') { return { event: await meetings.read(ref) }; }
             await provider.calendar.revealEvent(ref);
             return { revealed: true };
         } catch (err) {
@@ -520,6 +581,11 @@ export async function runCalendarTool(
                 errors.push(failure(provider.id, account, err));
             }
         }));
+    }
+    if (deps.waitingStore) {
+        const overlaid = meetings.overlay(merged, fromIso, toIso, { provider: providerId, account: accountId, calendar, scope });
+        merged.length = 0;
+        merged.push(...overlaid);
     }
     const kept = merged
         .filter(event => scope === undefined || event.scope === scope)

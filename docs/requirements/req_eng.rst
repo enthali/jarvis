@@ -26,6 +26,39 @@ Engine Requirements
      with it.
 
 
+.. req:: Read-Before-Write Optimistic Concurrency Contract
+   :id: REQ_ENG_OPTIMISTIC
+   :status: implemented
+   :priority: required
+   :implements: US_MOD_INSTALL
+   :links: REQ_ENG_CONTRACT
+
+   **Description:**
+   Mutable domain items across Jarvis modules (such as PIM items, Kanban
+   entries, and other versioned records) SHALL share one generic
+   read-before-write optimistic-concurrency contract instead of time-window
+   read heuristics. Reads return a concurrency token and mutating operations
+   validate that token against the live item before writing.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Every read of a mutable item in a module that adopts this contract
+     SHALL return a concurrency token (modification timestamp
+     ``lastModified``, version string ``version``, or content hash).
+   * AC-2: Every mutating operation on an existing item in an adopting module
+     SHALL require the caller to pass the token obtained from a prior read
+     (``expectedModified`` / ``expectedVersion``). A missing token SHALL fail
+     with an explicit validation error naming the parameter; a mismatch against
+     the live item SHALL fail with ``staleRef`` without modifying the item.
+   * AC-3: A successful mutation SHALL return the freshly re-read item with its
+     new concurrency token (read-after-write confirmation) so chained writes
+     advance their token without time-window read rules.
+   * AC-4: Adoption is incremental per module: in ``pim-calendar-write-complete``,
+     this contract is implemented for Calendar only (``REQ_PIM_API`` AC-11);
+     other modules and facets (mail, tasks, categories, Kanban) stay untouched
+     and adopt it in separate Changes.
+
+
 .. req:: Tool Namespace Convention
    :id: REQ_ENG_TOOLNS
    :status: implemented

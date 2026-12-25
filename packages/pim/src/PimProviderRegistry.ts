@@ -64,6 +64,8 @@ export function guardProvider(provider: PimProvider, log?: ProviderLog): PimProv
         listEvents: gate(provider, 'calendar', 'list', log, (q, o) => calendar.listEvents(q, o)),
         getEvent: gate(provider, 'calendar', 'get', log, (r, o) => calendar.getEvent(r, o)),
         revealEvent: gate(provider, 'calendar', 'reveal', log, (r, o) => calendar.revealEvent(r, o)),
+        listTimeZones: gate(provider, 'calendar', 'timeZones', log, o => implemented(provider, calendar.listTimeZones?.bind(calendar))(o)),
+        resolveParticipants: gate(provider, 'calendar', 'resolveParticipants', log, (q, o) => implemented(provider, calendar.resolveParticipants?.bind(calendar))(q, o)),
         createEvent: gate(provider, 'calendar', 'create', log, (i, o) => implemented(provider, calendar.createEvent?.bind(calendar))(i, o)),
         updateEvent: gate(provider, 'calendar', 'update', log, (r, p, o) => implemented(provider, calendar.updateEvent?.bind(calendar))(r, p, o)),
         deleteEvent: gate(provider, 'calendar', 'delete', log, (r, o) => implemented(provider, calendar.deleteEvent?.bind(calendar))(r, o)),
@@ -132,14 +134,14 @@ export class PimProviderRegistry {
         }
         const guarded = guardProvider(provider, this._log);
         this._providers.set(provider.id, guarded);
-        if (guarded.calendar) { this.calendar.invalidate(); }
+        if (guarded.calendar) { this.calendar.invalidateAndNotify({ provider: guarded.id, account: null, calendar: null, from: '', to: '' }); }
         return guarded;
     }
 
     remove(provider: PimProvider): boolean {
         if (this._providers.get(provider.id) !== provider) { return false; }
         const removed = this._providers.delete(provider.id);
-        if (provider.calendar) { this.calendar.invalidate(); }
+        if (provider.calendar) { this.calendar.invalidateAndNotify({ provider: provider.id, account: null, calendar: null, from: '', to: '' }); }
         return removed;
     }
 

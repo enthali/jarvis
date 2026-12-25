@@ -183,7 +183,7 @@ describe('SPEC_PIM_CALENDARTOOL: runCalendarTool', () => {
         ]);
         expect(tool.inputSchema.properties.undoId).toBeUndefined();
         expect(tool.modelDescription.length).toBeLessThanOrEqual(400);
-        expect(tool.modelDescription).toMatch(/without participants/i);
+        expect(tool.modelDescription).toMatch(/never sending invitations/i);
         expect(tool.modelDescription).toContain('data');
         expect(tool.modelDescription).not.toMatch(/read-only|never creates|undo/i);
         expect(JSON.stringify(tool)).not.toMatch(/outlook/i);
@@ -204,10 +204,10 @@ describe('SPEC_OLK_CALENDAR: Outlook calendar facet', () => {
         end: '2026-12-16T11:00:00+01:00', allDay: false, organizer: 'Ann', recurring: true, busyStatus: 2, responseStatus: 3, sensitivity: 2, scope: 'Test1', ...over,
     });
 
-    it('offers the calendar with Slice A read and write capabilities while the provider is enabled', () => {
+    it('offers the calendar with read, lookup, and non-sending write capabilities while the provider is enabled', () => {
         const provider = createOutlookProvider({ mail: true, tasks: false, categories: false }, { warn: () => {} });
         expect(provider.capabilities.calendar).toEqual([
-            'calendars', 'list', 'get', 'reveal',
+            'calendars', 'list', 'get', 'reveal', 'timeZones', 'resolveParticipants',
             'create', 'update', 'delete', 'setScope', 'setCategories',
         ]);
         expect(provider.calendar).toBeDefined();

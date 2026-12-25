@@ -6,7 +6,7 @@ handling (read, search subject/sender, read conversations and `@Sent` items
 read-only, save attachments read-only without executing them, flag, file, reply
 and forward drafts; never send or delete) for `#jarvis_pim_mail`, plus
 calendar access (`calendars`, `list` with recurring-series expansion
-and `* <Actor>` category `scope`, `get`, `reveal`, and writing appointments without participants: `create`, `update`, `delete`, Actor-Tag and categories; never edits participants, answers meetings or sends invitations)
+and `* <Actor>` category `scope`, `get`, `reveal`, and writing appointments, time zones and participant resolution: `create`, `update`, `delete`, Actor-Tag and categories; invitations, cancellations and answers go out only on your click in the Calendar view, never from a tool)
 for `#jarvis_pim_calendar`.
 
 Tasks come from the task lists of classic Outlook (including custom and shared

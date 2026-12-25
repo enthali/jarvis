@@ -102,9 +102,74 @@ export function findDuplicateEvent(
     });
 }
 
+/**
+ * Per-provider serialized write queue with optional trailing debounce (K184).
+ * Prevents concurrent writes to the same provider backend (e.g. a single-threaded desktop client)
+ * and chains fresh `lastModified` timestamps across sequential edits.
+ */
+export class CalendarWriteQueue {
+    private readonly _chains = new Map<string, Promise<unknown>>();
+    private readonly _timers = new Map<string, {
+        handle: ReturnType<typeof setTimeout>;
+        run: () => void;
+    }>();
+
+    /** Runs `task` strictly after any previously queued write for `providerId` settles. */
+    enqueue<T>(providerId: string, task: () => Promise<T>): Promise<T> {
+        const previous = this._chains.get(providerId) ?? Promise.resolve();
+        const next = previous.then(task, task);
+        const tail = next.then(() => undefined, () => undefined);
+        this._chains.set(providerId, tail);
+        void tail.finally(() => {
+            if (this._chains.get(providerId) === tail) {
+                this._chains.delete(providerId);
+            }
+        });
+        return next;
+    }
+
+    /** Schedules a trailing debounced write under `key`; newer calls replace pending timers. */
+    schedule(key: string, delayMs: number, task: () => void): void {
+        this.cancel(key);
+        const handle = setTimeout(() => {
+            this._timers.delete(key);
+            task();
+        }, delayMs);
+        this._timers.set(key, { handle, run: task });
+    }
+
+    /** Cancels a pending debounced write for `key`. */
+    cancel(key: string): void {
+        const pending = this._timers.get(key);
+        if (pending) {
+            clearTimeout(pending.handle);
+            this._timers.delete(key);
+        }
+    }
+
+    /** Immediately runs a pending debounced write for `key`, if one exists. */
+    flush(key: string): void {
+        const pending = this._timers.get(key);
+        if (pending) {
+            clearTimeout(pending.handle);
+            this._timers.delete(key);
+            pending.run();
+        }
+    }
+
+    /** Cancels all pending debounced writes. */
+    dispose(): void {
+        for (const pending of this._timers.values()) {
+            clearTimeout(pending.handle);
+        }
+        this._timers.clear();
+    }
+}
+
 export class CalendarService {
     private entries = new Map<string, Entry>();
     private updateListeners = new Set<(event: CalendarUpdateEvent) => void>();
+    readonly writeQueue = new CalendarWriteQueue();
 
     onDidUpdate(listener: (event: CalendarUpdateEvent) => void): { dispose(): void } {
         this.updateListeners.add(listener);

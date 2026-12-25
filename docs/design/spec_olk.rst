@@ -1059,19 +1059,142 @@ Outlook Design Specifications
    **Description:**
    ``packages/pim-outlook-com/src/OutlookCalendarFacet.ts`` implements
    ``CalendarFacet`` of ``SPEC_PIM_CALENDAR`` and ``OutlookProvider.ts`` lists
-   ``calendars``, ``list``, ``get``, ``reveal``, ``create``, ``update``,
-   ``delete``, ``setScope``, and ``setCategories`` in ``capabilities.calendar``
-   of provider ``outlook``. Execution, Outlook attach and start, the account
-   handle, the error mapping and the diagnostics rules are those of
-   ``SPEC_OLK_MAILREAD`` and ``SPEC_OLK_WORKER``; every call runs one fixed
-   operation script in the persistent worker with its input as one JSON
-   document. Write scripts call ``Save()`` (never ``Send()`` or ``Display()``),
-   verify ``LastModificationTime`` against ``expectedModified`` (``staleRef``),
-   reject ``update``/``delete`` on items with participants
-   (``needsUserInteraction``), and re-read the item after save. Read model
-   adds ``reminderMinutes``, ``meetingStatus``, ``hasParticipants``, and
-   ``lastModified``. There is no setting of its own: the facet exists while
-   ``jarvis.outlook.enabled`` is ``true``.
+   ``calendars``, ``list``, ``get``, ``reveal``, ``timeZones``,
+   ``resolveParticipants``, ``create``, ``update``, ``delete``, ``setScope``,
+   and ``setCategories`` in ``capabilities.calendar`` of provider ``outlook``.
+   Execution, Outlook attach and start, the account handle, the error mapping
+   and the diagnostics rules are those of ``SPEC_OLK_MAILREAD`` and
+   ``SPEC_OLK_WORKER``; every call runs one fixed operation script in the
+   persistent worker with its input as one JSON document. Write scripts call
+   ``Save()`` (never ``Send()`` or ``Display()``), verify
+   ``LastModificationTime`` against ``expectedModified`` (``staleRef``), reject
+   ``update``/``delete`` on items with participants (``needsUserInteraction``),
+   and re-read the item after save. Read model adds ``reminderMinutes``,
+   ``meetingStatus``, ``hasParticipants``, ``lastModified``,
+   ``startTimeZone``, ``endTimeZone``, and ``seriesRef``. There is no setting
+   of its own: the facet exists while ``jarvis.outlook.enabled`` is ``true``.
+
+   **Internal view-only send/respond bridge:** sending (``Send to
+   participants``: Teams link via ``Display()`` without minimizing when
+   requested, then ``Save()`` → ``Close(0)`` → reread → headless ``Send()``
+   confirmed by ``PidLidOwnerCriticalChange``; single occurrences send directly
+   without Teams link), cancellation send, and invitation responses (``Accept`` /
+   ``Tentative`` / ``Decline``) live on a non-exported host-only bridge invoked
+   solely by ``CalendarViewProvider`` (or host-owned auto-send when enabled in
+   ``globalState``).
+
+   * **Recipient diff on send (S4):** diff live ``Recipients`` against desired
+     ``participants`` by normalized SMTP/resolved address — keep the organizer
+     self-entry untouched, remove attendees dropped from the list, add newly
+     added attendees, and call ``Resolve()`` before ``Send()``. Never blindly
+     append duplicates.
+   * **Durable ``targetKey`` resolution (S3):** resolve stored waiting items
+     across extension reloads using ``targetKey`` (``account`` / ``StoreID`` +
+     ``EntryID`` + optional ``occurrenceStart``) via ``GetItemFromID`` rather
+     than relying on ephemeral in-memory ``ItemRef`` handles.
+   * **Wall-clock-in-zone fields (K185, S4):** read ``StartInStartTimeZone``
+     and ``EndInEndTimeZone`` (``yyyy-MM-ddTHH:mm:ss``) alongside
+     ``StartTimeZone.ID`` / ``EndTimeZone.ID`` so the panel displays true
+     foreign wall-clock time without local-offset confusion.
+
+   **Online meeting / Teams send path (verified 2026-12-24 / 2026-12-25):**
+   Live probes showed that (1) ``Display()`` alone does **not** add a Teams
+   link to an already-saved or sent item, and (2) calling ``Send()`` while the
+   item window is open prompts (e.g. no-location or past-date warnings) and
+   returns normally even after ``Don't Send``, risking placeholder deletion when
+   nothing went out. The send script therefore:
+
+   * Copies a non-recurring ``newMeeting`` placeholder
+     (``RecurrenceState == 0``) to a fresh item, leaving the placeholder
+     untouched until the send is confirmed. A recurring series is **never**
+     copied (a copy loses the recurrence) and goes out as itself.
+   * Diffs live ``Recipients`` against desired ``participants`` (keeping the
+     organizer self-entry) and defaults an empty ``Location`` to
+     ``Online meeting`` when ``teamsMeeting`` is requested (avoiding Outlook's
+     no-location prompt).
+   * For a single occurrence (``RecurrenceState >= 2``), rejects adding a new
+     Teams link (an occurrence cannot be reread by its series ``EntryID``) and
+     sends directly with ``Send()`` when no new link is needed.
+   * For non-occurrence items needing a Teams link, calls ``Display()`` without
+     minimizing, presses the localized ``Teams Meeting`` ribbon button via UI
+     Automation (reading the button name from the installed Teams add-in
+     language files, waiting 4 s before pressing, **20 s** total deadline),
+     checks for content changes while allowing the Exchange organizer
+     self-entry, and restores title/times before ``Close(1)`` on abort.
+   * Sends non-occurrence items **headless** after the Teams/content check:
+     ``Save()`` → if shown, ``Close(0)`` and wait 3 s → reread via
+     ``GetItemFromID`` → snapshot ``PidLidOwnerCriticalChange``
+     (``{6ED8DA90-450B-101B-98DA-00AA003F1305}/001A0040``) → ``Send()`` → poll
+     ``PidLidOwnerCriticalChange`` up to 6 times (500 ms apart).
+   * Confirms the send **only** when ``PidLidOwnerCriticalChange`` changed:
+     if confirmed and a placeholder exists, delete the placeholder; if
+     unconfirmed and a placeholder exists, delete the temporary copy and keep
+     the placeholder; if unconfirmed without a placeholder, keep the saved
+     change in Outlook and tell the User to check it there before sending
+     again.
+
+   ``getEvent`` also marks ``onlineMeeting = true`` when ``body`` contains a
+   Teams join link so those notes stay read-only.
+
+   .. mermaid::
+
+      flowchart TD
+          Start["sendWaiting(waitingId)"] --> Copy{"newMeeting &<br/>non-recurring?"}
+          Copy -- "Yes" --> MakeCopy["Copy placeholder to fresh item"]
+          Copy -- "No" --> Diff["Diff Recipients<br/>(keep organizer self-entry)"]
+          MakeCopy --> Diff
+          Diff --> Loc{"Online meeting &<br/>empty Location?"}
+          Loc -- "Yes" --> SetLoc["Set Location = 'Online meeting'"]
+          Loc -- "No" --> WantTeams{"Needs Teams link?"}
+          SetLoc --> WantTeams
+          WantTeams -- "Yes (occurrence)" --> Abort["Return JSON error<br/>(placeholder untouched)"]
+          WantTeams -- "Yes (non-occurrence)" --> Disp["Display(), press Teams button<br/>(20 s wait), check content"]
+          Disp --> Ok{"Link ok &<br/>unchanged?"}
+          Ok -- "No" --> Restore["Restore title/times, Close(1)"] --> Abort
+          Ok -- "Yes" --> Headless["Save(), Close(0), reread,<br/>record PidLidOwnerCriticalChange"]
+          WantTeams -- "No (occurrence)" --> Direct["item.Send()"] --> Done["Return JSON result (no exit 0)"]
+          WantTeams -- "No (non-occurrence)" --> Headless
+          Headless --> Send["item.Send(), poll<br/>PidLidOwnerCriticalChange (6x 500 ms)"]
+          Send --> Confirmed{"Stamp changed?"}
+          Confirmed -- "Yes" --> DelPh["Delete placeholder if any"] --> Done
+          Confirmed -- "No (copy)" --> DelCopy["Delete copy, keep placeholder"] --> Abort
+          Confirmed -- "No (existing)" --> KeepSaved["Keep saved change, warn User"] --> Abort
+
+   * **Worker safety (C3 invariant):** PowerShell scripts running inside the
+     persistent Outlook worker **MUST NEVER** call ``exit 0`` or ``exit``;
+     return a structured JSON error object so the worker stays alive.
+
+   **Verified Outlook COM behaviors (``hw-outlook-com``, 2026-12-24):**
+
+   * **Time zones (K185):** ``$ol.TimeZones`` provides 144 Windows Time Zone
+     IDs (``ID``, ``Name``, ``Bias``). Assigning ``StartTimeZone`` reinterprets
+     the wall-clock time (e.g. local ``14:00`` becomes ``14:00`` EST =
+     ``20:00`` local) and shifts ``End`` to preserve duration. Always set
+     ``StartTimeZone`` / ``EndTimeZone`` **before** assigning
+     ``StartInStartTimeZone`` / ``EndInEndTimeZone`` (or convert explicitly
+     before assigning ``Start`` / ``End``) and verify via read-after-write.
+   * **All-day across DST:** ``AllDayEvent = $true`` across Europe/Berlin
+     spring-forward (``2027-03-27`` to ``2027-03-29``) preserved exact
+     midnight-to-midnight dates and ``Duration = 2880``.
+   * **Body / RTFBody:** ``AppointmentItem`` has ``BodyFormat`` but **no**
+     ``HTMLBody``; formatting and online-meeting blocks live in ``RTFBody``.
+     Keep online-meeting and truncated descriptions read-only and send ``body``
+     only when changed.
+   * **Recipient resolution:** ``ns.CreateRecipient(q).Resolve()`` returns
+     ``false`` for unknown bare names, but ``true`` for any syntactically valid
+     SMTP address (even nonexistent domains). Mark syntax-invalid addresses and
+     unresolved bare names red and block sending.
+   * **Recurring exceptions:** after moving an occurrence,
+     ``GetOccurrence(originalDate)`` throws; resolve occurrences via
+     ``EntryID`` + ``Start`` or ``IncludeRecurrences = $true``. Late-bound
+     PowerShell ``Exceptions.Count`` returned ``0`` even when an exception
+     existed, so do not rely on ``Exceptions.Count`` to guarantee lossless
+     whole-series edits; warn the User on whole-series time changes.
+   * **Deferred to Acceptance Testing (untested live scenarios):**
+     (1) series/occurrence send paths, (2) shared store calendars,
+     (3) German Outlook UI, (4) offline Outbox behavior, (5) cancellation send
+     from code, and (6) Object Model Guard prompts under non-default AV/policy
+     settings.
 
    The added display fields (``categories``, ``hasAttachments``, ``attendees``,
    ``onlineMeeting``) serve the Calendar view (``SPEC_PIM_CALENDARVIEW``).

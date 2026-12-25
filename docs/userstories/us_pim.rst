@@ -456,8 +456,9 @@ PIM User Stories
    :links: US_PIM_PROVIDER_API; US_PIM_MAILREAD
 
    **As an** Actor,
-   **I want** to read my User's calendar and create, update, tag, categorize,
-   and delete appointments without participants,
+   **I want** to read my User's calendar and plan appointments, meetings, and
+   changes in it while nothing ever reaches other people without my User's
+   action,
    **so that** I can plan directly in my User's calendar without switching to
    Outlook and without ever sending an invitation to anyone.
 
@@ -479,13 +480,14 @@ PIM User Stories
    * AC-5: I can ask only for the appointments my User has assigned to me, and I
      can narrow a list by words of the subject or the location.
    * AC-6: I can open an appointment on my User's screen.
-   * AC-7: (``pim-calendar-write-appointments`` Slice A) I can create, update,
-     tag, categorize, and delete any appointment without participants. Every
-     completed write is final (no Undo). Created appointments take effect
-     immediately in the calendar without opening any view or moving focus, carry
-     my Actor identity tag, and check for duplicates before creating. Stale
-     edits fail rather than overwriting newer changes. I cannot add
-     participants or send invitations.
+   * AC-7: (``pim-calendar-write-appointments`` Slice A + ``pim-calendar-write-complete``)
+     I can create, update, tag, categorize, and delete any appointment without
+     participants immediately, with no Undo. For meetings with participants, I
+     can propose a new meeting (the time is reserved in the calendar while the
+     participants wait), a change to a sent meeting, or a cancellation, and the
+     waiting proposal appears in my listings so I do not book twice. Nothing
+     reaches other people until my User sends it, and no action I can invoke
+     sends invitations, cancels meetings for others, or responds to invitations.
    * AC-8: When one account or integration fails, I still receive the results of
      the others, together with the failure; a request that cannot finish in time
      is reported as such, never presented as a complete result.
@@ -503,11 +505,10 @@ PIM User Stories
    **As a** Jarvis User,
    **I want** to open my calendar in an editor tab as a day, a work week, a
    week, a month or a schedule of Actor lanes, coloured by my Outlook
-   categories, with the Actor each event belongs to shown on it, and to filter
-   and search it and ask that Actor about a meeting,
-   **so that** I can scan my commitments visually, find the events that matter
-   and prepare them with my Actor, without leaving VS Code or changing anything
-   in my calendar.
+   categories, with the Actor each event belongs to shown on it, and to plan,
+   review, send, and answer appointments and meetings there,
+   **so that** I can manage my commitments end to end without leaving VS Code
+   and without anything reaching other people unless I click to send it.
 
    **Acceptance Criteria:**
 
@@ -544,15 +545,19 @@ PIM User Stories
      source fails (the others still show) and when no calendar source is
      installed, the tab says so; an incomplete list is never presented as
      complete.
-   * AC-11: (``pim-calendar-write-appointments`` Slice A) I can create, edit,
-     and delete appointments without participants directly in the calendar view
-     (keeping my input when a save fails), and edit the Actor assignment and
-     categories on existing events. No invitation is sent and no participants
-     are edited from the view.
-   * AC-12: (``pim-calendar-write-appointments`` Slice A + K182) The calendar
-     opens from the Actors title bar as well as the command, follows my VS Code
-     theme, and updates silently without moving my current date, scroll
-     position, or focus when appointments change.
+   * AC-11: (``pim-calendar-write-complete``) I can create, edit, and delete
+     appointments (including per-event time zones and single occurrence or whole
+     series choices), propose meetings with resolved participants and optional
+     online meeting links, see pending changes clearly marked, send or discard
+     them with one click, and accept, tentatively accept, or decline others'
+     invitations directly in the calendar. When a meeting waits for my send, I
+     see an urgent marker and a quick jump on the Actor's row. Nothing is sent
+     without my action (unless I explicitly enable auto-send for that source
+     inside the calendar).
+   * AC-12: (``pim-calendar-write-appointments`` Slice A + K182 + ``pim-calendar-write-complete``)
+     The calendar opens from the Actors title bar as well as the command,
+     follows my VS Code theme, and updates silently without moving my current
+     date, scroll position, or focus when appointments change.
 
 
 .. story:: Have a Default Actor That Handles Unassigned Mail
