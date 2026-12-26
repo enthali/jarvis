@@ -1,9 +1,9 @@
 # Change Contract: pim-mail-reply-mvp
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-26<br>
 **Assigned crew:** Crew1<br>
@@ -40,13 +40,14 @@
 | 2026-12-26T16:34Z | Developer@Crew1 | Tester@Crew1 | Q2 `resolved @ d204c6a2`, `Implementation` `done @ d204c6a2`: after saving a draft the panel closes only when that proposal is gone; the extended in-flight replacement test failed before the fix. Bundles rebuilt. Next: renew `Acceptance Testing`, then `Quality@Crew1`. |
 | 2026-12-26T16:39Z | Tester@Crew1 | Quality@Crew1 | `Acceptance Testing` `done @ d204c6a2` (Q2 fix reviewed: close guard checks `!this.deps.store.get(id)` plus deferred-save regression; compile, webview rebuild, lint exit 0; full Vitest 136/136 files 2297 passed, 3 skipped in 215.44s). Prior Sphinx, webview tsc, PS 5.1, static safety, doc-diff, and Needs-check results remain valid (untouched paths). Next: `Quality@Crew1` review and resumed `User Validation`. |
 | 2026-12-26T16:51Z | Quality@Crew1 | Project Manager | Final review `proceed`: all Quality-owned Goals checked, User live acceptance recorded at `d204c6a2`, final Needs gate passed on committed state `d80874af`, and `hw-edh` + `hw-outlook-com` released. Next: `Integration & Closure`. |
+| 2026-12-26T16:52Z | Project Manager | — | `Integration & Closure` complete: `merge-tree` clean, squash-merged `feature/pim-mail-reply-mvp` (`e7960b0a`) into `development` (`6c859673`, branch retained, 28 files `+1841/−150`, zero stray `testdata/` files), generated `.syspilot/stats/pim-mail-reply-mvp-stat.md`, pushed `development`, detached `Crew1` onto `development`, and released `development` and `Crew1`. (Includes both User-approved live amendments: `show?: boolean` default `false` with `preserveFocus: true`, and `REQ_ENG_OPTIMISTIC` replacing `userEdited`/`keptUserEdits`.) |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew1` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew1` | — | released |
+| `development` | — | released |
 | `hw-edh` | Quality@Crew1 | released |
 | `hw-outlook-com` | Quality@Crew1 | released |
 
@@ -67,7 +68,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ 6c0a7e17 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ d204c6a2 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | checked @ d204c6a2 |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 6c859673 |
 
 ## Records
 
