@@ -410,9 +410,13 @@ PIM User Stories
      created by filing.
    * AC-4: After filing a mail I can keep working with that mail without
      listing it again.
-   * AC-5: I can prepare a reply or a reply to all to one mail as a draft that
-     contains my text above the original, with further copy recipients when I
-     name them; the original mail stays as it was.
+   * AC-5: I can prepare a reply or a reply to all to one mail that contains my
+     text above the original, with further copy recipients when I name them, for
+     my User's review before it becomes a draft in the mail application; the
+     original mail stays as it was. By default no view opens on my User's
+     screen; when my User explicitly asked for the reply proposal in the
+     current turn, the review panel may open beside chat while focus stays in
+     chat.
    * AC-6: I can open a mail or a draft on my User's screen, so that my User
      reviews it and decides what happens next.
    * AC-7: I cannot send a mail, and I cannot delete a mail; a reply or a

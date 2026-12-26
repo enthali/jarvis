@@ -7,8 +7,9 @@ import * as path from 'path';
 import { PimError, type ItemRef, type MailSummary, type PimProvider } from './api';
 import {
     ATTACHMENT_MAX_BYTES, INBOX_SCOPE, RUN_CODE_EXTENSIONS,
-    type MailFlagChange, type MailSearchQuery, type SavedAttachment, type ThreadQuery,
+    type MailFlagChange, type MailMessage, type MailSearchQuery, type SavedAttachment, type ThreadQuery,
 } from './MailFacet';
+import { MissingReplyVersionError, replyProposalVersion, type MailReplyStore } from './MailReplyStore';
 import type { PimProviderRegistry } from './PimProviderRegistry';
 
 export const NO_MAIL_PROVIDERS =
@@ -24,7 +25,7 @@ const ACTION_PARAMETERS: Record<string, readonly string[]> = {
     setFlag: ['ref', 'refs', 'flag', 'dueDate'],
     assignScope: ['ref', 'refs', 'scope'],
     ensureScope: ['scope', 'provider', 'account', 'dryRun'],
-    createReplyDraft: ['ref', 'body', 'replyAll', 'cc'],
+    createReplyDraft: ['ref', 'body', 'replyAll', 'cc', 'show', 'expectedVersion'],
     createForwardDraft: ['ref', 'to', 'cc', 'body'],
     reveal: ['ref', 'unlock'],
     saveAttachment: ['ref', 'attachmentId', 'directory'],
@@ -239,7 +240,7 @@ function parseTargets(input: Record<string, unknown>, action: string): { ref?: I
 function parseWrite(action: string, input: Record<string, unknown>): {
     ref?: ItemRef; refs?: ItemRef[]; read?: boolean; flag?: MailFlagChange; scope?: string;
     body?: string; replyAll?: boolean; to?: string[]; cc?: string[]; provider?: string; account?: string; dryRun?: boolean;
-    attachmentId?: string; directory?: string; unlock?: boolean;
+    attachmentId?: string; directory?: string; unlock?: boolean; show?: boolean; expectedVersion?: string;
 } {
     switch (action) {
         case 'reveal':
@@ -282,7 +283,11 @@ function parseWrite(action: string, input: Record<string, unknown>): {
             };
         case 'createReplyDraft': {
             const body = parseBody(input);
-            return { ref: parseRef(input.ref, action), body, replyAll: requireBoolean(input, 'replyAll'), cc: parseAddresses(input, 'cc', false) };
+            return {
+                ref: parseRef(input.ref, action), body, replyAll: requireBoolean(input, 'replyAll'),
+                cc: parseAddresses(input, 'cc', false), show: requireBoolean(input, 'show'),
+                expectedVersion: requireString(input, 'expectedVersion'),
+            };
         }
         case 'createForwardDraft': {
             const to = parseAddresses(input, 'to', true);
@@ -297,8 +302,22 @@ function parseWrite(action: string, input: Record<string, unknown>): {
     }
 }
 
-/** Where a saved attachment may land: inside a workspace folder or the temp directory. */
-export interface MailToolEnv { workspaceFolders?: readonly string[] }
+/** Where `createReplyDraft` keeps a proposal and how its Actor is found (DES_PIM_MAILREPLY). */
+export interface MailReplyIntake {
+    store: MailReplyStore;
+    listActorNames(): readonly string[];
+    getDefaultActor(): string;
+    /** Opens the stored proposal beside the chat, leaving the focus where it is. */
+    show?(proposalId: string): Promise<void>;
+    /** Stores what the User typed and the panel has not saved yet, before a proposal is read or replaced. */
+    flush?(): Promise<void>;
+}
+
+export interface MailToolEnv {
+    /** Where a saved attachment may land: inside a workspace folder or the temp directory. */
+    workspaceFolders?: readonly string[];
+    replies?: MailReplyIntake;
+}
 
 const ATTACHMENT_TEMP_DIR = 'jarvis-pim-attachments';
 const sameCase = (value: string): string => process.platform === 'win32' ? value.toLowerCase() : value;
@@ -402,6 +421,46 @@ async function runBatch(
     return { succeeded, failed };
 }
 
+/** Stores a reply proposal for the User; nothing is created in the mail application. */
+async function proposeReply(
+    provider: PimProvider, ref: ItemRef,
+    draft: { body: string; replyAll?: boolean; cc?: string[]; show?: boolean; expectedVersion?: string },
+    replies: MailReplyIntake | undefined,
+): Promise<object> {
+    if (!replies) { throw new PimError('unsupported', 'reply proposals are not available'); }
+    if (!provider.capabilities.mail?.includes('createReplyDraft')) {
+        throw new PimError('unsupported', `${provider.displayName} does not support mail.createReplyDraft`);
+    }
+    const original = await provider.mail!.getMessage(ref);
+    if (original.status !== 'ok') {
+        throw new PimError('needsUserInteraction', 'the mail is protected; the User has to unlock it first');
+    }
+    const names = replies.listActorNames();
+    const actorNamed = (name: string | undefined): string | undefined => {
+        const wanted = name?.trim().toLowerCase();
+        return wanted && !wanted.startsWith('@') ? names.find(candidate => candidate.toLowerCase() === wanted) : undefined;
+    };
+    const scope = actorNamed(original.scope) ?? actorNamed(replies.getDefaultActor());
+    if (!scope) {
+        throw new PimError('unsupported', 'no Actor owns this mail, so the User would not see the reply; run assignScope first, then createReplyDraft with the new ref');
+    }
+    await replies.flush?.();
+    const proposal = await replies.store.upsertForOriginal({
+        scope, originalRef: ref, originalSubject: original.subject, originalFrom: original.from,
+        replyAll: draft.replyAll === true, cc: draft.cc ?? [], draftText: draft.body,
+    }, draft.expectedVersion);
+    if (draft.show) {
+        // Best effort and not awaited: showing reads the original again and must neither delay nor fail the call.
+        void (async () => replies.show?.(proposal.id))().catch(() => undefined);
+    }
+    return {
+        proposal: {
+            id: proposal.id, originalRef: proposal.originalRef, subject: proposal.originalSubject, scope,
+            replyAll: proposal.replyAll, cc: proposal.cc, storedOnly: true, version: replyProposalVersion(proposal),
+        },
+    };
+}
+
 /** Runs a write action; a provider failure is returned as `{ error }`. */
 async function runWrite(
     registry: PimProviderRegistry, mailProviders: PimProvider[], action: string, input: Record<string, unknown>, env: MailToolEnv,
@@ -432,11 +491,10 @@ async function runWrite(
             case 'setFlag': return { item: await mail.setFlag!(params.ref!, params.flag!) };
             case 'assignScope': return { item: await mail.assignScope!(params.ref!, params.scope!) };
             case 'createReplyDraft':
-                return { item: await mail.createReplyDraft!(params.ref!, {
-                    body: params.body!,
-                    ...(params.replyAll !== undefined && { replyAll: params.replyAll }),
-                    ...(params.cc !== undefined && { cc: params.cc }),
-                }) };
+                return await proposeReply(provider, params.ref!, {
+                    body: params.body!, replyAll: params.replyAll, cc: params.cc, show: params.show,
+                    expectedVersion: params.expectedVersion,
+                }, env.replies);
             case 'createForwardDraft':
                 return { item: await mail.createForwardDraft!(params.ref!, {
                     to: params.to!,
@@ -459,9 +517,19 @@ async function runWrite(
                 });
         }
     } catch (err) {
+        if (err instanceof MissingReplyVersionError) { throw err; }
         const { code, message } = failure(providerId, undefined, err);
         return { error: { code, message } };
     }
+}
+
+/** A mail as `get` returns it, with the reply proposal waiting for it in Jarvis (REQ_PIM_MAILTOOL AC-5). */
+async function withReplyProposal(message: MailMessage, ref: ItemRef, replies: MailReplyIntake | undefined): Promise<object> {
+    await replies?.flush?.();
+    const waiting = replies?.store.findForOriginal(ref);
+    if (!waiting) { return message; }
+    const { id, draftText: body, replyAll, cc } = waiting;
+    return { ...message, replyProposal: { id, body, replyAll, cc, version: replyProposalVersion(waiting) } };
 }
 
 /** Handler of `jarvis_pim_mail`; returns a plain string for the informational message, else a JSON-able object. */
@@ -491,7 +559,7 @@ export async function runMailTool(registry: PimProviderRegistry, rawInput: unkno
         }
         try {
             if (!provider.mail) { throw new PimError('unsupported', `${provider.displayName} offers no mail`); }
-            return await provider.mail.getMessage(ref);
+            return await withReplyProposal(await provider.mail.getMessage(ref), ref, env.replies);
         } catch (err) {
             const { code, message } = failure(ref.provider, undefined, err);
             return { error: { code, message } };

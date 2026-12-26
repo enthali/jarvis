@@ -1,0 +1,55 @@
+/* DES_PIM_MAILREPLY: Mail Reply panel */
+body {
+    font-family: var(--vscode-font-family);
+    font-size: var(--vscode-font-size);
+    color: var(--vscode-foreground);
+    padding: 12px 20px;
+}
+
+#app { max-width: 820px; }
+[hidden] { display: none !important; }
+h2 { font-size: 1.3em; margin: 0 0 4px; overflow-wrap: anywhere; }
+h3 { font-size: 1em; margin: 0 0 8px; }
+.mode { color: var(--vscode-descriptionForeground); margin-bottom: 10px; overflow-wrap: anywhere; }
+
+textarea {
+    box-sizing: border-box;
+    width: 100%;
+    resize: vertical;
+    padding: 8px;
+    font-family: var(--vscode-font-family);
+    font-size: var(--vscode-font-size);
+    color: var(--vscode-input-foreground);
+    background: var(--vscode-input-background);
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+}
+
+.actions { display: flex; gap: 8px; margin: 10px 0 20px; }
+
+button {
+    padding: 4px 14px;
+    border: none;
+    cursor: pointer;
+    color: var(--vscode-button-foreground);
+    background: var(--vscode-button-background);
+}
+
+button:hover { background: var(--vscode-button-hoverBackground); }
+button.secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
+button:disabled, textarea:disabled { opacity: 0.6; cursor: default; }
+
+.error {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+    padding: 8px;
+    border: 1px solid var(--vscode-inputValidation-errorBorder);
+    background: var(--vscode-inputValidation-errorBackground);
+}
+
+.original { border-top: 1px solid var(--vscode-panel-border); padding-top: 12px; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 12px; }
+dt { color: var(--vscode-descriptionForeground); }
+dd { margin: 0; overflow-wrap: anywhere; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--vscode-font-family); margin: 0; }

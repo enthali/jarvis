@@ -53,10 +53,10 @@ Engine Requirements
    * AC-3: A successful mutation SHALL return the freshly re-read item with its
      new concurrency token (read-after-write confirmation) so chained writes
      advance their token without time-window read rules.
-   * AC-4: Adoption is incremental per module: in ``pim-calendar-write-complete``,
-     this contract is implemented for Calendar only (``REQ_PIM_API`` AC-11);
-     other modules and facets (mail, tasks, categories, Kanban) stay untouched
-     and adopt it in separate Changes.
+   * AC-4: Adoption is incremental per module: Calendar (``REQ_PIM_API`` AC-11)
+     and mail reply proposals (``REQ_PIM_MAILREPLY``) adopt this contract; other
+     surfaces (general mail, tasks, categories, Kanban) stay untouched and adopt
+     it in separate Changes.
 
 
 .. req:: Tool Namespace Convention

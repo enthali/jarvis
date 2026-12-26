@@ -17,6 +17,9 @@ import {
 } from './ActorMailQuickSend';
 import { ActorTaskStatus, type TaskStateKind } from './ActorTaskStatus';
 import { ActorCalendarStatus } from './ActorCalendarStatus';
+import { ActorMailReplyStatus } from './ActorMailReplyStatus';
+import { MailReplyPanel } from './MailReplyPanel';
+import { MailReplyStore } from './MailReplyStore';
 import { CalendarWaitingStore } from './CalendarWaitingStore';
 import {
     ActorTaskQuickSend, DEFAULT_QUICK_SEND_TASK_SOON_TEXT, DEFAULT_QUICK_SEND_TASK_URGENT_TEXT,
@@ -291,6 +294,26 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         }
     ));
 
+    // --- Mail reply proposals (DES_PIM_MAILREPLY): held in globalState until the User opens or discards them ---
+    const mailReplyStore = new MailReplyStore(context.globalState);
+    const mailReplyPanel = new MailReplyPanel(context.extensionUri, {
+        store: mailReplyStore,
+        registry,
+        copy: text => vscode.env.clipboard.writeText(text),
+        warn: message => { void vscode.window.showWarningMessage(message); },
+    });
+    context.subscriptions.push(
+        mailReplyStore,
+        mailReplyPanel,
+        new ActorMailReplyStatus(api, mailReplyStore, log),
+        vscode.commands.registerCommand('jarvis.openMailReply', async (node?: { id?: string; label?: string }) => {
+            const actorName = typeof node?.label === 'string' && node.label
+                ? node.label
+                : api.listActors().find(a => a.id === node?.id)?.name;
+            if (actorName) { await mailReplyPanel.openForActor(actorName); }
+        }),
+    );
+
     // Tool: jarvis_pim_mail (read and draft-only write actions)
     context.subscriptions.push(api.registerTool(
         'jarvis_pim_mail',
@@ -298,7 +321,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         async (options, _token) => {
             void _token;
                     const workspaceFolders = (vscode.workspace.workspaceFolders ?? []).map(folder => folder.uri.fsPath);
-                    const result = await runMailTool(registry, options.input, { workspaceFolders });
+                    const result = await runMailTool(registry, options.input, {
+                        workspaceFolders,
+                        replies: {
+                            store: mailReplyStore,
+                            listActorNames: () => api.listActors().map(actor => actor.name),
+                            getDefaultActor: () => vscode.workspace.getConfiguration().get<string>(DEFAULT_ACTOR_SETTING, ''),
+                            flush: () => mailReplyPanel.flush(),
+                            show: id => mailReplyPanel.showBeside(id).catch(err => {
+                                log.warn(`[PIM] Mail Reply panel could not be shown: ${err instanceof Error ? err.message : err}`);
+                            }),
+                        },
+                    });
             return new vscode.LanguageModelToolResult([
                 new vscode.LanguageModelTextPart(typeof result === 'string' ? result : JSON.stringify(result))
             ]);

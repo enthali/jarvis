@@ -739,7 +739,32 @@ ConvertTo-Json -InputObject ([pscustomobject]@{ account = [string]$store.StoreID
 export const SCOPE_SYNC_STEP_SCRIPT = `${PRELUDE}${WRITE_HELPERS}${SCOPE_SYNC_STEP_BODY}`;
 export const SCOPE_AUDIT_STEP_SCRIPT = `${PRELUDE}${SCOPE_AUDIT_STEP_BODY}`;
 
+// Puts the reply text into the draft. In an HTML draft it fills the empty cursor paragraph of the new reply, so it
+// gets the User's reply font; signature and quoted original stay as they are.
+export const REPLY_TEXT_FUNCTION = `
+function SetReplyText($draft, $text) {
+    $html = ''
+    if ([int]$draft.BodyFormat -eq 2) { $html = [string]$draft.HTMLBody }
+    $body = [regex]::Match($html, '(?i)<body\\b[^>]*>')
+    if (-not $body.Success) {
+        $nl = [Environment]::NewLine
+        $draft.Body = $text + $nl + $nl + [string]$draft.Body
+        return
+    }
+    $encoded = [System.Net.WebUtility]::HtmlEncode(($text -replace '\\r\\n?', [string][char]10))
+    $encoded = $encoded -replace '\\t', '    ' -replace '(?m)^ ', '&#160;' -replace '  ', ' &#160;' -replace '\\n', '<br>'
+    $gap = [regex]::Match($html, '(?is)<body\\b[^>]*>\\s*(?:<div\\b[^>]*>\\s*)?<p\\b[^>]*>(?:\\s*<(?:a|span)\\b[^>]*>)*\\s*(?<gap><o:p>(?:&nbsp;|\\s|\\u00a0)*</o:p>)').Groups['gap']
+    if ($gap.Success) {
+        $draft.HTMLBody = $html.Substring(0, $gap.Index) + $encoded + '<o:p></o:p>' + $html.Substring($gap.Index + $gap.Length)
+    } else {
+        $at = $body.Index + $body.Length
+        $draft.HTMLBody = $html.Substring(0, $at) + '<div>' + $encoded + '</div><br>' + $html.Substring($at)
+    }
+}
+`;
+
 const REPLY_SCRIPT = `${PRELUDE}${ITEM_FIELDS}${WRITE_HELPERS}
+${REPLY_TEXT_FUNCTION}
 $store = StoreOf $in.account
 $found = Locate $store $in.id
 $entry = [string]$found.EntryID
@@ -748,8 +773,7 @@ $fresh = Fresh $entry $store
 $draft = if ([bool]$in.replyAll) { $fresh.ReplyAll() } else { $fresh.Reply() }
 $bad = AddRecipients $draft $null $in.cc
 if ($bad) { $draft.Close(1); ConvertTo-Json -InputObject ([pscustomobject]@{ unresolved = $bad }) -Compress; return }
-$nl = [Environment]::NewLine
-$draft.Body = [string]$in.body + $nl + $nl + [string]$draft.Body
+SetReplyText $draft ([string]$in.body)
 $draft.Save()
 $draftEntry = [string]$draft.EntryID
 $draft.Close(1)

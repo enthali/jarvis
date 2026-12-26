@@ -905,10 +905,21 @@ Outlook Design Specifications
      result reports ``exists`` (before) and ``created``. ``account`` defaults to
      the default store.
    * ``createReplyDraft``: opens a fresh item, calls ``Reply()`` or
-     ``ReplyAll()``, writes ``body`` as plain text above the quoted text,
-     ``Save()`` and ``Close(olDiscard)`` of the draft, never ``Send()``, reads
-     the draft back (subject, recipients, ``ref``) and returns it. The original
-     keeps its ``UnRead`` value.
+     ``ReplyAll()``, adds ``cc`` recipients via ``AddRecipients`` (no
+     ``GetInspector`` call — classic Outlook already populates the default
+     signature on ``Reply()``/``ReplyAll()``), and when ``BodyFormat == 2``
+     (``olFormatHTML``) and ``HTMLBody`` contains a ``<body...>`` tag, inserts
+     the HTML-encoded reply text (``\r?\n`` converted to ``<br>``, leading and
+     double spaces as ``&#160;``) into the empty first compose paragraph after
+     ``<body>`` so the text inherits the User's reply font without extra blank
+     lines (falling back to a ``<div>...</div><br>`` right after ``<body>``
+     when no empty first paragraph exists); otherwise prepends plain text to
+     ``Body``. Calls ``Save()`` and ``Close(olDiscard)`` of the draft, never
+     ``Send()``, reads the draft back (subject, recipients, ``ref``) and
+     returns it. The original keeps its ``UnRead`` value.
+     **Verification note:** verified live on classic Outlook (English UI, read
+     Inbox mail with signature); reply-all, a profile without signature, and
+     non-English UI remain to be covered during ``User Validation``.
    * ``createForwardDraft``: opens a fresh item, calls ``Forward()``, adds each
      ``to`` address with ``Recipients.Add`` (type ``olTo``) and each ``cc``
      address (type ``olCC``), calls ``Recipients.ResolveAll()`` and, when any

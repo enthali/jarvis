@@ -483,10 +483,14 @@ Outlook Requirements
      existing folder with that name (matched as Outlook matches folder names)
      SHALL be left untouched.
    * AC-7: ``createReplyDraft`` SHALL create the reply with Outlook's reply or
-     reply-all of the freshly opened original, put the text above the quoted
-     original as plain text, and save it into the drafts folder. The provider
-     SHALL contain no call that sends a mail and no call that deletes a mail or
-     folder.
+     reply-all of the freshly opened original, insert the reply text above the
+     signature and quoted original while preserving HTML signature and
+     quoted-original formatting when the draft is HTML (falling back to plain
+     text prepend otherwise), and save it into the drafts folder before
+     returning. The provider SHALL contain no call that sends a mail and no
+     call that deletes a mail or folder. Live classic Outlook verification of
+     signature and quote formatting preservation is required during
+     Implementation / User Validation.
    * AC-8: ``reveal`` SHALL open the mail or draft in an Outlook window, starting
      Outlook as in ``REQ_OLK_MAILREAD`` AC-4. For a certificate-protected mail that
      no window shows it SHALL fail with ``needsUserInteraction`` without opening it,

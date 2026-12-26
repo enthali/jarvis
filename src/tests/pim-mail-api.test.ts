@@ -9,6 +9,7 @@ import { OutlookMailFacet } from '../../packages/pim-outlook-com/src/OutlookMail
 import { accountHandle } from '../../packages/pim-outlook-com/src/Handles';
 import { createOutlookProvider } from '../../packages/pim-outlook-com/src/OutlookProvider';
 import { runIntoLimit } from './fakeComWorker';
+import { replies } from './mailReplyIntake';
 
 const { execFile } = vi.hoisted(() => ({ execFile: vi.fn() }));
 vi.mock('child_process', async importOriginal => ({
@@ -280,8 +281,10 @@ describe('DES_PIM_MAILWRITE: write actions of runMailTool', () => {
         const forwarded = await runMailTool(registry, { action: 'createForwardDraft', ref, to: ['a@b.de'], cc: ['c@d.de'], body: 'FYI' }) as { item: MailSummary };
         expect(forwarded.item).toBeDefined();
         expect(firstArgs(raw.mail!.createForwardDraft)).toEqual([ref, { to: ['a@b.de'], cc: ['c@d.de'], body: 'FYI' }]);
-        await runMailTool(registry, { action: 'createReplyDraft', ref, body: 'x', cc: ['c@d.de'] });
-        expect(firstArgs(raw.mail!.createReplyDraft)).toEqual([ref, expect.objectContaining({ cc: ['c@d.de'] })]);
+        const intake = replies();
+        await runMailTool(registry, { action: 'createReplyDraft', ref, body: 'x', cc: ['c@d.de'] }, { replies: intake });
+        expect(intake.store.list()[0]).toMatchObject({ cc: ['c@d.de'], draftText: 'x' });
+        expect(raw.mail!.createReplyDraft).not.toHaveBeenCalled();
     });
 
     it('routes by ref.provider and returns item, ensureScope fields and revealed', async () => {
@@ -297,8 +300,10 @@ describe('DES_PIM_MAILWRITE: write actions of runMailTool', () => {
         expect(firstArgs(raw.mail!.setRead)).toEqual([ref, false]);
         const moved = await runMailTool(registry, { action: 'assignScope', ref, scope: 'Proj' }) as { item: MailSummary };
         expect(moved.item.ref.id).toBe('e:new');
-        await runMailTool(registry, { action: 'createReplyDraft', ref, body: 'Thanks', replyAll: true });
-        expect(firstArgs(raw.mail!.createReplyDraft)).toEqual([ref, { body: 'Thanks', replyAll: true }]);
+        const intake = replies();
+        await runMailTool(registry, { action: 'createReplyDraft', ref, body: 'Thanks', replyAll: true }, { replies: intake });
+        expect(intake.store.list()[0]).toMatchObject({ draftText: 'Thanks', replyAll: true });
+        expect(raw.mail!.createReplyDraft).not.toHaveBeenCalled();
         expect(await runMailTool(registry, { action: 'reveal', ref })).toEqual({ revealed: true });
         expect(await runMailTool(registry, { action: 'ensureScope', scope: 'Proj', dryRun: true }))
             .toEqual({ account: 'acc', scope: 'Proj', exists: false, created: true });

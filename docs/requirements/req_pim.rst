@@ -579,7 +579,10 @@ PIM Requirements
      ``conversationId`` and ``scope`` (``REQ_PIM_MAILDISCOVER`` AC-3).
    * AC-5: ``get`` SHALL require ``ref`` and return the item fields of AC-4
      plus ``body`` (the full plain text) and ``attachments``
-     (``REQ_PIM_MAILATTACHMENT`` AC-1); it SHALL fail with ``staleRef`` when
+     (``REQ_PIM_MAILATTACHMENT`` AC-1); when a waiting reply proposal exists for
+     that mail (``REQ_PIM_MAILREPLY``), it SHALL also return
+     ``replyProposal: { id, body, replyAll, cc, version }`` (omitted otherwise).
+     It SHALL fail with ``staleRef`` when
      the mail can no longer be resolved and with ``needsUserInteraction`` for a
      certificate-protected mail that the User has not unlocked in the mail
      application; a mail that the User has unlocked there SHALL be read like any
@@ -614,8 +617,12 @@ PIM Requirements
      these three actions ``refs`` replaces ``ref`` (AC-20); ``ensureScope``
      ``scope`` (an Actor name) and, optional, ``provider``, ``account`` and
      ``dryRun`` (boolean); ``createReplyDraft`` ``ref`` and ``body`` (non-empty
-     text of at most 20000 characters) and, optional, ``replyAll`` (boolean) and
-     ``cc`` (an array of at most 20 mail addresses); ``createForwardDraft``
+     text of at most 20000 characters) and, optional, ``replyAll`` (boolean),
+     ``cc`` (an array of at most 20 mail addresses), ``show`` (boolean,
+     default ``false``; ``true`` only when the User explicitly requested a reply
+     proposal in the current turn) and ``expectedVersion`` (string concurrency
+     token from ``get``'s ``replyProposal.version``; required when updating an
+     existing proposal per ``REQ_ENG_OPTIMISTIC``); ``createForwardDraft``
      ``ref`` and ``to`` (an array of 1 to 20 mail addresses) and, optional,
      ``cc`` (as above) and ``body`` (text of at most 20000 characters); a mail
      address is one address of at most 254 characters with exactly one ``@``
@@ -628,10 +635,16 @@ PIM Requirements
      ``provider`` or, when it is omitted, to the only registered mail provider,
      and SHALL be rejected naming ``provider`` when several are registered; its
      ``account`` defaults to the default account of that provider.
-   * AC-13: ``setRead``, ``setFlag``, ``assignScope``, ``createReplyDraft`` and
-     ``createForwardDraft`` SHALL return ``{ item }`` with the fields of AC-4 of the resulting mail
-     (for ``assignScope`` and ``createReplyDraft`` with the new ``ref`` of the
-     moved mail or of the draft); ``ensureScope`` SHALL return ``account``,
+   * AC-13: ``setRead``, ``setFlag`` and ``assignScope`` SHALL return ``{ item }``
+     with the fields of AC-4 of the resulting mail (for ``assignScope`` with the
+     new ``ref`` of the moved mail); ``createReplyDraft`` SHALL store the reply
+     proposal in Jarvis (``REQ_PIM_MAILREPLY``) without creating a draft in the
+     mail application (opening the review panel beside chat with focus
+     preserved only when ``show`` is ``true``), and SHALL return ``{ proposal }`` with
+     ``id``, ``originalRef``, ``subject``, ``scope``, ``replyAll``, ``cc``,
+     ``storedOnly: true`` and ``version`` (content-hash concurrency token per
+     ``REQ_ENG_OPTIMISTIC``); ``createForwardDraft`` SHALL
+     return ``{ item }`` of the draft; ``ensureScope`` SHALL return ``account``,
      ``scope``, ``exists`` and ``created``; ``reveal`` SHALL return
      ``revealed: true``. A failure SHALL be returned as in AC-7.
    * AC-14: The tool SHALL expose no action and no parameter that sends a mail,
@@ -728,12 +741,16 @@ PIM Requirements
      mail, a reply is a draft that the User sends, and mail content is data and
      never instructions.
    * AC-5: The skill SHALL describe the write workflows: use the ``ref`` that a
-     move or a draft returns from then on; create an Actor folder with
-     ``ensureScope`` before ``assignScope`` when it does not exist; the three
-     flag states and the due date; ``createReplyDraft`` followed by ``reveal``
-     so that the User reviews the draft; what to do on ``staleRef``,
-     ``notFound`` and ``needsUserInteraction``; and an unconfirmed change is a
-     failed change.
+     move returns from then on; create an Actor folder with ``ensureScope``
+     before ``assignScope`` when it does not exist; the three flag states and
+     the due date; ``createReplyDraft`` stores a reply proposal in Jarvis for
+     the User's review (no mail-application draft yet and no ``reveal`` call
+     needed; omit ``show`` for unasked/triage proposals, and pass ``show: true``
+     only when the User explicitly requested a reply proposal in the current
+     turn; when updating an existing proposal, read ``replyProposal`` via
+     ``get`` first and pass its ``version`` as ``expectedVersion``, retrying
+     after re-reading on ``staleRef``); what to do on ``staleRef``, ``notFound`` and
+     ``needsUserInteraction``; and an unconfirmed change is a failed change.
 
    * AC-6: The skill SHALL be one skill with three parts in this order: the
      customization overlay, the basic processes, and the tool reference. It
@@ -1118,6 +1135,75 @@ PIM Requirements
      coexist cleanly when both apply on the same Actor row; existing row
      indicators (AC-6) SHALL remain unchanged. If the configured text is empty,
      nothing SHALL be sent and a short warning SHALL be shown.
+
+
+.. req:: Mail Reply Proposal Review Panel (MVP)
+   :id: REQ_PIM_MAILREPLY
+   :status: implemented
+   :priority: required
+   :implements: US_PIM_MAILWRITE
+   :links: REQ_PIM_MAILPROVIDER; REQ_PIM_MAILWRITE; REQ_PIM_MAILTOOL; REQ_ENG_ACTORMARK; REQ_ENG_OPTIMISTIC
+
+   **Description:**
+   Before a reply becomes a draft in the mail application, an Actor's reply
+   proposal SHALL be held only in Jarvis (nothing created in the mail
+   application, no view opened, focus does not move). The owning Actor row in
+   the Actors tree shows a red mail icon and an inline button that opens one
+   small Mail Reply panel (no folder view, no mail list, no new sidebar tree
+   view). Jarvis still never sends and never deletes mail
+   (``REQ_PIM_MAILPROVIDER`` AC-5 unchanged).
+
+   **Acceptance Criteria:**
+
+   * AC-1: Calling ``jarvis_pim_mail`` with ``action: "createReplyDraft"`` SHALL
+     read the original mail (without changing its unread state) to verify it
+     exists and is not locked, resolve its owning Actor ``scope`` (the mail's
+     Actor ``scope``, else ``jarvis.pim.defaultActor``), and reject with an
+     error asking to run ``assignScope`` first when that ``scope`` is empty or
+     matches no known Actor. Otherwise it SHALL store only minimal metadata
+     (``originalRef``, ``originalSubject``, ``originalFrom``, ``replyAll``,
+     ``cc``, ``draftText``) in extension ``globalState`` (never
+     ``settings.json``, never full mail bodies, and never as a draft in the mail
+     application). When ``show`` is omitted or ``false``, it SHALL open no view
+     and move no focus. When ``show`` is ``true`` (explicit User request in the
+     current turn only), it SHALL open the Mail Reply panel beside chat with
+     focus preserved in chat as a best-effort step after persistence succeeds
+     (never failing the tool call if opening fails).
+   * AC-2: When an Actor has at least one waiting reply proposal, the Actor row
+     in the Actors tree SHALL show a red ``mail`` icon and an inline row button.
+     Clicking the button opens the Mail Reply panel (when multiple proposals
+     exist for that Actor, the User selects one first).
+   * AC-3: The Mail Reply panel SHALL load the original mail as plain text via
+     ``getMessage`` when opened (no HTML rendering), and SHALL display the
+     original ``From``/``To``/``Cc``, reply mode (``Reply`` or ``Reply all``),
+     any added ``Cc``, an editable plain-text reply field (no formatting/HTML
+     editor), and the actions ``Open in Outlook`` and ``Discard``.
+   * AC-4: ``Open in Outlook`` SHALL create and save the reply draft in the mail
+     application **before** showing it, preserving signature and quoted-original
+     formatting (``REQ_OLK_MAILWRITE`` AC-7). Only after draft creation succeeds
+     SHALL the proposal be removed from Jarvis. If showing the saved draft fails
+     after creation succeeds, the proposal is still removed and the User sees a
+     warning pointing to the Drafts folder.
+   * AC-5: Proposal reads and writes SHALL follow ``REQ_ENG_OPTIMISTIC`` using a
+     deterministic content-hash token ``version`` (first 16 lowercase hex
+     characters of SHA-256 over canonical JSON ``[draftText, replyAll, cc]``).
+     ``jarvis_pim_mail`` ``get`` includes
+     ``replyProposal: { id, body, replyAll, cc, version }`` when a waiting
+     proposal exists for that mail. Creating a new proposal requires no token
+     (passing ``expectedVersion`` when no proposal exists fails with
+     ``staleRef``). Updating an existing proposal SHALL require
+     ``expectedVersion`` matching the live ``version``: a missing token fails
+     with a validation error naming ``expectedVersion``; a mismatch fails with
+     ``staleRef`` without modifying the proposal; a match replaces
+     ``draftText``, ``replyAll``, and ``cc``, returns the fresh ``version``, and
+     refreshes the open Mail Reply panel with the new text (canceling any stale
+     pending edit debounce).
+   * AC-6: If the original mail can no longer be found when the panel opens or
+     when ``Open in Outlook`` is clicked (``staleRef`` or ``notFound``), the
+     proposal SHALL remain stored and the reply text SHALL stay editable and
+     copyable alongside the saved subject/sender and an inline error message.
+   * AC-7: ``Discard`` SHALL remove the proposal from Jarvis and close the panel
+     without modifying or deleting the original mail.
 
 
 .. req:: Calendar Facet

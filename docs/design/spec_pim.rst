@@ -1548,6 +1548,23 @@ PIM Design Specifications
    it has no action
    that sends or deletes mail.
 
+   * ``createReplyDraft`` stores the reply proposal in ``MailReplyStore``
+     (``DES_PIM_MAILREPLY``) after reading the original mail with
+     ``getMessage`` (never calling the provider's ``createReplyDraft``) and
+     returns ``{ proposal }`` with ``id``, ``originalRef``, ``subject``,
+     ``scope``, ``replyAll``, ``cc``, ``storedOnly: true`` and ``version``
+     (content-hash token per ``REQ_ENG_OPTIMISTIC``). Optional
+     ``expectedVersion?: string`` is required when updating an existing
+     proposal (missing → validation error naming ``expectedVersion``; mismatch
+     or missing proposal when passed → ``staleRef``; match → replaces
+     ``draftText``/``replyAll``/``cc`` and refreshes the open panel). ``get``
+     includes optional ``replyProposal: { id, body, replyAll, cc, version }``
+     when a waiting proposal exists for that mail. Optional ``show?: boolean``
+     (default ``false``) opens ``MailReplyPanel`` beside chat with
+     ``preserveFocus: true`` after persistence succeeds (best-effort; never
+     fails the tool call) and is set to ``true`` only when the User explicitly
+     requested a reply proposal in the current turn.
+
    **Input schema:**
 
    .. code-block:: typescript
@@ -1571,6 +1588,8 @@ PIM Design Specifications
         dryRun?:    boolean,              // ensureScope
         body?:      string,               // createReplyDraft: required, 1..20000 characters
         replyAll?:  boolean,              // createReplyDraft
+        show?:      boolean,              // createReplyDraft: default false; true only for explicit User requests
+        expectedVersion?: string,         // createReplyDraft: required when updating an existing proposal (from get's replyProposal.version)
         to?:        string[],             // createForwardDraft: required, 1..20 mail addresses
         cc?:        string[],             // createReplyDraft, createForwardDraft: 0..20 mail addresses
         attachmentId?: string,            // saveAttachment: required, an id from the "attachments" of get
@@ -1801,11 +1820,16 @@ PIM Design Specifications
      filter, ordering, ``limit`` and ``since``.
    * ``ItemRef``: pass ``ref`` back unchanged, never retyped or shortened;
      ``notFound`` names an unknown account, ``staleRef`` a mail to list again;
-     after ``assignScope`` and ``createReplyDraft`` use the returned ``ref``.
+     after ``assignScope`` use the returned ``ref``.
    * Write workflows with one example per write action: ``ensureScope`` before
      ``assignScope`` for a new Actor folder, ``setFlag`` states and due date,
-     ``createReplyDraft`` followed by ``reveal`` for the User's review, and the
-     rule that an unconfirmed change is a failed change.
+     ``createReplyDraft`` stores a reply proposal in Jarvis for the User's
+     review (no draft created in the mail application and no ``reveal`` call
+     needed; omit ``show`` for unasked/triage proposals, pass ``show: true``
+     only when the User explicitly requested a reply proposal in the current
+     turn; when updating an existing proposal, read ``replyProposal`` via
+     ``get`` first and pass its ``version`` as ``expectedVersion``, retrying
+     after re-reading on ``staleRef``), and the rule that an unconfirmed change is a failed change.
    * Error codes with the expected reaction, including ``unavailable`` (mail
      application missing) and ``needsUserInteraction`` (certificate-protected
      mail: tell the User and do not retry; the User unlocks it in the mail
@@ -1865,6 +1889,128 @@ PIM Design Specifications
      structure above and names no Outlook-specific setting or tool.
    * AC-10: The body contains the batch item of the structure above and names
      no Outlook-specific setting or tool.
+
+
+.. design:: Mail Reply Proposal Store, Actor Mark, and Panel (MVP)
+   :id: DES_PIM_MAILREPLY
+   :status: implemented
+   :details: REQ_PIM_MAILREPLY
+   :links: DES_PIM_MAILWRITE; DES_PIM_MAILTOOL; DES_PIM_API; DES_PIM_CALENDAR
+
+   **Description:**
+   Reuses the Calendar waiting-store and Actor mark pattern
+   (``CalendarWaitingStore``, ``ActorCalendarStatus``, ``markActor``,
+   ``tagActorContext``) with three small, single-purpose modules in
+   ``packages/pim/src/``:
+
+   1. ``MailReplyStore.ts`` — persists ``MailReplyProposal[]`` in extension
+      ``globalState`` under ``jarvis.pim.mail.replyProposals`` (never
+      ``settings.json``, never full mail bodies, never in Outlook). Fields:
+      ``id`` (``mr-<ts>-<counter>``), ``scope`` (resolved from
+      ``original.scope`` when it is an Actor name, else
+      ``jarvis.pim.defaultActor``; ``createReplyDraft`` rejects before storing
+      if the resolved ``scope`` is empty or matches no known Actor),
+      ``originalRef``, ``originalSubject``, ``originalFrom``, ``replyAll``,
+      ``cc``, ``draftText``, ``createdAt``, ``updatedAt`` (any legacy
+      ``userEdited`` field in existing ``globalState`` is ignored on read).
+      ``replyProposalVersion(proposal)`` computes the deterministic
+      ``REQ_ENG_OPTIMISTIC`` concurrency token: the first 16 lowercase hex
+      characters of SHA-256 over canonical JSON
+      ``[draftText, replyAll, cc]``.
+      ``upsertForOriginal`` matches on ``(provider, account, id)`` inside the
+      serialized write queue: when no proposal exists, it creates one (or fails
+      ``staleRef`` if ``expectedVersion`` was provided); when one exists, a
+      missing ``expectedVersion`` fails with a validation error naming
+      ``expectedVersion``, a mismatch against the live ``version`` fails with
+      ``staleRef`` without modifying the store, and a match replaces
+      ``draftText``, ``replyAll``, ``cc``, and ``updatedAt`` and returns the
+      new ``version``.
+   2. ``ActorMailReplyStatus.ts`` — subscribes to ``MailReplyStore.onDidChange``
+      and ``api.onDidScanActors``. For each Actor whose name matches a waiting
+      proposal's ``scope``, calls
+      ``api.markActor(id, new ThemeIcon('mail', new ThemeColor('charts.red')), 11)``
+      and ``api.tagActorContext(id, 'mailReplyWaiting')``. An inline row button
+      in ``packages/pim/package.json`` (``view == jarvisActors && viewItem =~
+      /^jarvisActor(:|$)/ && viewItem =~ /:mailReplyWaiting(:|$)/``) invokes
+      ``jarvis.openMailReply``. No folder view, mail list, or new sidebar tree
+      view is added.
+   3. ``MailReplyPanel.ts`` — single reused ``WebviewPanel``
+      (``jarvis.mailReply``). If an Actor has multiple waiting proposals,
+      ``jarvis.openMailReply`` shows a QuickPick by subject first. When
+      ``createReplyDraft`` receives ``show: true``, it opens the panel directly
+      for the stored proposal in ``ViewColumn.Beside`` with
+      ``preserveFocus: true`` after persistence succeeds (best-effort; never
+      fails the tool call; never calls ``panel.reveal()`` without
+      ``preserveFocus: true``). When opening,
+      the panel reads the original mail as plain text via ``mail.getMessage``
+      and displays the original ``From``/``To``/``Cc``, reply mode (``Reply``
+      or ``Reply all``), any added ``Cc``, original headers and plain-text body
+      (HTML-escaped ``<pre>``, no HTML rendering), an editable plain-text
+      ``<textarea>`` (debounced persistence; when an Actor update changes the
+      displayed proposal in ``MailReplyStore``, the open panel updates the
+      textarea to the new ``draftText`` and cancels any stale pending edit
+      debounce), ``Open in Outlook``, and ``Discard``.
+
+   .. mermaid::
+
+      sequenceDiagram
+          participant A as Actor
+          participant T as MailTool
+          participant S as MailReplyStore
+          participant P as MailReplyPanel
+          participant O as Outlook COM
+          A->>T: createReplyDraft(ref, body, replyAll, cc, show?)
+          T->>O: getMessage(ref) (verify + scope; no UnRead change)
+          T->>S: upsertForOriginal(...) (reject if no Actor)
+          S-->>P: red mail icon + row button on Actor
+          opt show == true (explicit User request only)
+              T-->>P: open Beside, preserveFocus: true (best-effort)
+          end
+          Note over P: User clicks row button
+          P->>O: getMessage(originalRef) (plain-text original)
+          P->>S: update draftText (userEdited = true)
+          alt Open in Outlook
+              P->>O: createReplyDraft (Save HTML w/ signature+quote)
+              O-->>P: draft.ref (saved)
+              P->>S: remove(id)
+              P->>O: reveal(draft.ref)
+          else Discard
+              P->>S: remove(id)
+          end
+
+   **Error handling:**
+
+   * Panel open or ``Open in Outlook`` failing with ``staleRef`` or ``notFound``
+     keeps the proposal in ``MailReplyStore``, leaves ``draftText`` editable and
+     copyable alongside the saved subject/sender, and shows an inline error
+     banner (with a ``Copy reply`` button).
+   * ``Open in Outlook`` failing with ``needsUserInteraction``, ``unavailable``,
+     or ``timeout`` likewise keeps the proposal and shows an inline error.
+   * If ``createReplyDraft`` succeeds (draft saved in Outlook) and ``reveal``
+     subsequently fails, the proposal is still removed and a warning names the
+     Drafts folder (avoiding duplicate drafts on retry).
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``MailReplyStore`` persists minimal metadata (no full mail body, no
+     separate ``actorText``, no ``userEdited``) exclusively in ``globalState``
+     under ``jarvis.pim.mail.replyProposals``, rejects proposals whose resolved
+     ``scope`` matches no known Actor, and enforces ``REQ_ENG_OPTIMISTIC`` via
+     16-char SHA-256 content-hash ``version`` (``expectedVersion`` required on
+     updates; mismatch fails ``staleRef``; valid match replaces text and
+     refreshes the open panel).
+   * AC-2: ``ActorMailReplyStatus`` marks matching Actors with a red ``mail``
+     icon (priority 11) and ``mailReplyWaiting`` context tag; no folder view,
+     mail list, or new sidebar tree view is registered.
+   * AC-3: ``MailReplyPanel`` loads plain-text original via ``getMessage``,
+     displays original ``From``/``To``/``Cc``, reply mode, added ``Cc``,
+     editable plain-text reply, ``Open in Outlook``, and ``Discard`` with strict
+     CSP and no HTML rendering of mail content.
+   * AC-4: ``Open in Outlook`` saves the draft via the provider before calling
+     ``reveal`` and removes the proposal only after draft creation succeeds.
+   * AC-5: ``staleRef``/``notFound`` on panel open or ``Open in Outlook``
+     preserves the proposal and editable/copyable text; ``Discard`` removes the
+     proposal without touching Outlook.
 
 
 .. design:: Actor Mail Indicators

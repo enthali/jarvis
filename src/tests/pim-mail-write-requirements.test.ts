@@ -9,6 +9,8 @@ import { PimProviderRegistry } from '../../packages/pim/src/PimProviderRegistry'
 import { runMailTool } from '../../packages/pim/src/MailTool';
 import { OutlookMailFacet } from '../../packages/pim-outlook-com/src/OutlookMailFacet';
 import { runIntoLimit } from './fakeComWorker';
+import { replies } from './mailReplyIntake';
+import { replyProposalVersion } from '../../packages/pim/src/MailReplyStore';
 
 const { execFile } = vi.hoisted(() => ({ execFile: vi.fn() }));
 vi.mock('child_process', async importOriginal => ({
@@ -42,7 +44,8 @@ function writer(id: string, capabilities: string[] = [...WRITES]): PimProvider &
     const calls = Object.fromEntries(WRITES.map(name => [name, vi.fn(async () => name === 'reveal' ? undefined : name === 'ensureScope'
         ? { account: 'a', scope: 'Test1', exists: false, created: true } : summary({ ref: ref(id) }))]));
     const mail = {
-        listMessages: vi.fn(async () => []), getMessage: vi.fn(), listScopes: async () => [], getScopeStatus: async () => [], ...calls,
+        listMessages: vi.fn(async () => []), getMessage: vi.fn(async () => summary({ ref: ref(id) })),
+        listScopes: async () => [], getScopeStatus: async () => [], ...calls,
     } as unknown as MailFacet;
     return { id, displayName: id, capabilities: { mail: ['list', 'get', 'scopes', ...capabilities] }, accounts: async () => [{ id: 'a', displayName: 'A' }], mail, calls } as never;
 }
@@ -126,11 +129,16 @@ describe('REQ_PIM_MAILTOOL AC-11: write parameters are validated before any prov
     it('accepts the boundary values and forwards them unchanged', async () => {
         const p = writer('p');
         const registry = registryOf(p);
-        await runMailTool(registry, { action: 'createReplyDraft', ref: ref(), body: 'x'.repeat(20000) });
-        await runMailTool(registry, { action: 'createReplyDraft', ref: ref(), body: 'x' });
+        const intake = replies();
+        await runMailTool(registry, { action: 'createReplyDraft', ref: ref(), body: 'x'.repeat(20000) }, { replies: intake });
+        expect(intake.store.list()[0].draftText).toHaveLength(20000);
+        await runMailTool(registry, {
+            action: 'createReplyDraft', ref: ref(), body: 'x', expectedVersion: replyProposalVersion(intake.store.list()[0]),
+        }, { replies: intake });
         await runMailTool(registry, { action: 'setFlag', ref: ref(), flag: 'open', dueDate: '2028-02-29' });
         await runMailTool(registry, { action: 'setFlag', ref: ref(), flag: 'open' });
-        expect(p.calls.createReplyDraft.mock.calls[0][1].body).toHaveLength(20000);
+        expect(intake.store.list()[0].draftText).toBe('x');
+        expect(p.calls.createReplyDraft).not.toHaveBeenCalled();
         expect(p.calls.setFlag.mock.calls[0][1]).toEqual({ state: 'open', dueDate: '2028-02-29' });
         expect(p.calls.setFlag.mock.calls[1][1]).toEqual({ state: 'open' });
     });
@@ -183,10 +191,15 @@ describe('REQ_PIM_MAILTOOL AC-12/AC-13: routing and results', () => {
         const registry = registryOf(p);
         expect(await runMailTool(registry, { action: 'ensureScope', scope: 'T' })).toEqual({ account: 'a', scope: 'Test1', exists: false, created: true });
         expect(await runMailTool(registry, { action: 'reveal', ref: ref() })).toEqual({ revealed: true });
-        for (const action of ['setRead', 'setFlag', 'assignScope', 'createReplyDraft']) {
+        for (const action of ['setRead', 'setFlag', 'assignScope']) {
             const result = await runMailTool(registry, { action, ...VALID[action] }) as { item: MailSummary };
             expect(result.item.ref, action).toBeDefined();
         }
+        const reply = await runMailTool(registry, { action: 'createReplyDraft', ...VALID.createReplyDraft }, { replies: replies() });
+        expect(reply).toEqual({ proposal: {
+            id: expect.any(String), originalRef: ref(), subject: 's', scope: 'Proj',
+            replyAll: true, cc: [], storedOnly: true, version: expect.stringMatching(/^[0-9a-f]{16}$/),
+        } });
         p.calls.setRead.mockRejectedValue(new Error('C:\\Users\\secret\\stack'));
         const failed = await runMailTool(registry, { action: 'setRead', ...VALID.setRead }) as { error: { code: string; message: string } };
         expect(failed.error.code).toBe('unavailable');
