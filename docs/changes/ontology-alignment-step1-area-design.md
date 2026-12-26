@@ -1,9 +1,9 @@
 # Change Contract: ontology-alignment-step1-area-design
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-25<br>
 **Assigned crew:** Crew2<br>
@@ -25,13 +25,14 @@
 | 2026-12-26T11:13Z | Quality@Crew2 | Architect@Crew2 | Round 1: implementation, infrastructure and acceptance evidence checked; Architecture & Specification reopened for the design cardinality contradiction and inaccurate root disposition. Preserve graph semantics; correct the reference and Impact row only. |
 | 2026-12-26T11:30Z | Architect@Crew2 | Quality@Crew2 | Round 1 findings fixed @ c67e497b: design cardinality text corrected to "one or more requirements" (no link or schema change); `ROOT_JARVIS` Impact row corrected to updated. Next: Quality Round 2. |
 | 2026-12-26T11:16Z | Quality@Crew2 | Project Manager | Round 2: both findings resolved; proceed to Integration & Closure. PM to record the disposition of the 21 known AC-3 findings. |
+| 2026-12-26T11:19Z | Project Manager | — | `Integration & Closure` complete: squash-merged `feature/ontology-alignment-step1-area-design` (`6c5c2bc6`) into `development` (`37175bdc`, branch retained). **Conflict resolution vs. K172 (`d7af0189`/`f6f6305b`):** kept K172's deletions of `scripts/check_contract_needs.py` and `scripts/test_check_contract_needs.py`, and kept K172's converged `REQ_REL_NEEDSCHECK` (AC-1..AC-4) in `docs/requirements/req_rel.rst`; `docs/design/spec_rel.rst` auto-merged cleanly (`.. design::` / `DES_REL_NEEDSCHECK`). **Post-merge verification:** strict Sphinx (`-W --keep-going`), `eslint --max-warnings=0`, and 4 targeted Vitest suites (`docs-workflow`, `release-oidc-publishing`, `settle-draft-specifications`, `purge-deprecated-and-stale-specs`, 45/45) all exited 0. **AC-3 disposition:** accepted the 21 recorded pre-existing `approved` status-debt findings (18 `DES_*` + 3 `REQ_*` listed in `### Design Review`) as rename artifacts whose status was intentionally left unchanged rather than inventing `implemented` evidence. Stats generated, `development` pushed, `Crew2` detached onto `development`, locks released. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew2` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew2` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -50,7 +51,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | n/a (internal ontology alignment; no user-facing documentation affected) |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ f7f949d2 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 37175bdc |
 
 ## Records
 
