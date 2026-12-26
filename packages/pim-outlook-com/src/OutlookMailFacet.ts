@@ -1,4 +1,4 @@
-// Implementation: SPEC_OLK_MAILREAD, SPEC_OLK_MAILWRITE, SPEC_OLK_MAILDISCOVER
+// Implementation: DES_OLK_MAILREAD, DES_OLK_MAILWRITE, DES_OLK_MAILDISCOVER
 // Requirements: REQ_OLK_MAILREAD, REQ_OLK_MAILWRITE, REQ_OLK_MAILDISCOVER
 
 import type {
@@ -27,14 +27,14 @@ const RUN_CODE_EXTENSIONS = [
 ];
 
 /**
- * Shared PowerShell helpers. The worker (SPEC_OLK_WORKER) provides the input as `$in` and the Outlook session as
- * `$ol`; nothing is concatenated into script text (SPEC_OLK_MAILREAD). The read scripts only read: the one write
+ * Shared PowerShell helpers. The worker (DES_OLK_WORKER) provides the input as `$in` and the Outlook session as
+ * `$ol`; nothing is concatenated into script text (DES_OLK_MAILREAD). The read scripts only read: the one write
  * is restoring UnRead (see GET).
  */
 const PRELUDE = `${COMMON_SCRIPT}
 $MSGID = 'http://schemas.microsoft.com/mapi/proptag/0x1035001F'
 function Key($it) { if ($it.EntryID) { [string]$it.EntryID } else { [string]$it.Subject + "|" + (Iso $it.ReceivedTime) } }    # S/MIME items can have an empty EntryID
-# SPEC_OLK_MAILREAD unlock probe: a protected mail that an Outlook window shows is unlocked. The windows are listed once per call and only
+# DES_OLK_MAILREAD unlock probe: a protected mail that an Outlook window shows is unlocked. The windows are listed once per call and only
 # on the first protected mail; the probe never displays or opens the candidate.
 $unlockCache = @{ ready = $false; ids = @{}; mids = @{} }
 function IsProtectedClass($it) { $c = [string]$it.MessageClass; $c -like 'IPM.Note.SMIME*' -or $c -like 'IPM.Note.Secure*' }
@@ -58,7 +58,7 @@ function IsUnlocked($it) {
     }
     return (($id -ne '') -and $unlockCache.ids.ContainsKey($id)) -or (($mid -ne '') -and $unlockCache.mids.ContainsKey($mid))
 }
-# Mail and meeting invitations or cancellations (SPEC_OLK_MAILREAD); meeting responses and reports stay out
+# Mail and meeting invitations or cancellations (DES_OLK_MAILREAD); meeting responses and reports stay out
 function IsMailClass($c) { $c = [string]$c; ($c -like 'IPM.Note*') -or ($c -like 'IPM.Schedule.Meeting.Request*') -or ($c -like 'IPM.Schedule.Meeting.Canceled*') }
 $PRCLASS = '"http://schemas.microsoft.com/mapi/proptag/0x001A001F"'
 $MAILFILTER = '(' + $PRCLASS + ' like ''IPM.Note%'' OR ' + $PRCLASS + ' like ''IPM.Schedule.Meeting.Request%'' OR ' + $PRCLASS + ' like ''IPM.Schedule.Meeting.Canceled%'')'
@@ -100,7 +100,7 @@ function ScopeSet($store) {
     if ($sent) { $all += $sent }
     return $all
 }
-# SPEC_OLK_SCOPEMODE: with folders on, @Inbox never reads the direct child folders of the Inbox; their uncategorized mail has the scope of its folder
+# DES_OLK_SCOPEMODE: with folders on, @Inbox never reads the direct child folders of the Inbox; their uncategorized mail has the scope of its folder
 function HierarchyFor($store, $scope, $useFld) {
     $h = InboxHierarchy $store
     if ($scope -eq '@Inbox' -and $useFld) { return @($h.folders | Where-Object { -not $h.direct.ContainsKey([string]$_.EntryID) }) }
@@ -544,7 +544,7 @@ ConvertTo-Json -InputObject @($list) -Compress
 `;
 
 /**
- * Write scripts (SPEC_OLK_MAILWRITE). Every input arrives as JSON in $in, never in the script text.
+ * Write scripts (DES_OLK_MAILWRITE). Every input arrives as JSON in $in, never in the script text.
  * Each change is made on a freshly opened item, saved and closed discarding, then read back and compared.
  */
 const WRITE_HELPERS = `
@@ -554,7 +554,7 @@ function Fresh($entryId, $store) {
     try { $ns.GetItemFromID($entryId, $store.StoreID) } catch { throw 'PIM:staleRef' }
 }
 # Resolves the mail of a ref and refuses a protected mail before anything else touches it; mode 'read' lets an unlocked mail through,
-# mode 'reveal' also a locked one when the input says unlock (SPEC_OLK_MAILWRITE)
+# mode 'reveal' also a locked one when the input says unlock (DES_OLK_MAILWRITE)
 function Locate($store, $id, $mode) {
     $item = $null
     if ($id.StartsWith('s:')) { throw 'PIM:needsUserInteraction' }
@@ -960,7 +960,7 @@ export class OutlookMailFacet {
     async listMessages(query: MailQuery, options?: CallOptions): Promise<MailSummary[]> {
         const raw = asArray<RawMail>(await this.run(LIST_SCRIPT, { ...query, ...this.modeInput() }, options));
         const mails = raw.map(item => this.summary(item));
-        // Open flags first by due date, then the rest newest first (SPEC_PIM_MAILTOOL order, applied per provider).
+        // Open flags first by due date, then the rest newest first (DES_PIM_MAILTOOL order, applied per provider).
         mails.sort((a, b) => {
             const aOpen = a.flag === 'open', bOpen = b.flag === 'open';
             if (aOpen !== bOpen) { return aOpen ? -1 : 1; }

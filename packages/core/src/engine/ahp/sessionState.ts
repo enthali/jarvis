@@ -42,7 +42,7 @@ export class SessionState {
         this.emit();
     }
 
-    /** Removes a session the client disposed itself, without waiting for `root/sessionRemoved` (SPEC_COM_STATE). */
+    /** Removes a session the client disposed itself, without waiting for `root/sessionRemoved` (DES_COM_STATE). */
     remove(session: string): void {
         if (this.pending) { this.pending.push({ method: 'root/sessionRemoved', params: { session } }); return; }
         if (this.sessions.delete(session)) { this.emit(); }

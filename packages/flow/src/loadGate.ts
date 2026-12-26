@@ -1,4 +1,4 @@
-// Implementation: SPEC_FLOW_ARCHIVEWATCH (LoadGate)
+// Implementation: DES_FLOW_ARCHIVEWATCH (LoadGate)
 // Requirements: REQ_FLOW_WEBVIEWPANEL, REQ_FLOW_LOGVIEWER
 
 export interface LoadGate {

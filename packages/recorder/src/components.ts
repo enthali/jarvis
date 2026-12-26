@@ -1,4 +1,4 @@
-// Implementation: SPEC_REC_COMPONENTS — pinned download, integrity check and guarded extraction
+// Implementation: DES_REC_COMPONENTS — pinned download, integrity check and guarded extraction
 // Requirements: REQ_REC_SPEECH, REQ_REC_FAILURE
 //
 // Pure Node module (no vscode import) so the guards are unit-testable. The progress
@@ -35,14 +35,14 @@ export function manifestHash(manifest: ComponentManifest): string {
     return crypto.createHash('sha256').update(JSON.stringify(manifest)).digest('hex');
 }
 
-/** REQ_REC_SPEECH / SPEC_REC_COMPONENTS AC-1: https only, registry.npmjs.org and *.nuget.org only. */
+/** REQ_REC_SPEECH / DES_REC_COMPONENTS AC-1: https only, registry.npmjs.org and *.nuget.org only. */
 export function isAllowedUrl(url: URL): boolean {
     if (url.protocol !== 'https:') { return false; }
     const host = url.hostname.toLowerCase();
     return host === 'registry.npmjs.org' || host === 'nuget.org' || host.endsWith('.nuget.org');
 }
 
-/** SPEC_REC_COMPONENTS AC-2: resolve a relative path against the target and refuse anything outside it. */
+/** DES_REC_COMPONENTS AC-2: resolve a relative path against the target and refuse anything outside it. */
 export function resolveInside(targetDir: string, relative: string): string {
     if (path.isAbsolute(relative) || /^[a-zA-Z]:/.test(relative)) {
         throw new Error(`Refusing absolute path in archive: ${relative}`);
@@ -234,7 +234,7 @@ export function isComplete(manifest: ComponentManifest, targetDir: string): bool
     }
 }
 
-/** SPEC_REC_COMPONENTS ensure(): marker check, then download, verify, extract, mark. */
+/** DES_REC_COMPONENTS ensure(): marker check, then download, verify, extract, mark. */
 export async function ensureComponents(opts: EnsureOptions): Promise<void> {
     const { manifest, targetDir } = opts;
     if (isComplete(manifest, targetDir)) { return; }

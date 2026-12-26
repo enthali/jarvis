@@ -4,7 +4,7 @@ Calendar View Acceptance Criteria
 These criteria validate that the User can open the calendar in an editor tab in
 five views against a real Outlook, with Outlook category colours, filters, extra
 time zones and the Actor actions, and that it looks and behaves like the approved
-prototype in everything except the writing functions (``MOD_PIM``).
+prototype in everything except the writing functions (``AREA_PIM``).
 
 **Setup:** As for ``AC_PIM_CALENDAR_JOURNEY``: a disposable Extension
 Development Host on the testdata workspace with ``packages/core``,
@@ -122,4 +122,4 @@ browser next to the host window as the visual oracle. Use test data only.
        **Then** there is none in the tab.
 
    **User validation:** the User judges steps 2, 3, 5 and 15 against the prototype
-   and records any deviation beyond the list in ``SPEC_PIM_CALENDARVIEW``.
+   and records any deviation beyond the list in ``DES_PIM_CALENDARVIEW``.

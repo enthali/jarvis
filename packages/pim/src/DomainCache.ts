@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_CACHE
+// Implementation: DES_PIM_CACHE
 // Requirements: REQ_PIM_CACHE
 
 export class DomainCache<T> {

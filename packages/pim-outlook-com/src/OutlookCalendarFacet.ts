@@ -1,4 +1,4 @@
-// Implementation: SPEC_OLK_CALENDAR
+// Implementation: DES_OLK_CALENDAR
 // Requirements: REQ_OLK_CALENDAR, REQ_PIM_CALENDAR
 
 import type {
@@ -19,7 +19,7 @@ const BODY_MAX = 20_000;
 const LIST_TIMEOUT_MS = 60_000;
 
 /**
- * Read-only scripts (SPEC_OLK_CALENDAR): nothing here saves, sends, deletes, moves, answers or copies an item, and no
+ * Read-only scripts (DES_OLK_CALENDAR): nothing here saves, sends, deletes, moves, answers or copies an item, and no
  * item property is assigned. Every input arrives as JSON in `$in`, never in the script text.
  */
 const CALENDAR_HELPERS = `
@@ -286,7 +286,7 @@ ConvertTo-Json -InputObject ([pscustomobject]@{ revealed = $true }) -Compress
 export const CALENDAR_SCRIPTS = { calendars: CALENDARS_SCRIPT, list: LIST_SCRIPT, get: GET_SCRIPT, reveal: REVEAL_SCRIPT };
 
 /**
- * Slice A write helpers (SPEC_OLK_CALENDAR): Save() only — never Send(), Respond(), or Display().
+ * Slice A write helpers (DES_OLK_CALENDAR): Save() only — never Send(), Respond(), or Display().
  * All inputs come strictly from JSON `$in`.
  */
 const WRITE_HELPERS = `
@@ -670,7 +670,7 @@ function CopyAppointment($from, $to) {
 `;
 
 /**
- * Internal view-only send/cancel/respond scripts (ADR-1, SPEC_OLK_CALENDAR).
+ * Internal view-only send/cancel/respond scripts (ADR-1, DES_OLK_CALENDAR).
  * Never exposed on the public CalendarFacet, any LM tool, or any VS Code command.
  * They run in the persistent worker, so they never leave it with `exit`.
  */

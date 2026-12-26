@@ -32,14 +32,14 @@ Modular Delivery Requirements
    :status: implemented
    :priority: required
    :implements: US_MOD_INSTALL
-   :links: SPEC_MOD_ADDON_ONBOARDING
+   :links: DES_MOD_ADDON_ONBOARDING
 
    **Description:**
    PIM, the recorder, MCP, the message-flow diagram, and kanban SHALL each
    be packaged as a separate extension that depends on the core via
    ``extensionDependencies: ["enthali.jarvis-core"]`` and cannot activate
    without it. When a new add-on is introduced, the onboarding
-   checklist (``SPEC_MOD_ADDON_ONBOARDING``) SHALL be followed to ensure it is
+   checklist (``DES_MOD_ADDON_ONBOARDING``) SHALL be followed to ensure it is
    registered in all required places.
 
    **Acceptance Criteria:**
@@ -70,7 +70,7 @@ Modular Delivery Requirements
    * AC-10: ``enthali.jarvis-pim-outlook-com`` is a separate extension declaring
      ``extensionDependencies: ["enthali.jarvis-pim"]`` that plugs classic
      Outlook COM providers into ``JarvisPimApi`` (``REQ_PIM_API``) and follows
-     ``SPEC_MOD_ADDON_ONBOARDING``.
+     ``DES_MOD_ADDON_ONBOARDING``.
 
 
 .. req:: Zero-Trace When Not Installed
@@ -360,7 +360,7 @@ Modular Delivery Requirements
      (naming the untouched relative path(s) without implying a content
      comparison, as triggering is strictly by manifest ownership). Background
      activation, worktree discovery, and toggling an unrelated asset SHALL NOT
-     display collision notifications (preserving ``SPEC_MOD_SKILL_PROVISION``
+     display collision notifications (preserving ``DES_MOD_SKILL_PROVISION``
      AC-6).
 
 

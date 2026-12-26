@@ -1,4 +1,4 @@
-// Implementation: SPEC_COM_CLIENTMODULE, SPEC_COM_AHPDISCOVERY (K169 dedicated worker process)
+// Implementation: DES_COM_CLIENTMODULE, DES_COM_AHPDISCOVERY (K169 dedicated worker process)
 // No `vscode` import: bundled standalone into out/ahpWorker.js.
 
 import { AhpConnection, AhpRpcError } from './connection';

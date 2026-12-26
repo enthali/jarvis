@@ -9,11 +9,11 @@ path that follows. The first implementation (``35cbb4f``) ran against the real
 Agent Host; its findings are part of this text. Statements marked **To
 confirm** are assumptions that no run has checked yet.
 
-.. spec:: Jarvis AHP Client Module
-   :id: SPEC_COM_CLIENTMODULE
+.. design:: Jarvis AHP Client Module
+   :id: DES_COM_CLIENTMODULE
    :status: implemented
    :details: REQ_COM_CLIENT
-   :links: SPEC_ACTOR_SESSIONRESET; SPEC_COM_AHPDISCOVERY; SPEC_COM_LOGGING
+   :links: DES_ACTOR_SESSIONRESET; DES_COM_AHPDISCOVERY; DES_COM_LOGGING
 
    **Description:**
    The Jarvis AHP Client is a module in ``packages/core/src/engine/ahp/``. It
@@ -30,31 +30,31 @@ confirm** are assumptions that no run has checked yet.
      (``context.globalStorageUri``): it takes the last path segment
      ``globalStorage``, requires the segment ``User`` before it, and drops a
      trailing ``profiles/<id>`` of a non-default profile. The Agent Host
-     registry lives in that folder (``SPEC_COM_AHPDISCOVERY``). Verified for the
+     registry lives in that folder (``DES_COM_AHPDISCOVERY``). Verified for the
      default profile on Windows. **To confirm:** non-default profiles, and
      remote windows other than the Codespace (WSL, SSH), whose folder holds no
      registry entry; there the fallback folders apply, else the client keeps
-     looking (``SPEC_COM_AHPDISCOVERY`` Retry).
+     looking (``DES_COM_AHPDISCOVERY`` Retry).
    * ``fallbackUserDataDirs``: further user data folders to search when
-     ``userDataDir`` holds no live entry (``SPEC_COM_AHPDISCOVERY`` step 1). The
+     ``userDataDir`` holds no live entry (``DES_COM_AHPDISCOVERY`` step 1). The
      extension passes the user data folder of the desktop product, which a VS
      Code Server uses for its registry. It is derived like the server does:
      ``VSCODE_PORTABLE`` (``user-data``), else ``VSCODE_APPDATA``, else the
      application data folder of the platform (Linux ``$XDG_CONFIG_HOME`` or
      ``~/.config``), each with the ``nameShort`` of the product (``Code``,
      ``Code - Insiders``) from ``product.json`` of the application.
-   * ``log``: a function taking severity and text (``SPEC_COM_LOGGING``).
+   * ``log``: a function taking severity and text (``DES_COM_LOGGING``).
 
    **Interface in step 1:** ``start()`` and ``dispose()``.
 
    **Interface in the message path step:** ``listActorChatSessions()``,
    ``createActorChatSession(actor)``, ``findActorChatSessions(name, workingFolder)`` and
-   ``disposeChatSessions(address, sessions)`` (``SPEC_COM_BINDING``),
+   ``disposeChatSessions(address, sessions)`` (``DES_COM_BINDING``),
    ``readActorChatHistory(actorName, workingFolder)`` and
-   ``onToolCallComplete(listener)`` (``SPEC_ACTOR_RECENTFILES``), the
-   announcement of waiting messages (``SPEC_COM_INBOX``) and the registration
-   of tools with a handler each (``SPEC_COM_TOOLS``). The function that queues
-   text into a chat is private to the module (``SPEC_COM_INJECT``). The
+   ``onToolCallComplete(listener)`` (``DES_ACTOR_RECENTFILES``), the
+   announcement of waiting messages (``DES_COM_INBOX``) and the registration
+   of tools with a handler each (``DES_COM_TOOLS``). The function that queues
+   text into a chat is private to the module (``DES_COM_INJECT``). The
    handlers and the announcer sit in ``packages/core/src/engine/sessions/``
    and also hold no ``vscode`` import; the extension passes the inbox, the
    Actor scanner and the log to them. The client names itself ``jarvis-core``
@@ -74,7 +74,7 @@ confirm** are assumptions that no run has checked yet.
      files of the Inbox.
 
    **Tools:** In step 1 the client provides no tools. In the message path step
-   it publishes the tools of ``SPEC_COM_TOOLS``.
+   it publishes the tools of ``DES_COM_TOOLS``.
 
    **Dedicated worker process (K169, ``REQ_COM_CLIENT`` AC-3/AC-5):**
 
@@ -144,11 +144,11 @@ confirm** are assumptions that no run has checked yet.
      disconnect, queued inbound notifications deliver in order once unblocked,
      and ``dispose()`` leaves no orphaned worker process.
 
-.. spec:: Agent Host Discovery and Recording
-   :id: SPEC_COM_AHPDISCOVERY
+.. design:: Agent Host Discovery and Recording
+   :id: DES_COM_AHPDISCOVERY
    :status: implemented
    :details: REQ_COM_AGENTHOST
-   :links: SPEC_COM_CLIENTMODULE
+   :links: DES_COM_CLIENTMODULE
 
    **Description:**
    How the client finds the Agent Host and what it records in the first step.
@@ -165,7 +165,7 @@ confirm** are assumptions that no run has checked yet.
       Server keeps its registry in the user data folder of the desktop product,
       not below its own server data folder, and the storage folder of the
       extension points to the latter (``FI-2026-11-18``). The extension passes
-      ``fallbackUserDataDirs`` as an argument (``SPEC_COM_CLIENTMODULE``).
+      ``fallbackUserDataDirs`` as an argument (``DES_COM_CLIENTMODULE``).
    2. Keep the entries that can be read, have ``schemaVersion`` 2, ``type``
       ``editor`` or ``standalone``, an endpoint of type ``socket`` (path) or
       ``tcp`` (host and port) and a pid that answers ``process.kill(pid, 0)``.
@@ -269,30 +269,30 @@ confirm** are assumptions that no run has checked yet.
    for Research (``FI-2026-10-26``). The result decides whether a requirement
    for chats is added.
 
-.. spec:: Jarvis AHP Client Logging
-   :id: SPEC_COM_LOGGING
+.. design:: Jarvis AHP Client Logging
+   :id: DES_COM_LOGGING
    :status: approved
    :details: REQ_COM_LOG
-   :links: SPEC_COM_CLIENTMODULE
+   :links: DES_COM_CLIENTMODULE
 
    **Description:**
    The module writes every entry through the ``log`` function it receives
-   (``SPEC_COM_CLIENTMODULE``). The extension passes a function that writes to
+   (``DES_COM_CLIENTMODULE``). The extension passes a function that writes to
    the Jarvis output channel with the module tag ``AHP``, as the other modules
    do (``US_DEV_LOGGING``). The entries with this tag are the section "Jarvis
    AHP Client" of the log (``REQ_COM_LOG`` AC-3).
 
    **Entries:** Start and end of the client, each connection to the Agent Host,
    each loss of that connection, each change of the reason why no connection is
-   possible and the information of ``SPEC_COM_AHPDISCOVERY`` Recording.
+   possible and the information of ``DES_COM_AHPDISCOVERY`` Recording.
    Severity and timestamp come from the output channel (``REQ_COM_LOG`` AC-1
    and AC-2).
 
-.. spec:: Message Tools of the Jarvis AHP Client
-   :id: SPEC_COM_TOOLS
+.. design:: Message Tools of the Jarvis AHP Client
+   :id: DES_COM_TOOLS
    :status: implemented
    :details: REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_WSREGISTRY
-   :links: US_COM_SENDER; US_COM_FIND; US_COM_SEND; SPEC_COM_CLIENTMODULE; SPEC_COM_INBOX; SPEC_COM_BINDING; SPEC_ACTOR_ADDRESS; SPEC_MSG_WSREGISTRY; SPEC_MSG_AUDITLOG
+   :links: US_COM_SENDER; US_COM_FIND; US_COM_SEND; DES_COM_CLIENTMODULE; DES_COM_INBOX; DES_COM_BINDING; DES_ACTOR_ADDRESS; DES_MSG_WSREGISTRY; DES_MSG_AUDITLOG
 
    **Description:**
    The client publishes three tools to the sessions of the Actors of its
@@ -321,12 +321,12 @@ confirm** are assumptions that no run has checked yet.
 
    **Publication:** The client publishes the tools in two cases: when it creates
    a session (``createSession`` with ``activeClient``), and with a later
-   ``activeClientSet`` for each existing session that ``SPEC_COM_BINDING``
+   ``activeClientSet`` for each existing session that ``DES_COM_BINDING``
    finds for an Actor of the workspace. It repeats the publication after each
    connection to the Agent Host, because the Agent Host removes the tools about
    33 seconds after the client has disconnected, and after ``actorScanner``
    scans. Once ``AhpConnection`` keepalive is active (K164,
-   ``SPEC_COM_AHPDISCOVERY``), ``onSessionsChanged`` in ``extension.ts`` MUST
+   ``DES_COM_AHPDISCOVERY``), ``onSessionsChanged`` in ``extension.ts`` MUST
    trigger ``publishTools()`` only when the relevant session-list fingerprint
    (session URIs and working directories) changes — not on every unrelated
    session state update — avoiding unnecessary ``publishTools()`` storms.
@@ -345,7 +345,7 @@ confirm** are assumptions that no run has checked yet.
 
    * ``jarvis_sendMessage`` with ``session`` (a single recipient Actor address
      or a non-empty array of recipient Actor addresses, each a local or
-     cross-workspace address of ``SPEC_ACTOR_ADDRESS``) and ``text``. The input
+     cross-workspace address of ``DES_ACTOR_ADDRESS``) and ``text``. The input
      schema keeps ``required: ['session', 'text']`` and
      ``properties: ['session', 'text']``, with ``session`` defined as
      ``anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' },
@@ -354,7 +354,7 @@ confirm** are assumptions that no run has checked yet.
      CONSULT and the array for identical notes and pings that several Actors
      need.
      The sender is the Actor whose session made the call
-     (``SPEC_COM_BINDING``); the model does not name it, and the old parameter
+     (``DES_COM_BINDING``); the model does not name it, and the old parameter
      ``senderSession`` no longer exists. A call from a chat that is no Actor chat
      fails with that message. Self-sending is allowed in both single- and
      multi-recipient calls (User, 2026-12-05).
@@ -366,7 +366,7 @@ confirm** are assumptions that no run has checked yet.
      ``resolveAddress(entry, <worktree of the caller>)``; an unknown or
      ambiguous value fails as before. For a cross-workspace entry
      (``<actorPart>:<workspace>``): resolve ``<workspace>`` via
-     ``SPEC_MSG_WSREGISTRY`` (unknown or ambiguous workspace fails with
+     ``DES_MSG_WSREGISTRY`` (unknown or ambiguous workspace fails with
      known/disambiguated workspace ids); verify the calling workspace is
      registered (``self()`` present); validate ``<actorPart>`` against a
      read-only scan of the target workspace's ``actorsFolder`` (using
@@ -383,7 +383,7 @@ confirm** are assumptions that no run has checked yet.
      inputs.
      **Publication (per validated recipient in input order):** After all entries
      validate, each recipient is written independently. A local recipient is
-     written atomically into the local ``inbox/`` (``SPEC_MSG_QUEUESTORE``). A
+     written atomically into the local ``inbox/`` (``DES_MSG_QUEUESTORE``). A
      cross-workspace recipient is written atomically into the target
      workspace's ``inbox/`` with ``destination`` = target canonical address and
      ``sender`` = ``<caller.address>:<sourceWorkspaceToken>`` (basename if
@@ -391,8 +391,8 @@ confirm** are assumptions that no run has checked yet.
      succeeds, when the target workspace is not the calling workspace itself
      (``target.entry.id !== self.id``) and ``jarvis.messages.logging`` is
      ``true``, the handler also writes one outgoing entry into the sending
-     workspace's ``archive/`` via ``archiveMessage`` (``SPEC_MSG_QUEUESTORE``,
-     ``SPEC_MSG_AUDITLOG``) with ``sender`` = ``caller.address``,
+     workspace's ``archive/`` via ``archiveMessage`` (``DES_MSG_QUEUESTORE``,
+     ``DES_MSG_AUDITLOG``) with ``sender`` = ``caller.address``,
      ``destination`` = ``<targetCanonicalAddress>:<targetWorkspaceToken>``, and
      the same ``text`` and ``timestamp`` as the message published to the target
      ``inbox/`` (including when the target workspace is offline). If that
@@ -436,7 +436,7 @@ confirm** are assumptions that no run has checked yet.
      description of the tool says that ``includeYaml`` returns the full
      ``actor.yaml`` of each local Actor and should be used only when more than
      name and summary is needed. When ``workspace`` is given, it resolves that
-     workspace via ``SPEC_MSG_WSREGISTRY``, performs a read-only scan of its
+     workspace via ``DES_MSG_WSREGISTRY``, performs a read-only scan of its
      ``actorsFolder``, and returns ``{ workspace, online, actors }`` with each
      Actor's ``name`` formatted as ``<canonical>:<workspaceToken>`` so it can be
      passed unchanged as ``session`` to ``jarvis_sendMessage``.
@@ -444,7 +444,7 @@ confirm** are assumptions that no run has checked yet.
      ``session`` of ``jarvis_sendMessage``. Passing a cross-workspace address
      (containing ``:``) fails with an error explaining that sessions can only be
      created in the local workspace. Otherwise it finds or creates the chat of
-     that Actor (``SPEC_COM_BINDING``) and returns its session address.
+     that Actor (``DES_COM_BINDING``) and returns its session address.
 
    **Strict input validation (all three tools):** Every message tool declares
    ``additionalProperties: false`` in its ``inputSchema``, and its handler
@@ -466,7 +466,7 @@ confirm** are assumptions that no run has checked yet.
    writes these fields; a model that was told to claim another sender could
    change only the input of the tool. The Actor is the one whose name equals the
    title of that session and whose working folder is the working folder of that
-   session (``SPEC_COM_BINDING``, ``SPEC_ACTOR_ADDRESS`` Caller); the session
+   session (``DES_COM_BINDING``, ``DES_ACTOR_ADDRESS`` Caller); the session
    state that the client has subscribed to delivers the working directory. A tool never takes a sender or
    an inbox name from its input. In the run of the User in the Agents window the client
    named the calling session correctly, while the model had been told to claim
@@ -493,7 +493,7 @@ confirm** are assumptions that no run has checked yet.
 
    **Log:** Each tool call is logged at info level, and a call that is addressed
    to another client is logged as a warning with the client id of that client.
-   Only metadata is logged (``SPEC_COM_LOGGING``).
+   Only metadata is logged (``DES_COM_LOGGING``).
 
    **When tools are published:** At each connection and after each scan of the
    Actors (every two minutes by default). A chat that the User renames to an
@@ -560,25 +560,25 @@ confirm** are assumptions that no run has checked yet.
      ``includeYaml: false``, returns ``{ workspace, online, actors }`` with
      name and summary only.
 
-.. spec:: Inbox and Direct Batch Delivery
-   :id: SPEC_COM_INBOX
+.. design:: Inbox and Direct Batch Delivery
+   :id: DES_COM_INBOX
    :status: implemented
    :details: REQ_COM_NOTIFY; REQ_COM_CAPABILITY; REQ_ACTOR_ADDRESS; REQ_MSG_QUEUE
-   :links: SPEC_ACTOR_ADDRESS; US_COM_DELIVERY; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE; SPEC_MSG_QUEUESTORE
+   :links: DES_ACTOR_ADDRESS; US_COM_DELIVERY; DES_COM_TOOLS; DES_COM_INJECT; DES_COM_CLIENTMODULE; DES_MSG_QUEUESTORE
 
    **Description:**
    The inbox is the directory ``<workspace>/.jarvis/messages/inbox/`` holding
-   one JSON file per pending message (``SPEC_MSG_QUEUESTORE``):
+   one JSON file per pending message (``DES_MSG_QUEUESTORE``):
    ``destination``, ``sender``, ``text``, ``timestamp``, ``notified``, and
    optional ``batchId`` (inbox-only, written alongside ``notified: true`` once
    the Agent Host confirms a queued batch).
    ``destination`` holds the canonical address of an Actor in this workspace
-   (``SPEC_ACTOR_ADDRESS``); ``sender`` holds either a local canonical address,
+   (``DES_ACTOR_ADDRESS``); ``sender`` holds either a local canonical address,
    a qualified cross-workspace address (``<actor>[@<worktree>]:<workspace>``),
    or a component name. Automatic delivery is opt-out: every discovered
    addressable Actor is active unless listed in
    ``<workspace>/.jarvis/messages/delivery-paused.json``
-   (``SPEC_MSG_AUTODELIVER_STORE``).
+   (``DES_MSG_AUTODELIVER_STORE``).
 
    **Direct Batch Delivery:**
 
@@ -599,7 +599,7 @@ confirm** are assumptions that no run has checked yet.
       Messages view, which ignores ``notified`` and does not change paused
       state).
    2. When the Actor has no chat, the client creates it first
-      (``SPEC_COM_BINDING`` Creating the chat). Messages are delivered only
+      (``DES_COM_BINDING`` Creating the chat). Messages are delivered only
       after the start-up instruction and the name were handed over
       (``REQ_COM_NOTIFY`` AC-5).
    3. Each message is formatted with the preamble
@@ -613,7 +613,7 @@ confirm** are assumptions that no run has checked yet.
    4. ``Announcer`` passes the Actor's waiting messages (all pending ``inbox/``
       messages for that Actor, plus the subset that are newly eligible when
       ``onlyNew`` is ``true``) to ``MessagePath.deliverMessages``
-      (``SPEC_COM_INJECT``):
+      (``DES_COM_INJECT``):
 
       * In ``queued`` mode: if the chat already has a tracked waiting batch in
         ``state.queuedMessages``, ``MessagePath`` updates that batch in place
@@ -621,10 +621,10 @@ confirm** are assumptions that no run has checked yet.
         otherwise it dispatches a fresh batch carrying the newly eligible
         messages (or all pending messages on manual delivery). Committed batch
         membership is promoted only on confirmed host echo (never overwritten
-        before acceptance; ``SPEC_COM_INJECT``). After confirmed acceptance, the
+        before acceptance; ``DES_COM_INJECT``). After confirmed acceptance, the
         delivered message IDs remain in ``inbox/`` and are marked
         ``notified: true`` with their confirmed ``batchId`` via
-        ``markNotified(messagesDir, ids, batchId)`` (``SPEC_MSG_QUEUESTORE``) so
+        ``markNotified(messagesDir, ids, batchId)`` (``DES_MSG_QUEUESTORE``) so
         ``runAuto`` does not re-dispatch unchanged messages while ``inbox/``
         remains truthful and preserves exact committed batch membership across
         reconnects and restarts. When ``chat/turnStarted`` arrives with
@@ -633,7 +633,7 @@ confirm** are assumptions that no run has checked yet.
         ``inbox/`` files stamped with ``batchId`` via ``lookupBatchIds``) and
         invokes its consume callback, which calls
         ``consumeMessages(messagesDir, committedIds, logging)``
-        (``SPEC_MSG_QUEUESTORE``) to move those messages to ``archive/`` (or
+        (``DES_MSG_QUEUESTORE``) to move those messages to ``archive/`` (or
         unlink when ``jarvis.messages.logging`` is ``false``) and notifies the
         Messages view (``changed()``). When a confirmed batch starts while
         Jarvis is unsubscribed (warm reconnect or cold restart), ``MessagePath``
@@ -647,15 +647,15 @@ confirm** are assumptions that no run has checked yet.
         ``Announcer`` skips ``markNotified`` when zero messages remain to
         deliver), whereas messages absent from both ``state.queuedMessages`` and
         started turns remain in ``inbox/`` so undelivered records stay
-        recoverable (``SPEC_COM_INJECT``). If a waiting batch starts before an
+        recoverable (``DES_COM_INJECT``). If a waiting batch starts before an
         in-place update is applied, ``MessagePath`` archives only the prior
         committed IDs, removes the stale queued entry via
         ``chat/pendingMessageRemoved``, and delivers only the remaining
-        undelivered messages under a fresh UUID (``SPEC_COM_INJECT``).
+        undelivered messages under a fresh UUID (``DES_COM_INJECT``).
       * In ``steering`` mode: ``MessagePath`` dispatches the newly eligible
         messages (or all pending messages on manual delivery) with a fresh UUID
         and ``kind: 'steering'`` without queue batching, requiring confirmed
-        host echo acceptance (``SPEC_COM_INJECT``). Only after confirmed
+        host echo acceptance (``DES_COM_INJECT``). Only after confirmed
         acceptance are those message IDs consumed via
         ``consumeMessages(messagesDir, ids, logging)`` (idempotent if
         ``chat/turnStarted`` also fired on an idle chat) and ``changed()`` is
@@ -678,7 +678,7 @@ confirm** are assumptions that no run has checked yet.
       waiting batch is never rewritten and ``markNotified`` is skipped. Manual
       delivery keeps ignoring ``notified`` and applies the same recovery without
       the grace period. ``MessagePath`` decides what is stalled or orphaned
-      (``SPEC_COM_INJECT`` step 9).
+      (``DES_COM_INJECT`` step 9).
 
    **No connection:** While the client has no connection to the Agent Host, for
    example in a remote window that finds no host, or before the host has
@@ -697,13 +697,13 @@ confirm** are assumptions that no run has checked yet.
 
    **Record:** The history of ``REQ_COM_RECORD`` uses ``archive/`` populated on
    receipt/consumption when ``jarvis.messages.logging`` is ``true``
-   (``SPEC_MSG_AUDITLOG``).
+   (``DES_MSG_AUDITLOG``).
 
-.. spec:: Writing Into an Actor Chat
-   :id: SPEC_COM_INJECT
+.. design:: Writing Into an Actor Chat
+   :id: DES_COM_INJECT
    :status: implemented
    :details: REQ_COM_INJECT; REQ_COM_NOTIFY; REQ_COM_CHATNAME
-   :links: SPEC_COM_CLIENTMODULE
+   :links: DES_COM_CLIENTMODULE
 
    **Description:**
    One private function of the client, ``queue()``, writes text into a chat in
@@ -716,9 +716,9 @@ confirm** are assumptions that no run has checked yet.
    framing:
 
    * Creating the chat of an Actor: the start-up instruction, built as today
-     (``SPEC_ACTOR_INITPROMPT``), always dispatched with ``kind: 'queued'`` and
+     (``DES_ACTOR_INITPROMPT``), always dispatched with ``kind: 'queued'`` and
      a fresh UUID.
-   * Direct message delivery (``SPEC_COM_INBOX``): one or more queued inbox
+   * Direct message delivery (``DES_COM_INBOX``): one or more queued inbox
      messages formatted with the preamble
      ``[Jarvis Message | from: <sender> | <timestamp>]\n<text>`` joined by
      ``\n\n`` in oldest-first order (prefix constant ``[Jarvis Message | from:``).
@@ -741,12 +741,12 @@ confirm** are assumptions that no run has checked yet.
    names the Actor and the missing ``description``. **Open:** Whether the
    function fails instead. The User decides. The text of a scheduled automation
    is a third path that does not go through ``queue()``; it attaches the same
-   address in ``SPEC_COM_AUTOMATIONS`` (``REQ_COM_INJECT`` AC-3).
+   address in ``DES_COM_AUTOMATIONS`` (``REQ_COM_INJECT`` AC-3).
 
    **Description of the agent file:** It is the summary of the Actor, and the
    Actor name when the summary is empty, because the host lists only agent
    files with a non-empty description (``REQ_COM_CHATNAME`` AC-5,
-   ``SPEC_ACTOR_WHOAMI`` step 5).
+   ``DES_ACTOR_WHOAMI`` step 5).
 
    **Delivery, In-Place Batching & Turn-Start Archiving:** ``queue()`` hands the
    text to the Agent Host with ``chat/pendingMessageSet`` and a client-supplied
@@ -896,7 +896,7 @@ confirm** are assumptions that no run has checked yet.
             when ``idsToConsume.length > 0``, record them in
             ``consumedMessageIds``, invoke ``onBatchConsumed(idsToConsume)``,
             and log at ``info`` level (metadata only — never message text;
-            ``SPEC_COM_LOGGING``).
+            ``DES_COM_LOGGING``).
        7. **Cancelling stale replacement after ``supersededByStart``:** When the
           in-flight extension's ``send()`` completes and sees
           ``inFlight.supersededByStart === true``, ``MessagePath`` dispatches
@@ -1022,7 +1022,7 @@ confirm** are assumptions that no run has checked yet.
           ``warn`` level once per ``batchId`` so a later sweep does not repeat
           the warning. Every recovery logs
           ``recovered <n> stalled|orphaned message(s)`` for the Actor at
-          ``warn`` level (metadata only, ``SPEC_COM_LOGGING``).
+          ``warn`` level (metadata only, ``DES_COM_LOGGING``).
           The host matches ``chat/pendingMessageRemoved`` on ``id`` AND ``kind``
           and still echoes it when nothing matches, so ``removeQueued`` always
           uses the entry's own ``kind`` (a ``steering`` entry sent as ``queued``
@@ -1041,11 +1041,11 @@ confirm** are assumptions that no run has checked yet.
           start can duplicate a message; step 8 runs first and the idle check
           follows the same snapshot, so the window is one host round trip.
 
-.. spec:: Actor Session Binding
-   :id: SPEC_COM_BINDING
+.. design:: Actor Session Binding
+   :id: DES_COM_BINDING
    :status: implemented
    :details: REQ_ACTOR_SESSIONRESET; REQ_COM_CHATNAME; REQ_ACTOR_WORKTREE
-   :links: US_COM_NAME; US_COM_SENDER; SPEC_ACTOR_ADDRESS; SPEC_ACTOR_WORKTREE; SPEC_COM_TOOLS; SPEC_COM_INJECT; SPEC_COM_CLIENTMODULE
+   :links: US_COM_NAME; US_COM_SENDER; DES_ACTOR_ADDRESS; DES_ACTOR_WORKTREE; DES_COM_TOOLS; DES_COM_INJECT; DES_COM_CLIENTMODULE
 
    **Description:**
    How the client knows which session is the chat of which Actor.
@@ -1060,7 +1060,7 @@ confirm** are assumptions that no run has checked yet.
    1. Take the sessions of the Agent Host whose title is exactly the name of the
       Actor and whose working folder is the working folder of the Actor: the
       workspace of the window for a root Actor, ``worktreeFolder`` for a worktree
-      Actor (``SPEC_ACTOR_WORKTREE``). The working
+      Actor (``DES_ACTOR_WORKTREE``). The working
       folders are the ``workingDirectories`` of the session summary; they are
       compared after normalising the ``file:`` spelling, the ``%3A`` and the case of a
       drive letter on every platform (``FI-2026-10-28``); the rest of the path is
@@ -1089,17 +1089,17 @@ confirm** are assumptions that no run has checked yet.
 
    1. ``createSession`` with the working folder of the Actor (the workspace for
       a root Actor, the folder of the worktree for a worktree Actor),
-      ``isolation`` ``folder``, the tools of ``SPEC_COM_TOOLS`` and, for each
-      setting of ``SPEC_COM_SESSIONCONFIG`` that is ``true``, its configuration
+      ``isolation`` ``folder``, the tools of ``DES_COM_TOOLS`` and, for each
+      setting of ``DES_COM_SESSIONCONFIG`` that is ``true``, its configuration
       key. The call has no field for
       an agent. The agent is carried by each message that is written into the
-      chat (``SPEC_COM_INJECT``).
-   2. The start-up instruction (``SPEC_COM_INJECT``): it tells the Actor who it
+      chat (``DES_COM_INJECT``).
+   2. The start-up instruction (``DES_COM_INJECT``): it tells the Actor who it
       is and where its memory is, and asks it to read the memory
-      (``SPEC_ACTOR_INITPROMPT``).
+      (``DES_ACTOR_INITPROMPT``).
    3. The title: the name of the Actor, set by ``session/titleChanged`` right
       after the first item has been queued.
-   4. Only then may the announcement of ``SPEC_COM_INBOX`` be queued. The
+   4. Only then may the announcement of ``DES_COM_INBOX`` be queued. The
       Agent Host takes the queued items one after the other.
 
    **Missing working folder:** Before step 1, and before opening or delivering,
@@ -1113,10 +1113,10 @@ confirm** are assumptions that no run has checked yet.
    same time create one chat and not two. The lock is keyed by the canonical
    address of the Actor, so same-named Actors of different locations do not
    wait for each other and do not share a chat. The publication of the tools
-   (``SPEC_COM_TOOLS``) covers the chats of the Actors of every location: each
+   (``DES_COM_TOOLS``) covers the chats of the Actors of every location: each
    session that ``actorOfChat`` matches to an Actor gets the tools.
 
-   **Disposing the chat of an Actor** (``SPEC_ACTOR_SESSIONRESET``,
+   **Disposing the chat of an Actor** (``DES_ACTOR_SESSIONRESET``,
    ``REQ_ACTOR_SESSIONRESET`` AC-4 and AC-5): the client offers two calls.
 
    * ``findActorChatSessions(name, workingFolder)`` returns the addresses of every session that
@@ -1131,7 +1131,7 @@ confirm** are assumptions that no run has checked yet.
      forgets the session at once: it drops it from ``tracked`` and from
      ``chatToSession`` with its chats, from the subscriptions, the announced ids
      and the pending messages of the message path, and it removes it from the
-     set of ``SPEC_COM_STATE``, which emits to its listeners. A later
+     set of ``DES_COM_STATE``, which emits to its listeners. A later
      ``root/sessionRemoved`` finds nothing and changes nothing. Any other error
      is kept, the remaining sessions are still disposed, and the call throws the
      first error at the end.
@@ -1141,9 +1141,9 @@ confirm** are assumptions that no run has checked yet.
    all turns (``FI-2026-10-28``, this build and the default model).
 
    **Finding the Actor of a chat** (the sender of a tool call,
-   ``SPEC_COM_TOOLS``): the Actor whose name equals the title of the calling
+   ``DES_COM_TOOLS``): the Actor whose name equals the title of the calling
    session and whose working folder equals the working folder of that session
-   (``actorOfChat``, ``SPEC_ACTOR_ADDRESS``). The title is read from the
+   (``actorOfChat``, ``DES_ACTOR_ADDRESS``). The title is read from the
    session, not from the chat; a second
    chat of a session has an empty title. A chat without exactly one match is no
    Actor chat. The User can rename a session at any time, so the client resolves the
@@ -1173,19 +1173,19 @@ confirm** are assumptions that no run has checked yet.
    * AC-7: ``disposeChatSessions`` and a creation for the same canonical address
      do not overlap.
 
-.. spec:: Actor Session Approval and Sandbox Settings
-   :id: SPEC_COM_SESSIONCONFIG
+.. design:: Actor Session Approval and Sandbox Settings
+   :id: DES_COM_SESSIONCONFIG
    :status: implemented
    :details: REQ_COM_SESSIONCONFIG
-   :links: SPEC_COM_BINDING; SPEC_COM_CLIENTMODULE
+   :links: DES_COM_BINDING; DES_COM_CLIENTMODULE
 
    **Description:**
    The client applies two opt-in settings to Actor sessions through the session
    configuration of the Agent Host (AHP 1.2.0).
 
    **Setting definitions** (``contributes.configuration``, Actors group, in
-   ``packages/core/package.json``; defined here because ``SPEC_CFG_MANIFEST`` is
-   a snapshot, as ``SPEC_CFG_IGNOREMANAGER`` notes):
+   ``packages/core/package.json``; defined here because ``DES_CFG_MANIFEST`` is
+   a snapshot, as ``DES_CFG_IGNOREMANAGER`` notes):
 
    .. code-block:: json
 
@@ -1215,7 +1215,7 @@ confirm** are assumptions that no run has checked yet.
 
    * Creation: ``createSession`` receives ``config`` with ``isolation: 'folder'``
      and, per setting that is ``true``, its key and value.
-   * Existing session: after the lookup of ``SPEC_COM_BINDING`` has chosen the
+   * Existing session: after the lookup of ``DES_COM_BINDING`` has chosen the
      session, and before opening or delivering, the client compares the
      ``config.values`` of the session snapshot with the wanted values and, when a
      key differs, dispatches ``session/configChanged`` with
@@ -1244,16 +1244,16 @@ confirm** are assumptions that no run has checked yet.
    * AC-4: A rejected change logs the warning and the delivery still happens.
    * AC-5: Switching a setting to ``false`` sends nothing.
 
-.. spec:: Opening an Actor Chat
-   :id: SPEC_COM_OPEN
+.. design:: Opening an Actor Chat
+   :id: DES_COM_OPEN
    :status: implemented
    :details: REQ_COM_OPEN; REQ_ACTOR_ADDRESS
-   :links: SPEC_COM_BINDING; SPEC_COM_CLIENTMODULE
+   :links: DES_COM_BINDING; DES_COM_CLIENTMODULE
 
    **Description:**
    The commands ``jarvis.openActorSession`` (click and Open on an Actor node) and
    ``jarvis.openMessageActorChat`` (label click of an Actor group in the Messages
-   view, and click on an Actor in the message-flow diagram, ``SPEC_FLOW_ACTORCLICK``)
+   view, and click on an Actor in the message-flow diagram, ``DES_FLOW_ACTORCLICK``)
    call the client. ``jarvis.openMessageActorChat`` takes any object with a
    ``destination``, which is a canonical address, resolves it with
    ``resolveAddress`` from the root to the Actor and so to its working folder,
@@ -1261,7 +1261,7 @@ confirm** are assumptions that no run has checked yet.
 
    **Algorithm:**
 
-   1. Find the chat of the Actor (``SPEC_COM_BINDING``). For the Actors tree, create
+   1. Find the chat of the Actor (``DES_COM_BINDING``). For the Actors tree, create
       it when it is missing; for the Messages view, do nothing when it is missing
       (``REQ_COM_OPEN`` AC-3).
    2. Read ``vscode.window.tabGroups.all``. The editor addresses a session of the
@@ -1283,16 +1283,16 @@ confirm** are assumptions that no run has checked yet.
 
    A delivery never calls this function (``REQ_COM_OPEN`` AC-4). The creation
    of an Actor calls it when ``jarvis.actors.openSessionOnCreate`` is ``true``
-   (``SPEC_ACTOR_CREATE`` step 7, ``REQ_COM_OPEN`` AC-6).
+   (``DES_ACTOR_CREATE`` step 7, ``REQ_COM_OPEN`` AC-6).
 
    **Focus:** The open call does not steal the focus from the chat in which the
    User is typing (User run in a window with focus, 2026-10-28).
 
-.. spec:: Actor State in the Tree
-   :id: SPEC_COM_STATE
+.. design:: Actor State in the Tree
+   :id: DES_COM_STATE
    :status: implemented
    :details: REQ_COM_STATE; REQ_ACTOR_WORKTREE
-   :links: SPEC_ACTOR_SESSIONRESET; SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING
+   :links: DES_ACTOR_SESSIONRESET; DES_COM_CLIENTMODULE; DES_COM_BINDING
 
    **Description:**
    How the client turns the status of the sessions into the state of the Actors
@@ -1304,7 +1304,7 @@ confirm** are assumptions that no run has checked yet.
    ``root/sessionAdded``, ``root/sessionSummaryChanged`` and
    ``root/sessionRemoved``. A change arrives about 100 ms after the action. The
    module removes a session that it disposed itself at once and emits, without
-   waiting for ``root/sessionRemoved`` (``SPEC_COM_BINDING``). The
+   waiting for ``root/sessionRemoved`` (``DES_COM_BINDING``). The
    module offers ``onSessionsChanged(listener)``; the listener receives the
    sessions with address, title, working folders, status, and ``modifiedAt``.
 
@@ -1333,14 +1333,14 @@ confirm** are assumptions that no run has checked yet.
    Design Review.
 
    **Actor:** A session belongs to the Actor whose name equals its title and whose
-   working folder is the working folder of the Actor (``SPEC_COM_BINDING``), so
+   working folder is the working folder of the Actor (``DES_COM_BINDING``), so
    the state of an Actor is the state of its own chats only, also when another
    location has an Actor of the same name. When
    several sessions carry the name of an Actor, the strongest state shows (Error,
    Waiting, Working, Idle), and ``ActorActivity.lastActiveAt(id)`` records the
    maximum ``modifiedTime(session)`` across those sessions (``0`` when no
    matching session or valid ``modifiedAt`` exists) for ``priority-recent``
-   sorting in ``SPEC_ACTOR_TREE``. A session of no Actor is ignored.
+   sorting in ``DES_ACTOR_TREE``. A session of no Actor is ignored.
 
    **Tree:** The extension passes the state and ``lastActiveAt`` per Actor to
    ``ActorTreeProvider``, which refreshes only when the state or ``lastActiveAt``
@@ -1348,16 +1348,16 @@ confirm** are assumptions that no run has checked yet.
    ``error`` (circle with a cross) for Error, a blue ``question`` for Waiting and
    an animated ``loading~spin`` for Working (the spin modifier animates the icon
    of a tree node, User run, 2026-10-28); Idle sets no icon. The state is shown
-   before the mark of a recording and before any indicator (``SPEC_ACTOR_TREE``
+   before the mark of a recording and before any indicator (``DES_ACTOR_TREE``
    AC-6). While the client has no connection the extension passes no state.
 
    **Replaces:** the former ``ActivityTracker``; nothing else supplies the state.
 
-.. spec:: Shared AHP Automations Adapter
-   :id: SPEC_COM_AUTOMATIONS
+.. design:: Shared AHP Automations Adapter
+   :id: DES_COM_AUTOMATIONS
    :status: implemented
    :details: REQ_COM_AUTOMATIONS
-   :links: SPEC_COM_CLIENTMODULE; SPEC_COM_BINDING; SPEC_COM_INJECT
+   :links: DES_COM_CLIENTMODULE; DES_COM_BINDING; DES_COM_INJECT
 
    **Description:**
    ``packages/core/src/engine/ahp/automations.ts`` (zero ``vscode`` imports,
@@ -1526,7 +1526,7 @@ confirm** are assumptions that no run has checked yet.
      Promise<string | undefined>``, which the client wires to the lookup that
      ``queue()`` uses (``findAgent`` of ``MessagePath``: the ``customizations``
      of the session snapshot, waiting up to three seconds for an existing
-     session; ``SPEC_COM_INJECT`` *Agent*). The adapter keeps no lookup of its
+     session; ``DES_COM_INJECT`` *Agent*). The adapter keeps no lookup of its
      own. The result is written as ``definition.message.agent = { uri }`` next
      to ``text`` and ``origin``. When the resolver returns nothing or throws, the
      key is omitted and one warning names the Actor and the missing

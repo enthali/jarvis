@@ -26,11 +26,11 @@ module.exports = [
         },
     },
     {
-        // SPEC_COM_CLIENTMODULE: the Jarvis AHP Client must not depend on the VS Code API.
+        // DES_COM_CLIENTMODULE: the Jarvis AHP Client must not depend on the VS Code API.
         files: ['packages/core/src/engine/ahp/**/*.ts'],
         rules: {
             'no-restricted-imports': ['error', {
-                paths: [{ name: 'vscode', message: 'The AHP client module imports nothing from vscode (SPEC_COM_CLIENTMODULE).' }],
+                paths: [{ name: 'vscode', message: 'The AHP client module imports nothing from vscode (DES_COM_CLIENTMODULE).' }],
             }],
         },
     },

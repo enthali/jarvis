@@ -4,7 +4,7 @@ Mail Write Acceptance Criteria
 These criteria validate that an Actor handles mail day to day through the
 ``jarvis_pim_mail`` tool and the bundled mail skill against a real Outlook:
 mark read or unread, flag, file into an Actor folder, prepare reply drafts, and
-open them for review, without any mail being sent or deleted (``MOD_PIM``).
+open them for review, without any mail being sent or deleted (``AREA_PIM``).
 
 **Setup:** As for ``AC_PIM_MAILREAD_JOURNEY``: a disposable Extension
 Development Host on the testdata workspace with ``packages/core``,

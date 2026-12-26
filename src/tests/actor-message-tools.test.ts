@@ -1,4 +1,4 @@
-// REQ_COM_CAPABILITY AC-2/AC-3/AC-5, US_COM_SENDER, US_COM_FIND (SPEC_COM_TOOLS), REQ_COM_NOTIFY (SPEC_COM_INBOX)
+// REQ_COM_CAPABILITY AC-2/AC-3/AC-5, US_COM_SENDER, US_COM_FIND (DES_COM_TOOLS), REQ_COM_NOTIFY (DES_COM_INBOX)
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -42,7 +42,7 @@ function harness(actors = ['Architect', 'Developer', 'Twin', 'Twin', 'Twin2']): 
 const ctx = (title: string, workingFolder = ROOT) => ({ session: `copilotcli:/${title}`, title, workingFolder, chat: 'ahp-chat:/x' });
 const toolOf = (h: Harness, name: string) => createActorMessageTools(h.deps).find(t => t.name === name)!;
 
-describe('SPEC_COM_TOOLS: the three tools', () => {
+describe('DES_COM_TOOLS: the three tools', () => {
     it('publishes the three specified names and no deprecated or removed tools', () => {
         const names = createActorMessageTools(harness().deps).map(t => t.name);
         expect(names).toEqual([TOOL_SEND, TOOL_FIND, TOOL_CREATE_SESSION]);
@@ -51,7 +51,7 @@ describe('SPEC_COM_TOOLS: the three tools', () => {
         for (const n of old) { expect(names).not.toContain(n); }
     });
 
-    it('take no sender, recipient or inbox name from their input (US_COM_SENDER, SPEC_COM_TOOLS Caller)', () => {
+    it('take no sender, recipient or inbox name from their input (US_COM_SENDER, DES_COM_TOOLS Caller)', () => {
         const tools = createActorMessageTools(harness().deps);
         const props = (n: string) => Object.keys((tools.find(t => t.name === n)!.inputSchema as { properties: object }).properties);
         expect(props(TOOL_SEND)).toEqual(['session', 'text']);
@@ -62,7 +62,7 @@ describe('SPEC_COM_TOOLS: the three tools', () => {
         }
     });
 
-    it('keeps the send properties and accepts one recipient or a non-empty recipient array (SPEC_COM_TOOLS AC-5)', () => {
+    it('keeps the send properties and accepts one recipient or a non-empty recipient array (DES_COM_TOOLS AC-5)', () => {
         const send = createActorMessageTools(harness().deps).find(t => t.name === TOOL_SEND)!;
         const schema = send.inputSchema as {
             required: string[];
@@ -216,7 +216,7 @@ describe('jarvis_listActors and jarvis_createActorSession', () => {
         expect(JSON.parse(r.text)).toEqual({ actors: [{ name: 'A', summary: 'A summary' }, { name: 'B', summary: 'B summary' }] });
     });
 
-    it('includeYaml adds the current actor.yaml text, yamlError for an unreadable file, and false changes nothing (SPEC_COM_TOOLS AC-11, AC-12)', async () => {
+    it('includeYaml adds the current actor.yaml text, yamlError for an unreadable file, and false changes nothing (DES_COM_TOOLS AC-11, AC-12)', async () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'list-yaml-'));
         try {
             const h = harness(['A', 'B']);
@@ -235,7 +235,7 @@ describe('jarvis_listActors and jarvis_createActorSession', () => {
         } finally { fs.rmSync(dir, { recursive: true, force: true }); }
     });
 
-    it('rejects a non-boolean includeYaml and includeYaml with workspace before any scan (SPEC_COM_TOOLS AC-13)', async () => {
+    it('rejects a non-boolean includeYaml and includeYaml with workspace before any scan (DES_COM_TOOLS AC-13)', async () => {
         const h = harness(['A']);
         let scans = 0;
         h.deps.workspaces = {
@@ -293,7 +293,7 @@ describe('jarvis_listActors and jarvis_createActorSession', () => {
     });
 });
 
-describe('SPEC_ACTOR_ADDRESS in the tools: bare name, name@ and name@worktree', () => {
+describe('DES_ACTOR_ADDRESS in the tools: bare name, name@ and name@worktree', () => {
     const actors = ['Architect', 'Developer', 'Developer@wt', 'Tester@wt'];
     const wtFolder = actorWorkingFolder(ROOT, { worktree: 'wt' });
 
@@ -339,7 +339,7 @@ describe('SPEC_ACTOR_ADDRESS in the tools: bare name, name@ and name@worktree', 
     });
 });
 
-describe('SPEC_COM_INBOX: the announcer', () => {
+describe('DES_COM_INBOX: the announcer', () => {
     function inbox(...msgs: Partial<InboxMessage>[]) {
         const queue: InboxMessage[] = msgs.map((m, i) => ({ destination: 'Dev', sender: 'Arch', text: `m${i}`, timestamp: `t${i}`, id: `f${i}.json`, ...m }));
         const announced: { name: string; count: number }[] = [];

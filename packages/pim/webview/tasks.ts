@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_TASKEDITOR
+// Implementation: DES_PIM_TASKEDITOR
 // Requirements: REQ_PIM_TASKEDITOR
 // Task View webview matching task-prototype/index.html. All task data uses textContent only.
 

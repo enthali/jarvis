@@ -1,4 +1,4 @@
-// Executable headless Calendar webview interaction harness (Q3-4 / REQ_PIM_CALENDARVIEW / SPEC_PIM_CALENDARVIEW).
+// Executable headless Calendar webview interaction harness (Q3-4 / REQ_PIM_CALENDARVIEW / DES_PIM_CALENDARVIEW).
 // Bundles packages/pim/webview/calendar.ts with esbuild and executes it in a stubbed DOM inside node:vm.
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';

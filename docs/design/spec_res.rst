@@ -1,11 +1,11 @@
 Resource Mutex Design Specifications
 ====================================
 
-.. spec:: Resource Store, Atomic Persistence, And Logging
-   :id: SPEC_RES_STORE
+.. design:: Resource Store, Atomic Persistence, And Logging
+   :id: DES_RES_STORE
    :status: implemented
    :details: REQ_RES_STATE_LOG; REQ_RES_TOOLS; REQ_RES_INSTRUCTIONS
-   :links: SPEC_CFG_PATHRESOLVER
+   :links: DES_CFG_PATHRESOLVER
 
    **Description:**
    Module ``packages/core/src/engine/resources/resourceStore.ts`` owns the
@@ -120,7 +120,7 @@ Resource Mutex Design Specifications
      ``extension.ts`` writes ``[RES] <operation> <resource> by <actor> -> <result>``
      to the Jarvis ``LogOutputChannel``.
 
-   **Generated catalog sync (``SPEC_RES_INSTRUCTIONS``):**
+   **Generated catalog sync (``DES_RES_INSTRUCTIONS``):**
 
    * ``syncResourceCatalog(targetFolders: string[])`` runs synchronously within
      the single-writer store, reads the latest committed ``resources.yaml``,
@@ -177,11 +177,11 @@ Resource Mutex Design Specifications
      committed declarations even during an inbox outage.
 
 
-.. spec:: Resource Mutex AHP Tool Handlers
-   :id: SPEC_RES_TOOLS
+.. design:: Resource Mutex AHP Tool Handlers
+   :id: DES_RES_TOOLS
    :status: implemented
    :details: REQ_RES_TOOLS; REQ_RES_WAKEUP
-   :links: SPEC_RES_STORE; SPEC_COM_TOOLS; SPEC_COM_BINDING
+   :links: DES_RES_STORE; DES_COM_TOOLS; DES_COM_BINDING
 
    **Description:**
    Module ``packages/core/src/engine/resources/resourceTools.ts`` exports
@@ -203,7 +203,7 @@ Resource Mutex Design Specifications
    **Handler contract:**
 
    1. Reject any unexpected own enumerable argument key before any store call
-      or side effect (same helper semantics as ``SPEC_COM_TOOLS`` AC-9/AC-10).
+      or side effect (same helper semantics as ``DES_COM_TOOLS`` AC-9/AC-10).
    2. Resolve calling Actor canonical address via
       ``deps.scanner.actorOfChat(ctx.title, ctx.workingFolder)``; return
       ``isError: true`` when the chat is not an Actor chat.
@@ -233,11 +233,11 @@ Resource Mutex Design Specifications
      Messages view.
 
 
-.. spec:: Resources Sidebar Tree Provider And Commands
-   :id: SPEC_RES_VIEW
+.. design:: Resources Sidebar Tree Provider And Commands
+   :id: DES_RES_VIEW
    :status: implemented
    :details: REQ_RES_VIEW
-   :links: SPEC_RES_STORE; SPEC_EXP_EXTENSION; SPEC_EXP_COLLAPSEALL
+   :links: DES_RES_STORE; DES_EXP_EXTENSION; DES_EXP_COLLAPSEALL
 
    **Description:**
    Class ``ResourceTreeProvider`` in
@@ -308,11 +308,11 @@ Resource Mutex Design Specifications
      with the specified ``view/item/context`` and ``commandPalette`` rules.
 
 
-.. spec:: Resource Rules And Generated Catalog Instructions
-   :id: SPEC_RES_INSTRUCTIONS
+.. design:: Resource Rules And Generated Catalog Instructions
+   :id: DES_RES_INSTRUCTIONS
    :status: implemented
    :details: REQ_RES_INSTRUCTIONS
-   :links: SPEC_MOD_ACTORRULES; SPEC_RES_STORE
+   :links: DES_MOD_ACTORRULES; DES_RES_STORE
 
    **Description:**
    Jarvis Core ships two distinct instruction files in ``.github/instructions/``:

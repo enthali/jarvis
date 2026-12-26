@@ -1,8 +1,8 @@
 Kanban Design Specifications
 =============================
 
-.. spec:: Kanban Board YAML Schema
-   :id: SPEC_KAN_SCHEMA
+.. design:: Kanban Board YAML Schema
+   :id: DES_KAN_SCHEMA
    :status: implemented
    :details: REQ_KAN_SCHEMA; REQ_KAN_TEXTFIELD
 
@@ -142,7 +142,7 @@ Kanban Design Specifications
    * ``additionalProperties`` on items is ``{ "type": "string" }`` — allows
      arbitrary field values without enumerating them in the schema. Semantic
      validation (field name exists, value matches an option) is handled by
-     ``SPEC_KAN_VERIFY``.
+     ``DES_KAN_VERIFY``.
    * ``status`` is NOT structurally enforced as a required field name in
      ``fields`` — this is a semantic constraint checked by the verify tool.
      This keeps the JSON Schema simple and the YAML easy to author.
@@ -157,7 +157,7 @@ Kanban Design Specifications
    * (``kanban-skill-content`` CR) The structural schema still cannot express
      "the ``status`` field must be ``single_select``", because it cannot reach
      across array elements to the one named ``status``. That stays a semantic
-     check in ``SPEC_KAN_VERIFY``, consistent with how ``status``'s existence is
+     check in ``DES_KAN_VERIFY``, consistent with how ``status``'s existence is
      already handled.
 
    **Schema bundling:**
@@ -192,11 +192,11 @@ Kanban Design Specifications
      additive.
 
 
-.. spec:: Kanban Board Renderer
-   :id: SPEC_KAN_RENDERER
+.. design:: Kanban Board Renderer
+   :id: DES_KAN_RENDERER
    :status: implemented
    :details: REQ_KAN_RENDERER; REQ_KAN_TEXTFIELD
-   :links: SPEC_KAN_SCHEMA
+   :links: DES_KAN_SCHEMA
 
    **Description:**
    A VS Code Webview Panel / Custom Readonly Editor that renders a kanban board
@@ -253,7 +253,7 @@ Kanban Design Specifications
    * Cards not matching are hidden; columns with no visible cards show the
      "No items" placeholder.
    * Filter state is local to the webview instance (not persisted).
-   * Grouping the filtered cards into lanes is specified by ``SPEC_KAN_LANES``; the
+   * Grouping the filtered cards into lanes is specified by ``DES_KAN_LANES``; the
      text filter and status column visibility filter are applied first.
 
    **Status Column Visibility Filter** (``kanban-filter-detail-sort`` CR):
@@ -378,18 +378,18 @@ Kanban Design Specifications
      rules.
 
 
-.. spec:: Convention-Based Board Discovery
-   :id: SPEC_KAN_DISCOVER
+.. design:: Convention-Based Board Discovery
+   :id: DES_KAN_DISCOVER
    :status: implemented
    :details: REQ_KAN_DISCOVER; REQ_KAN_UX
-   :links: SPEC_ENG_ACTORLIST
+   :links: DES_ENG_ACTORLIST
 
    **Description:**
    Board discovery scans the folders of all Actors for ``kanban.yaml`` and
    ``*.kanban.yaml`` files. The result drives the command palette pickers.
    The tools do not use it: they resolve ``ownerName`` through
    ``api.listActors()`` and build the board path in that Actor's folder
-   (``SPEC_KAN_CREATE`` steps 1–2).
+   (``DES_KAN_CREATE`` steps 1–2).
 
    **Discovery mechanism:**
 
@@ -418,14 +418,14 @@ Kanban Design Specifications
      open and create commands).
 
 
-.. spec:: Kanban Board UX Entry Points
-   :id: SPEC_KAN_UX
+.. design:: Kanban Board UX Entry Points
+   :id: DES_KAN_UX
    :status: implemented
    :details: REQ_KAN_UX
-   :links: SPEC_KAN_DISCOVER; SPEC_KAN_RENDERER
+   :links: DES_KAN_DISCOVER; DES_KAN_RENDERER
 
    **Description:**
-   Boards are opened from the Actor's "Files" category (``SPEC_KAN_FILEOPEN``)
+   Boards are opened from the Actor's "Files" category (``DES_KAN_FILEOPEN``)
    or from the command palette. There is no inline board button on Actor
    nodes.
 
@@ -447,7 +447,7 @@ Kanban Design Specifications
    2. Show an InputBox prompting for a board name (empty → default
       ``kanban.yaml``; ``"sprint"`` → ``sprint.kanban.yaml``). Invalid
       characters (path separators, ``* ? " < > |``) are rejected inline.
-   3. Resolve filename via the same normalization as ``SPEC_KAN_CREATE``
+   3. Resolve filename via the same normalization as ``DES_KAN_CREATE``
       step 2.
    4. If the resolved file already exists → show a warning and abort.
    5. Write the skeleton YAML — its ``title`` is the owner label (the Actor
@@ -474,11 +474,11 @@ Kanban Design Specifications
      directory of that path.
 
 
-.. spec:: jarvis_createKanbanBoard Tool
-   :id: SPEC_KAN_CREATE
+.. design:: jarvis_createKanbanBoard Tool
+   :id: DES_KAN_CREATE
    :status: implemented
    :details: REQ_KAN_CREATE; REQ_ENG_TOOLREF
-   :links: SPEC_ACTOR_WHOAMI; SPEC_KAN_SCHEMA; SPEC_ENG_ACTORLIST; SPEC_ACTOR_SCANNER
+   :links: DES_ACTOR_WHOAMI; DES_KAN_SCHEMA; DES_ENG_ACTORLIST; DES_ACTOR_SCANNER
 
    **Description:**
    Register ``jarvis_createKanbanBoard`` via ``api.registerTool()`` in the
@@ -500,9 +500,9 @@ Kanban Design Specifications
       Otherwise filter ``api.listActors()`` by exact ``name``. Unless exactly
       one Actor matches → return ``{ error: "actor unknown" }``; a name
       carried by several Actors is unresolved, never the first match
-      (``REQ_ACTOR_SCHEMA`` AC-7, the rule of ``SPEC_ACTOR_SCANNER``
+      (``REQ_ACTOR_SCHEMA`` AC-7, the rule of ``DES_ACTOR_SCANNER``
       ``resolveName``). The calling Actor passes its own name, which it knows
-      from its agent (``SPEC_ACTOR_WHOAMI``); the tool does not look the
+      from its agent (``DES_ACTOR_WHOAMI``); the tool does not look the
       caller up.
    2. **Resolve filename:** Normalize ``boardName`` before constructing the
       path:
@@ -555,11 +555,11 @@ Kanban Design Specifications
    * AC-4: Registers with ``toolReferenceName: "jarvis_kanban_createKanbanBoard"``.
 
 
-.. spec:: jarvis_verifyKanbanSchema Tool
-   :id: SPEC_KAN_VERIFY
+.. design:: jarvis_verifyKanbanSchema Tool
+   :id: DES_KAN_VERIFY
    :status: implemented
    :details: REQ_KAN_VERIFY; REQ_KAN_TEXTFIELD; REQ_ENG_TOOLREF
-   :links: SPEC_ACTOR_WHOAMI; SPEC_KAN_SCHEMA
+   :links: DES_ACTOR_WHOAMI; DES_KAN_SCHEMA
 
    **Description:**
    Register ``jarvis_verifyKanbanSchema`` via ``api.registerTool()`` in the
@@ -570,13 +570,13 @@ Kanban Design Specifications
    .. code-block:: typescript
 
       {
-        boardName?: string;   // same resolution as SPEC_KAN_CREATE
-        ownerName: string;    // required, as in SPEC_KAN_CREATE
+        boardName?: string;   // same resolution as DES_KAN_CREATE
+        ownerName: string;    // required, as in DES_KAN_CREATE
       }
 
    **Algorithm:**
 
-   1. Resolve owner and filename (same as ``SPEC_KAN_CREATE`` steps 1–2).
+   1. Resolve owner and filename (same as ``DES_KAN_CREATE`` steps 1–2).
    2. Read and parse the YAML file. If not found → return
       ``{ error: "board not found" }``. If YAML parse fails → return
       structural error.
@@ -626,11 +626,11 @@ Kanban Design Specifications
      the unknown-field warning are unchanged in wording and severity.
 
 
-.. spec:: jarvis_openKanbanBoard Tool
-   :id: SPEC_KAN_OPEN
+.. design:: jarvis_openKanbanBoard Tool
+   :id: DES_KAN_OPEN
    :status: implemented
    :details: REQ_KAN_OPEN; REQ_ENG_TOOLREF
-   :links: SPEC_ACTOR_WHOAMI; SPEC_KAN_RENDERER
+   :links: DES_ACTOR_WHOAMI; DES_KAN_RENDERER
 
    **Description:**
    Register ``jarvis_openKanbanBoard`` via ``api.registerTool()`` in the
@@ -641,17 +641,17 @@ Kanban Design Specifications
    .. code-block:: typescript
 
       {
-        boardName?: string;   // same resolution as SPEC_KAN_CREATE
-        ownerName: string;    // required, as in SPEC_KAN_CREATE
+        boardName?: string;   // same resolution as DES_KAN_CREATE
+        ownerName: string;    // required, as in DES_KAN_CREATE
       }
 
    **Algorithm:**
 
-   1. Resolve owner and filename (same as ``SPEC_KAN_CREATE`` steps 1–2).
+   1. Resolve owner and filename (same as ``DES_KAN_CREATE`` steps 1–2).
    2. Check file exists. If not → return ``{ error: "board not found" }``.
    3. Execute the ``jarvis.openKanbanBoard`` command with the resolved file
       path as argument, which opens the renderer webview
-      (``SPEC_KAN_RENDERER``) as a side panel, or reveals the panel when that
+      (``DES_KAN_RENDERER``) as a side panel, or reveals the panel when that
       board is already open.
    4. Return ``{ opened: true, path: "<absolutePath>" }``.
 
@@ -662,11 +662,11 @@ Kanban Design Specifications
    * AC-3: Registers with ``toolReferenceName: "jarvis_kanban_openKanbanBoard"``.
 
 
-.. spec:: jarvis_updateKanbanItem Tool
-   :id: SPEC_KAN_UPDATE
+.. design:: jarvis_updateKanbanItem Tool
+   :id: DES_KAN_UPDATE
    :status: implemented
    :details: REQ_KAN_UPDATE; REQ_KAN_WRITEVALID; REQ_ENG_TOOLREF
-   :links: SPEC_KAN_WRITEVALID; SPEC_ACTOR_WHOAMI; SPEC_KAN_SCHEMA
+   :links: DES_KAN_WRITEVALID; DES_ACTOR_WHOAMI; DES_KAN_SCHEMA
 
    **Description:**
    Register ``jarvis_updateKanbanItem`` via ``api.registerTool()`` in the
@@ -687,13 +687,13 @@ Kanban Design Specifications
           notes?: string;
           [fieldName: string]: string | string[] | undefined;
         };
-        boardName?: string;   // same resolution as SPEC_KAN_CREATE
-        ownerName: string;    // required, as in SPEC_KAN_CREATE
+        boardName?: string;   // same resolution as DES_KAN_CREATE
+        ownerName: string;    // required, as in DES_KAN_CREATE
       }
 
    **Algorithm:**
 
-   1. Resolve owner and filename (same as ``SPEC_KAN_CREATE`` steps 1–2).
+   1. Resolve owner and filename (same as ``DES_KAN_CREATE`` steps 1–2).
    2. Read the file and parse it into a **round-trip representation** — one
       that retains comments, key order, and per-node formatting style
       alongside the data (see "Round-trip fidelity" below). If not found →
@@ -701,7 +701,7 @@ Kanban Design Specifications
    3. Find the item with ``id === itemId``. If not found → return
       ``{ error: "item with id <itemId> not found" }``.
    4. **Validate the whole ``changes`` object** by calling the shared
-      ``validateItemValues(changes, data)`` helper (``SPEC_KAN_WRITEVALID``),
+      ``validateItemValues(changes, data)`` helper (``DES_KAN_WRITEVALID``),
       where ``data`` is the plain projection already derived in step 2. On a
       non-``undefined`` return, respond ``{ error: <returned message> }`` and
       write nothing (``kanban-update-validation`` CR).
@@ -730,7 +730,7 @@ Kanban Design Specifications
 
    **Validation moves ahead of mutation.** The old order validated ``status``
    after the item lookup but interleaved the ``id`` skip with the writes. The
-   helper is pure (``SPEC_KAN_WRITEVALID`` AC-6), so calling it before any
+   helper is pure (``DES_KAN_WRITEVALID`` AC-6), so calling it before any
    ``itemNode.set()`` guarantees a rejected update leaves the file
    byte-identical (``REQ_KAN_UPDATE`` AC-10) rather than half-applied.
 
@@ -774,10 +774,10 @@ Kanban Design Specifications
    choice of accessor methods is left to implementation.
 
    **Scope — read-only paths are deliberately unchanged.**
-   ``SPEC_KAN_RENDERER``, ``SPEC_KAN_FILEOPEN``, and ``SPEC_KAN_VERIFY`` only
+   ``DES_KAN_RENDERER``, ``DES_KAN_FILEOPEN``, and ``DES_KAN_VERIFY`` only
    read the board and never write it back, so the data-only parse is correct
    there and SHALL NOT be migrated. Round-trip parsing is required only where
-   a load → modify → save cycle exists. ``SPEC_KAN_CREATE`` writes a fresh
+   a load → modify → save cycle exists. ``DES_KAN_CREATE`` writes a fresh
    file from a template and has no prior content to preserve.
 
    .. note::
@@ -832,11 +832,11 @@ Kanban Design Specifications
    revisited then.
 
 
-.. spec:: Kanban File Open via Custom Editor
-   :id: SPEC_KAN_FILEOPEN
+.. design:: Kanban File Open via Custom Editor
+   :id: DES_KAN_FILEOPEN
    :status: implemented
    :details: REQ_KAN_FILEOPEN
-   :links: SPEC_KAN_RENDERER; SPEC_KAN_UX
+   :links: DES_KAN_RENDERER; DES_KAN_UX
 
    **Description:**
    Register a VS Code ``CustomReadonlyEditorProvider`` for globs
@@ -854,7 +854,7 @@ Kanban Design Specifications
    2. ``openCustomDocument(uri)`` returns a lightweight document wrapping the
       URI (read-only — no ``saveCustomDocument``).
    3. ``resolveCustomEditor(document, webviewPanel)`` delegates to the same
-      renderer logic as ``SPEC_KAN_RENDERER``: parse YAML, post data to
+      renderer logic as ``DES_KAN_RENDERER``: parse YAML, post data to
       webview, register file watcher for live updates.
    4. One access point for opening a kanban file as plain text:
 
@@ -865,10 +865,10 @@ Kanban Design Specifications
       .. note::
          Files tree context menu "Open as Text" is deferred to a separate CR;
          it requires per-file contextValues on ``actorFile`` tree nodes
-         (``SPEC_ACTOR_FILES``).
+         (``DES_ACTOR_FILES``).
 
    5. A Refresh button sits next to "Open as Text" in the same title bar and is
-      specified by ``SPEC_KAN_REFRESH``.
+      specified by ``DES_KAN_REFRESH``.
 
    **Acceptance Criteria:**
 
@@ -881,14 +881,14 @@ Kanban Design Specifications
    * AC-4: Uniform with other kanban entry points (tree button, command
      palette, tools).
    * AC-5: The editor title bar of the kanban webview also holds the Refresh
-     button of ``SPEC_KAN_REFRESH``.
+     button of ``DES_KAN_REFRESH``.
 
 
-.. spec:: Kanban Board Refresh Action
-   :id: SPEC_KAN_REFRESH
+.. design:: Kanban Board Refresh Action
+   :id: DES_KAN_REFRESH
    :status: implemented
    :details: REQ_KAN_REFRESH
-   :links: SPEC_KAN_FILEOPEN; SPEC_KAN_RENDERER
+   :links: DES_KAN_FILEOPEN; DES_KAN_RENDERER
 
    **Description:**
    A command ``jarvis.refreshKanbanBoard`` re-reads the board file of a kanban custom
@@ -918,7 +918,7 @@ Kanban Design Specifications
       invoking editor is read again.
 
    **Why the view state survives:** the lane selection, the collapsed lanes and the
-   text filter live in module variables of the webview script (``SPEC_KAN_LANES``).
+   text filter live in module variables of the webview script (``DES_KAN_LANES``).
    A ``board`` message re-renders the page content and keeps them; only a new
    webview, that is a reopened tab, starts again.
 
@@ -941,11 +941,11 @@ Kanban Design Specifications
      (``REQ_KAN_REFRESH`` AC-6).
 
 
-.. spec:: Kanban Swimlanes
-   :id: SPEC_KAN_LANES
+.. design:: Kanban Swimlanes
+   :id: DES_KAN_LANES
    :status: implemented
    :details: REQ_KAN_LANES
-   :links: SPEC_KAN_RENDERER
+   :links: DES_KAN_RENDERER
 
    **Description:**
    The webview script ``webview/kanban.ts`` groups the cards it already renders into
@@ -966,7 +966,7 @@ Kanban Design Specifications
    Nothing is sent to the host and ``setState`` is not used: the state is kept by the
    open page and is gone with it (``REQ_KAN_LANES`` AC-8).
 
-   **Algorithm** (in ``renderBoard``, after the text filter of ``SPEC_KAN_RENDERER``):
+   **Algorithm** (in ``renderBoard``, after the text filter of ``DES_KAN_RENDERER``):
 
    1. Selector choices: ``None``, then every field of ``board.fields`` with type
       ``single_select`` and a name other than ``status``, in declared order, then
@@ -975,7 +975,7 @@ Kanban Design Specifications
       board just received, set ``laneBy`` to ``none``.
    2. ``none``: render as before, columns with their cards.
    3. Otherwise compute the shown cards ``V`` (cards with a visible declared
-      ``status`` per ``SPEC_KAN_RENDERER`` that pass the text filter, ordered by
+      ``status`` per ``DES_KAN_RENDERER`` that pass the text filter, ordered by
       ``sortOrder``) and the lanes:
 
       * ``field``: one lane per declared option, in declared order, holding the cards
@@ -988,7 +988,7 @@ Kanban Design Specifications
         holding the cards without a string label, only if it holds a card.
 
    4. Render one header row of status columns (name, colour accent as in
-      ``SPEC_KAN_RENDERER``, and the number of distinct cards of ``V`` with that
+      ``DES_KAN_RENDERER``, and the number of distinct cards of ``V`` with that
       status), then each lane: a header with a toggle, the lane name and the number of
       cards in the lane, and, unless the lane identity is in ``collapsed``, one cell per
       status column with the cards of the lane in that column, drawn by ``renderCard``,
@@ -1013,7 +1013,7 @@ Kanban Design Specifications
    * AC-1: The selector offers ``None``, the declared ``single_select`` fields other
      than ``status`` in declared order, and ``Labels``, and starts at ``None``
      (``REQ_KAN_LANES`` AC-1, AC-2).
-   * AC-2: With ``None`` the rendering is that of ``SPEC_KAN_RENDERER`` unchanged
+   * AC-2: With ``None`` the rendering is that of ``DES_KAN_RENDERER`` unchanged
      (``REQ_KAN_LANES`` AC-2).
    * AC-3: With a field selected the lanes are its options in declared order plus
      ``Uncategorized`` when needed, and every card of ``V`` is in exactly one lane
@@ -1036,11 +1036,11 @@ Kanban Design Specifications
      (``REQ_KAN_LANES`` AC-9).
 
 
-.. spec:: Kanban Module Integration
-   :id: SPEC_KAN_MODULE
+.. design:: Kanban Module Integration
+   :id: DES_KAN_MODULE
    :status: implemented
    :details: REQ_KAN_MODULE
-   :links: SPEC_MOD_FLOW_PKG; SPEC_REL_PKGCONTRACT
+   :links: DES_MOD_FLOW_PKG; DES_REL_PKGCONTRACT
 
    **Description:**
    ``packages/kanban/`` builds ``enthali.jarvis-kanban`` following the exact
@@ -1091,12 +1091,12 @@ Kanban Design Specifications
       boolean, default ``true``, wired via ``onDidChangeConfiguration`` to
       live-reprovision through ``api.provisionModuleAssets`` per
       ``REQ_MOD_SKILL_OPTOUT`` AC-9; the master toggle ``jarvis.kanban.enabled``
-      of ``SPEC_KAN_ENABLE`` replaces the former ``jarvis.kanban.autoProvision``
+      of ``DES_KAN_ENABLE`` replaces the former ``jarvis.kanban.autoProvision``
       read), ``commands``
       (``jarvis.openKanbanBoard``, ``jarvis.createKanbanBoard``,
       ``jarvis.openKanbanAsText``, ``jarvis.refreshKanbanBoard``),
       ``menus`` (``commandPalette``; "Add Kanban Board" in
-      ``view/item/context`` on Actor nodes, ``SPEC_KAN_UX`` AC-7;
+      ``view/item/context`` on Actor nodes, ``DES_KAN_UX`` AC-7;
       "Open as Text" and Refresh in ``editor/title``), ``yamlValidation``
       (``kanban.yaml`` and ``*.kanban.yaml`` →
       ``./schemas/kanban.schema.json`` — package-relative path, same
@@ -1155,17 +1155,17 @@ Kanban Design Specifications
       root.
 
 
-.. spec:: Board Write Validation Helper
-   :id: SPEC_KAN_WRITEVALID
+.. design:: Board Write Validation Helper
+   :id: DES_KAN_WRITEVALID
    :status: approved
    :details: REQ_KAN_WRITEVALID
-   :links: SPEC_KAN_UPDATE; SPEC_KAN_VERIFY; SPEC_KAN_SCHEMA
+   :links: DES_KAN_UPDATE; DES_KAN_VERIFY; DES_KAN_SCHEMA
 
    **Description:**
    A shared private helper in ``packages/kanban/src/extension.ts`` that every
    item-writing tool calls before mutating the YAML document. It reuses the
    field-map shape ``semanticValidate`` already builds
-   (``SPEC_KAN_VERIFY`` — name → ``{ type, options? }``), so the read-side and
+   (``DES_KAN_VERIFY`` — name → ``{ type, options? }``), so the read-side and
    write-side rules cannot diverge.
 
    **Signature:**
@@ -1212,12 +1212,12 @@ Kanban Design Specifications
    new tools validated the full value set while ``updateKanbanItem`` stayed
    frozen by ``REQ_KAN_UPDATE`` AC-7 — recorded as finding F-1. That AC has
    since been superseded and ``updateKanbanItem`` now calls this helper too
-   (``SPEC_KAN_UPDATE`` step 4), so a single write contract holds across all
+   (``DES_KAN_UPDATE`` step 4), so a single write contract holds across all
    write paths.
 
    **Callers** (``kanban-update-validation`` CR): ``jarvis_addKanbanItem``
-   (``SPEC_KAN_ADD`` step 4) and ``jarvis_updateKanbanItem``
-   (``SPEC_KAN_UPDATE`` step 4). The two pass different shapes and this is
+   (``DES_KAN_ADD`` step 4) and ``jarvis_updateKanbanItem``
+   (``DES_KAN_UPDATE`` step 4). The two pass different shapes and this is
    deliberate: ``addKanbanItem`` composes ``values`` from its ``fields`` map plus
    its top-level built-in parameters, whereas ``updateKanbanItem``'s ``changes``
    is already that flat shape and is passed through unmodified.
@@ -1234,7 +1234,7 @@ Kanban Design Specifications
 
    **Acceptance Criteria:**
 
-   * AC-1: The helper is called by ``SPEC_KAN_ADD`` and ``SPEC_KAN_UPDATE``
+   * AC-1: The helper is called by ``DES_KAN_ADD`` and ``DES_KAN_UPDATE``
      before any document mutation.
    * AC-2: A ``single_select`` value outside its options yields an error naming
      the field and its valid options.
@@ -1248,16 +1248,16 @@ Kanban Design Specifications
      a top-level ``id`` (rule 1).
 
 
-.. spec:: jarvis_addKanbanItem Tool
-   :id: SPEC_KAN_ADD
+.. design:: jarvis_addKanbanItem Tool
+   :id: DES_KAN_ADD
    :status: approved
    :details: REQ_KAN_ADD; REQ_ENG_TOOLREF
-   :links: SPEC_KAN_WRITEVALID; SPEC_KAN_UPDATE; SPEC_ACTOR_WHOAMI
+   :links: DES_KAN_WRITEVALID; DES_KAN_UPDATE; DES_ACTOR_WHOAMI
 
    **Description:**
    Register ``jarvis_addKanbanItem`` via ``api.registerTool()`` in the kanban
    package's ``extension.ts``, following the round-trip editing pattern of
-   ``SPEC_KAN_UPDATE`` (``yaml.parseDocument`` → mutate nodes →
+   ``DES_KAN_UPDATE`` (``yaml.parseDocument`` → mutate nodes →
    ``doc.toString()``), which preserves comments and formatting
    (``REQ_KAN_SCHEMA`` AC-9).
 
@@ -1272,17 +1272,17 @@ Kanban Design Specifications
         notes?: string;
         fields?: Record<string, string>;  // values for declared fields
         boardName?: string;
-        ownerName: string;                // required, as in SPEC_KAN_CREATE
+        ownerName: string;                // required, as in DES_KAN_CREATE
       }
 
    **Algorithm:**
 
-   1. Resolve owner and board path (same as ``SPEC_KAN_UPDATE`` steps 1–2);
+   1. Resolve owner and board path (same as ``DES_KAN_UPDATE`` steps 1–2);
       board missing → ``{ error: "board not found" }``.
    2. Read and ``yaml.parseDocument`` the file; parse failure → error.
    3. ``doc.toJSON()`` for inspection.
-   4. Reject a top-level key outside the input schema (``SPEC_KAN_WRITEVALID``
-      rule 6), then validate via ``validateItemValues`` (``SPEC_KAN_WRITEVALID``);
+   4. Reject a top-level key outside the input schema (``DES_KAN_WRITEVALID``
+      rule 6), then validate via ``validateItemValues`` (``DES_KAN_WRITEVALID``);
       on error return it and write nothing.
    5. Determine the id: ``nextId`` when present, else
       ``max(existing ids) + 1``, else ``1`` (``REQ_KAN_SCHEMA`` AC-7).
@@ -1313,15 +1313,15 @@ Kanban Design Specifications
      ``notes`` (``REQ_KAN_ADD`` AC-4).
 
 
-.. spec:: jarvis_deleteKanbanItem Tool
-   :id: SPEC_KAN_DELETE
+.. design:: jarvis_deleteKanbanItem Tool
+   :id: DES_KAN_DELETE
    :status: approved
    :details: REQ_KAN_DELETE; REQ_ENG_TOOLREF
-   :links: SPEC_KAN_UPDATE; SPEC_ACTOR_WHOAMI
+   :links: DES_KAN_UPDATE; DES_ACTOR_WHOAMI
 
    **Description:**
    Register ``jarvis_deleteKanbanItem`` via ``api.registerTool()``, using the
-   same round-trip pattern as ``SPEC_KAN_UPDATE``.
+   same round-trip pattern as ``DES_KAN_UPDATE``.
 
    **Input schema:**
 
@@ -1362,11 +1362,11 @@ Kanban Design Specifications
    * AC-7: Registers with ``toolReferenceName: "jarvis_kanban_deleteKanbanItem"``.
 
 
-.. spec:: jarvis_listKanbanItems Tool
-   :id: SPEC_KAN_LIST
+.. design:: jarvis_listKanbanItems Tool
+   :id: DES_KAN_LIST
    :status: implemented
    :details: REQ_KAN_LIST; REQ_KAN_FILTERVALUES; REQ_ENG_TOOLREF
-   :links: SPEC_ACTOR_WHOAMI
+   :links: DES_ACTOR_WHOAMI
 
    **Description:**
    Register ``jarvis_listKanbanItems`` via ``api.registerTool()``. Read-only:
@@ -1389,7 +1389,7 @@ Kanban Design Specifications
         fields?: { [declaredField: string]: string };  // declared-field filters, AND-combined
         details?: boolean;    // true: full items; absent or false: projection; any other value: error
         boardName?: string;
-        ownerName: string;    // required, as in SPEC_KAN_CREATE
+        ownerName: string;    // required, as in DES_KAN_CREATE
       }
 
    **Algorithm:**
@@ -1431,7 +1431,7 @@ Kanban Design Specifications
         stored order, or ``[]`` when the card has no ``labels`` value or the value
         is not a list; such a card carries no label and matches no label filter.
         Entries that are not strings are dropped silently, the same entries
-        ``SPEC_KAN_FILTERVALUES`` step 5 ignores, so both tools see one label set
+        ``DES_KAN_FILTERVALUES`` step 5 ignores, so both tools see one label set
         per card. The label filter of step 5 matches whole
         labels only: a requested label matches a card label only when the two
         strings are equal, never as part of a label (no substring match).
@@ -1537,16 +1537,16 @@ Kanban Design Specifications
      call without ``fields``, and no error (``REQ_KAN_LIST`` AC-15).
 
 
-.. spec:: jarvis_listKanbanFilterValues Tool
-   :id: SPEC_KAN_FILTERVALUES
+.. design:: jarvis_listKanbanFilterValues Tool
+   :id: DES_KAN_FILTERVALUES
    :status: implemented
    :details: REQ_KAN_FILTERVALUES; REQ_ENG_TOOLREF
-   :links: SPEC_KAN_LIST
+   :links: DES_KAN_LIST
 
    **Description:**
    Register ``jarvis_listKanbanFilterValues`` via ``api.registerTool()``. Read-only:
    the handler resolves the owner and board and parses the file as
-   ``SPEC_KAN_LIST`` does; the pure function ``filterValues(data)`` in
+   ``DES_KAN_LIST`` does; the pure function ``filterValues(data)`` in
    ``packages/kanban/src/boardQuery.ts`` (D-12) returns the values that the filters
    of ``jarvis_listKanbanItems`` accept, with the number of cards for each. It reads
    only the ``status`` field, the other ``single_select`` fields and their options,
@@ -1558,13 +1558,13 @@ Kanban Design Specifications
 
       {
         boardName?: string;
-        ownerName: string;    // required, as in SPEC_KAN_CREATE
+        ownerName: string;    // required, as in DES_KAN_CREATE
       }
 
    **Algorithm:**
 
    1. Resolve owner and board path; board missing → ``{ error: "board not found" }``.
-   2. Read and ``yaml.parse``; errors as in ``SPEC_KAN_LIST`` step 3.
+   2. Read and ``yaml.parse``; errors as in ``DES_KAN_LIST`` step 3.
    3. Find the field named ``status``. None → ``{ error: "board has no status field" }``
       (``REQ_KAN_FILTERVALUES`` AC-3).
    4. ``statuses``: one entry ``{ name, count }`` per declared option of that field,
@@ -1588,7 +1588,7 @@ Kanban Design Specifications
    7. Return ``{ path, statuses, fields, labels }``.
 
    **Why only ``single_select`` fields are listed:** their options are a declared, finite
-   set a filter can take (``SPEC_KAN_LIST`` step 4). A ``text`` field has no such set, and
+   set a filter can take (``DES_KAN_LIST`` step 4). A ``text`` field has no such set, and
    its filter is a part of the text the caller chooses.
 
    **Why the field counts use the cards of step 5:** labels and field options are then counted
@@ -1596,7 +1596,7 @@ Kanban Design Specifications
    rests on a card that the ``statuses`` counts leave out of a column.
 
    **Why only declared values are listed:** a value the list filter does not accept
-   (``SPEC_KAN_LIST`` step 4) would offer a filter that fails. Items with such a value
+   (``DES_KAN_LIST`` step 4) would offer a filter that fails. Items with such a value
    are not hidden: ``jarvis_verifyKanbanSchema`` reports them (``Value "…" is not a
    defined status option.``).
 
@@ -1607,7 +1607,7 @@ Kanban Design Specifications
    **Acceptance Criteria:**
 
    * AC-1: ``ownerName`` is required and ``boardName`` optional; owner and board errors
-     are those of ``SPEC_KAN_LIST`` step 2 (``REQ_KAN_FILTERVALUES`` AC-1, AC-7).
+     are those of ``DES_KAN_LIST`` step 2 (``REQ_KAN_FILTERVALUES`` AC-1, AC-7).
    * AC-2: On success the result is ``{ path, statuses, fields, labels }``
      (``REQ_KAN_FILTERVALUES`` AC-2).
    * AC-3: ``statuses`` holds every declared option of ``status`` in declared order with
@@ -1644,15 +1644,15 @@ Kanban Design Specifications
      (``REQ_KAN_FILTERVALUES`` AC-10).
 
 
-.. spec:: jarvis_updateKanbanFields Tool
-   :id: SPEC_KAN_FIELDS
+.. design:: jarvis_updateKanbanFields Tool
+   :id: DES_KAN_FIELDS
    :status: approved
    :details: REQ_KAN_FIELDS; REQ_ENG_TOOLREF
-   :links: SPEC_KAN_SCHEMA; SPEC_KAN_UPDATE; SPEC_ACTOR_WHOAMI
+   :links: DES_KAN_SCHEMA; DES_KAN_UPDATE; DES_ACTOR_WHOAMI
 
    **Description:**
    Register ``jarvis_updateKanbanFields`` via ``api.registerTool()``, using the
-   round-trip pattern of ``SPEC_KAN_UPDATE``. It mutates the ``fields``
+   round-trip pattern of ``DES_KAN_UPDATE``. It mutates the ``fields``
    sequence, never ``items``.
 
    **Input schema:**
@@ -1667,7 +1667,7 @@ Kanban Design Specifications
         optionName?: string;            // addOption / removeOption
         optionColor?: string;           // addOption
         boardName?: string;
-        ownerName: string;              // required, as in SPEC_KAN_CREATE
+        ownerName: string;              // required, as in DES_KAN_CREATE
       }
 
    **Reference guard (shared by ``removeField`` and ``removeOption``):**
@@ -1687,7 +1687,7 @@ Kanban Design Specifications
 
    * ``addField`` — reject a duplicate name; reject the literal ``status``
      (``REQ_KAN_FIELDS`` AC-3). ``single_select`` requires a non-empty
-     ``options``; ``text`` rejects ``options`` (``SPEC_KAN_SCHEMA`` AC-7).
+     ``options``; ``text`` rejects ``options`` (``DES_KAN_SCHEMA`` AC-7).
      Append the field map to the ``fields`` sequence.
    * ``removeField`` — reject ``status`` outright (AC-5); apply the reference
      guard; remove the field node.
@@ -1727,11 +1727,11 @@ Kanban Design Specifications
    * AC-11: Registers with ``toolReferenceName: "jarvis_kanban_updateKanbanFields"``.
 
 
-.. spec:: Kanban Tool Input Validation
-   :id: SPEC_KAN_INPUTVALID
+.. design:: Kanban Tool Input Validation
+   :id: DES_KAN_INPUTVALID
    :status: implemented
    :details: REQ_KAN_INPUTVALID
-   :links: SPEC_KAN_UPDATE; SPEC_KAN_ADD; SPEC_KAN_FIELDS; SPEC_KAN_WRITEVALID; SPEC_KAN_MODULE
+   :links: DES_KAN_UPDATE; DES_KAN_ADD; DES_KAN_FIELDS; DES_KAN_WRITEVALID; DES_KAN_MODULE
 
    **Description:**
    A pure helper module ``packages/kanban/src/toolInput.ts`` (no I/O, no
@@ -1789,12 +1789,12 @@ Kanban Design Specifications
       ``optionName``, else ``Missing required parameter "<key>" for operation "<op>".``
 
    Operands that the chosen ``operation`` does not use are not rejected here;
-   the per-operation rules of ``SPEC_KAN_FIELDS`` keep deciding those cases.
+   the per-operation rules of ``DES_KAN_FIELDS`` keep deciding those cases.
 
    **Relation to the board rules:** this check sees only the call, never the
-   board. ``validateItemValues`` of ``SPEC_KAN_WRITEVALID`` still validates
+   board. ``validateItemValues`` of ``DES_KAN_WRITEVALID`` still validates
    values against the board's declared fields afterwards; the top-level unknown-key
-   rule of ``SPEC_KAN_ADD`` is now answered by step 3 with the same wording
+   rule of ``DES_KAN_ADD`` is now answered by step 3 with the same wording
    family and no longer needs its own copy.
 
    **Tool descriptions with examples** (``REQ_KAN_INPUTVALID`` AC-7): the
@@ -1828,11 +1828,11 @@ Kanban Design Specifications
      entry is at most 400 characters.
 
 
-.. spec:: Kanban Pre-Write Board Guard
-   :id: SPEC_KAN_SCHEMAGUARD
+.. design:: Kanban Pre-Write Board Guard
+   :id: DES_KAN_SCHEMAGUARD
    :status: implemented
    :details: REQ_KAN_SCHEMAGUARD
-   :links: SPEC_KAN_ATOMICWRITE; SPEC_KAN_VERIFY; SPEC_KAN_SCHEMA; SPEC_KAN_UPDATE; SPEC_KAN_ADD; SPEC_KAN_DELETE; SPEC_KAN_FIELDS
+   :links: DES_KAN_ATOMICWRITE; DES_KAN_VERIFY; DES_KAN_SCHEMA; DES_KAN_UPDATE; DES_KAN_ADD; DES_KAN_DELETE; DES_KAN_FIELDS
 
    **Description:**
    The change is held in the in-memory ``yaml`` ``Document`` until it is written,
@@ -1842,7 +1842,7 @@ Kanban Design Specifications
    ``guardedWrite(boardPath, before, doc): Promise<string | undefined>``:
 
    1. ``after = doc.toJSON()``. Compute ``afterFindings`` = Ajv errors from the
-      compiled schema (the validator of ``SPEC_KAN_VERIFY``, compiled once and
+      compiled schema (the validator of ``DES_KAN_VERIFY``, compiled once and
       reused) plus the semantic **errors** of ``semanticValidate``; warnings are
       dropped.
    2. ``beforeFindings`` is the same computation on ``before`` (the plain data
@@ -1854,14 +1854,14 @@ Kanban Design Specifications
       written: <finding; finding; ...>``. The handler returns
       ``{ error: <that text> }`` and does not call ``writeFileAtomic``.
    5. Otherwise call ``writeFileAtomic(boardPath, serializeBoard(doc))`` and let
-      its existing failure handling (``SPEC_KAN_ATOMICWRITE`` AC-3) apply.
+      its existing failure handling (``DES_KAN_ATOMICWRITE`` AC-3) apply.
 
    The four mutating handlers (``jarvis_updateKanbanItem``,
    ``jarvis_addKanbanItem``, ``jarvis_deleteKanbanItem``,
    ``jarvis_updateKanbanFields``) replace their direct ``writeFileAtomic`` call
    with ``guardedWrite``, inside the ``withPathLock`` section they already have.
    ``jarvis_createKanbanBoard`` and the ``jarvis.createKanbanBoard`` command write
-   the constant skeleton of ``SPEC_KAN_CREATE`` and are not guarded.
+   the constant skeleton of ``DES_KAN_CREATE`` and are not guarded.
 
    **Why compare with the state before:** a board that already carries an error
    (for example a hand-edited unknown status) would otherwise refuse every later
@@ -1886,18 +1886,18 @@ Kanban Design Specifications
    * AC-5: The guard runs inside ``withPathLock``, after the mutation and before
      ``writeFileAtomic``, for all four mutating tools.
    * AC-6: A valid mutation is written exactly as before the guard existed, with
-     comments and formatting preserved (``SPEC_KAN_UPDATE``).
+     comments and formatting preserved (``DES_KAN_UPDATE``).
 
-.. spec:: Kanban Skill Asset Content
-   :id: SPEC_KAN_SKILLCONTENT
+.. design:: Kanban Skill Asset Content
+   :id: DES_KAN_SKILLCONTENT
    :status: implemented
    :details: REQ_KAN_SKILLCONTENT
-   :links: SPEC_KAN_SCHEMA; SPEC_MOD_SKILL_PROVISION
+   :links: DES_KAN_SCHEMA; DES_MOD_SKILL_PROVISION
 
    **Description:**
    Content specification for
    ``packages/kanban/assets/skills/jarvis-kanban.board/SKILL.md``. Delivery into
-   the workspace is ``SPEC_MOD_SKILL_PROVISION``'s concern and unchanged here;
+   the workspace is ``DES_MOD_SKILL_PROVISION``'s concern and unchanged here;
    this spec governs what the file says.
 
    **Required sections:**
@@ -1982,7 +1982,7 @@ Kanban Design Specifications
    No tool archives, and no threshold defines "large": the actor decides, which is
    why this is a convention in the skill and not a tool or a storage format. The
    archive board is an ordinary board of the owner, discovered by the filename
-   convention (``SPEC_KAN_DISCOVER``).
+   convention (``DES_KAN_DISCOVER``).
 
    Two ownership rules belong here because both are invisible from the tool
    signatures (``REQ_KAN_SKILLCONTENT`` AC-9): ``id`` is assigned by
@@ -1991,11 +1991,11 @@ Kanban Design Specifications
 
    **Owner Resolution — required content:**
 
-   Stated as the tool behaves (``SPEC_KAN_CREATE`` step 1), not as a
+   Stated as the tool behaves (``DES_KAN_CREATE`` step 1), not as a
    precondition on the caller:
 
    * ``ownerName`` is always supplied. The calling actor passes its own
-     name, which it knows from its agent (``SPEC_ACTOR_WHOAMI``), to address
+     name, which it knows from its agent (``DES_ACTOR_WHOAMI``), to address
      its own board, and another Actor's name to address that Actor's board.
    * A supplied name that matches no discovered Actor, or more than one,
      returns ``{ error: "actor unknown" }``; a call without ``ownerName``
@@ -2018,7 +2018,7 @@ Kanban Design Specifications
       validation with an ajv message that does not name the permitted values.
    3. ``options`` on a ``text`` field, or missing ``options`` on a
       ``single_select`` field, is a structural error
-      (``SPEC_KAN_SCHEMA`` AC-7).
+      (``DES_KAN_SCHEMA`` AC-7).
    4. ``id`` is immutable and never reused; ``nextId`` must not be decremented.
    5. ``status`` must be ``single_select`` — its options are the columns.
 
@@ -2054,11 +2054,11 @@ Kanban Design Specifications
      (``REQ_KAN_SKILLCONTENT`` AC-12).
 
 
-.. spec:: Kanban Instructions Asset Content
-   :id: SPEC_KAN_INSTRUCTIONS
+.. design:: Kanban Instructions Asset Content
+   :id: DES_KAN_INSTRUCTIONS
    :status: approved
    :details: REQ_KAN_INSTRUCTIONS
-   :links: SPEC_KAN_SCHEMA
+   :links: DES_KAN_SCHEMA
 
    **Description:**
    Content specification for
@@ -2076,7 +2076,7 @@ Kanban Design Specifications
       ---
 
    The previous glob ``**/*.kanban.yaml`` does not match a file named exactly
-   ``kanban.yaml`` — which is the *default* board name (``SPEC_KAN_DISCOVER``).
+   ``kanban.yaml`` — which is the *default* board name (``DES_KAN_DISCOVER``).
    The instructions therefore never applied to the most common board file.
 
    **Required content:**
@@ -2104,11 +2104,11 @@ Kanban Design Specifications
      skill's ontology reference, tool workflow, or example board.
 
 
-.. spec:: Kanban Atomic Write & Per-Path Mutex
-   :id: SPEC_KAN_ATOMICWRITE
+.. design:: Kanban Atomic Write & Per-Path Mutex
+   :id: DES_KAN_ATOMICWRITE
    :status: implemented
    :details: REQ_KAN_ATOMICWRITE
-   :links: SPEC_KAN_CREATE; SPEC_KAN_UPDATE; SPEC_KAN_ADD; SPEC_KAN_DELETE; SPEC_KAN_FIELDS
+   :links: DES_KAN_CREATE; DES_KAN_UPDATE; DES_KAN_ADD; DES_KAN_DELETE; DES_KAN_FIELDS
 
    **Description:**
    Because ``packages/kanban`` is packaged independently with ``jarvis-core``
@@ -2179,11 +2179,11 @@ Kanban Design Specifications
      against each other.
 
 
-.. spec:: Kanban Workspace Toggle
-   :id: SPEC_KAN_ENABLE
+.. design:: Kanban Workspace Toggle
+   :id: DES_KAN_ENABLE
    :status: implemented
    :details: REQ_KAN_ENABLE
-   :links: SPEC_KAN_MODULE; SPEC_KAN_OPEN; SPEC_KAN_UX
+   :links: DES_KAN_MODULE; DES_KAN_OPEN; DES_KAN_UX
 
    **Description:**
    ``packages/kanban`` reads ``jarvis.kanban.enabled`` and, from it, registers or

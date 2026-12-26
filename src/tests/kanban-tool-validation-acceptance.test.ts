@@ -1,6 +1,6 @@
 /**
- * K118 kanban-tool-validation, Tester acceptance suite, written from REQ_KAN_INPUTVALID / SPEC_KAN_INPUTVALID,
- * REQ_KAN_SCHEMAGUARD / SPEC_KAN_SCHEMAGUARD and US_KAN_TOOLS (AC-11..13) alone.
+ * K118 kanban-tool-validation, Tester acceptance suite, written from REQ_KAN_INPUTVALID / DES_KAN_INPUTVALID,
+ * REQ_KAN_SCHEMAGUARD / DES_KAN_SCHEMAGUARD and US_KAN_TOOLS (AC-11..13) alone.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
@@ -181,7 +181,7 @@ describe('manifest examples (AC-7)', () => {
     });
 });
 
-describe('handlers (AC-6, SPEC_KAN_SCHEMAGUARD)', () => {
+describe('handlers (AC-6, DES_KAN_SCHEMAGUARD)', () => {
     type Handler = (options: { input: unknown }, token: unknown) => Promise<{ content: Array<{ value: string }> }>;
     const OWNER = 'Accept Owner';
     const handlers = new Map<string, Handler>();

@@ -4,7 +4,7 @@ Resource Mutex User Stories
 .. story:: Exclusive Shared Resource Coordination
    :id: US_RES_MUTEX
    :status: implemented
-   :tracked_by: MOD_RESOURCES
+   :tracked_by: AREA_RESOURCES
    :relates_to: US_COM_DELIVERY
    :priority: mandatory
 
@@ -39,7 +39,7 @@ Resource Mutex User Stories
 .. story:: Resource Catalog And Guidance
    :id: US_RES_CATALOG
    :status: implemented
-   :tracked_by: MOD_RESOURCES
+   :tracked_by: AREA_RESOURCES
    :priority: mandatory
 
    **As an** Actor,
@@ -67,7 +67,7 @@ Resource Mutex User Stories
 .. story:: Resources Sidebar View
    :id: US_RES_VIEW
    :status: implemented
-   :tracked_by: MOD_RESOURCES
+   :tracked_by: AREA_RESOURCES
    :relates_to: US_COM_DELIVERY; US_EXP_SIDEBAR
    :priority: mandatory
 

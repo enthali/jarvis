@@ -1,4 +1,4 @@
-// kanban-swimlanes-and-filters: REQ_KAN_REFRESH AC-1, SPEC_KAN_REFRESH step 1 and AC-1.
+// kanban-swimlanes-and-filters: REQ_KAN_REFRESH AC-1, DES_KAN_REFRESH step 1 and AC-1.
 // Only the manifest is checkable without a VS Code host: where the Refresh action is offered.
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';

@@ -3,7 +3,7 @@ Actor Worktree Acceptance Criteria
 
 These criteria validate that Actors can work in Git worktrees of the workspace
 repository, next to the Actors of the workspace itself, in the ``core`` module
-(``MOD_ACTOR``).
+(``AREA_ACTOR``).
 
 **Setup:** Use a disposable Extension Development Host (EDH) on a writable Git
 repository named ``repo`` with at least one commit, with ``packages/core``

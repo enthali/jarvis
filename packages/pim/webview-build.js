@@ -1,5 +1,5 @@
 // Bundles the Jarvis PIM webview-side assets (packages/pim/webview/*) into
-// out/webview/. The Calendar view (SPEC_PIM_CALENDARVIEW) loads calendar.js and
+// out/webview/. The Calendar view (DES_PIM_CALENDARVIEW) loads calendar.js and
 // calendar.css from this folder only (localResourceRoots, CSP without remote
 // sources). webview/ is excluded from the VSIX (.vscodeignore), so the CSS must
 // be built into out/webview/ as well; build.js keeps bundling the extension.

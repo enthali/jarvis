@@ -1,4 +1,4 @@
-// SPEC_MSG_QUEUESTORE, SPEC_MSG_MIGRATION, SPEC_MSG_AUDITLOG: the file-per-message store and the scan-time migration.
+// DES_MSG_QUEUESTORE, DES_MSG_MIGRATION, DES_MSG_AUDITLOG: the file-per-message store and the scan-time migration.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
@@ -55,7 +55,7 @@ const store = () => import('../../packages/core/src/engine/sessions/messageQueue
 const names = (dir: string): string[] => fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
 const msg = (text: string, timestamp: string, destination = 'A', sender = 'B') => ({ destination, sender, text, timestamp });
 
-describe('SPEC_MSG_QUEUESTORE: inbox and archive', () => {
+describe('DES_MSG_QUEUESTORE: inbox and archive', () => {
     it('consumeMessages atomically consumes exact IDs and skips already-missing IDs', async () => {
         const { appendMessage, consumeMessages, readArchive, readQueue } = await store();
         const first = appendMessage(messagesDir, 'A', 'B', 'one', '2026-01-01T00:00:00.000Z');
@@ -198,7 +198,7 @@ describe('SPEC_MSG_QUEUESTORE: inbox and archive', () => {
     });
 });
 
-describe('SPEC_MSG_MIGRATION: scan-time migration of the four legacy files', () => {
+describe('DES_MSG_MIGRATION: scan-time migration of the four legacy files', () => {
     it('moves the queue files into inbox/ and the log files into archive/ and retires them', async () => {
         fs.writeFileSync(path.join(messagesDir, 'queue.json'), JSON.stringify([msg('q', '2026-01-03T00:00:00.000Z')]));
         fs.writeFileSync(path.join(jarvisDir, 'messages.json'), JSON.stringify([msg('m', '2026-01-04T00:00:00.000Z')]));
@@ -263,7 +263,7 @@ describe('SPEC_MSG_MIGRATION: scan-time migration of the four legacy files', () 
     });
 });
 
-describe('SPEC_MSG_AUTODELIVER_STORE: opt-out delivery state', () => {
+describe('DES_MSG_AUTODELIVER_STORE: opt-out delivery state', () => {
     it('defaults to active, preserves paused exceptions and retires legacy opt-in files without copying them', async () => {
         fs.writeFileSync(path.join(jarvisDir, 'autodelivery.json'), JSON.stringify(['A', 'B']));
         fs.writeFileSync(path.join(messagesDir, 'autodelivery.json'), JSON.stringify(['B', 'C']));

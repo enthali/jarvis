@@ -20,7 +20,7 @@ const EXISTING = [
 const LEARN = '- Learn from outcomes: identify which decision would have produced a better outcome, why, and under which conditions it applies. Preserve actionable insights that improve future decisions, not descriptions of what went wrong.';
 const CONSOLIDATE = '- When new learning supersedes or generalizes existing knowledge, consolidate the affected entries into the simplest actionable guidance.';
 
-describe('REQ_ACTOR_MEMORYLEARNING AC-1/AC-2, SPEC_ACTOR_MEMORYLEARNING AC-1: the memory rule file', () => {
+describe('REQ_ACTOR_MEMORYLEARNING AC-1/AC-2, DES_ACTOR_MEMORYLEARNING AC-1: the memory rule file', () => {
     it('ends with the two rules verbatim, in order, after the eight existing bullets', () => {
         expect(bullets).toEqual([...EXISTING, LEARN, CONSOLIDATE]);
     });
@@ -43,7 +43,7 @@ describe('REQ_ACTOR_MEMORYLEARNING AC-1/AC-2, SPEC_ACTOR_MEMORYLEARNING AC-1: th
     });
 });
 
-describe('REQ_MOD_ACTORRULES AC-9 / SPEC_ACTOR_MEMORYLEARNING AC-2: the size cap of the three Actor rule files', () => {
+describe('REQ_MOD_ACTORRULES AC-9 / DES_ACTOR_MEMORYLEARNING AC-2: the size cap of the three Actor rule files', () => {
     const dir = ['packages', 'core', 'assets', 'instructions'];
     const files = ['kernel', 'memory', 'authoring'].map(n => fs.readFileSync(path.join(root, ...dir, `jarvis-actor.${n}.instructions.md`), 'utf8'));
     const total = Buffer.byteLength(files.join(''));
@@ -59,7 +59,7 @@ describe('REQ_MOD_ACTORRULES AC-9 / SPEC_ACTOR_MEMORYLEARNING AC-2: the size cap
             expect(text, file.join('/')).toContain('5,000');
         }
         const rules = read('docs', 'design', 'spec_mod.rst');
-        const ac7 = rules.slice(rules.indexOf('SPEC_MOD_ACTORRULES'));
+        const ac7 = rules.slice(rules.indexOf('DES_MOD_ACTORRULES'));
         expect(ac7).not.toMatch(/at most 4,500|<= 4,500|≤ ?4,500/);
         const skills = read('docs', 'design', 'spec_actor.rst');
         expect(skills).not.toMatch(/``<= 4,500``/);

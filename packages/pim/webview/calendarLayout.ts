@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_CALENDARLAYOUT
+// Implementation: DES_PIM_CALENDARLAYOUT
 // Requirements: REQ_PIM_CALENDARVIEW
 // Pure layout helpers without DOM or vscode imports so Vitest can test them directly.
 

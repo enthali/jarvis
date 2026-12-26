@@ -1,4 +1,4 @@
-// Verifies: US_COM_FIND AC-3, REQ_COM_CAPABILITY AC-12/AC-13, SPEC_COM_TOOLS AC-11 to AC-13 (jarvis_listActors includeYaml)
+// Verifies: US_COM_FIND AC-3, REQ_COM_CAPABILITY AC-12/AC-13, DES_COM_TOOLS AC-11 to AC-13 (jarvis_listActors includeYaml)
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';

@@ -1,4 +1,4 @@
-// Implementation: SPEC_REC_ENGINE, SPEC_REC_CAPTURE — minimal event type shared by the recorder parts
+// Implementation: DES_REC_ENGINE, DES_REC_CAPTURE — minimal event type shared by the recorder parts
 // Kept free of vscode so the recorder logic runs in plain unit tests.
 
 export interface Disposable { dispose(): void }

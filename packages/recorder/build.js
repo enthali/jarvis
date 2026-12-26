@@ -1,6 +1,6 @@
 // Bundles the Jarvis Recorder add-on into out/extension.js and the recognition worker into
-// out/engineWorker.js (SPEC_REC_ENGINE). The recognition SDK is not bundled: the worker loads it
-// at run time from the directory SPEC_REC_COMPONENTS prepares.
+// out/engineWorker.js (DES_REC_ENGINE). The recognition SDK is not bundled: the worker loads it
+// at run time from the directory DES_REC_COMPONENTS prepares.
 // Recorder has no npm production dependencies beyond the workspace peer (jarvis-core),
 // which is provided at runtime by the VS Code extension host. Bundling ensures
 // the VSIX is self-contained and avoids hoisted-dep path issues in the

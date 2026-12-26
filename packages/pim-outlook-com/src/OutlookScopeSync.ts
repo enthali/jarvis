@@ -1,4 +1,4 @@
-// Implementation: SPEC_OLK_SCOPEMODE, SPEC_OLK_SCOPESYNC
+// Implementation: DES_OLK_SCOPEMODE, DES_OLK_SCOPESYNC
 // Requirements: REQ_OLK_SCOPEMODE, REQ_OLK_SCOPESYNC
 
 import { PimError, type ComWorker, type Log } from './ComRunner';
@@ -24,7 +24,7 @@ export const DEFAULT_SCOPE_MODE: ScopeMode = { folders: true, categories: false 
 
 /**
  * Resolves the two scope settings. When both are false, falls back to folders only
- * and invokes `onBothOff` without changing any setting (SPEC_OLK_SCOPEMODE AC-2).
+ * and invokes `onBothOff` without changing any setting (DES_OLK_SCOPEMODE AC-2).
  */
 export function resolveScopeMode(
     raw: { useFolders?: boolean; useCategories?: boolean },
@@ -47,9 +47,9 @@ export function assertCategorySafeScope(scope: string): void {
 }
 
 /**
- * Shared PowerShell helpers for Outlook category-based scope mapping (SPEC_OLK_SCOPEMODE).
+ * Shared PowerShell helpers for Outlook category-based scope mapping (DES_OLK_SCOPEMODE).
  * Every read of `.Categories` or `$store.Categories` is guarded by `$in.useCategories` at call sites
- * so folders-only mode never touches Outlook categories (SPEC_OLK_SCOPEMODE AC-1).
+ * so folders-only mode never touches Outlook categories (DES_OLK_SCOPEMODE AC-1).
  */
 export const SCOPE_HELPERS = `
 $CAT_PREFIX = '${CATEGORY_PREFIX.replace(/'/g, "''")}'
@@ -151,7 +151,7 @@ function MasterEnsureCat($store, $name, $dryRun) {
 `;
 
 /**
- * Worker script for one chunked step of background scope sync (SPEC_OLK_SCOPESYNC).
+ * Worker script for one chunked step of background scope sync (DES_OLK_SCOPESYNC).
  * Expects `PRELUDE` and `WRITE_HELPERS` prepended; never deletes, sends, or removes categories.
  */
 export const SCOPE_SYNC_STEP_BODY = `${SCOPE_HELPERS}${SCOPE_WRITE_HELPERS}
@@ -277,7 +277,7 @@ export interface ScopeSyncStepResult {
 }
 
 /**
- * Read-only chunked audit step (SPEC_OLK_SCOPESYNC): finds conflict (>=2 scope categories)
+ * Read-only chunked audit step (DES_OLK_SCOPESYNC): finds conflict (>=2 scope categories)
  * and orphan (scope name not in `$in.names`) mails across the Inbox hierarchy.
  * Never reads subject, sender, or body, and never mutates any mail, folder, or category.
  */
@@ -372,7 +372,7 @@ export function auditFingerprint(findings: readonly SyncFinding[]): string {
 }
 
 /**
- * Chunked async background sync for Outlook scope mapping (SPEC_OLK_SCOPESYNC).
+ * Chunked async background sync for Outlook scope mapping (DES_OLK_SCOPESYNC).
  * Lives strictly inside `packages/pim-outlook-com`; PIM and Actors never call or know it.
  */
 export class OutlookScopeSync {
@@ -499,7 +499,7 @@ export class OutlookScopeSync {
     }
 
     /**
-     * Read-only conflict & orphan audit after a clean sync pass (SPEC_OLK_SCOPESYNC).
+     * Read-only conflict & orphan audit after a clean sync pass (DES_OLK_SCOPESYNC).
      * Reports only when the pass finishes cleanly and the fingerprint changed.
      */
     private async runAudit(): Promise<boolean> {

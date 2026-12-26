@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_CALENDAR, SPEC_PIM_CALENDARTOOL, SPEC_PIM_CALENDARVIEW
+// Implementation: DES_PIM_CALENDAR, DES_PIM_CALENDARTOOL, DES_PIM_CALENDARVIEW
 // Requirements: REQ_PIM_CALENDAR, REQ_PIM_CALENDARTOOL, REQ_PIM_CALENDARVIEW
 // The one rule for every write of the tool and the view: what affects nobody else is saved at once,
 // what affects others waits in CalendarWaitingStore until the User sends it.

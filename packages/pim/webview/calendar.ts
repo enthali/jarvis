@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_CALENDARVIEW
+// Implementation: DES_PIM_CALENDARVIEW
 // Requirements: REQ_PIM_CALENDARVIEW
 // Calendar webview matching the approved prototype layout (Slice A writes). All event text uses textContent only.
 

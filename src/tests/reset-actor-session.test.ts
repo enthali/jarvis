@@ -17,7 +17,7 @@ function port(over: Partial<ActorSessionResetPort> = {}): ActorSessionResetPort 
     };
 }
 
-describe('SPEC_ACTOR_SESSIONRESET', () => {
+describe('DES_ACTOR_SESSIONRESET', () => {
     it('not connected: informs and calls nothing on the host', async () => {
         const p = port({ connected: vi.fn(() => false) });
         await resetActorSession({ name: 'Dev', busy: false }, p);

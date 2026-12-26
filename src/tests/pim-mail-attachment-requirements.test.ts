@@ -1,4 +1,4 @@
-// Verifies: US_PIM_MAILATTACHMENT, REQ_PIM_MAILATTACHMENT, REQ_OLK_MAILATTACHMENT, SPEC_PIM_MAILATTACHMENT, SPEC_OLK_MAILATTACHMENT, REQ_PIM_MAILTOOL AC-15, REQ_PIM_MAILSKILL AC-10
+// Verifies: US_PIM_MAILATTACHMENT, REQ_PIM_MAILATTACHMENT, REQ_OLK_MAILATTACHMENT, DES_PIM_MAILATTACHMENT, DES_OLK_MAILATTACHMENT, REQ_PIM_MAILTOOL AC-15, REQ_PIM_MAILSKILL AC-10
 // Written from the specification; complements the Developer's unit tests in pim-mail-attachment.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'child_process';
@@ -152,7 +152,7 @@ describe('REQ_PIM_MAILATTACHMENT AC-7: errors keep their code and leave no file'
     });
 });
 
-describe('SPEC_OLK_MAILATTACHMENT: the generated save script run in real PowerShell', () => {
+describe('DES_OLK_MAILATTACHMENT: the generated save script run in real PowerShell', () => {
     const win = process.platform === 'win32';
     let script = '';
 

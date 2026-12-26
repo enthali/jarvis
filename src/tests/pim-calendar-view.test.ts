@@ -1,4 +1,4 @@
-// Verifies: SPEC_PIM_CALENDARVIEW AC-1..AC-10 (K146 revision)
+// Verifies: DES_PIM_CALENDARVIEW AC-1..AC-10 (K146 revision)
 import { describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -75,7 +75,7 @@ function registryOf(...providers: PimProvider[]): PimProviderRegistry {
     return registry;
 }
 
-describe('SPEC_PIM_CALENDARVIEW (K146 revision)', () => {
+describe('DES_PIM_CALENDARVIEW (K146 revision)', () => {
     it('AC-1: manifest declares jarvis.openCalendar and onWebviewPanel:jarvis.pim.calendar', () => {
         const pkg = JSON.parse(fs.readFileSync(path.join(root, 'packages/pim/package.json'), 'utf8'));
         expect(pkg.activationEvents).toContain('onWebviewPanel:jarvis.pim.calendar');

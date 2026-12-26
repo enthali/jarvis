@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_CALENDARTOOL
+// Implementation: DES_PIM_CALENDARTOOL
 // Requirements: REQ_PIM_CALENDARTOOL
 
 import { PimError, type ItemRef, type PimProvider } from './api';

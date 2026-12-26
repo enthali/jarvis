@@ -1,4 +1,4 @@
-// SPEC_FLOW_DATASERVICE, SPEC_FLOW_REQUEUE: the Flow reads archive/ and requeues into inbox/.
+// DES_FLOW_DATASERVICE, DES_FLOW_REQUEUE: the Flow reads archive/ and requeues into inbox/.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
@@ -28,7 +28,7 @@ afterEach(() => {
 
 const entry = (text: string, timestamp: string) => ({ destination: 'A', sender: 'B', text, timestamp });
 
-describe('SPEC_FLOW_DATASERVICE: archive reader', () => {
+describe('DES_FLOW_DATASERVICE: archive reader', () => {
     it('reads every archive file, sorted by file name, newest first for the log viewer', async () => {
         fs.writeFileSync(path.join(archiveDir, '2026-01-02T00-00-00.000Z-b.json'), JSON.stringify(entry('second', '2026-01-02T00:00:00.000Z')));
         fs.writeFileSync(path.join(archiveDir, '2026-01-01T00-00-00.000Z-a.json'), JSON.stringify(entry('first', '2026-01-01T00:00:00.000Z')));
@@ -51,7 +51,7 @@ describe('SPEC_FLOW_DATASERVICE: archive reader', () => {
     });
 });
 
-describe('SPEC_FLOW_REQUEUE: requeueToInbox', () => {
+describe('DES_FLOW_REQUEUE: requeueToInbox', () => {
     it('publishes a verbatim copy as a new inbox file, leaves no tmp file and does not touch archive/', async () => {
         const e = entry('again', '2026-01-01T00:00:00.000Z');
         fs.writeFileSync(path.join(archiveDir, 'orig.json'), JSON.stringify(e));

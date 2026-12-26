@@ -1,4 +1,4 @@
-// Implementation: SPEC_ACTOR_SCANNER
+// Implementation: DES_ACTOR_SCANNER
 // Requirements: REQ_ACTOR_SCHEMA, REQ_ACTOR_ACTIVATION, REQ_ACTOR_TREE, REQ_EXP_REACTIVECACHE, REQ_CFG_SCANINTERVAL
 
 import * as fs from 'fs';
@@ -15,8 +15,8 @@ export interface ActorEntry {
     localName: string; // name within its location, without `@<worktree>`
     summary: string;   // "" when absent
     folder: string;    // absolute Actor folder
-    worktree?: string; // worktree group folder name; absent for a root Actor (SPEC_ACTOR_WORKTREE)
-    address?: string;  // canonical address (SPEC_ACTOR_ADDRESS); absent when the entry violates REQ_ACTOR_WORKTREE AC-9
+    worktree?: string; // worktree group folder name; absent for a root Actor (DES_ACTOR_WORKTREE)
+    address?: string;  // canonical address (DES_ACTOR_ADDRESS); absent when the entry violates REQ_ACTOR_WORKTREE AC-9
 }
 
 /** Canonical address: the name for a root Actor, `name@worktree` otherwise; undefined when either part contains "@". */
@@ -30,7 +30,7 @@ export type CrossWorkspaceAddress =
     | { kind: 'cross'; actorPart: string; workspace: string }
     | { kind: 'invalid' };
 
-/** SPEC_ACTOR_ADDRESS AC-9: `<actorPart>:<workspace>` with exactly one ":" and two non-empty parts; no ":" is a local address. */
+/** DES_ACTOR_ADDRESS AC-9: `<actorPart>:<workspace>` with exactly one ":" and two non-empty parts; no ":" is a local address. */
 export function parseCrossWorkspaceAddress(input: string): CrossWorkspaceAddress {
     const parts = (input ?? '').split(':');
     if (parts.length === 1) { return { kind: 'local' }; }
@@ -52,7 +52,7 @@ export function ambiguousActorMessage(name: string, matches: ActorEntry[]): stri
  * The single source of Actors. Every consumer — the ACTORS view, the Actor
  * tools, the injection primitive, destination validation for heartbeat,
  * reminders and messages, and JarvisCoreApi.listActors() — reads this cache.
- * No other component enumerates Actor folders (SPEC_ACTOR_SCANNER).
+ * No other component enumerates Actor folders (DES_ACTOR_SCANNER).
  */
 export class ActorScanner {
     private _actors: ActorEntry[] = [];
@@ -60,7 +60,7 @@ export class ActorScanner {
     private _rescanPromise: Promise<void> | undefined;
     private readonly _onDidScan = new vscode.EventEmitter<void>();
 
-    /** Fired after every completed rescan, changed or not (SPEC_ENG_ACTORINDICATOR). */
+    /** Fired after every completed rescan, changed or not (DES_ENG_ACTORINDICATOR). */
     readonly onDidScan: vscode.Event<void> = this._onDidScan.event;
 
     constructor(
@@ -90,7 +90,7 @@ export class ActorScanner {
         return { status: 'found', actor: matches[0] };
     }
 
-    /** SPEC_ACTOR_ADDRESS: `name` (location `from`), `name@` (root) or `name@worktree`; anything else is unknown. */
+    /** DES_ACTOR_ADDRESS: `name` (location `from`), `name@` (root) or `name@worktree`; anything else is unknown. */
     resolveAddress(input: string, from?: string): ActorLookup {
         const parts = (input ?? '').split('@');
         if (parts.length > 2 || !parts[0]) { return { status: 'unknown' }; }

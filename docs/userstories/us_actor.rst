@@ -25,7 +25,7 @@ Actor User Stories
 .. story:: The Actor
   :id: US_ACTOR_ACTORS
   :status: implemented
-  :tracked_by: MOD_ACTOR
+  :tracked_by: AREA_ACTOR
   :priority: mandatory
   :links: US_EXP_SIDEBAR; US_COM_SEND; US_COM_DELIVERY; US_MSG_REMINDERS; US_AUT_HEARTBEAT
 
@@ -84,7 +84,7 @@ Actor User Stories
 .. story:: Dedicated ACTORS Tree
    :id: US_ACTOR_TREE
    :status: implemented
-   :tracked_by: MOD_ACTOR
+   :tracked_by: AREA_ACTOR
    :priority: mandatory
    :links: US_EXP_SIDEBAR; US_ACTOR_ACTORS
 
@@ -140,7 +140,7 @@ Actor User Stories
 .. story:: Create an Actor from the ACTORS Tree
    :id: US_ACTOR_CREATE
    :status: implemented
-   :tracked_by: MOD_ACTOR
+   :tracked_by: AREA_ACTOR
    :priority: mandatory
    :links: US_ACTOR_TREE; US_ACTOR_ACTORS
 
@@ -181,7 +181,7 @@ Actor User Stories
 .. story:: Actor Identity
    :id: US_ACTOR_WHOAMI
    :status: implemented
-   :tracked_by: MOD_ACTOR
+   :tracked_by: AREA_ACTOR
    :priority: required
    :links: US_ACTOR_ACTORS
 
@@ -209,7 +209,7 @@ Actor User Stories
 .. story:: Programmatic Actor Creation
    :id: US_ACTOR_CREATETOOL
    :status: implemented
-   :tracked_by: MOD_ACTOR
+   :tracked_by: AREA_ACTOR
    :priority: required
    :links: US_ACTOR_ACTORS; US_ACTOR_CREATE
 
@@ -253,7 +253,7 @@ Actor User Stories
 .. story:: Actors in Git Worktrees
    :id: US_ACTOR_WORKTREES
    :status: implemented
-   :tracked_by: MOD_ACTOR
+   :tracked_by: AREA_ACTOR
    :priority: required
    :links: US_ACTOR_ACTORS
 
@@ -282,7 +282,7 @@ Actor User Stories
 .. story:: Activity Indicator on Actor Nodes
    :id: US_ACTOR_ACTIVITY
    :status: implemented
-   :tracked_by: MOD_ACTOR
+   :tracked_by: AREA_ACTOR
    :priority: optional
    :links: US_ACTOR_TREE
 
@@ -314,7 +314,7 @@ Actor User Stories
 .. story:: Context Actions on Actor Nodes
    :id: US_ACTOR_CONTEXTACTIONS
    :status: approved
-   :tracked_by: MOD_ACTOR
+   :tracked_by: AREA_ACTOR
    :priority: optional
    :links: US_ACTOR_TREE
 
@@ -338,7 +338,7 @@ Actor User Stories
 .. story:: Reset an Actor's Chat from the ACTORS Tree
    :id: US_ACTOR_SESSIONRESET
    :status: implemented
-   :tracked_by: MOD_ACTOR
+   :tracked_by: AREA_ACTOR
    :priority: optional
    :links: US_ACTOR_TREE; US_ACTOR_CONTEXTACTIONS
 
@@ -366,7 +366,7 @@ Actor User Stories
 .. story:: Actor File Children in the ACTORS Tree
    :id: US_ACTOR_FILES_TREE
    :status: implemented
-   :tracked_by: MOD_ACTOR
+   :tracked_by: AREA_ACTOR
    :priority: mandatory
    :links: US_ACTOR_TREE; US_ACTOR_ACTORS
 
@@ -417,7 +417,7 @@ Actor User Stories
 .. story:: Actor Recent Files in ACTORS Tree
    :id: US_ACTOR_RECENTFILES
    :status: implemented
-   :tracked_by: MOD_ACTOR
+   :tracked_by: AREA_ACTOR
    :priority: optional
    :links: US_ACTOR_TREE; US_ACTOR_FILES_TREE
 
@@ -467,7 +467,7 @@ Actor User Stories
 .. story:: Actor-Skills Convention (Shared and Private)
    :id: US_ACTOR_SKILLS
    :status: implemented
-   :tracked_by: MOD_ACTOR
+   :tracked_by: AREA_ACTOR
    :priority: optional
    :links: US_ACTOR_ACTORS; US_MOD_ACTORRULES
 
@@ -506,7 +506,7 @@ Actor User Stories
 .. story:: Actor Memory Learns From Outcomes
    :id: US_ACTOR_MEMORYLEARNING
    :status: implemented
-   :tracked_by: MOD_ACTOR
+   :tracked_by: AREA_ACTOR
    :priority: optional
    :links: US_ACTOR_ACTORS; US_MOD_ACTORRULES
 

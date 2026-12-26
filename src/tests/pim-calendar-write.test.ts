@@ -141,7 +141,7 @@ describe('Q3-3: Calendar Undo is completely removed', () => {
     });
 });
 
-describe('findDuplicateEvent (SPEC_PIM_CALENDAR)', () => {
+describe('findDuplicateEvent (DES_PIM_CALENDAR)', () => {
     const existing: CalendarEvent = {
         ...makeDetail(),
         attendees: [],
@@ -153,7 +153,7 @@ describe('findDuplicateEvent (SPEC_PIM_CALENDAR)', () => {
     });
 });
 
-describe('runCalendarTool Slice A writes & undo (SPEC_PIM_CALENDARTOOL)', () => {
+describe('runCalendarTool Slice A writes & undo (DES_PIM_CALENDARTOOL)', () => {
     it('rejects participants, attendees, send, and invite parameters', async () => {
         const { registry } = makeWritableRegistry();
         for (const bad of ['attendees', 'participants', 'send', 'invite']) {

@@ -1,4 +1,4 @@
-// Verifies: REQ_PIM_MAILDISCOVER, REQ_PIM_MAILTOOL, REQ_OLK_MAILDISCOVER, SPEC_PIM_MAILDISCOVER, SPEC_PIM_MAILTOOL, SPEC_OLK_MAILDISCOVER
+// Verifies: REQ_PIM_MAILDISCOVER, REQ_PIM_MAILTOOL, REQ_OLK_MAILDISCOVER, DES_PIM_MAILDISCOVER, DES_PIM_MAILTOOL, DES_OLK_MAILDISCOVER
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
@@ -22,7 +22,7 @@ function registryWith(mail: Partial<MailFacet>, capabilities: string[], id = 'p'
     return registry;
 }
 
-describe('SPEC_PIM_MAILTOOL: search', () => {
+describe('DES_PIM_MAILTOOL: search', () => {
     it('requires a criterion, rejects an inverted window and over-long text, before any provider call', async () => {
         const searchMessages = vi.fn(async () => []);
         const registry = registryWith({ searchMessages }, ['list', 'search']);
@@ -48,7 +48,7 @@ describe('SPEC_PIM_MAILTOOL: search', () => {
     });
 });
 
-describe('SPEC_PIM_MAILTOOL: thread', () => {
+describe('DES_PIM_MAILTOOL: thread', () => {
     const ref = { provider: 'p', account: 'a', id: 'm:1' };
 
     it('needs exactly one of ref and conversationId and no provider or account beside a ref', async () => {
@@ -68,7 +68,7 @@ describe('SPEC_PIM_MAILTOOL: thread', () => {
     });
 });
 
-describe('SPEC_PIM_MAILTOOL: sent mail is read-only', () => {
+describe('DES_PIM_MAILTOOL: sent mail is read-only', () => {
     it('refuses to assign a mail to an @-scope', async () => {
         const assignScope = vi.fn();
         const registry = registryWith({ assignScope }, ['list', 'assignScope']);
@@ -77,7 +77,7 @@ describe('SPEC_PIM_MAILTOOL: sent mail is read-only', () => {
     });
 });
 
-describe('SPEC_OLK_MAILDISCOVER: provider wiring', () => {
+describe('DES_OLK_MAILDISCOVER: provider wiring', () => {
     it('never passes a missing or unset date to Iso in the summary (F1)', () => {
         const text = readFileSync(resolve(__dirname, '../../packages/pim-outlook-com/src/OutlookMailFacet.ts'), 'utf8');
         const common = readFileSync(resolve(__dirname, '../../packages/pim-outlook-com/src/ComScriptCommon.ts'), 'utf8');

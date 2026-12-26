@@ -1,4 +1,4 @@
-// Implementation: SPEC_REC_DISPATCH
+// Implementation: DES_REC_DISPATCH
 // Requirements: REQ_REC_DISPATCH
 
 import * as crypto from 'crypto';

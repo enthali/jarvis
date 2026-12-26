@@ -1,11 +1,11 @@
-// Implementation: SPEC_PIM_IMAILPROVIDER, SPEC_PIM_MAILWRITE, SPEC_PIM_MAILDISCOVER
+// Implementation: DES_PIM_IMAILPROVIDER, DES_PIM_MAILWRITE, DES_PIM_MAILDISCOVER
 // Requirements: REQ_PIM_MAILPROVIDER, REQ_PIM_MAILWRITE, REQ_PIM_MAILDISCOVER
 
 import type { CallOptions, ItemRef } from './api';
 
 /** Reserved scope of the main inbox; every other scope is an Actor name. */
 export const INBOX_SCOPE = '@Inbox';
-/** Reserved read-only scope of the sent items (SPEC_PIM_MAILDISCOVER). */
+/** Reserved read-only scope of the sent items (DES_PIM_MAILDISCOVER). */
 export const SENT_SCOPE = '@Sent';
 
 export interface MailAddress {
@@ -73,10 +73,10 @@ export interface MailThread {
     truncated: boolean;         // the conversation held more than limit mails
 }
 
-/** Largest attachment saveAttachment accepts (USER REVIEW REQUIRED, SPEC_PIM_MAILATTACHMENT). */
+/** Largest attachment saveAttachment accepts (USER REVIEW REQUIRED, DES_PIM_MAILATTACHMENT). */
 export const ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;
 
-/** Extensions that run code when opened; never saved (USER REVIEW REQUIRED, SPEC_PIM_MAILATTACHMENT). */
+/** Extensions that run code when opened; never saved (USER REVIEW REQUIRED, DES_PIM_MAILATTACHMENT). */
 export const RUN_CODE_EXTENSIONS: readonly string[] = [
     '.exe', '.com', '.scr', '.bat', '.cmd', '.ps1', '.psm1', '.vbs', '.vbe', '.js', '.jse', '.wsf', '.wsh',
     '.msi', '.msp', '.lnk', '.jar', '.hta', '.cpl', '.reg', '.dll', '.pif',
@@ -133,7 +133,7 @@ export interface MailFacet {
     getMessage(ref: ItemRef, options?: CallOptions): Promise<MailMessage>;
     listScopes(account: string, options?: CallOptions): Promise<MailScopeInfo[]>;
     getScopeStatus(scopes: string[], options?: CallOptions): Promise<ScopeStatus[]>;
-    // optional write operations, each gated by its capability (SPEC_PIM_MAILWRITE)
+    // optional write operations, each gated by its capability (DES_PIM_MAILWRITE)
     setRead?(ref: ItemRef, read: boolean, options?: CallOptions): Promise<MailSummary>;
     setFlag?(ref: ItemRef, flag: MailFlagChange, options?: CallOptions): Promise<MailSummary>;
     assignScope?(ref: ItemRef, scope: string, options?: CallOptions): Promise<MailSummary>;
@@ -142,7 +142,7 @@ export interface MailFacet {
     createForwardDraft?(ref: ItemRef, params: ForwardDraftParams, options?: CallOptions): Promise<MailSummary>;
     reveal?(ref: ItemRef, params?: RevealParams, options?: CallOptions): Promise<void>;
     saveAttachment?(ref: ItemRef, params: SaveAttachmentParams, options?: CallOptions): Promise<SavedAttachment>;
-        // optional, read-only (SPEC_PIM_MAILDISCOVER)
+        // optional, read-only (DES_PIM_MAILDISCOVER)
         searchMessages?(query: MailSearchQuery, options?: CallOptions): Promise<MailSummary[]>;
         getThread?(query: ThreadQuery, options?: CallOptions): Promise<MailThread>;
 }

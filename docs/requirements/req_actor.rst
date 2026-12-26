@@ -118,7 +118,7 @@ Actor Requirements
      function SHALL delete, change, migrate or rename the ``actor.yaml`` or the
      ``context.md`` of an existing Actor. ``context.md`` is written only by the
      Actor itself; Jarvis writes the initial files only when it creates a new
-     Actor (``SPEC_ACTOR_CREATE`` AC-1).
+     Actor (``DES_ACTOR_CREATE`` AC-1).
    * AC-2: A replacement session SHALL be able to bind to the same Actor
      without changing its on-disk identity or memory.
    * AC-3: Once bound, the replacement session SHALL know that Actor
@@ -342,7 +342,7 @@ Actor Requirements
    * AC-12: The Actor kernel instructions delivered by Jarvis SHALL NOT contain
      an Identity section, because the Actor's agent already carries its name
      and the location of its ``context.md`` (AC-3). The section's removal is
-     what ``SPEC_ACTOR_WHOAMI`` AC-10 pins; a mention of the word "identity"
+     what ``DES_ACTOR_WHOAMI`` AC-10 pins; a mention of the word "identity"
      elsewhere in the text is not such a section.
    * AC-13: The front matter of an agent file that Jarvis creates SHALL hold a
      ``description`` and, only when the creation names a model (AC-14), a
@@ -492,7 +492,7 @@ Actor Requirements
    * AC-1: A setting ``jarvis.agentSession.initPromptTemplate`` (string,
      scope ``window``, Prompt Templates settings group) SHALL hold the prompt
      template. Its default is the built-in prompt of
-     ``SPEC_ACTOR_INITPROMPT``.
+     ``DES_ACTOR_INITPROMPT``.
    * AC-2: The placeholders ``${name}`` (Actor name) and ``${contextPath}``
      (absolute path of the Actor's ``context.md``) SHALL be substituted at
      send time. Any other placeholder, including a former ``${kind}``, SHALL
@@ -681,7 +681,7 @@ Actor Requirements
      its location. Its destination SHALL be resolved by AC-3 and stored in the
      canonical form. A destination that names no Actor SHALL be handled as that
      sender handles it today (``REQ_AUT_HEARTBEAT_INVALID_STEP_BEHAVIOR``,
-     ``SPEC_ENG_API`` AC-8).
+     ``DES_ENG_API`` AC-8).
    * AC-6: Jarvis SHALL return an address to an Actor in a form usable
      unchanged by that caller: any worktree Actor ALWAYS as ``name@worktree``
      (regardless of caller), a root Actor seen by a worktree Actor as
@@ -1095,7 +1095,7 @@ Actor Requirements
      improve future decisions, not descriptions of what went wrong) and the
      consolidation rule (when new learning supersedes or generalizes existing
      knowledge, consolidate the affected entries into the simplest actionable
-     guidance), worded as in ``SPEC_ACTOR_MEMORYLEARNING``.
+     guidance), worded as in ``DES_ACTOR_MEMORYLEARNING``.
    * AC-2: The eight existing bullets and the ``applyTo: "**"`` frontmatter SHALL
      remain unchanged, and ``jarvis-actor.kernel.instructions.md`` and
      ``jarvis-actor.authoring.instructions.md`` SHALL NOT change.

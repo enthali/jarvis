@@ -1,4 +1,4 @@
-// Implementation: SPEC_OLK_SETTINGS, SPEC_OLK_CALENDAR
+// Implementation: DES_OLK_SETTINGS, DES_OLK_CALENDAR
 // Requirements: REQ_OLK_ENABLE, REQ_OLK_CALENDAR
 
 import type { PimProvider, ProviderCapabilities, SyncFindingsReport } from 'jarvis-pim';
@@ -26,7 +26,7 @@ export interface OutlookProviderOptions {
     reportSyncFindings?: (report: SyncFindingsReport) => void;
 }
 
-/** The provider owns the one worker of the mail operations; `dispose()` stops it (SPEC_OLK_WORKER). */
+/** The provider owns the one worker of the mail operations; `dispose()` stops it (DES_OLK_WORKER). */
 export function createOutlookProvider(
     enabled: EnabledFacets,
     log: Log,
@@ -55,7 +55,7 @@ export function createOutlookProvider(
             'setRead', 'setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'createForwardDraft', 'reveal',
             'saveAttachment', 'search', 'thread',
         ] as const } : {}),
-        // The calendar has no setting of its own: it exists while the provider is enabled (SPEC_OLK_CALENDAR).
+        // The calendar has no setting of its own: it exists while the provider is enabled (DES_OLK_CALENDAR).
         ...(enabled.mail ? { calendar: [
             'calendars', 'list', 'get', 'reveal', 'timeZones', 'resolveParticipants',
             'create', 'update', 'delete', 'setScope', 'setCategories',

@@ -1,4 +1,4 @@
-// Implementation: SPEC_CFG_IGNOREMANAGER
+// Implementation: DES_CFG_IGNOREMANAGER
 // Requirements: REQ_CFG_IGNOREBLOCK, REQ_CFG_IGNOREAUTOMANAGE, REQ_CFG_IGNOREPATTERNS
 
 import * as fs from 'fs';

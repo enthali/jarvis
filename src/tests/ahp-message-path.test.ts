@@ -1,5 +1,5 @@
 // REQ_COM_CAPABILITY, REQ_COM_NOTIFY, REQ_COM_INJECT, REQ_COM_CHATNAME
-// SPEC_COM_TOOLS, SPEC_COM_INJECT, SPEC_COM_BINDING (message path of the Jarvis AHP client)
+// DES_COM_TOOLS, DES_COM_INJECT, DES_COM_BINDING (message path of the Jarvis AHP client)
 // A fake Agent Host on a real named pipe / Unix socket that keeps sessions, echoes dispatched actions and can
 // push tool-call actions to the client, as the real host does (FI-2026-10-27, FI-2026-10-28).
 import { describe, it, expect, afterEach } from 'vitest';
@@ -290,7 +290,7 @@ async function connected(host: RichHost, over: {
 
 const REQ = (name: string, workingFolder = WORKSPACE, address = name) => ({ name, address, workingFolder, startupText: `You are the Actor "${name}". Read your memory.` });
 
-describe('SPEC_COM_BINDING: working folders', () => {
+describe('DES_COM_BINDING: working folders', () => {
     it('compares folders across the spellings of the extension host and of the Agent Host', () => {
         expect(folderKey('C:\\Work\\Jarvis')).toBe(folderKey('file:///c%3A/Work/Jarvis'));
         expect(folderKey('file:///c%3A/Work/Jarvis/')).toBe(folderKey('file:///C:/Work/Jarvis'));
@@ -302,7 +302,7 @@ describe('SPEC_COM_BINDING: working folders', () => {
     });
 });
 
-describe('SPEC_COM_BINDING: finding the chat of an Actor (REQ_COM_CHATNAME AC-2, AC-3)', () => {
+describe('DES_COM_BINDING: finding the chat of an Actor (REQ_COM_CHATNAME AC-2, AC-3)', () => {
     it('emits direct and queued external User turns but excludes positively owned Jarvis and automation turns', async () => {
         const prompts: import('../../packages/core/src/engine/ahp/messagePath').UserPromptEvent[] = [];
         let recoveredBatchIds = ['message.json'];
@@ -495,7 +495,7 @@ describe('SPEC_COM_BINDING: finding the chat of an Actor (REQ_COM_CHATNAME AC-2,
         expect(host.createParams).toHaveLength(1);
     });
 
-    it('finds every session of an Actor, archived ones too, and disposes them all (SPEC_ACTOR_SESSIONRESET)', async () => {
+    it('finds every session of an Actor, archived ones too, and disposes them all (DES_ACTOR_SESSIONRESET)', async () => {
         const host = await new RichHost().start();
         host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z', 'copilotcli:/a');
         host.addSession('Developer', WORKSPACE, '2026-10-28T11:00:00Z', 'copilotcli:/b').status = 97;
@@ -554,7 +554,7 @@ describe('SPEC_COM_BINDING: finding the chat of an Actor (REQ_COM_CHATNAME AC-2,
     });
 });
 
-describe('SPEC_COM_BINDING: chats of Actors in worktrees (REQ_ACTOR_WORKTREE)', () => {
+describe('DES_COM_BINDING: chats of Actors in worktrees (REQ_ACTOR_WORKTREE)', () => {
     const WT = path.join(os.tmpdir(), 'ws.worktrees', 'wt');
 
     it('finds a chat by name and working folder: the same title in another folder is another Actor', async () => {
@@ -582,7 +582,7 @@ describe('SPEC_COM_BINDING: chats of Actors in worktrees (REQ_ACTOR_WORKTREE)', 
         expect(lines.filter(l => l.startsWith('warn') && l.includes('chats carry the name'))).toHaveLength(1);
     });
 
-    it('SPEC_ACTOR_SESSIONRESET: the same title in another folder is another Actor and is neither found nor disposed', async () => {
+    it('DES_ACTOR_SESSIONRESET: the same title in another folder is another Actor and is neither found nor disposed', async () => {
         const host = await new RichHost().start();
         host.addSession('Developer', WORKSPACE, '2026-10-28T12:00:00Z', 'copilotcli:/root');
         host.addSession('Developer', WT, '2026-10-28T10:00:00Z', 'copilotcli:/wt-a');
@@ -596,7 +596,7 @@ describe('SPEC_COM_BINDING: chats of Actors in worktrees (REQ_ACTOR_WORKTREE)', 
         expect(await client.findActorChat('Developer', WORKSPACE)).toBe('copilotcli:/root');
     });
 
-    it('SPEC_ACTOR_SESSIONRESET: a disposal of no sessions or of a session unknown to the host is not an error', async () => {
+    it('DES_ACTOR_SESSIONRESET: a disposal of no sessions or of a session unknown to the host is not an error', async () => {
         const host = await new RichHost().start();
         const { client } = await connected(host);
         await expect(client.disposeChatSessions('Developer', [])).resolves.toBeUndefined();
@@ -617,7 +617,7 @@ describe('SPEC_COM_BINDING: chats of Actors in worktrees (REQ_ACTOR_WORKTREE)', 
     });
 });
 
-describe('SPEC_COM_BINDING: creating the chat (REQ_COM_CHATNAME AC-1, REQ_COM_NOTIFY AC-5)', () => {
+describe('DES_COM_BINDING: creating the chat (REQ_COM_CHATNAME AC-1, REQ_COM_NOTIFY AC-5)', () => {
     it('creates the session with the folder, isolation and the tools, then the start-up instruction, then the name', async () => {
         const host = await new RichHost().start();
         host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
@@ -682,7 +682,7 @@ describe('SPEC_COM_BINDING: creating the chat (REQ_COM_CHATNAME AC-1, REQ_COM_NO
     });
 });
 
-describe('SPEC_COM_INBOX / SPEC_COM_INJECT: the announcement (REQ_COM_NOTIFY)', () => {
+describe('DES_COM_INBOX / DES_COM_INJECT: the announcement (REQ_COM_NOTIFY)', () => {
     it('recovers committed membership from persisted batch IDs after a cold restart', async () => {
         const consumed: string[][] = [];
         const path = new MessagePath({
@@ -1209,7 +1209,7 @@ describe('SPEC_COM_INBOX / SPEC_COM_INJECT: the announcement (REQ_COM_NOTIFY)', 
     });
 });
 
-describe('SPEC_COM_TOOLS: publication', () => {
+describe('DES_COM_TOOLS: publication', () => {
     it('publishes the tools to the existing chats of the Actors of this workspace only', async () => {
         const host = await new RichHost().start();
         const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
@@ -1265,7 +1265,7 @@ describe('SPEC_COM_TOOLS: publication', () => {
     });
 });
 
-describe('SPEC_COM_TOOLS: calls (REQ_COM_CAPABILITY AC-4, US_COM_SENDER)', () => {
+describe('DES_COM_TOOLS: calls (REQ_COM_CAPABILITY AC-4, US_COM_SENDER)', () => {
     async function ready(over: Parameters<typeof connected>[1] = {}) {
         const host = await new RichHost().start();
         const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
@@ -1367,7 +1367,7 @@ describe('SPEC_COM_TOOLS: calls (REQ_COM_CAPABILITY AC-4, US_COM_SENDER)', () =>
     });
 });
 
-describe('SPEC_COM_CLIENTMODULE: without a connection', () => {
+describe('DES_COM_CLIENTMODULE: without a connection', () => {
     it('refuses message path calls with a clear error and has no message path when none is configured', async () => {
         const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-ahp-msg-ud-'));
         cleanups.push(() => fs.rmSync(ud, { recursive: true, force: true }));
@@ -1396,7 +1396,7 @@ describe('SPEC_COM_CLIENTMODULE: without a connection', () => {
     });
 });
 
-describe('SPEC_COM_SESSIONCONFIG: opt-in approval and sandbox settings (REQ_COM_SESSIONCONFIG)', () => {
+describe('DES_COM_SESSIONCONFIG: opt-in approval and sandbox settings (REQ_COM_SESSIONCONFIG)', () => {
     it('leaves createSession config and existing sessions untouched when both settings are false', async () => {
         const host = await new RichHost().start();
         host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
@@ -1456,7 +1456,7 @@ describe('SPEC_COM_SESSIONCONFIG: opt-in approval and sandbox settings (REQ_COM_
     });
 });
 
-describe('SPEC_COM_INJECT step 9: stalled and orphaned batch recovery', () => {
+describe('DES_COM_INJECT step 9: stalled and orphaned batch recovery', () => {
     it('removes a stalled batch on an idle chat, redelivers as steering with a fresh id, and warns without message text', async () => {
         const host = await new RichHost().start();
         const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');

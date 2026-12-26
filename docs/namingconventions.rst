@@ -14,7 +14,7 @@ ID Format
 
    <TYPE>_<THEME>_<SHORT_SLUG>
 
-- **TYPE**: The specification level (``US``, ``REQ``, ``SPEC``)
+- **TYPE**: The specification level (``US``, ``REQ``, ``DES``)
 - **THEME**: Abbreviated domain or component (2–5 chars, uppercase)
 - **SHORT_SLUG**: Descriptive name in 2–4 words, UPPERCASE, underscores
 
@@ -22,7 +22,7 @@ Examples:
 
 - ``US_EXP_SIDEBAR`` — User Story, Explorer theme, Sidebar feature
 - ``REQ_EXP_TREEVIEW`` — Requirement, Explorer theme, TreeView
-- ``SPEC_EXP_PROVIDER`` — Design Spec, Explorer theme, Provider
+- ``DES_EXP_PROVIDER`` — Detailed Design, Explorer theme, Provider
 
 Theme Abbreviations
 -------------------
@@ -46,37 +46,37 @@ Theme Abbreviations
    * - ``ACTOR``
      - Actor, the only kind of persistent participant (``context.md``
        memory, message addressability, loose session binding)
-     - ``US_ACTOR_ACTORS``, ``REQ_ACTOR_TREE``, ``SPEC_ACTOR_SCANNER``
+     - ``US_ACTOR_ACTORS``, ``REQ_ACTOR_TREE``, ``DES_ACTOR_SCANNER``
    * - ``REL``
      - Release & CI/CD
      - ``US_REL_PUBLISH``, ``REQ_REL_VSIX``
    * - ``OLK``
      - Outlook Integration (COM Bridge, Outlook-specific provider; requirements and design only, no stories: the user goals are the ``US_PIM_*`` stories)
-     - ``REQ_OLK_COMBRIDGE``, ``SPEC_OLK_COMBRIDGE``
+     - ``REQ_OLK_COMBRIDGE``, ``DES_OLK_COMBRIDGE``
    * - ``PIM``
      - Personal Information Management (generic category layer, provider interface, cache, service, tool, tree view)
-     - ``US_PIM_CATEGORIES``, ``REQ_PIM_PROVIDER``, ``SPEC_PIM_SERVICE``
+     - ``US_PIM_CATEGORIES``, ``REQ_PIM_PROVIDER``, ``DES_PIM_SERVICE``
    * - ``MOD``
      - Modular delivery (core/add-on split, packaging, install combinations)
-     - ``US_MOD_INSTALL``, ``REQ_MOD_ZEROTRACE``, ``SPEC_MOD_MONOREPO``
+     - ``US_MOD_INSTALL``, ``REQ_MOD_ZEROTRACE``, ``DES_MOD_MONOREPO``
    * - ``ENG``
      - Engine contract (core API for add-ons: tool injection, tool registry,
        Actor list; **plumbing, not user-facing — no US level**)
-     - ``REQ_ENG_CONTRACT``, ``SPEC_ENG_API``
+     - ``REQ_ENG_CONTRACT``, ``DES_ENG_API``
    * - ``FLOW``
      - Message Flow Visualization (separate add-on module, D3 chord diagram of
        inter-agent message flow, Webview Panel editor tab)
-     - ``US_FLOW_CHORDVIEW``, ``REQ_FLOW_WEBVIEWPANEL``, ``SPEC_FLOW_CHORDRENDER``
+     - ``US_FLOW_CHORDVIEW``, ``REQ_FLOW_WEBVIEWPANEL``, ``DES_FLOW_CHORDRENDER``
    * - ``RES``
      - Resource Mutex (exclusive named resources, FIFO waiting queues,
        ``Resource`` wake-up messages, generated catalog instruction, Resources
        sidebar view)
-     - ``US_RES_MUTEX``, ``REQ_RES_TOOLS``, ``SPEC_RES_STORE``
+     - ``US_RES_MUTEX``, ``REQ_RES_TOOLS``, ``DES_RES_STORE``
    * - ``AC``
-     - Acceptance Criteria (type ``ac``): ``AC_<AREA>_<NAME>``, where the area is the
-       theme of the story the criterion validates; ``MOD_`` modules and ``ROOT_JARVIS``
+     - Acceptance Criteria (type ``ac``): ``AC_<THEME>_<NAME>``, where the theme is the
+       theme of the story the criterion validates; ``AREA_`` product areas and ``ROOT_JARVIS``
        form the product structure
-     - ``AC_ACTOR_PHASE1_MEMORY``, ``MOD_PIM``
+     - ``AC_ACTOR_PHASE1_MEMORY``, ``AREA_PIM``
 
 New themes can be added as the project grows. Keep them short (2–5 chars) and consistent.
 
@@ -106,13 +106,13 @@ File Naming
      - Requirements by theme
      - ``req_<theme>.rst``
    * - ``docs/design/``
-     - Design Specs by theme
+     - Detailed Designs by theme
      - ``spec_<theme>.rst``
    * - ``docs/acceptance/``
      - Acceptance Criteria by feature
      - ``ac_<feature>.rst``
    * - ``docs/product/``
-     - Root and modules
+     - Root and product areas
      - ``index.rst``
    * - ``docs/changes/``
      - Change Documents
@@ -155,7 +155,7 @@ stay: setting keys, command titles, tool names, file names and paths.
 Git Workflow
 ------------
 
-.. Implementation: SPEC_DEV_CONVENTIONS
+.. Implementation: DES_DEV_CONVENTIONS
 .. Requirements: REQ_DEV_CONVENTIONS
 
 .. list-table::

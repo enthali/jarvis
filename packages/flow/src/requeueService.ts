@@ -1,4 +1,4 @@
-// Implementation: SPEC_FLOW_REQUEUE
+// Implementation: DES_FLOW_REQUEUE
 // Requirements: REQ_FLOW_REQUEUE
 //
 // Local on purpose: core and flow are bundled separately, so flow cannot import core's appendMessage.

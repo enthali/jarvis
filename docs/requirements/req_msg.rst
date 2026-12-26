@@ -138,7 +138,7 @@ Message Queue Requirements
      ``REQ_CFG_MCPDEFAULTOFF``)
    * AC-2: The MCP server SHALL use the ``@modelcontextprotocol/sdk`` package
      with ``StreamableHTTPServerTransport``
-   * AC-3: Each tool in the shared Jarvis tool registry (``SPEC_ENG_TOOLREGISTRY``)
+   * AC-3: Each tool in the shared Jarvis tool registry (``DES_ENG_TOOLREGISTRY``)
      SHALL also be exposed as an MCP Tool with the same name, input schema, and
      equivalent handler logic, so a tool registered by any module is reachable
      through MCP without a second registration
@@ -152,7 +152,7 @@ Message Queue Requirements
    * AC-8: If ``jarvis.mcp.enabled`` is ``false``, the MCP server SHALL not
      start and the status bar item SHALL not be shown
    * AC-9: The message tools of the Jarvis AHP client (``jarvis_sendMessage``,
-     ``jarvis_listActors``, ``jarvis_createActorSession``; ``SPEC_COM_TOOLS``)
+     ``jarvis_listActors``, ``jarvis_createActorSession``; ``DES_COM_TOOLS``)
      SHALL NOT be registered as
      MCP tools; their sender comes from the calling chat, which an MCP client does
      not have (``US_MSG_MCPSERVER`` AC-7)
@@ -708,7 +708,7 @@ Message Queue Requirements
      if found and removed, or ``{ status: 'not_found' }`` if no matching
      reminder exists (or an explicit error if AHP automations are unavailable).
    * AC-4: All three tools SHALL be registered once through the engine's tool
-     registry (``SPEC_ENG_REGISTER_TOOL``), making them available to MCP
+     registry (``DES_ENG_REGISTER_TOOL``), making them available to MCP
      clients without duplicate registration.
    * AC-5: All three tools SHALL be declared in ``package.json``
      ``contributes.languageModelTools`` with appropriate ``inputSchema``.
@@ -732,7 +732,7 @@ Message Queue Requirements
    * AC-2: The view SHALL be visible when ``config.jarvis.messages.enabled == true``,
      ``config.jarvis.reminders.enabled == true``, and
      ``config.jarvis.reminders.showInView == true`` (boolean, default ``true``;
-     ``SPEC_CFG_VIEWGATING``). Setting ``jarvis.reminders.showInView`` to
+     ``DES_CFG_VIEWGATING``). Setting ``jarvis.reminders.showInView`` to
      ``false`` SHALL hide only the Reminders view immediately without reload
      and SHALL NOT disable the Reminders feature or stop, cancel, or suppress
      reminder scheduling, delivery, completion cleanup, or tools.
@@ -749,7 +749,7 @@ Message Queue Requirements
    * AC-7: The label of a reminder node SHALL start with its delivery time in
      local time, ``HH:MM · <text> — <Actor>`` when it is today and
      ``<short weekday> <day> <short month> HH:MM · <text> — <Actor>`` when it is on
-     another day (``SPEC_UI_NEXTTRIGGER``); the text is truncated to 60
+     another day (``DES_UI_NEXTTRIGGER``); the text is truncated to 60
      characters before the prefix is added. When the time is invalid the label
      SHALL have no prefix.
    * AC-8: The tooltip of a reminder node SHALL show the full text, the target

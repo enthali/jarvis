@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_MAILTOOL
+// Implementation: DES_PIM_MAILTOOL
 // Requirements: REQ_PIM_MAILTOOL
 
 import * as fs from 'fs/promises';

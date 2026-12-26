@@ -1,4 +1,4 @@
-// Implementation: SPEC_KAN_MODULE, SPEC_KAN_DISCOVER, SPEC_KAN_CREATE, SPEC_KAN_VERIFY, SPEC_KAN_OPEN, SPEC_KAN_UX, SPEC_KAN_UPDATE, SPEC_KAN_LIST, SPEC_KAN_FILTERVALUES
+// Implementation: DES_KAN_MODULE, DES_KAN_DISCOVER, DES_KAN_CREATE, DES_KAN_VERIFY, DES_KAN_OPEN, DES_KAN_UX, DES_KAN_UPDATE, DES_KAN_LIST, DES_KAN_FILTERVALUES
 // Requirements: REQ_KAN_MODULE, REQ_KAN_DISCOVER, REQ_KAN_CREATE, REQ_KAN_VERIFY, REQ_KAN_OPEN, REQ_KAN_UX, REQ_KAN_UPDATE, REQ_KAN_LIST, REQ_KAN_FILTERVALUES
 
 import * as vscode from 'vscode';
@@ -156,7 +156,7 @@ interface ValidationResult {
     warnings: ValidationFinding[];
 }
 
-// ── Write-side validation helper (SPEC_KAN_WRITEVALID) ─────────────────
+// ── Write-side validation helper (DES_KAN_WRITEVALID) ─────────────────
 
 interface BoardFields {
     fields: Array<{ name: string; type: string; options?: Array<{ name: string }> }>;
@@ -206,7 +206,7 @@ function validateItemValues(
     return undefined;
 }
 
-// ── Read-side semantic validation (SPEC_KAN_VERIFY) ────────────────────
+// ── Read-side semantic validation (DES_KAN_VERIFY) ────────────────────
 
 function semanticValidate(data: {
     title: string;
@@ -283,7 +283,7 @@ function semanticValidate(data: {
     return { board: boardPath, errors, warnings };
 }
 
-// ── Pre-write board guard (SPEC_KAN_SCHEMAGUARD) ───────────────────────
+// ── Pre-write board guard (DES_KAN_SCHEMAGUARD) ───────────────────────
 
 type SchemaValidator = { (data: unknown): boolean; errors?: Array<{ instancePath: string; message?: string }> | null };
 let schemaValidator: SchemaValidator | undefined;
@@ -376,7 +376,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const log = vscode.window.createOutputChannel('Jarvis Kanban', { log: true });
     context.subscriptions.push(log);
 
-    // Store extensionUri for schema resolution (SPEC_KAN_MODULE AC-8)
+    // Store extensionUri for schema resolution (DES_KAN_MODULE AC-8)
     extensionUri = context.extensionUri;
 
     // Core API guard (same pattern as flow/pim)
@@ -391,7 +391,7 @@ export function activate(context: vscode.ExtensionContext): void {
     rebuildIndex(api);
     log.info(`[Kanban] activated — ${boardIndex.size} owner(s) with boards`);
 
-    // ── Asset provisioning (SPEC_MOD_SKILL_PROVISION) ──────────────────
+    // ── Asset provisioning (DES_MOD_SKILL_PROVISION) ──────────────────
 
     registerKanbanProvisioning(context, api, log);
 
@@ -405,7 +405,7 @@ export function activate(context: vscode.ExtensionContext): void {
         )
     );
 
-    // ── Feature registration (SPEC_KAN_ENABLE) ─────────────────────────
+    // ── Feature registration (DES_KAN_ENABLE) ─────────────────────────
 
     const registerFeature = (): vscode.Disposable => {
         const subs: vscode.Disposable[] = [];
@@ -533,7 +533,7 @@ export function activate(context: vscode.ExtensionContext): void {
             }
         ));
 
-        // Refresh command (SPEC_KAN_REFRESH): the Uri comes from the title bar; the Command Palette falls back to the active tab.
+        // Refresh command (DES_KAN_REFRESH): the Uri comes from the title bar; the Command Palette falls back to the active tab.
         subs.push(vscode.commands.registerCommand(
             'jarvis.refreshKanbanBoard',
             (arg?: vscode.Uri) => {
@@ -713,7 +713,7 @@ export function activate(context: vscode.ExtensionContext): void {
                     ]);
                 }
 
-                // 2. Read file and parse into round-trip representation (SPEC_KAN_UPDATE)
+                // 2. Read file and parse into round-trip representation (DES_KAN_UPDATE)
                 let rawContent: string;
                 try {
                     rawContent = fs.readFileSync(boardPath, 'utf-8');
@@ -747,7 +747,7 @@ export function activate(context: vscode.ExtensionContext): void {
                     ]);
                 }
 
-                // Validate all changes via shared helper (SPEC_KAN_WRITEVALID)
+                // Validate all changes via shared helper (DES_KAN_WRITEVALID)
                 const validationErr = validateItemValues(input.changes, data);
                 if (validationErr) {
                     return new vscode.LanguageModelToolResult([
@@ -776,7 +776,7 @@ export function activate(context: vscode.ExtensionContext): void {
             }
         ));
 
-        // Tool: jarvis_addKanbanItem (SPEC_KAN_ADD)
+        // Tool: jarvis_addKanbanItem (DES_KAN_ADD)
         subs.push(api.registerTool(
             'jarvis_addKanbanItem',
             'Adds a new item to a kanban board. Auto-assigns id; validates values before writing.',
@@ -831,7 +831,7 @@ export function activate(context: vscode.ExtensionContext): void {
                 }
 
                 // Reject builtin property names in input.fields
-                // id is left to validateItemValues, which owns its error (SPEC_KAN_WRITEVALID rule 1).
+                // id is left to validateItemValues, which owns its error (DES_KAN_WRITEVALID rule 1).
                 const builtinProps = new Set(['name', 'status', 'labels', 'notes']);
                 if (input.fields) {
                     for (const key of Object.keys(input.fields)) {
@@ -902,7 +902,7 @@ export function activate(context: vscode.ExtensionContext): void {
             }
         ));
 
-        // Tool: jarvis_deleteKanbanItem (SPEC_KAN_DELETE)
+        // Tool: jarvis_deleteKanbanItem (DES_KAN_DELETE)
         subs.push(api.registerTool(
             'jarvis_deleteKanbanItem',
             'Deletes a kanban board item by ID. Never reuses the deleted id.',
@@ -962,7 +962,7 @@ export function activate(context: vscode.ExtensionContext): void {
             }
         ));
 
-        // Shared by the read-only query tools (SPEC_KAN_LIST step 2-3, SPEC_KAN_FILTERVALUES step 1-2):
+        // Shared by the read-only query tools (DES_KAN_LIST step 2-3, DES_KAN_FILTERVALUES step 1-2):
         // owner, board file and parsing; the query logic itself is in boardQuery.ts.
         async function loadBoardForQuery(
             api: JarvisCoreApi,
@@ -987,7 +987,7 @@ export function activate(context: vscode.ExtensionContext): void {
         const asResult = (value: unknown) =>
             new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify(value))]);
 
-        // Tool: jarvis_listKanbanItems (SPEC_KAN_LIST)
+        // Tool: jarvis_listKanbanItems (DES_KAN_LIST)
         subs.push(api.registerTool(
             'jarvis_listKanbanItems',
             'Lists kanban board items, optionally filtered by status, labels or declared field values. Returns a compact projection (id, name, status, labels) per item; details: true returns the full items.',
@@ -1008,7 +1008,7 @@ export function activate(context: vscode.ExtensionContext): void {
             }
         ));
 
-        // Tool: jarvis_listKanbanFilterValues (SPEC_KAN_FILTERVALUES)
+        // Tool: jarvis_listKanbanFilterValues (DES_KAN_FILTERVALUES)
         subs.push(api.registerTool(
             'jarvis_listKanbanFilterValues',
             'Lists the status values (columns, empty ones included), the options of the other single-select fields and the labels of a kanban board with the number of cards for each, to build list filters.',
@@ -1025,7 +1025,7 @@ export function activate(context: vscode.ExtensionContext): void {
             }
         ));
 
-        // Tool: jarvis_updateKanbanFields (SPEC_KAN_FIELDS)
+        // Tool: jarvis_updateKanbanFields (DES_KAN_FIELDS)
         subs.push(api.registerTool(
             'jarvis_updateKanbanFields',
             'Adds or removes field definitions or options on a kanban board.',

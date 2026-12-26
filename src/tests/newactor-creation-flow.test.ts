@@ -1,5 +1,5 @@
 /**
- * Unit tests for `jarvis.newActor` (SPEC_ACTOR_CREATE).
+ * Unit tests for `jarvis.newActor` (DES_ACTOR_CREATE).
  *
  * The command handler is a private closure inside extension.ts's
  * activate() (not exported), so this test uses the same static-source-
@@ -27,7 +27,7 @@ function newActorHandlerBody(): string {
     return extensionSrc.slice(start, end);
 }
 
-describe('SPEC_ACTOR_CREATE: jarvis.newActor preserves the verbatim name', () => {
+describe('DES_ACTOR_CREATE: jarvis.newActor preserves the verbatim name', () => {
     it('does not trim the InputBox value before using it', () => {
         const body = newActorHandlerBody();
         expect(body).not.toContain('nameInput.trim()');
@@ -41,7 +41,7 @@ describe('SPEC_ACTOR_CREATE: jarvis.newActor preserves the verbatim name', () =>
     });
 });
 
-describe('SPEC_ACTOR_WHOAMI: jarvis.newActor calls ensureActorAgent, no picker', () => {
+describe('DES_ACTOR_WHOAMI: jarvis.newActor calls ensureActorAgent, no picker', () => {
     it('calls ensureActorAgent after writeActorFiles, and shows no agent picker', () => {
         const body = newActorHandlerBody();
         const writeIdx = body.indexOf('writeActorFiles(');

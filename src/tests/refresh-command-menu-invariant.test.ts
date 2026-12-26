@@ -1,4 +1,4 @@
-// Verifies: REQ_EXP_TREEREFRESH, SPEC_EXP_TREEREFRESH, REQ_OLK_COMBRIDGE, SPEC_OLK_COMBRIDGE, REQ_PIM_CATVIEW
+// Verifies: REQ_EXP_TREEREFRESH, DES_EXP_TREEREFRESH, REQ_OLK_COMBRIDGE, DES_OLK_COMBRIDGE, REQ_PIM_CATVIEW
 import { describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -24,7 +24,7 @@ function loadManifests(): PackageManifest[] {
         .map(p => JSON.parse(fs.readFileSync(p, 'utf8')) as PackageManifest);
 }
 
-describe('REQ_EXP_TREEREFRESH / SPEC_EXP_TREEREFRESH: hidden refresh* commands have title triggers', () => {
+describe('REQ_EXP_TREEREFRESH / DES_EXP_TREEREFRESH: hidden refresh* commands have title triggers', () => {
     it('ensures every refresh* command hidden from commandPalette has a view/title or editor/title entry', () => {
         const manifests = loadManifests();
         const checked: string[] = [];
@@ -79,7 +79,7 @@ vi.mock('child_process', () => {
     };
 });
 
-describe('REQ_OLK_COMBRIDGE / SPEC_OLK_COMBRIDGE: OutlookCategoryProvider uses persistent ComWorker', () => {
+describe('REQ_OLK_COMBRIDGE / DES_OLK_COMBRIDGE: OutlookCategoryProvider uses persistent ComWorker', () => {
     it.skipIf(process.platform !== 'win32')('runs get/set/delete/rename via ComWorker with JSON $in and no script interpolation', async () => {
         const cp = await import('child_process');
         const execFile = vi.mocked(cp.execFile);

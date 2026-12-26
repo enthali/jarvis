@@ -1,5 +1,5 @@
 /**
- * Unit tests for ensureActorAgent (SPEC_ACTOR_WHOAMI, actor-identity-via-agent-file).
+ * Unit tests for ensureActorAgent (DES_ACTOR_WHOAMI, actor-identity-via-agent-file).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
@@ -288,7 +288,7 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
         expect(kernelAsset).not.toContain('jarvis_whoAmI');
     });
 
-    it('SPEC_ACTOR_WHOAMI AC-10: no identity section; sections 1 to 4 keep their numbers', () => {
+    it('DES_ACTOR_WHOAMI AC-10: no identity section; sections 1 to 4 keep their numbers', () => {
         const kernelAsset = fs.readFileSync(path.resolve(
             __dirname, '..', '..', 'packages', 'core', 'assets', 'instructions', 'jarvis-actor.kernel.instructions.md'
         ), 'utf8');

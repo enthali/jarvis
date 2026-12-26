@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_CALENDARVIEW (write, waiting and send messages)
+// Implementation: DES_PIM_CALENDARVIEW (write, waiting and send messages)
 // Requirements: REQ_PIM_CALENDARVIEW
 
 import { PimError, type ItemRef } from './api';

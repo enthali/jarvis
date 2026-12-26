@@ -1,4 +1,4 @@
-// pim-actor-mail-indicators CR, written from REQ_ACTOR_MAIL AC-1..18, REQ_ENG_ACTORINDICATOR, SPEC_ACTOR_MAIL
+// pim-actor-mail-indicators CR, written from REQ_ACTOR_MAIL AC-1..18, REQ_ENG_ACTORINDICATOR, DES_ACTOR_MAIL
 // and AC_ACTOR_MAIL_FLAG_JOURNEY. Developer unit tests live in actor-mail.test.ts and actor-mark.test.ts;
 // these add the Core API seam, the Core/PIM boundary, the real read script against a fake Outlook, and the documents.
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -33,7 +33,7 @@ function tsFiles(dir: string): string[] {
     });
 }
 
-describe('REQ_ACTOR_MAIL AC-15 / SPEC_ENG_ACTORINDICATOR: Core reads no mail', () => {
+describe('REQ_ACTOR_MAIL AC-15 / DES_ENG_ACTORINDICATOR: Core reads no mail', () => {
     it('Core source has no Outlook mail code, no mail state and no outlook.enabled handling', () => {
         expect(fs.existsSync(path.join(root, 'packages/core/src/engine/actors/actorMail.ts'))).toBe(false);
         for (const f of tsFiles('packages/core/src')) {
@@ -57,7 +57,7 @@ describe('REQ_ACTOR_MAIL AC-15 / SPEC_ENG_ACTORINDICATOR: Core reads no mail', (
     });
 });
 
-describe('REQ_ACTOR_MAIL AC-15 / SPEC_ACTOR_MAIL: PIM uses only three Core API members', () => {
+describe('REQ_ACTOR_MAIL AC-15 / DES_ACTOR_MAIL: PIM uses only three Core API members', () => {
     it('ActorMailStatus calls only listActors, onDidScanActors and indicateActor on the API', () => {
         const src = read('packages/pim/src/ActorMailStatus.ts');
         const used = new Set([...src.matchAll(/\bapi\.(\w+)/g)].map(m => m[1]));
@@ -77,7 +77,7 @@ describe('REQ_ACTOR_MAIL AC-15 / SPEC_ACTOR_MAIL: PIM uses only three Core API m
         expect(src).toContain("kind === 'flag' ? 4 : 2");
     });
 
-    it('REQ_ACTOR_MAIL AC-19 / SPEC_ACTOR_MAIL AC-13: PIM activates on startup, not only when its view opens', () => {
+    it('REQ_ACTOR_MAIL AC-19 / DES_ACTOR_MAIL AC-13: PIM activates on startup, not only when its view opens', () => {
         const manifest = JSON.parse(read('packages/pim/package.json'));
         expect(manifest.activationEvents).toContain('onStartupFinished');
     });
@@ -204,7 +204,7 @@ describe('Journey AC_ACTOR_MAIL_FLAG_JOURNEY: PIM status over the real engine, s
 });
 
 // Runs the real READ_SCRIPT in Windows PowerShell with the `$in` and `$ol` of the worker replaced by a fake Outlook.
-describe.skipIf(process.platform !== 'win32')('SPEC_ACTOR_MAIL read script: behaviour against a fake Outlook', () => {
+describe.skipIf(process.platform !== 'win32')('DES_ACTOR_MAIL read script: behaviour against a fake Outlook', () => {
     const FAKE = `
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $spec = ConvertFrom-Json $env:FAKE_FOLDERS | ForEach-Object { $_ }
@@ -281,7 +281,7 @@ $in = [pscustomobject]@{ names = @(ConvertFrom-Json $env:JARVIS_ACTOR_NAMES | Fo
 
 describe('Documents: moved Needs, journey, guides', () => {
     it('the three mail Needs live in the PIM files and no longer in the Actor files', () => {
-        for (const [file, id] of [['docs/userstories/us_pim.rst', 'US_ACTOR_MAIL'], ['docs/requirements/req_pim.rst', 'REQ_ACTOR_MAIL'], ['docs/design/spec_pim.rst', 'SPEC_ACTOR_MAIL']]) {
+        for (const [file, id] of [['docs/userstories/us_pim.rst', 'US_ACTOR_MAIL'], ['docs/requirements/req_pim.rst', 'REQ_ACTOR_MAIL'], ['docs/design/spec_pim.rst', 'DES_ACTOR_MAIL']]) {
             expect(read(file)).toContain(`:id: ${id}\n`);
         }
         for (const f of ['docs/userstories/us_actor.rst', 'docs/requirements/req_actor.rst', 'docs/design/spec_actor.rst']) {

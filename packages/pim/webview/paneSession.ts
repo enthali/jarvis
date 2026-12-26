@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_CALENDARVIEW (auto-save K184, live overwrite, conflicts)
+// Implementation: DES_PIM_CALENDARVIEW (auto-save K184, live overwrite, conflicts)
 // Requirements: REQ_PIM_CALENDARVIEW
 // Per-event editing session of the side panel: all form state belongs to one event and is never shared.
 

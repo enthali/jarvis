@@ -109,7 +109,7 @@ describe('TC-5: Custom-template override path unbroken', () => {
     });
 });
 
-describe('TC-6: package.json default is pinned to DEFAULT_INIT_PROMPT (SPEC_ACTOR_INITPROMPT)', () => {
+describe('TC-6: package.json default is pinned to DEFAULT_INIT_PROMPT (DES_ACTOR_INITPROMPT)', () => {
     it('packageDefault equals the DEFAULT_INIT_PROMPT constant verbatim', () => {
         expect(packageDefault).toBe(DEFAULT_INIT_PROMPT);
     });

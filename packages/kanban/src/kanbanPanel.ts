@@ -1,4 +1,4 @@
-// Implementation: SPEC_KAN_RENDERER
+// Implementation: DES_KAN_RENDERER
 // Requirements: REQ_KAN_RENDERER
 
 import * as vscode from 'vscode';

@@ -1,4 +1,4 @@
-// Implementation: SPEC_REL_MKTPUBLISH
+// Implementation: DES_REL_MKTPUBLISH
 // Requirements: REQ_REL_MKTPUBLISH
 // Publishes one packaged VSIX to the Marketplace by OIDC, idempotently: skips a version that is already listed and retries transient failures.
 // Usage:

@@ -1,4 +1,4 @@
-// Verifies: SPEC_PIM_DEFAULTACTOR AC-1..5, SPEC_PIM_SYNCFINDINGS AC-1..5, SPEC_OLK_SCOPESYNC AC-8..9
+// Verifies: DES_PIM_DEFAULTACTOR AC-1..5, DES_PIM_SYNCFINDINGS AC-1..5, DES_OLK_SCOPESYNC AC-8..9
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -27,7 +27,7 @@ afterEach(() => {
     }
 });
 
-describe('SPEC_PIM_DEFAULTACTOR', () => {
+describe('DES_PIM_DEFAULTACTOR', () => {
     it('AC-1 & AC-2: creates actor.yaml, verbatim context.md, and routing-rules.md once and leaves existing files untouched', () => {
         const ws = makeTempDir();
         const log = { warn: vi.fn(), info: vi.fn() };
@@ -148,7 +148,7 @@ describe('SPEC_PIM_DEFAULTACTOR', () => {
     });
 });
 
-describe('SPEC_PIM_SYNCFINDINGS', () => {
+describe('DES_PIM_SYNCFINDINGS', () => {
     const sample = (n: number): SyncFinding[] => Array.from({ length: n }, (_, i) => (
         i % 2 === 0
             ? { kind: 'conflict' as const, ref: { provider: 'p', account: 'a', id: `e:${i}` }, candidateScopes: ['A', 'B'] }
@@ -203,7 +203,7 @@ describe('SPEC_PIM_SYNCFINDINGS', () => {
     });
 });
 
-describe('SPEC_OLK_SCOPESYNC AC-8..AC-9: read-only audit and fingerprint dedup', () => {
+describe('DES_OLK_SCOPESYNC AC-8..AC-9: read-only audit and fingerprint dedup', () => {
     it('AC-8: reports findings once per completed pass, skips unchanged repeats, and reports again when changed', async () => {
         const reports: unknown[] = [];
         let auditResponse = {

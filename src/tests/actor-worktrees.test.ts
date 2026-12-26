@@ -738,7 +738,7 @@ describe('specification, manifest and documents', () => {
         const req = read('docs/requirements/req_actor.rst');
         for (const id of ids) { expect(req).toMatch(new RegExp(`:id: ${id}\\n\\s+:status: implemented`)); }
         const spec = read('docs/design/spec_actor.rst');
-        for (const id of ['SPEC_ACTOR_WORKTREE', 'SPEC_ACTOR_ADDRESS']) { expect(spec).toMatch(new RegExp(`:id: ${id}\\n\\s+:status: implemented`)); }
+        for (const id of ['DES_ACTOR_WORKTREE', 'DES_ACTOR_ADDRESS']) { expect(spec).toMatch(new RegExp(`:id: ${id}\\n\\s+:status: implemented`)); }
         const ac = read('docs/acceptance/ac_actor_worktrees.rst');
         for (const id of ['AC_ACTOR_WORKTREE_CREATE_JOURNEY', 'AC_ACTOR_WORKTREE_ADDRESS_JOURNEY']) { expect(ac).toMatch(new RegExp(`:id: ${id}\\n\\s+:status: approved`)); }
     });

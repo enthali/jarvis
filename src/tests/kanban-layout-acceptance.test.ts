@@ -1,5 +1,5 @@
 // Acceptance tests for Kanban layout & renderer controls:
-// REQ_KAN_RENDERER AC-8..AC-11 and SPEC_KAN_RENDERER (K156 pinned scrollbar + K176+K177+K179 filter/sort/detail).
+// REQ_KAN_RENDERER AC-8..AC-11 and DES_KAN_RENDERER (K156 pinned scrollbar + K176+K177+K179 filter/sort/detail).
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -274,7 +274,7 @@ const sampleBoard = {
     })),
 };
 
-describe('REQ_KAN_RENDERER AC-8 / SPEC_KAN_RENDERER Layout: pinned horizontal scrollbar (K156)', () => {
+describe('REQ_KAN_RENDERER AC-8 / DES_KAN_RENDERER Layout: pinned horizontal scrollbar (K156)', () => {
     it('both kanbanPanel.ts and kanbanEditorProvider.ts load out/webview/kanban.css without inline layout divergence', () => {
         for (const hostFile of ['packages/kanban/src/kanbanPanel.ts', 'packages/kanban/src/kanbanEditorProvider.ts']) {
             const src = read(hostFile);
@@ -359,7 +359,7 @@ describe('REQ_KAN_RENDERER AC-8 / SPEC_KAN_RENDERER Layout: pinned horizontal sc
     });
 });
 
-describe('REQ_KAN_RENDERER AC-9..AC-11 / SPEC_KAN_RENDERER: status filter, sort order, detail pane & focus', () => {
+describe('REQ_KAN_RENDERER AC-9..AC-11 / DES_KAN_RENDERER: status filter, sort order, detail pane & focus', () => {
     it('toggles status columns dynamically via popover, shows empty state when all hidden, and shows new statuses by default', () => {
         const host = mountWebview();
         host.postBoard(sampleBoard);

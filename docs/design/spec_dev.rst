@@ -1,11 +1,11 @@
 Developer Tooling Design Specifications
 =========================================
 
-.. spec:: Launch Configuration File
-   :id: SPEC_DEV_LAUNCHCONFIG
+.. design:: Launch Configuration File
+   :id: DES_DEV_LAUNCHCONFIG
    :status: implemented
    :details: REQ_DEV_LAUNCHCONFIG
-   :links: SPEC_MOD_MONOREPO
+   :links: DES_MOD_MONOREPO
 
    **Description:**
    ``.vscode/launch.json`` provides one progressive multi-root
@@ -105,7 +105,7 @@ Developer Tooling Design Specifications
      ``packages/recorder`` clean), those steps SHALL be chained directly with
      that package's own ``tsc`` invocation.
    * AC-3: "Run All" SHALL always include every supported add-on package
-     listed in ``SPEC_MOD_MONOREPO`` (in dependency order: Core → PIM →
+     listed in ``DES_MOD_MONOREPO`` (in dependency order: Core → PIM →
      PIM Outlook COM → Recorder → MCP → Flow → Kanban); each new add-on
      package SHALL both (a) get its own progressive configuration if it
      introduces a meaningfully distinct debugging combination, and (b) always
@@ -120,8 +120,8 @@ Developer Tooling Design Specifications
      recur.
 
 
-.. spec:: Implement Agent Manual Test Step
-   :id: SPEC_DEV_IMPLTEST
+.. design:: Implement Agent Manual Test Step
+   :id: DES_DEV_IMPLTEST
    :status: implemented
    :details: REQ_DEV_TESTSUMMARY
 
@@ -157,8 +157,8 @@ Developer Tooling Design Specifications
       Confirm all items pass?
 
 
-.. spec:: Test Protocol Format
-   :id: SPEC_DEV_TESTPROTOCOL
+.. design:: Test Protocol Format
+   :id: DES_DEV_TESTPROTOCOL
    :status: implemented
    :details: REQ_DEV_TESTPROTOCOL
 
@@ -193,8 +193,8 @@ Developer Tooling Design Specifications
    * Include test protocol status in the verification report
 
 
-.. spec:: Verify Agent Protocol Check
-   :id: SPEC_DEV_VERIFYPROTOCOL
+.. design:: Verify Agent Protocol Check
+   :id: DES_DEV_VERIFYPROTOCOL
    :status: implemented
    :details: REQ_DEV_TESTPROTOCOL
 
@@ -214,8 +214,8 @@ Developer Tooling Design Specifications
    The check is placed after code verification and before updating statuses.
 
 
-.. spec:: Git Workflow Section in namingconventions.rst
-   :id: SPEC_DEV_CONVENTIONS
+.. design:: Git Workflow Section in namingconventions.rst
+   :id: DES_DEV_CONVENTIONS
    :status: implemented
    :details: REQ_DEV_CONVENTIONS
 
@@ -243,12 +243,12 @@ Developer Tooling Design Specifications
         * - No direct commits
           - All changes including hotfixes go through the syspilot Change process
 
-   <!-- Implementation: SPEC_DEV_CONVENTIONS -->
+   <!-- Implementation: DES_DEV_CONVENTIONS -->
    <!-- Requirements: REQ_DEV_CONVENTIONS -->
 
 
-.. spec:: Unified LogOutputChannel
-   :id: SPEC_DEV_LOGCHANNEL
+.. design:: Unified LogOutputChannel
+   :id: DES_DEV_LOGCHANNEL
    :status: implemented
    :details: REQ_DEV_LOGGING
 
@@ -313,16 +313,16 @@ Developer Tooling Design Specifications
    * ``log.info('[Update] Automatic update check on activation')`` at startup
 
 
-.. spec:: Activation Events & Boot Sequence
-   :id: SPEC_DEV_ACTIVATION
+.. design:: Activation Events & Boot Sequence
+   :id: DES_DEV_ACTIVATION
    :status: approved
    :details: REQ_DEV_ACTIVATION
-   :links: SPEC_EXP_EXTENSION; SPEC_ACTOR_SCANNER
+   :links: DES_EXP_EXTENSION; DES_ACTOR_SCANNER
 
    **Description:**
    Documents the declared activation events and the subsystem initialization order
    in ``activate()``. This is the single statement of the boot order;
-   ``SPEC_EXP_EXTENSION`` covers only the manifest.
+   ``DES_EXP_EXTENSION`` covers only the manifest.
 
    **Activation events** (``package.json``):
 
@@ -344,13 +344,13 @@ Developer Tooling Design Specifications
 
    1. ``vscode.window.createOutputChannel('Jarvis', { log: true })`` — shared
       LogOutputChannel; ``initSessionLookup(...)``; path resolver; the removal of
-      hook files left by earlier versions (``SPEC_CFG_HOOKCLEANUP``).
+      hook files left by earlier versions (``DES_CFG_HOOKCLEANUP``).
    2. ``new ActorScanner(configPaths.getActorsDir, () => actorTreeProvider.refresh())``,
       ``new ActorTreeProvider(...)``, ``createTreeView('jarvisActors', …)`` with
-      the dynamic title (``SPEC_ACTOR_TREE``).
-   3. The Jarvis AHP client, started without blocking the activation (``SPEC_COM_CLIENTMODULE``).
+      the dynamic title (``DES_ACTOR_TREE``).
+   3. The Jarvis AHP client, started without blocking the activation (``DES_COM_CLIENTMODULE``).
    4. ``actorScanner.rescan()`` and ``actorScanner.startTimer(jarvis.scanInterval)``
-      (``SPEC_ACTOR_SCANNER``).
+      (``DES_ACTOR_SCANNER``).
    5. Heartbeat block (if ``jarvis.heartbeat.enabled``):
       ``activateHeartbeat(context, messageProvider, resolveMessagesPath, log, actorScanner)``,
       then ``scheduler.unregisterJob('Jarvis: Rescan')`` for a leftover job.
@@ -359,11 +359,11 @@ Developer Tooling Design Specifications
    8. Register commands, Actor tools and the remaining LM tools; configuration
       listeners (``jarvis.actors.folder``, ``jarvis.scanInterval``, gitignore).
    9. Push all disposables to ``context.subscriptions``; return the
-      ``JarvisCoreApi`` (``SPEC_ENG_API``).
+      ``JarvisCoreApi`` (``DES_ENG_API``).
 
 
-.. spec:: Graceful Deactivation
-   :id: SPEC_DEV_DISPOSAL
+.. design:: Graceful Deactivation
+   :id: DES_DEV_DISPOSAL
    :status: implemented
    :details: REQ_DEV_DISPOSAL
 

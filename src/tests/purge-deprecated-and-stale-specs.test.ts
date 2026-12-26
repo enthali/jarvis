@@ -40,8 +40,8 @@ describe('the ontology has no deprecated status', () => {
 });
 
 describe('retired Needs leave no link behind', () => {
-    const retired = ['US_CFG_MSG', 'US_CFG_SETTINGSGROUPS', 'REQ_CFG_MSGPATH', 'REQ_CFG_SETTINGSGROUPS', 'SPEC_CFG_HEARTBEATSETTINGS',
-        'SPEC_CFG_SETTINGS', 'SPEC_CFG_SETTINGSGROUPS', 'SPEC_CFG_UPDATECHECK', 'REQ_MSG_SESSIONFILTER', 'REQ_MSG_SESSIONLOOKUP', 'SPEC_MSG_SESSIONLOOKUP'];
+    const retired = ['US_CFG_MSG', 'US_CFG_SETTINGSGROUPS', 'REQ_CFG_MSGPATH', 'REQ_CFG_SETTINGSGROUPS', 'DES_CFG_HEARTBEATSETTINGS',
+        'DES_CFG_SETTINGS', 'DES_CFG_SETTINGSGROUPS', 'DES_CFG_UPDATECHECK', 'REQ_MSG_SESSIONFILTER', 'REQ_MSG_SESSIONLOOKUP', 'DES_MSG_SESSIONLOOKUP'];
 
     it('none of the 11 deprecated Needs is defined or named in the specification', () => {
         for (const id of retired) {
@@ -100,7 +100,7 @@ describe('K56/K170: the Actor tree has no Agent file child and no "Agent File:" 
         expect(sources.filter(s => s.text.includes('Agent File:')).map(s => s.rel)).toEqual([]);
     });
 
-    it('the tree provider lists no agent file child, as SPEC_ACTOR_FILES says', () => {
+    it('the tree provider lists no agent file child, as DES_ACTOR_FILES says', () => {
         const src = read('packages/core/src/engine/actors/actorTreeProvider.ts');
         expect(src).not.toContain('agentFile');
         expect(src).not.toContain('Agent File:');
@@ -124,10 +124,10 @@ describe('K45: the recorder registers no tools, so no jarvis_rec_ tool is claime
 });
 
 describe('K71: the core manifest has exactly the groups REQ_CFG_GROUPS names', () => {
-    it('seven groups in the stated order, and SPEC_CFG_IGNOREMANAGER no longer claims eleven', () => {
+    it('seven groups in the stated order, and DES_CFG_IGNOREMANAGER no longer claims eleven', () => {
         const groups = [].concat(json('packages/core/package.json').contributes.configuration).map((c: { title: string }) => c.title);
         expect(groups).toEqual(['Actors', 'Messages', 'Prompt Templates', 'Heartbeat', 'Reminders', 'Resources', 'Gitignore', 'Updates']);
-        const ignore = spec('spec_cfg.rst').split('SPEC_CFG_IGNOREMANAGER\n')[1] ?? '';
+        const ignore = spec('spec_cfg.rst').split('DES_CFG_IGNOREMANAGER\n')[1] ?? '';
         expect(ignore.length).toBeGreaterThan(0);
         expect(ignore).toContain('REQ_CFG_GROUPS');
     });

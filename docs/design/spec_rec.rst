@@ -5,12 +5,12 @@ Recording Design Specifications
    The recorder records the speech of a meeting from the microphone and the speaker
    output on Windows, recognises it on the user's computer and writes the transcript
    into the Actor's folder. The specs run from the audio source to the message to the
-   Actor; ``SPEC_REC_SESSION`` owns the lifecycle that connects them. Assumptions that
+   Actor; ``DES_REC_SESSION`` owns the lifecycle that connects them. Assumptions that
    are not proven yet are marked **Verify first**; the Dev Engineer works through them
    in the first implementation step and comes back to the System Designer if one fails.
 
-.. spec:: Recording Settings in package.json
-   :id: SPEC_REC_SETTINGS
+.. design:: Recording Settings in package.json
+   :id: DES_REC_SETTINGS
    :status: implemented
    :details: REQ_REC_ENABLE; REQ_REC_DISPATCH
 
@@ -39,7 +39,7 @@ Recording Design Specifications
       }
 
    **Legacy job:** the earlier recorder registered the persistent heartbeat job
-   ``Jarvis: Check Transcripts`` (``SPEC_ENG_HEARTBEAT_JOBAPI``: jobs survive restart and
+   ``Jarvis: Check Transcripts`` (``DES_ENG_HEARTBEAT_JOBAPI``: jobs survive restart and
    uninstall). On activation the recorder calls
    ``api.unregisterJob('Jarvis: Check Transcripts')`` once per activation; it is a no-op when
    the job is absent, and an error from the call is logged and does not stop the activation.
@@ -53,25 +53,25 @@ Recording Design Specifications
      ``false``), nothing else.
    * AC-2: No setting, command, menu or job named after the Whisper pipeline is contributed
      or registered; the legacy job is unregistered on activation.
-   * AC-3: ``jarvis.recording.enabled`` gates only the start (``SPEC_REC_BUTTON`` ``when``
-     clauses and the guard in ``SPEC_REC_SESSION``); no code reads it to stop a running
+   * AC-3: ``jarvis.recording.enabled`` gates only the start (``DES_REC_BUTTON`` ``when``
+     clauses and the guard in ``DES_REC_SESSION``); no code reads it to stop a running
      recording or discard pending notifications.
    * AC-4: ``jarvis.recording.deferNotification`` is read when a recording ends
-     (``SPEC_REC_SESSION`` step 5); toggling it does not alter already-recorded pending
+     (``DES_REC_SESSION`` step 5); toggling it does not alter already-recorded pending
      notifications.
 
 
-.. spec:: Start and Show Actions on the Actors
-   :id: SPEC_REC_BUTTON
+.. design:: Start and Show Actions on the Actors
+   :id: DES_REC_BUTTON
    :status: implemented
    :details: REQ_REC_BUTTON; REQ_REC_ENABLE; REQ_REC_DISPATCH; REQ_REC_LIVEVIEW; REQ_ENG_ACTORMARK
-   :links: SPEC_ENG_ACTORMARK; SPEC_ACTOR_FILES
+   :links: DES_ENG_ACTORMARK; DES_ACTOR_FILES
 
    **Description:**
    Four commands and their menu entries in ``package.json``; the handlers are registered in
-   ``extension.ts`` and call ``SPEC_REC_SESSION``, ``SPEC_REC_LIVEVIEW`` and
-   ``SPEC_REC_DISPATCH``. There is no stop command: a recording is ended only in the
-   transcript view (``SPEC_REC_LIVEVIEW``).
+   ``extension.ts`` and call ``DES_REC_SESSION``, ``DES_REC_LIVEVIEW`` and
+   ``DES_REC_DISPATCH``. There is no stop command: a recording is ended only in the
+   transcript view (``DES_REC_LIVEVIEW``).
 
    **Commands** (``contributes.commands``):
 
@@ -125,8 +125,8 @@ Recording Design Specifications
       ]
 
    ``viewItem == jarvisActor`` is the context value the core gives every Actor node
-   (``SPEC_ACTOR_TREE``), and ``viewItem == jarvisActorFile:transcript`` is the context value
-   the core gives transcript file nodes in ``jarvisActors`` (``SPEC_ACTOR_FILES`` — custom
+   (``DES_ACTOR_TREE``), and ``viewItem == jarvisActorFile:transcript`` is the context value
+   the core gives transcript file nodes in ``jarvisActors`` (``DES_ACTOR_FILES`` — custom
    TreeView ``view/item/context`` menus expose ``view`` and ``viewItem``, not
    ``resourceExtname``/``resourcePath``); the ``showRecording`` entry has no ``config`` condition, so
    switching the setting off does not take the way back to a running recording
@@ -139,9 +139,9 @@ Recording Design Specifications
    **Context keys:**
 
    * ``jarvis.recordingRunning`` (boolean) is set with ``executeCommand('setContext', ...)``
-     by ``SPEC_REC_SESSION``: ``true`` from ``running`` until ``idle`` (including ``finishing``).
+     by ``DES_REC_SESSION``: ``true`` from ``running`` until ``idle`` (including ``finishing``).
    * ``jarvis.recordingPending`` (boolean) is set with ``executeCommand('setContext', ...)``
-     on activation and on every change of the pending store (``SPEC_REC_DISPATCH``): ``true``
+     on activation and on every change of the pending store (``DES_REC_DISPATCH``): ``true``
      while at least one pending recording exists, ``false`` otherwise.
 
    **Handlers:**
@@ -160,16 +160,16 @@ Recording Design Specifications
       liveView.show();
 
       // jarvis.notifyPendingRecording()
-      await openNotifyOverview();            // SPEC_REC_DISPATCH
+      await openNotifyOverview();            // DES_REC_DISPATCH
 
       // jarvis.openTranscriptInRecorder(target?: vscode.Uri | string | { filePath: string })
-      await openTranscriptInRecorder(target); // SPEC_REC_LIVEVIEW (view/item/context passes ActorFileNode { filePath })
+      await openTranscriptInRecorder(target); // DES_REC_LIVEVIEW (view/item/context passes ActorFileNode { filePath })
 
    The title of a command is static, so the hover action cannot name the Actor that is
    being recorded; the red circle marks it (below).
 
    **Red circle:** while the session is ``running`` or ``finishing``,
-   ``SPEC_REC_SESSION`` holds ``api.markActor(actor.id, new vscode.ThemeIcon('circle-filled',
+   ``DES_REC_SESSION`` holds ``api.markActor(actor.id, new vscode.ThemeIcon('circle-filled',
    new vscode.ThemeColor('charts.red')))``. When ``api.markActor`` does not exist (an older
    core), the mark is skipped and the rest works.
 
@@ -195,15 +195,15 @@ Recording Design Specifications
      targets.
 
 
-.. spec:: StatusBar Recording Timer
-   :id: SPEC_REC_STATUSBAR
+.. design:: StatusBar Recording Timer
+   :id: DES_REC_STATUSBAR
    :status: implemented
    :details: REQ_REC_STATUSBAR; REQ_REC_DISPATCH
 
    **Description:**
-   Two StatusBar items, owned by ``extension.ts``: one driven by ``SPEC_REC_SESSION`` for a
+   Two StatusBar items, owned by ``extension.ts``: one driven by ``DES_REC_SESSION`` for a
    running recording, and a separate one driven by ``PendingNotificationStore``
-   (``SPEC_REC_DISPATCH``) for pending deferred notifications.
+   (``DES_REC_DISPATCH``) for pending deferred notifications.
 
    .. code-block:: typescript
 
@@ -229,7 +229,7 @@ Recording Design Specifications
 
    **Elapsed time format:** ``formatElapsed(ms)`` in ``session.ts`` returns ``MM:SS`` below one
    hour and ``H:MM:SS`` from one hour. The transcript view receives the formatted string from
-   the host (``SPEC_REC_LIVEVIEW``), so both places use this one function
+   the host (``DES_REC_LIVEVIEW``), so both places use this one function
    (``REQ_REC_STATUSBAR`` AC-2).
 
    **Acceptance Criteria:**
@@ -237,7 +237,7 @@ Recording Design Specifications
    * AC-1: The running-recording item is visible exactly while the session is ``running`` or ``finishing``.
    * AC-2: The running-recording text shows a red circle, the Actor name and the elapsed time; the time stops
      counting when the end begins.
-   * AC-3: The running-recording text is refreshed on every tick of the session timer (``SPEC_REC_SESSION``, one
+   * AC-3: The running-recording text is refreshed on every tick of the session timer (``DES_REC_SESSION``, one
      second).
    * AC-4: Clicking the running-recording item executes ``jarvis.showRecording``, which brings
      the active recording's tab forward and focuses it so the stop control is reachable; it
@@ -251,11 +251,11 @@ Recording Design Specifications
      (``REQ_REC_STATUSBAR`` AC-7).
 
 
-.. spec:: Recording Session
-   :id: SPEC_REC_SESSION
+.. design:: Recording Session
+   :id: DES_REC_SESSION
    :status: implemented
    :details: REQ_REC_BUTTON; REQ_REC_ENABLE; REQ_REC_FAILURE; REQ_REC_LIVEVIEW; REQ_REC_SPEECH; REQ_REC_DISPATCH; REQ_REC_TRANSCRIPTFILE
-   :links: SPEC_REC_TRANSCRIPTFILE
+   :links: DES_REC_TRANSCRIPTFILE
 
    **Description:**
    ``src/session.ts`` holds ``RecordingSession``: the one object that knows whether a
@@ -281,7 +281,7 @@ Recording Design Specifications
           end(reason: EndReason): Promise<void>;
       }
 
-      export function formatElapsed(ms: number): string;   // SPEC_REC_STATUSBAR
+      export function formatElapsed(ms: number): string;   // DES_REC_STATUSBAR
 
    **States:** ``idle`` → ``starting`` → ``running`` → ``finishing`` → ``idle``. A start is
    accepted only in ``idle``. A recording counts as *running* from ``running`` until it is
@@ -309,18 +309,18 @@ Recording Design Specifications
       <actor>.')`` and return (``REQ_REC_BUTTON`` AC-5). State → ``starting``.
    2. Platform: ``process.platform === 'win32'``, otherwise fail with "Recording works on
       Windows only." (``REQ_REC_SPEECH`` AC-7).
-   3. ``components.ensure()`` (``SPEC_REC_COMPONENTS``), with progress; failure → fail.
-   4. ``engine.start()`` (``SPEC_REC_ENGINE``): model located and loaded, live session
+   3. ``components.ensure()`` (``DES_REC_COMPONENTS``), with progress; failure → fail.
+   4. ``engine.start()`` (``DES_REC_ENGINE``): model located and loaded, live session
       started; failure → fail with its reason. The engine needs 4 to 10 seconds to be ready; a
       window progress "Jarvis Recorder: starting speech recognition" covers that time.
-   5. ``capture.start()`` (``SPEC_REC_CAPTURE``): both sources missing → fail. One source
+   5. ``capture.start()`` (``DES_REC_CAPTURE``): both sources missing → fail. One source
       missing → ``showWarningMessage`` naming it, for example "Speaker output could not be
       captured; recording continues with the microphone." (``REQ_REC_SPEECH`` AC-1).
-   6. ``transcriptFile.create(actor)`` (``SPEC_REC_TRANSCRIPTFILE``); failure → fail.
+   6. ``transcriptFile.create(actor)`` (``DES_REC_TRANSCRIPTFILE``); failure → fail.
    7. Wire ``capture`` data into ``engine.push``, ``engine`` text into ``transcriptFile.append``
       and the view. State → ``running``; ``startedAt = Date.now()``;
-      ``setContext('jarvis.recordingRunning', true)``; set the mark (``SPEC_REC_BUTTON``); show
-      the StatusBar item; open the view with focus kept (``SPEC_REC_LIVEVIEW``); start the log
+      ``setContext('jarvis.recordingRunning', true)``; set the mark (``DES_REC_BUTTON``); show
+      the StatusBar item; open the view with focus kept (``DES_REC_LIVEVIEW``); start the log
       timer (``LOG_INTERVAL_MS``) and the tick timer (``TICK_MS = 1000``). The session owns both
       timers and stops them at ``idle``. Every tick fires ``onDidChange``; the StatusBar item
       and the view take the elapsed time from the session. A failure in this step goes to
@@ -329,14 +329,14 @@ Recording Design Specifications
    **Failures during the start (cancellation):** the session subscribes to the failure events
    of a component when it creates it, before it awaits the component's start: the engine's
    ``onFailure``, the failure, loss and exit events of the capture helper
-   (``SPEC_REC_CAPTURE``) and write errors of the transcript file. The first failure while the
+   (``DES_REC_CAPTURE``) and write errors of the transcript file. The first failure while the
    state is ``starting`` cancels the start: its reason is kept, the components that already run
    are stopped (which settles their pending awaits), and each step checks after its await
    whether the start was cancelled and then goes to *fail*. A component whose start completes
    after the cancellation is stopped at once. The same events while ``running`` are a
    breakdown. A start that waits on a component that never answers fails by timeout: the
-   engine after 60 seconds (``SPEC_REC_ENGINE``), the capture helper after
-   ``CAPTURE_READY_TIMEOUT_MS = 15000`` (``SPEC_REC_CAPTURE``). There is no watchdog while
+   engine after 60 seconds (``DES_REC_ENGINE``), the capture helper after
+   ``CAPTURE_READY_TIMEOUT_MS = 15000`` (``DES_REC_CAPTURE``). There is no watchdog while
    ``running`` (D-26).
 
    **fail(reason):** idempotent; stop what was started (capture, engine); a transcript file
@@ -356,7 +356,7 @@ Recording Design Specifications
       step ends with ``engine.dispose()``, so no further recognition result is awaited or
       used (D-56).
    4. ``transcriptFile.close()``.
-   5. Dispatch or defer (``SPEC_REC_DISPATCH``): if ``ports.isDeferred()`` is ``false``
+   5. Dispatch or defer (``DES_REC_DISPATCH``): if ``ports.isDeferred()`` is ``false``
       (default), send one message to the Actor, whatever the reason. If ``ports.isDeferred()``
       is ``true``, send nothing; instead call ``ports.addPending({ actorId: actor.id,
       actorName: actor.name, transcriptPath: file.path, startedAt })`` and record the returned
@@ -369,9 +369,9 @@ Recording Design Specifications
    a ``finally``, so the session always returns to ``idle``, for example when ``sendMessage``
    throws for an ambiguous Actor name.
 
-   **Breakdown:** the engine fails (``SPEC_REC_ENGINE``), the capture process exits or loses
-   both sources (``SPEC_REC_CAPTURE``), or the transcript file cannot be written
-   (``SPEC_REC_TRANSCRIPTFILE``). The first of these calls
+   **Breakdown:** the engine fails (``DES_REC_ENGINE``), the capture process exits or loses
+   both sources (``DES_REC_CAPTURE``), or the transcript file cannot be written
+   (``DES_REC_TRANSCRIPTFILE``). The first of these calls
    ``showErrorMessage('Recording ended: <reason>. What was recognised so far is saved in
    <path>.')`` and then ``end('breakdown')``. There is no watchdog for a silent stall; the word
    count in the view shows it (D-26).
@@ -385,13 +385,13 @@ Recording Design Specifications
    message is sent and persisting the pending entry is attempted. ``deactivate()`` does not
    return before they are done, but VS Code may end the host earlier, so neither the message
    nor the pending-entry write is guaranteed. The text the engine has delivered is handed to
-   the write queue of the transcript file as it arrives (``SPEC_REC_TRANSCRIPTFILE``) and step
+   the write queue of the transcript file as it arrives (``DES_REC_TRANSCRIPTFILE``) and step
    4 waits for that queue, as it does after a normal end; no extra wait is added. A host exit
    before the queue is empty loses the text still in it, as it loses audio still on its way
    and results not yet delivered. Saving is therefore best effort: the transcript may lack its
    last words and more, and the 20-second promises do not apply (``REQ_REC_BUTTON`` AC-6). The
    order stays close, dispatch/defer, because both need the closed file. Closing the view
-   during shutdown raises no question (``SPEC_REC_LIVEVIEW``).
+   during shutdown raises no question (``DES_REC_LIVEVIEW``).
 
    **Word count:** a word is a run of non-whitespace characters in the text the engine
    delivered; the count is kept across delta boundaries (a delta may end inside a word). Time
@@ -445,8 +445,8 @@ Recording Design Specifications
    and message operations, no wait) on a normal window close and on a reload.
 
 
-.. spec:: Audio Capture Helper
-   :id: SPEC_REC_CAPTURE
+.. design:: Audio Capture Helper
+   :id: DES_REC_CAPTURE
    :status: approved
    :details: REQ_REC_SPEECH; REQ_REC_FAILURE
 
@@ -478,7 +478,7 @@ Recording Design Specifications
    absence of ``ready`` within ``CAPTURE_READY_TIMEOUT_MS = 15000`` (the helper is killed; start-up
    was measured at 1.2 to 3.3 s). ``ready``
    with one ``false``, or a later ``lost`` for one source, produces the warning of
-   ``SPEC_REC_SESSION`` step 5 and the recording goes on. ``lost`` for the second source, an
+   ``DES_REC_SESSION`` step 5 and the recording goes on. ``lost`` for the second source, an
    ``error`` event, or an exit before the stop was asked for is a breakdown. The parent
    forwards ``stdout`` chunks to the engine and keeps nothing.
 
@@ -494,15 +494,15 @@ Recording Design Specifications
      (``REQ_REC_FAILURE`` AC-2).
    * AC-5: A helper that sends no ``ready`` within 15 seconds fails the start. Its failure,
      loss and exit events reach the session from the moment the helper is created
-     (``SPEC_REC_SESSION``, failures during the start).
+     (``DES_REC_SESSION``, failures during the start).
 
    **Verify first:** mixing and resampling (sources arrive as 48 kHz, 2 or 4 channels, float),
    the silence fill, and that the script runs under ``pwsh`` and ``powershell`` with the
    corporate AppLocker and language-mode rules.
 
 
-.. spec:: Recognition Engine in a Child Process
-   :id: SPEC_REC_ENGINE
+.. design:: Recognition Engine in a Child Process
+   :id: DES_REC_ENGINE
    :status: approved
    :details: REQ_REC_SPEECH; REQ_REC_FAILURE
 
@@ -531,7 +531,7 @@ Recording Design Specifications
    ``out/engineWorker.js``. It is started with ``child_process.fork(workerPath, [], { env: {
    ...process.env, ELECTRON_RUN_AS_NODE: '1', ORT_TELEMETRY_DISABLED: '1' }, serialization:
    'advanced', stdio: ['ignore', 'pipe', 'pipe', 'ipc'] })``. The SDK is not bundled: the worker
-   loads it from the directory of ``SPEC_REC_COMPONENTS`` with a dynamic ``import()`` of
+   loads it from the directory of ``DES_REC_COMPONENTS`` with a dynamic ``import()`` of
    ``file://<sdkDir>/dist/index.js``; the package is ESM-only, so ``require`` does not work.
 
    **IPC messages:**
@@ -570,7 +570,7 @@ Recording Design Specifications
    **Choice of API:** ``AudioSession`` is the target. The older
    ``createAudioClient().createLiveTranscriptionSession()`` is marked deprecated in 2.1.0
    (removal announced for the end of 2026) and is only the fallback. The removal does not
-   reach us while the version is pinned in the manifest (``SPEC_REC_COMPONENTS``); it matters
+   reach us while the version is pinned in the manifest (``DES_REC_COMPONENTS``); it matters
    at the next version change. Research ran both in a child process on 2.1.0 (measured
    below) and both work, so the choice is settled for the Dev Engineer: ``AudioSession``,
    and the deprecated call only if ``AudioSession`` misbehaves with the real audio source
@@ -602,7 +602,7 @@ Recording Design Specifications
      (``REQ_REC_SPEECH`` AC-2).
    * AC-5: ``finish()`` resolves after ``final``, after a failure, after ``dispose()`` (which
      is an expected end of the worker and raises no failure), or after the timeout of
-     ``SPEC_REC_SESSION``.
+     ``DES_REC_SESSION``.
    * AC-6: Language is ``auto``; no language setting exists (``REQ_REC_SPEECH`` AC-5).
    * AC-7: Nothing in the path delays text beyond the engine itself: the helper writes blocks
      of 4096 samples (256 ms), the chunks are relayed and the deltas are written at once, with
@@ -611,7 +611,7 @@ Recording Design Specifications
    * AC-8: The SDK's telemetry is switched off through ``disableNonessentialTelemetry`` and
      ``ORT_TELEMETRY_DISABLED``; a minimal process-info event may still be sent (Research).
    * AC-9: The engine's text is passed on unchanged: no tag or other engine output is removed
-     or interpreted. Time marks are added by the transcript file (``SPEC_REC_TRANSCRIPTFILE``).
+     or interpreted. Time marks are added by the transcript file (``DES_REC_TRANSCRIPTFILE``).
    * AC-10: The emitted worker, ``out/engineWorker.js``, loads the SDK with a native dynamic
      ``import()`` in every supported build path (a plain compile of the package as well as the
      bundle); a compile that turns it into ``require`` is a defect. A test starts the emitted
@@ -619,7 +619,7 @@ Recording Design Specifications
      so that a build that cannot load the SDK fails before any manual test.
    * AC-11: A failure is kept in ``failure`` once raised, so that a check after an await, or a
      subscriber that attaches late, still sees it; the session subscribes before it calls
-     ``start()`` (``SPEC_REC_SESSION``).
+     ``start()`` (``DES_REC_SESSION``).
 
    **Measured** (Research, 2026-10-02: a 35-second WAV fed in real time in blocks of 4096
    samples; SDK 2.1.0; worker as a child process of the extension host started with
@@ -631,7 +631,7 @@ Recording Design Specifications
    killed child showed as an ``exit`` event after 0.2 s with the host unchanged.
 
    **Verify first:** (1) The same with the real source: the microphone and speaker helper
-   (``SPEC_REC_CAPTURE``) feeding the live session, and a long recording (an hour: memory of
+   (``DES_REC_CAPTURE``) feeding the live session, and a long recording (an hour: memory of
    the child and the delay must stay flat; only 35 seconds were measured).
    (2) That killing or crashing the child with 2.1.0 shows as ``exit`` in the parent. (3)
    Whether a ``speechSegment`` ever carries a time stamp or a kind other than ``none`` (none
@@ -641,14 +641,14 @@ Recording Design Specifications
    the path holds non-ANSI characters (``%APPDATA%``).
 
 
-.. spec:: Speech Components
-   :id: SPEC_REC_COMPONENTS
+.. design:: Speech Components
+   :id: DES_REC_COMPONENTS
    :status: approved
    :details: REQ_REC_SPEECH; REQ_REC_FAILURE
 
    **Description:**
    ``src/components.ts`` makes sure that what the engine needs is on the machine, once, at
-   the first start. Nothing of it is in the VSIX (``SPEC_MOD_REC_PKG`` AC-5).
+   the first start. Nothing of it is in the VSIX (``DES_MOD_REC_PKG`` AC-5).
 
    **Manifest:** ``resources/components.json`` pins the SDK version and every download: ``{ id,
    version, url, sha512, bytes, extract: [{ from, to }] }``. The three entries (Research, SDK
@@ -723,8 +723,8 @@ Recording Design Specifications
    the manifest.
 
 
-.. spec:: Transcript File
-   :id: SPEC_REC_TRANSCRIPTFILE
+.. design:: Transcript File
+   :id: DES_REC_TRANSCRIPTFILE
    :status: implemented
    :details: REQ_REC_TRANSCRIPTFILE
 
@@ -742,8 +742,8 @@ Recording Design Specifications
    holds. The delta is written as it was received, without speaker labels, one write at a time
    (a promise chain): ``append`` returns without waiting for the write, and ``close()`` waits for
    the chain before it closes the handle. A failed write
-   is a breakdown (``SPEC_REC_SESSION``). ``discard()`` closes the handle
-   and deletes the file (used only by a failed start, ``SPEC_REC_SESSION``). The file shows in the
+   is a breakdown (``DES_REC_SESSION``). ``discard()`` closes the handle
+   and deletes the file (used only by a failed start, ``DES_REC_SESSION``). The file shows in the
    Actor's Files category after the next scan (``US_ACTOR_FILES_TREE``); no code is needed for
    that.
 
@@ -770,8 +770,8 @@ Recording Design Specifications
      none (``REQ_REC_TRANSCRIPTFILE`` AC-4).
 
 
-.. spec:: Transcript View
-   :id: SPEC_REC_LIVEVIEW
+.. design:: Transcript View
+   :id: DES_REC_LIVEVIEW
    :status: approved
    :details: REQ_REC_LIVEVIEW; REQ_REC_BUTTON; REQ_REC_STATUSBAR; REQ_REC_DISPATCH
 
@@ -811,7 +811,7 @@ Recording Design Specifications
      notified? }`` on ``ready`` (each finished tab keeps its own immutable snapshot so a
      re-initialized or reopened tab shows its own text and pending state),
      ``{ type: 'text', delta, words }``, ``{ type: 'tick', elapsed }`` on every tick of the
-     session timer (``SPEC_REC_SESSION``; the one ``formatElapsed``),
+     session timer (``DES_REC_SESSION``; the one ``formatElapsed``),
      ``{ type: 'state', state: 'finishing' | 'done', pendingId?, pending?, notified? }``.
 
    **Button:** ``running``: enabled, label "End recording", press posts ``end`` and the host
@@ -822,7 +822,7 @@ Recording Design Specifications
      final text stays until the user closes the view.
    * When ``pendingId`` is present and still in ``PendingNotificationStore`` (deferred mode):
      enabled, label "Notify Actor", press posts ``{ type: 'notify', id: pendingId }`` and the
-     host runs single-entry notification (``SPEC_REC_DISPATCH``).
+     host runs single-entry notification (``DES_REC_DISPATCH``).
    * ``LiveView`` subscribes to ``PendingNotificationStore.onDidChange``: every open tab in
      ``finishedPanels`` whose ``pendingId`` is no longer in the store receives
      ``{ type: 'state', state: 'done', pending: false, notified: pendingStore.wasSent(id) }``
@@ -847,8 +847,8 @@ Recording Design Specifications
 
    * Entry points: Explorer context menu, Editor title action, and Jarvis Actor file tree
      (``jarvisActors``) context menu on ``.txt`` files under ``transcripts/``
-     (``SPEC_REC_BUTTON``, ``SPEC_ACTOR_FILES``), the inline ``Open in Recorder View`` button
-     in the pending overview (``SPEC_REC_DISPATCH``), and the Command Palette command
+     (``DES_REC_BUTTON``, ``DES_ACTOR_FILES``), the inline ``Open in Recorder View`` button
+     in the pending overview (``DES_REC_DISPATCH``), and the Command Palette command
      ``jarvis.openTranscriptInRecorder`` (which, when invoked without a target URI/path, lists
      saved ``*.txt`` transcripts across all Actors' ``transcripts/`` folders newest-first in a
      Quick Pick, marking pending ones).
@@ -887,7 +887,7 @@ Recording Design Specifications
      control is reachable and all text so far is shown (``REQ_REC_LIVEVIEW`` AC-6).
    * AC-6: Transcript text enters the page only through ``textContent``.
    * AC-7: Pressing "Notify Actor" in a finished tab sends only that recording's pending
-     notification via ``SPEC_REC_DISPATCH``; notifying or dismissing that entry from any entry
+     notification via ``DES_REC_DISPATCH``; notifying or dismissing that entry from any entry
      point updates all matching open finished tabs to disabled.
    * AC-8: ``openFinished`` / ``jarvis.openTranscriptInRecorder`` reopens a finished recording
      from its transcript in its own tab (or reveals it if already open) and enables
@@ -898,15 +898,15 @@ Recording Design Specifications
    Code closes or reloads the window.
 
 
-.. spec:: Transcript Dispatch
-   :id: SPEC_REC_DISPATCH
+.. design:: Transcript Dispatch
+   :id: DES_REC_DISPATCH
    :status: implemented
    :details: REQ_REC_DISPATCH
-   :links: SPEC_ENG_API
+   :links: DES_ENG_API
 
    **Description:**
-   ``SPEC_REC_SESSION`` ``end`` step 5 either sends one message immediately through the core
-   API (``SPEC_ENG_API`` AC-8) when ``jarvis.recording.deferNotification`` is ``false``
+   ``DES_REC_SESSION`` ``end`` step 5 either sends one message immediately through the core
+   API (``DES_ENG_API`` AC-8) when ``jarvis.recording.deferNotification`` is ``false``
    (default), or appends an entry to ``PendingNotificationStore`` in
    ``src/pendingNotifications.ts`` when ``true``. Nothing is polled and no job exists.
 
@@ -919,7 +919,7 @@ Recording Design Specifications
 
    ``target`` is ``actor.address || actor.name`` (falling back to ``actor.name`` when
    ``address`` is empty). The message holds the absolute path, not the content; the Actor
-   reads the file when it wants to. The core resolves ``target`` (``SPEC_ENG_API`` AC-8): an
+   reads the file when it wants to. The core resolves ``target`` (``DES_ENG_API`` AC-8): an
    ambiguous name makes it show an error and throw, which the recorder logs; the message is
    then not queued. It is delivered like any queued message, so an Actor without
    auto-delivery gets it when the user delivers it (D-22). A message or pending entry is
@@ -958,7 +958,7 @@ Recording Design Specifications
 
    ``PendingNotificationStore`` also exposes ``findByTranscriptPath(transcriptPath: string)``
    (comparing ``path.resolve`` normalized paths, case-insensitive on ``win32``) so reopened
-   Recorder views (``SPEC_REC_LIVEVIEW``) derive pending eligibility strictly from persisted
+   Recorder views (``DES_REC_LIVEVIEW``) derive pending eligibility strictly from persisted
    pending state.
 
    **Pending overview Quick Pick (``jarvis.notifyPendingRecording``):**
@@ -980,7 +980,7 @@ Recording Design Specifications
        ``{ iconPath: new vscode.ThemeIcon('open-preview'), tooltip: 'Open in Recorder View' }``.
    * Accepting an entry item notifies that single recording; accepting ``Notify all (<N>)``
      notifies all pending recordings; clicking an entry item's ``Open in Recorder View``
-     button opens that finished recording in the Recorder view (``SPEC_REC_LIVEVIEW``) without
+     button opens that finished recording in the Recorder view (``DES_REC_LIVEVIEW``) without
      notifying it; cancelling sends nothing and leaves all entries pending.
 
    **Pre-send validation, concurrency guard, and error handling (single entry and Notify all):**
@@ -1002,7 +1002,7 @@ Recording Design Specifications
       fails.
    3. Otherwise verify ``fileExists(entry.transcriptPath)`` (``fs.existsSync`` in
       ``extension.ts``) and ``api.listActors().find(a => a.id === entry.actorId)`` (same ID
-      lookup as ``SPEC_REC_BUTTON`` AC-5).
+      lookup as ``DES_REC_BUTTON`` AC-5).
    4. If both exist, call ``api.sendMessage(actor.address || actor.name, 'Recorder', 'A new
       meeting transcript is available: ' + entry.transcriptPath)``. As soon as
       ``api.sendMessage`` returns without throwing, add ``id`` to ``sent`` immediately

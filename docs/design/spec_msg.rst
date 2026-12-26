@@ -1,8 +1,8 @@
 Message Queue Design Specifications
 =====================================
 
-.. spec:: Message Queue File Store
-   :id: SPEC_MSG_QUEUESTORE
+.. design:: Message Queue File Store
+   :id: DES_MSG_QUEUESTORE
    :status: implemented
    :details: REQ_MSG_QUEUE; REQ_ACTOR_ADDRESS; REQ_CFG_FIXEDPATHS; REQ_CFG_MSGDIR; REQ_MSG_MIGRATION
 
@@ -12,7 +12,7 @@ Message Queue Design Specifications
    with ``inbox/`` for pending messages and ``archive/`` for received and
    outgoing cross-workspace messages.
    The directory is resolved by ``configPaths.getMessagesDir()``
-   (``SPEC_CFG_PATHRESOLVER``); when undefined (no workspace open), reads return
+   (``DES_CFG_PATHRESOLVER``); when undefined (no workspace open), reads return
    an empty list and writes are silently skipped. Subdirectories are created
    lazily on first write.
 
@@ -51,7 +51,7 @@ Message Queue Design Specifications
    **Public API (``messagesDir`` = ``.jarvis/messages`` directory):**
 
    * ``readQueue(messagesDir): StoredMessage[]`` — invokes
-     ``migrateLegacyMessageStore(messagesDir)`` (``SPEC_MSG_MIGRATION``), reads
+     ``migrateLegacyMessageStore(messagesDir)`` (``DES_MSG_MIGRATION``), reads
      all valid ``.json`` files in ``inbox/``, and returns them sorted by
      filename ascending (oldest first).
    * ``appendMessage(messagesDir, destination, sender, text, timestamp?): string``
@@ -106,7 +106,7 @@ Message Queue Design Specifications
      claims and ``ENOENT`` silently (idempotent when a message was already
      consumed via ``popMessage``, deleted, or archived on turn
      start), and returns the ``id``s actually consumed. Used by direct batch
-     delivery (``SPEC_COM_INBOX``, ``SPEC_COM_INJECT``) on ``chat/turnStarted``
+     delivery (``DES_COM_INBOX``, ``DES_COM_INJECT``) on ``chat/turnStarted``
      (``queued`` mode) or after ``chat/pendingMessageSet`` acceptance
      (``steering`` mode).
    * ``deleteMessage(messagesDir, id: string): void`` — validates basename
@@ -139,11 +139,11 @@ Message Queue Design Specifications
      files.
 
 
-.. spec:: Message Tree Data Provider
-   :id: SPEC_MSG_TREEPROVIDER
+.. design:: Message Tree Data Provider
+   :id: DES_MSG_TREEPROVIDER
    :status: implemented
    :details: REQ_MSG_EXPLORER; REQ_MSG_DELETE; REQ_EXP_TREEVIEW
-   :links: SPEC_MSG_QUEUESTORE; SPEC_MSG_AUTODELIVER_TREE; SPEC_MSG_EDITORPLACEMENT
+   :links: DES_MSG_QUEUESTORE; DES_MSG_AUTODELIVER_TREE; DES_MSG_EDITORPLACEMENT
 
    **Description:**
    Class ``MessageTreeProvider`` in
@@ -152,7 +152,7 @@ Message Queue Design Specifications
    Root-level node enumeration (discovered addressable Actors plus any extra
    ``inbox/`` destinations), active vs. paused icons, and ``SessionGroupNode``
    context values (``jarvisSessionAutoDeliver`` / ``jarvisSessionPaused``) are
-   governed by ``SPEC_MSG_AUTODELIVER_TREE``, filtered by the pending-messages
+   governed by ``DES_MSG_AUTODELIVER_TREE``, filtered by the pending-messages
    filter below.
 
    **Node types:**
@@ -166,7 +166,7 @@ Message Queue Design Specifications
         label: string;       // e.g. "Architect (0)" or "Scout@lab (3)"
         destination: string; // canonical Actor address (or raw destination)
         children: MessageLeafNode[];
-        paused: boolean;     // true iff in delivery-paused.json (SPEC_MSG_AUTODELIVER_TREE)
+        paused: boolean;     // true iff in delivery-paused.json (DES_MSG_AUTODELIVER_TREE)
       }
 
       interface MessageLeafNode {
@@ -174,7 +174,7 @@ Message Queue Design Specifications
         destination: string;
         sender: string;
         text: string;
-        id: string;          // filename in inbox/ (SPEC_MSG_QUEUESTORE)
+        id: string;          // filename in inbox/ (DES_MSG_QUEUESTORE)
       }
 
       interface EmptyNode {
@@ -208,7 +208,7 @@ Message Queue Design Specifications
 
    **getChildren(element?):**
 
-   * No element (root) → follows ``SPEC_MSG_AUTODELIVER_TREE`` to build the
+   * No element (root) → follows ``DES_MSG_AUTODELIVER_TREE`` to build the
      ordered ``SessionGroupNode`` list (discovered addressable Actors plus any
      additional pending ``inbox/`` destinations). When the private
      ``filterPending`` flag is ``true``, filters to nodes with
@@ -228,10 +228,10 @@ Message Queue Design Specifications
 
    * ``SessionGroupNode`` → collapsible, label = ``"${destination} (${count})"``,
      icon and ``contextValue`` (``jarvisSessionAutoDeliver`` or
-     ``jarvisSessionPaused``) per ``SPEC_MSG_AUTODELIVER_TREE``.
+     ``jarvisSessionPaused``) per ``DES_MSG_AUTODELIVER_TREE``.
      ``item.command`` is set to ``jarvis.openMessageActorChat``, which shows
      the chat of the Actor when it exists (``REQ_COM_OPEN`` AC-3,
-     ``SPEC_COM_OPEN``).
+     ``DES_COM_OPEN``).
    * ``MessageLeafNode`` → non-collapsible, ``sender = element.sender.trim() || 'unknown'``,
      ``label = sender`` (primary text so the sender remains visible even in a
      narrow sidebar), ``description = truncated`` (truncated message preview:
@@ -239,7 +239,7 @@ Message Queue Design Specifications
      ``tooltip`` = plain string ``From: <sender>\n<full text>`` (showing the
      sender and full untruncated message text without Markdown interpretation),
      ``contextValue = 'messageItem'`` (enables trash button), ``item.command``
-     = ``jarvis.openMessageFile`` (``SPEC_EXP_MESSAGE_OPENFILE``).
+     = ``jarvis.openMessageFile`` (``DES_EXP_MESSAGE_OPENFILE``).
    * ``EmptyNode`` → non-collapsible, label = ``element.label``
      (``"nothing to deliver"`` when unfiltered; ``"No pending messages (filter
      active)"`` when filtered).
@@ -252,8 +252,8 @@ Message Queue Design Specifications
      (``jarvis.messages.filterPending``, ``$(filter-filled)``) in
      ``navigation@1``.
    * Session node actions (``jarvis.sendMessages``, ``jarvis.pauseDelivery``,
-     ``jarvis.resumeDelivery``): specified in ``SPEC_MSG_AUTODELIVER_TREE`` and
-     ``SPEC_MSG_AUTODELIVER_CMDS``.
+     ``jarvis.resumeDelivery``): specified in ``DES_MSG_AUTODELIVER_TREE`` and
+     ``DES_MSG_AUTODELIVER_CMDS``.
    * ``view/item/context`` when ``viewItem == messageItem``:
      ``jarvis.deleteMessage`` (icon: ``$(trash)``).
 
@@ -298,19 +298,19 @@ Message Queue Design Specifications
      ``contextValue = 'messageItem'`` and ``command = jarvis.openMessageFile``.
 
 
-.. spec:: MCP Server Module
-   :id: SPEC_MSG_MCPSERVER
+.. design:: MCP Server Module
+   :id: DES_MSG_MCPSERVER
    :status: implemented
    :details: REQ_MSG_MCPSERVER
-   :links: SPEC_MOD_MCP_PKG; SPEC_ENG_TOOLREGISTRY
+   :links: DES_MOD_MCP_PKG; DES_ENG_TOOLREGISTRY
 
    **Description:**
    The module ``packages/mcp/src/mcpServer.ts`` is the MCP transport. It serves
-   the tools of the shared Jarvis tool registry (``SPEC_ENG_TOOLREGISTRY``) with
+   the tools of the shared Jarvis tool registry (``DES_ENG_TOOLREGISTRY``) with
    ``@modelcontextprotocol/sdk`` and ``StreamableHTTPServerTransport`` on
    ``127.0.0.1`` at the configured port. The package that hosts it, its
    activation, settings and status bar item are specified in
-   ``SPEC_MOD_MCP_PKG``. The module registers no tools of its own.
+   ``DES_MOD_MCP_PKG``. The module registers no tools of its own.
 
    **Public API:**
 
@@ -343,7 +343,7 @@ Message Queue Design Specifications
    * The tool list is not collected at start. ``toolProvider`` is called on every
      request, so a tool registered or disposed later shows up on the next call.
      The provider is built from the registry and the manifest ``inputSchema``
-     of each tool (``SPEC_MOD_MCP_PKG``).
+     of each tool (``DES_MOD_MCP_PKG``).
    * **Stateless mode**: ``sessionIdGenerator: undefined`` means each POST
      request creates a fresh ``McpServer`` with the current tools and a fresh
      ``StreamableHTTPServerTransport``, which is closed when the response ends.
@@ -356,11 +356,11 @@ Message Queue Design Specifications
    * ``stopMcpServer()`` is called when the MCP extension deactivates
 
 
-.. spec:: Auto-Delivery Config Store
-   :id: SPEC_MSG_AUTODELIVER_STORE
+.. design:: Auto-Delivery Config Store
+   :id: DES_MSG_AUTODELIVER_STORE
    :status: implemented
    :details: REQ_MSG_AUTODELIVER_CONFIG; REQ_CFG_PATHSINGLESOURCE
-   :links: SPEC_MSG_QUEUESTORE
+   :links: DES_MSG_QUEUESTORE
 
    **Description:**
    Helper functions in ``packages/core/src/engine/sessions/messageQueue.ts``
@@ -405,18 +405,18 @@ Message Queue Design Specifications
      restarts.
 
 
-.. spec:: Notified Flag on QueuedMessage
-   :id: SPEC_MSG_AUTODELIVER_TAG
+.. design:: Notified Flag on QueuedMessage
+   :id: DES_MSG_AUTODELIVER_TAG
    :status: implemented
    :details: REQ_MSG_AUTODELIVER_TAG
-   :links: SPEC_MSG_QUEUESTORE; SPEC_COM_INBOX
+   :links: DES_MSG_QUEUESTORE; DES_COM_INBOX
 
    **Description:**
    ``QueuedMessage`` in ``packages/core/src/engine/sessions/messageQueue.ts``
    carries an optional ``notified?: boolean`` field (absent on messages written
    by ``appendMessage``). Updating ``notified`` is governed authoritatively by
-   ``markNotified(messagesDir, ids)`` in ``SPEC_MSG_QUEUESTORE`` and
-   ``SPEC_COM_INBOX``: each announced ``inbox/<id>`` file is updated
+   ``markNotified(messagesDir, ids)`` in ``DES_MSG_QUEUESTORE`` and
+   ``DES_COM_INBOX``: each announced ``inbox/<id>`` file is updated
    individually under its exclusive ``.<id>.claim`` marker via ``.tmp`` +
    rename, never by rewriting a whole queue array and never resurrecting a
    message already claimed into ``archive/``.
@@ -428,11 +428,11 @@ Message Queue Design Specifications
    and ``deleteMessage`` do not interpret ``notified``.
 
 
-.. spec:: Auto-Delivery Message Tree Provider
-   :id: SPEC_MSG_AUTODELIVER_TREE
+.. design:: Auto-Delivery Message Tree Provider
+   :id: DES_MSG_AUTODELIVER_TREE
    :status: implemented
    :details: REQ_MSG_AUTODELIVER_TREE; REQ_MSG_AUTODELIVER_CMDS
-   :links: SPEC_MSG_TREEPROVIDER; SPEC_MSG_AUTODELIVER_STORE
+   :links: DES_MSG_TREEPROVIDER; DES_MSG_AUTODELIVER_STORE
 
    **Description:**
    ``MessageTreeProvider`` in ``packages/core/src/apps/session/messageTreeProvider.ts``
@@ -440,7 +440,7 @@ Message Queue Design Specifications
    ``AutoDeliveryGroupNode`` — from discovered addressable Actors (via
    ``actorScanner``) plus any non-Actor destination that currently holds
    pending messages in ``inbox/``, subject to the pending-messages filter and
-   empty-state rules of ``SPEC_MSG_TREEPROVIDER``.
+   empty-state rules of ``DES_MSG_TREEPROVIDER``.
 
    **Node types:**
 
@@ -468,7 +468,7 @@ Message Queue Design Specifications
       ``label = `${destination} (${children.length})``` and
       ``paused = pausedSet.has(destination)``.
    5. Apply the pending-messages filter and empty-state selection specified in
-      ``SPEC_MSG_TREEPROVIDER``.
+      ``DES_MSG_TREEPROVIDER``.
 
    **getTreeItem for ``SessionGroupNode``:**
 
@@ -478,7 +478,7 @@ Message Queue Design Specifications
    * ``paused === true`` (paused):
      ``iconPath = new vscode.ThemeIcon('debug-pause')``,
      ``contextValue = 'jarvisSessionPaused'``.
-   * ``command`` stays ``jarvis.openMessageActorChat`` (``SPEC_COM_OPEN``).
+   * ``command`` stays ``jarvis.openMessageActorChat`` (``DES_COM_OPEN``).
 
    **package.json inline actions:**
 
@@ -514,11 +514,11 @@ Message Queue Design Specifications
    Actors appear in the Messages tree immediately.
 
 
-.. spec:: Pause / Resume Auto-Delivery Commands
-   :id: SPEC_MSG_AUTODELIVER_CMDS
+.. design:: Pause / Resume Auto-Delivery Commands
+   :id: DES_MSG_AUTODELIVER_CMDS
    :status: implemented
    :details: REQ_MSG_AUTODELIVER_CMDS
-   :links: SPEC_MSG_AUTODELIVER_STORE; SPEC_MSG_AUTODELIVER_TREE
+   :links: DES_MSG_AUTODELIVER_STORE; DES_MSG_AUTODELIVER_TREE
 
    **Description:**
    Register ``jarvis.pauseDelivery`` and ``jarvis.resumeDelivery`` in
@@ -570,8 +570,8 @@ Message Queue Design Specifications
    in ``contributes.menus.commandPalette``.
 
 
-.. spec:: Message Logging Setting Configuration
-   :id: SPEC_MSG_LOGSETTING
+.. design:: Message Logging Setting Configuration
+   :id: DES_MSG_LOGSETTING
    :status: implemented
    :details: REQ_MSG_LOGSETTING
 
@@ -610,27 +610,27 @@ Message Queue Design Specifications
       }
 
 
-.. spec:: Message Audit Log Implementation
-   :id: SPEC_MSG_AUDITLOG
+.. design:: Message Audit Log Implementation
+   :id: DES_MSG_AUDITLOG
    :status: implemented
    :details: REQ_MSG_AUDITLOG; REQ_MSG_LOGSETTING; REQ_CFG_PATHSINGLESOURCE
-   :links: SPEC_MSG_QUEUESTORE; SPEC_MSG_LOGSETTING; SPEC_COM_TOOLS
+   :links: DES_MSG_QUEUESTORE; DES_MSG_LOGSETTING; DES_COM_TOOLS
 
    **Description:**
    When ``jarvis.messages.logging`` is ``true`` (default), ``popMessage``
    (legacy/manual receive) and ``consumeMessages`` (direct batch delivery on
    ``chat/turnStarted`` or steering acceptance) atomically rename each consumed
    message file from ``<workspaceRoot>/.jarvis/messages/inbox/`` into
-   ``<workspaceRoot>/.jarvis/messages/archive/`` (``SPEC_MSG_QUEUESTORE``).
+   ``<workspaceRoot>/.jarvis/messages/archive/`` (``DES_MSG_QUEUESTORE``).
    When ``jarvis.messages.logging`` is ``false``, both functions unlink the
    inbox file without creating or writing to ``archive/``. Deleting a pending
    message from ``inbox/`` never touches ``archive/``.
 
-   For outgoing cross-workspace sends (``SPEC_COM_TOOLS``), after
+   For outgoing cross-workspace sends (``DES_COM_TOOLS``), after
    ``sendCrossWorkspace`` publishes the message into another workspace's
    ``inbox/`` (``target.entry.id !== self.id``, whether that workspace is online
    or offline), if ``jarvis.messages.logging`` is ``true``, it calls
-   ``archiveMessage`` (``SPEC_MSG_QUEUESTORE``) to publish one entry into the
+   ``archiveMessage`` (``DES_MSG_QUEUESTORE``) to publish one entry into the
    sending workspace's ``archive/`` with ``sender`` = ``caller.address``,
    ``destination`` = ``<targetCanonicalAddress>:<targetWorkspaceToken>``, and
    the exact same ``text`` and ``timestamp`` as the message written to the
@@ -673,7 +673,7 @@ Message Queue Design Specifications
    no non-atomic fallback, any number of overlapping writers with differing
    fallback timestamps cannot create a second file, overwrite the first winner,
    or expose an incomplete final file. ``readArchive`` in ``messageQueue.ts``
-   (and ``readMessageLog`` in ``SPEC_FLOW_DATASERVICE``) sorts valid archive
+   (and ``readMessageLog`` in ``DES_FLOW_DATASERVICE``) sorts valid archive
    entries ascending by ``(timestamp, filename)`` so ``act-${hash}.json``
    entries interleave chronologically with timestamp-prefixed entries.
 
@@ -766,11 +766,11 @@ Message Queue Design Specifications
    inside ``try/catch``.
 
 
-.. spec:: Scan-Time Legacy Message Store Migration
-   :id: SPEC_MSG_MIGRATION
+.. design:: Scan-Time Legacy Message Store Migration
+   :id: DES_MSG_MIGRATION
    :status: implemented
    :details: REQ_MSG_MIGRATION
-   :links: SPEC_MSG_QUEUESTORE; SPEC_MSG_AUDITLOG; SPEC_CFG_PATHRESOLVER
+   :links: DES_MSG_QUEUESTORE; DES_MSG_AUDITLOG; DES_CFG_PATHRESOLVER
 
    **Description:**
    ``migrateLegacyMessageStore(messagesDir: string, jarvisDir?: string): void``
@@ -818,11 +818,11 @@ Message Queue Design Specifications
      are written.
 
 
-.. spec:: Local Workspace Registry
-   :id: SPEC_MSG_WSREGISTRY
+.. design:: Local Workspace Registry
+   :id: DES_MSG_WSREGISTRY
    :status: implemented
    :details: REQ_MSG_WSREGISTRY; REQ_ACTOR_ADDRESS
-   :links: SPEC_ACTOR_ADDRESS; SPEC_COM_TOOLS
+   :links: DES_ACTOR_ADDRESS; DES_COM_TOOLS
 
    **Description:**
    Module ``packages/core/src/engine/core/workspaceRegistry.ts`` manages the
@@ -875,11 +875,11 @@ Message Queue Design Specifications
      when two registered workspaces share a basename.
 
 
-.. spec:: Editor-Group Placement Helper
-   :id: SPEC_MSG_EDITORPLACEMENT
+.. design:: Editor-Group Placement Helper
+   :id: DES_MSG_EDITORPLACEMENT
    :status: implemented
    :details: REQ_MSG_EDITORPLACEMENT
-   :links: SPEC_MSG_TREEPROVIDER
+   :links: DES_MSG_TREEPROVIDER
 
    **Description:**
    A set of helper functions in ``extension.ts`` computing the three
@@ -891,7 +891,7 @@ Message Queue Design Specifications
    **Note (ahp-mvp):**
    The code of these helpers is removed with the old chat UI path; a click on an
    Actor, the Play button and the automatic announcement follow
-   ``SPEC_COM_OPEN`` and ``SPEC_COM_INBOX`` (see the note of
+   ``DES_COM_OPEN`` and ``DES_COM_INBOX`` (see the note of
    ``REQ_MSG_EDITORPLACEMENT``). The Main and Secondary targets, the
    existing-tab lookup by label and the Messages tree group-node click below
    describe the removed behaviour; the Docs target remains in use by other
@@ -992,7 +992,7 @@ Message Queue Design Specifications
           });
       }
 
-   The message-flow diagram Webview Panel (``SPEC_FLOW_WEBVIEW``) uses the
+   The message-flow diagram Webview Panel (``DES_FLOW_WEBVIEW``) uses the
    analogous ``vscode.window.createWebviewPanel(FLOW_VIEWTYPE, ..., DOCS_COLUMN, ...)``
    — always the fixed column, never routed through ``resolveSecondaryColumn()``.
 
@@ -1022,7 +1022,7 @@ Message Queue Design Specifications
      the user opens manually is entirely outside this contract.
    * ``openAtMain``/``openAtDocs``/``openAtSecondary`` replace ad-hoc
      ``vscode.open(uri, { preview: false })`` calls at their respective call
-     sites (``SPEC_ACTOR_FILES``, ``SPEC_MSG_TREEPROVIDER``) — see each
+     sites (``DES_ACTOR_FILES``, ``DES_MSG_TREEPROVIDER``) — see each
      spec's updated handler.
 
    **Retired call site (``ui-improvements`` CR): Messages tree group-node click**
@@ -1030,26 +1030,26 @@ Message Queue Design Specifications
    The command ``jarvis.openMessageSession`` that opened the chat of a
    ``SessionGroupNode`` at Main through ``lookupSessionUUID`` and
    ``openAtMain`` no longer exists. The group-node click is
-   ``jarvis.openMessageActorChat`` (``SPEC_MSG_TREEPROVIDER``,
+   ``jarvis.openMessageActorChat`` (``DES_MSG_TREEPROVIDER``,
    ``REQ_COM_OPEN`` AC-3); a click on a destination without a chat does
    nothing, deliberately: a label click is a lower-intent, exploratory action
    (unlike explicitly clicking "Play" to send), so it does not surprise the
    user with a brand-new chat.
 
 
-.. spec:: Reminder Store Module (Retired — AHP Automations)
-   :id: SPEC_MSG_REMINDERSTORE
+.. design:: Reminder Store Module (Retired — AHP Automations)
+   :id: DES_MSG_REMINDERSTORE
    :status: implemented
    :details: REQ_MSG_REMINDERS_PERSIST
-   :links: SPEC_COM_AUTOMATIONS
+   :links: DES_COM_AUTOMATIONS
 
    **Description:**
    The legacy file-backed ``packages/core/src/apps/session/reminders.ts`` store
    and ``.jarvis/reminders.yaml`` persistence are retired. Reminders are stored
    exclusively in the Agent Host automations catalog via ``AhpAutomationsPort``
-   (``SPEC_COM_AUTOMATIONS``). The shared atomic-write utility
+   (``DES_COM_AUTOMATIONS``). The shared atomic-write utility
    ``packages/core/src/engine/core/atomicWrite.ts`` remains in place for
-   kanban and other file-backed stores (``SPEC_KAN_ATOMICWRITE``).
+   kanban and other file-backed stores (``DES_KAN_ATOMICWRITE``).
 
    **Legacy file notice:** On activation, if ``.jarvis/reminders.yaml`` exists
    on disk, ``extension.ts`` logs one warning noting that reminders now use AHP
@@ -1057,11 +1057,11 @@ Message Queue Design Specifications
    is never modified or deleted.
 
 
-.. spec:: Reminder Delivery via AHP Automations
-  :id: SPEC_MSG_REMINDERSLOOP
+.. design:: Reminder Delivery via AHP Automations
+  :id: DES_MSG_REMINDERSLOOP
   :status: implemented
   :details: REQ_MSG_REMINDERS_DELIVER
-  :links: SPEC_COM_AUTOMATIONS
+  :links: DES_COM_AUTOMATIONS
 
   **Description:**
   ``packages/core/src/apps/session/reminderDelivery.ts`` and the reminder branch
@@ -1077,11 +1077,11 @@ Message Queue Design Specifications
   catalog and sidebar views.
 
 
-.. spec:: Reminder LM and MCP Tools Registration
-   :id: SPEC_MSG_REMINDERSTOOLS
+.. design:: Reminder LM and MCP Tools Registration
+   :id: DES_MSG_REMINDERSTOOLS
    :status: implemented
    :details: REQ_MSG_REMINDERS_TOOLS; REQ_ENG_TOOLREF
-   :links: SPEC_COM_AUTOMATIONS; SPEC_ENG_REGISTER_TOOL; SPEC_MOD_MCP_PKG
+   :links: DES_COM_AUTOMATIONS; DES_ENG_REGISTER_TOOL; DES_MOD_MCP_PKG
 
    **Description:**
    ``jarvis_setReminder``, ``jarvis_listReminders``, and
@@ -1106,11 +1106,11 @@ Message Queue Design Specifications
      or ``{ status: 'not_found' }``.
 
 
-.. spec:: Reminders Tree View
-   :id: SPEC_MSG_REMINDERSVIEW
+.. design:: Reminders Tree View
+   :id: DES_MSG_REMINDERSVIEW
    :status: implemented
    :details: REQ_MSG_REMINDERS_VIEW; REQ_MSG_REMINDERS_PERSIST
-   :links: SPEC_COM_AUTOMATIONS
+   :links: DES_COM_AUTOMATIONS
 
    **Description:**
    ``RemindersTreeProvider`` in
@@ -1135,7 +1135,7 @@ Message Queue Design Specifications
      return one ``ReminderNode`` per entry (flat, no group node). The path
      comes from a constructor-injected resolver that defaults to
      ``configPaths.getRemindersPath``, like every other consumer
-     (``SPEC_CFG_PATHRESOLVER`` usage contract, ``REQ_CFG_PATHSINGLESOURCE``
+     (``DES_CFG_PATHRESOLVER`` usage contract, ``REQ_CFG_PATHSINGLESOURCE``
      AC-3). The provider once derived the path from the queue path, which
      agrees with the resolver only in the flat layout
      (``REQ_EXP_REMINDER_OPENFILE``).
@@ -1145,13 +1145,13 @@ Message Queue Design Specifications
 
    * ``ReminderNode`` → non-collapsible,
      label = ``"${nextTriggerPrefix(deliverAt)}${truncate(reminder.text, 60)} — ${reminder.session}"``
-     (``SPEC_UI_NEXTTRIGGER``; the prefix is ``HH:MM`` or a short date and time, then a separator),
+     (``DES_UI_NEXTTRIGGER``; the prefix is ``HH:MM`` or a short date and time, then a separator),
      tooltip with the full text, Actor and full delivery time,
      description = computed countdown string (see below),
      iconPath ``new vscode.ThemeIcon('bell')``,
      contextValue = ``'jarvisReminder'``,
      command = ``jarvis.openReminderFile`` with the node as argument
-     (see SPEC_EXP_REMINDER_OPENFILE).
+     (see DES_EXP_REMINDER_OPENFILE).
 
    **Countdown string computation:**
 
@@ -1221,7 +1221,7 @@ Message Queue Design Specifications
    **Design notes:**
 
    * The Reminders view is gated by ``config.jarvis.messages.enabled == true &&
-     config.jarvis.reminders.enabled == true`` (see SPEC_CFG_VIEWGATING); this
+     config.jarvis.reminders.enabled == true`` (see DES_CFG_VIEWGATING); this
      toggle-based gating replaces the former ``jarvis.messagesFile != ''``
      precondition.
    * Countdown strings are computed fresh on every ``getTreeItem`` call. The

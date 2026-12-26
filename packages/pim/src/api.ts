@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_API
+// Implementation: DES_PIM_API
 // Requirements: REQ_PIM_API
 
 import type * as vscode from 'vscode';
@@ -84,6 +84,6 @@ export interface SyncFindingsReport {
 export interface JarvisPimApi {
     readonly version: 2;
     registerProvider(provider: PimProvider): vscode.Disposable;
-    /** Additive member (version stays 2): never throws, never rejects (SPEC_PIM_SYNCFINDINGS). */
+    /** Additive member (version stays 2): never throws, never rejects (DES_PIM_SYNCFINDINGS). */
     reportSyncFindings?(report: SyncFindingsReport): void;
 }

@@ -166,7 +166,7 @@ Automation Requirements
 
    * AC-1: The view SHALL be visible when ``jarvis.heartbeat.enabled`` is
      ``true`` and ``jarvis.heartbeat.showInView`` is ``true`` (boolean, default
-     ``true``; ``SPEC_CFG_VIEWGATING``). Setting ``jarvis.heartbeat.showInView``
+     ``true``; ``DES_CFG_VIEWGATING``). Setting ``jarvis.heartbeat.showInView``
      to ``false`` SHALL hide only the Heartbeat view immediately without reload
      and SHALL NOT disable the Heartbeat feature or stop, cancel, or suppress
      Heartbeat scheduling, re-arming, delivery, status bar, commands, or tools.
@@ -181,7 +181,7 @@ Automation Requirements
    * AC-5: The label of an active Heartbeat node SHALL start with its next run in
      local time, ``HH:MM · <name>`` when the run is today and
      ``<short weekday> <day> <short month> HH:MM · <name>`` (locale formatted)
-     when it is on another day (``SPEC_UI_NEXTTRIGGER``). When no valid next run
+     when it is on another day (``DES_UI_NEXTTRIGGER``). When no valid next run
      exists, or the Heartbeat is paused, the label SHALL be the name alone.
    * AC-6: The tooltip of every Heartbeat node SHALL show the name, the target
      Actor, the schedule (cron expression or interval), and the full next run

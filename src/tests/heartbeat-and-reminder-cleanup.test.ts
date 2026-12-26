@@ -1,5 +1,5 @@
 // heartbeat-and-reminder-cleanup CR (K53, K54, K28, K29), written from the specification.
-// REQ_AUT_JOBREG AC-5, SPEC_ENG_API AC-11, REQ_CFG_FIXEDPATHS, REQ_MSG_REMINDERS_TOOLS AC-4/5,
+// REQ_AUT_JOBREG AC-5, DES_ENG_API AC-11, REQ_CFG_FIXEDPATHS, REQ_MSG_REMINDERS_TOOLS AC-4/5,
 // REQ_MSG_REMINDERS_VIEW AC-2, REQ_MSG_REMINDERS_DELIVER AC-7.
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
@@ -32,7 +32,7 @@ describe('K54: jarvis.heartbeatConfigFile is no longer a live setting', () => {
     });
 
     it('outside retirement notes no specification, guide or README names it, or the retired Needs', () => {
-        const ids = /REQ_CFG_HEARTBEATPATH|SPEC_MSG_DUALREGISTRATION/;
+        const ids = /REQ_CFG_HEARTBEATPATH|DES_MSG_DUALREGISTRATION/;
         expect(specs.filter(s => ids.test(s.text)).map(s => s.rel)).toEqual([]);
         for (const rel of ['README.md', 'packages/core/README.md', 'docs/user guides/core.md']) {
             expect(read(rel), rel).not.toMatch(/heartbeatConfigFile/);

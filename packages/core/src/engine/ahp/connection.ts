@@ -1,4 +1,4 @@
-// Implementation: SPEC_COM_AHPDISCOVERY (connect with the connection token of the registry entry)
+// Implementation: DES_COM_AHPDISCOVERY (connect with the connection token of the registry entry)
 // No `vscode` import: this folder must stay movable into a process of its own.
 //
 // Hand-rolled JSON-RPC client on `ws`: the official SDK is ESM-only and the core compiles to CommonJS.

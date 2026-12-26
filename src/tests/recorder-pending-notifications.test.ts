@@ -1,4 +1,4 @@
-// SPEC_REC_DISPATCH: persisted independent pending recording notifications.
+// DES_REC_DISPATCH: persisted independent pending recording notifications.
 
 import { describe, expect, it, vi } from 'vitest';
 import {

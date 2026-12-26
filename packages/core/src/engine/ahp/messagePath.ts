@@ -1,4 +1,4 @@
-// Implementation: SPEC_COM_TOOLS, SPEC_COM_INJECT, SPEC_COM_BINDING, SPEC_COM_INBOX (announcement)
+// Implementation: DES_COM_TOOLS, DES_COM_INJECT, DES_COM_BINDING, DES_COM_INBOX (announcement)
 // Requirements: REQ_COM_CAPABILITY, REQ_COM_NOTIFY, REQ_COM_INJECT, REQ_COM_CHATNAME
 // No `vscode` import: this folder must stay movable into a process of its own.
 //
@@ -17,7 +17,7 @@ import type { JarvisAutomationTarget } from './automations';
 export interface ToolCallContext {
     /** Address of the session of the calling chat, taken from the envelope of the tool call, never from the tool input. */
     session: string;
-    /** Title of that session; the Actor is the one whose name equals it (SPEC_COM_BINDING). */
+    /** Title of that session; the Actor is the one whose name equals it (DES_COM_BINDING). */
     title: string;
     /** First working directory of that session as a file path, from the session state, never from the tool input; '' when the state has none. */
     workingFolder: string;
@@ -35,7 +35,7 @@ export interface AhpToolSpec {
 }
 
 export interface MessagePathOptions {
-    /** The Actors of the workspace, with the working folder of each; the evaluation of the actor.yaml files (SPEC_COM_BINDING). */
+    /** The Actors of the workspace, with the working folder of each; the evaluation of the actor.yaml files (DES_COM_BINDING). */
     actors: () => { name: string; address?: string; workingFolder: string }[];
     tools: AhpToolSpec[];
     provider?: string;
@@ -45,11 +45,11 @@ export interface MessagePathOptions {
     agentWaitExistingMs?: number;
     /** How long to wait for the host to echo an action before the client logs that it did not. */
     ackTimeoutMs?: number;
-    /** Grace period before a batch dispatched by this process is treated as stalled or orphaned (SPEC_COM_INJECT step 9). */
+    /** Grace period before a batch dispatched by this process is treated as stalled or orphaned (DES_COM_INJECT step 9). */
     stallGraceMs?: number;
     /** Read live so a changed workspace setting applies to the next announcement. */
     deliveryMode?: () => 'queued' | 'steering';
-    /** Read live so a setting switched on later applies at the next open or delivery (SPEC_COM_SESSIONCONFIG). */
+    /** Read live so a setting switched on later applies at the next open or delivery (DES_COM_SESSIONCONFIG). */
     sessionConfig?: () => { autoApprove?: boolean; sandboxOff?: boolean };
     /** Formats a sender for the receiving Actor's canonical address. */
     formatSender?: (sender: string, receiverAddress: string) => string;
@@ -84,7 +84,7 @@ export interface ActorChatRequest {
     name: string;
     /** Canonical address; keys the lock that serializes calls for one Actor. */
     address: string;
-    /** Working folder of the Actor: the workspace for a root Actor, its worktree otherwise (SPEC_ACTOR_WORKTREE). */
+    /** Working folder of the Actor: the workspace for a root Actor, its worktree otherwise (DES_ACTOR_WORKTREE). */
     workingFolder: string;
     startupText: string;
 }
@@ -233,7 +233,7 @@ export class MessagePath {
         for (const [seq, resolve] of [...this.echoes]) { this.echoes.delete(seq); resolve('connection lost'); }
     }
 
-    // ---- finding chats (SPEC_COM_BINDING) ----
+    // ---- finding chats (DES_COM_BINDING) ----
 
     /** The sessions of the Agent Host that have the working folder; all sessions when no folder is given. */
     async listActorChatSessions(workingFolder?: string): Promise<ActorChatSummary[]> {
@@ -330,7 +330,7 @@ export class MessagePath {
         return this.serialized(req.address, () => this.findOrCreate(req));
     }
 
-    /** Runs `work` after the earlier call for the same canonical address, so a disposal and a creation never overlap (SPEC_COM_BINDING AC-4, AC-7). */
+    /** Runs `work` after the earlier call for the same canonical address, so a disposal and a creation never overlap (DES_COM_BINDING AC-4, AC-7). */
     private serialized<T>(address: string, work: () => Promise<T>): Promise<T> {
         const prior: Promise<unknown> = this.creating.get(address) ?? Promise.resolve();
         const run = prior.catch(() => undefined).then(work);
@@ -340,7 +340,7 @@ export class MessagePath {
         return run;
     }
 
-    /** Every session that carries the name and working folder of an Actor, archived ones too (SPEC_COM_BINDING, Disposing the chat of an Actor). */
+    /** Every session that carries the name and working folder of an Actor, archived ones too (DES_COM_BINDING, Disposing the chat of an Actor). */
     async findActorChatSessions(actorName: string, workingFolder: string): Promise<string[]> {
         return (await this.listActorChatSessions(workingFolder))
             .filter(s => s.title === actorName)
@@ -419,7 +419,7 @@ export class MessagePath {
         return { session: await this.createChat(req), created: true };
     }
 
-    /** SPEC_COM_SESSIONCONFIG: maps the two opt-in settings to their AHP configuration keys. */
+    /** DES_COM_SESSIONCONFIG: maps the two opt-in settings to their AHP configuration keys. */
     private wantedSessionConfig(): Record<string, string> {
         const settings = this.options.sessionConfig?.();
         const config: Record<string, string> = {};
@@ -428,7 +428,7 @@ export class MessagePath {
         return config;
     }
 
-    /** SPEC_COM_SESSIONCONFIG: sends differing wanted keys once per session and connection; logs and continues on failure. */
+    /** DES_COM_SESSIONCONFIG: sends differing wanted keys once per session and connection; logs and continues on failure. */
     private async applySessionConfig(session: string, actorName: string): Promise<void> {
         const wanted = this.wantedSessionConfig();
         const keys = Object.keys(wanted);
@@ -458,7 +458,7 @@ export class MessagePath {
         }
     }
 
-    /** SPEC_COM_BINDING, Creating the chat: session, start-up instruction, then the name. */
+    /** DES_COM_BINDING, Creating the chat: session, start-up instruction, then the name. */
     private async createChat(req: ActorChatRequest): Promise<string> {
         const link = this.need();
         const session = `${this.options.provider ?? 'copilotcli'}:/${randomUUID()}`;
@@ -483,7 +483,7 @@ export class MessagePath {
         return session;
     }
 
-    // ---- writing into a chat (SPEC_COM_INJECT) ----
+    // ---- writing into a chat (DES_COM_INJECT) ----
 
     /** Delivers inbox messages directly, batching queued entries and consuming on turn start/steering acceptance. */
     async deliverMessages(
@@ -838,7 +838,7 @@ export class MessagePath {
         return byId || byPrefix;
     }
 
-    /** Public seam for the automation adapter (SPEC_COM_AUTOMATIONS): reuses the same lookup as `queue()`. */
+    /** Public seam for the automation adapter (DES_COM_AUTOMATIONS): reuses the same lookup as `queue()`. */
     resolveAgent(session: string, actorName: string): Promise<string | undefined> {
         return this.findAgent(session, actorName, this.options.agentWaitExistingMs ?? 3000);
     }
@@ -854,7 +854,7 @@ export class MessagePath {
         }
     }
 
-    // ---- publishing the tools (SPEC_COM_TOOLS) ----
+    // ---- publishing the tools (DES_COM_TOOLS) ----
 
     private activeClient(): object {
         const link = this.need();

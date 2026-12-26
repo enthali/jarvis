@@ -1,4 +1,4 @@
-// Verifies: REQ_OLK_WORKER, SPEC_OLK_WORKER
+// Verifies: REQ_OLK_WORKER, DES_OLK_WORKER
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'events';
 import { ComWorker, IDLE_MS, WORKER_SCRIPT } from '../../packages/pim-outlook-com/src/ComRunner';
@@ -54,7 +54,7 @@ afterEach(() => {
     procs.length = 0;
 });
 
-describe('SPEC_OLK_WORKER: ComWorker', () => {
+describe('DES_OLK_WORKER: ComWorker', () => {
     it('AC-1/AC-2: serves requests in order on one process, one on the wire, matched by id', async () => {
         const worker = new ComWorker(log);
         const first = worker.request('S1', { a: 1 });
@@ -180,7 +180,7 @@ describe('SPEC_OLK_WORKER: ComWorker', () => {
     });
 });
 
-describe.skipIf(process.platform !== 'win32')('SPEC_OLK_WORKER: worker script in Windows PowerShell', () => {
+describe.skipIf(process.platform !== 'win32')('DES_OLK_WORKER: worker script in Windows PowerShell', () => {
     it('parses', () => {
         const real = vi.importActual<typeof import('child_process')>('child_process');
         return real.then(cp => {

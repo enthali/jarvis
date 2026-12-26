@@ -1,4 +1,4 @@
-// Verifies: US_PIM_MAILDISCOVER, REQ_PIM_MAILDISCOVER, REQ_OLK_MAILDISCOVER, SPEC_PIM_MAILDISCOVER, SPEC_OLK_MAILDISCOVER, REQ_PIM_MAILTOOL AC-1 AC-16 AC-17, REQ_PIM_MAILWRITE AC-9, REQ_OLK_MAILWRITE AC-5 AC-11, REQ_PIM_MAILSKILL AC-11
+// Verifies: US_PIM_MAILDISCOVER, REQ_PIM_MAILDISCOVER, REQ_OLK_MAILDISCOVER, DES_PIM_MAILDISCOVER, DES_OLK_MAILDISCOVER, REQ_PIM_MAILTOOL AC-1 AC-16 AC-17, REQ_PIM_MAILWRITE AC-9, REQ_OLK_MAILWRITE AC-5 AC-11, REQ_PIM_MAILSKILL AC-11
 // Written from the specification; complements the Developer's unit tests in pim-mail-discovery.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'child_process';
@@ -614,7 +614,7 @@ function runPs(code: string, env: Record<string, string> = {}): string[] {
     return res.stdout.split(/\r?\n/).filter(l => l !== '');
 }
 
-describe.skipIf(!win)('SPEC_OLK_MAILDISCOVER: scope set, summary fields and thread logic of the generated scripts, on fake COM objects', () => {
+describe.skipIf(!win)('DES_OLK_MAILDISCOVER: scope set, summary fields and thread logic of the generated scripts, on fake COM objects', () => {
     let search = '';
     let thread = '';
     beforeEach(async () => { ({ search, thread } = await scripts()); });
@@ -992,7 +992,7 @@ describe('REQ_PIM_MAILSKILL AC-11 / US_PIM_MAILDISCOVER AC-8: the skill teaches 
     });
 });
 
-describe('SPEC_PIM_MAILDISCOVER: the API contract stays at version 2 and only grows', () => {
+describe('DES_PIM_MAILDISCOVER: the API contract stays at version 2 and only grows', () => {
     it('adds search and thread to the mail capabilities and keeps JarvisPimApi at version 2', () => {
         const api = read('packages/pim/src/api.ts');
         expect(api).toMatch(/'search'\s*\|\s*'thread'/);

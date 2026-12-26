@@ -1,4 +1,4 @@
-// Implementation: SPEC_MOD_MCP_PKG, SPEC_ENG_TOOLREGISTRY
+// Implementation: DES_MOD_MCP_PKG, DES_ENG_TOOLREGISTRY
 // MCP extension — serves the aggregate tool registry over MCP HTTP transport.
 
 import * as vscode from 'vscode';

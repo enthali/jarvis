@@ -1,5 +1,5 @@
 /**
- * SPEC_KAN_ENABLE AC-1..AC-5: the workspace toggle jarvis.kanban.enabled registers and disposes
+ * DES_KAN_ENABLE AC-1..AC-5: the workspace toggle jarvis.kanban.enabled registers and disposes
  * the Kanban commands and tools live, and routes the provisioning flag and the board editor.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -57,7 +57,7 @@ function start(initial: Record<string, unknown>): Harness {
 
 afterEach(() => { vi.restoreAllMocks(); });
 
-describe('SPEC_KAN_ENABLE AC-1: manifest', () => {
+describe('DES_KAN_ENABLE AC-1: manifest', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'packages/kanban/package.json'), 'utf-8'));
     const gate = 'config.jarvis.kanban.enabled == true';
 
@@ -76,7 +76,7 @@ describe('SPEC_KAN_ENABLE AC-1: manifest', () => {
     });
 });
 
-describe('SPEC_KAN_ENABLE AC-2..AC-4: runtime registration', () => {
+describe('DES_KAN_ENABLE AC-2..AC-4: runtime registration', () => {
     it('AC-2: disabled at activation registers no tool or command and provisions with enabled false', () => {
         const h = start({ 'jarvis.kanban.enabled': false });
         expect(h.tools.size).toBe(0);
@@ -106,7 +106,7 @@ describe('SPEC_KAN_ENABLE AC-2..AC-4: runtime registration', () => {
     });
 });
 
-describe('SPEC_KAN_ENABLE AC-5: board editor while off', () => {
+describe('DES_KAN_ENABLE AC-5: board editor while off', () => {
     it('reopens the file as text and renders no board', () => {
         const h = start({ 'jarvis.kanban.enabled': false });
         expect(h.tools.size).toBe(0);

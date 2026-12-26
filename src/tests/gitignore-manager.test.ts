@@ -1,5 +1,5 @@
-// SPEC_CFG_IGNOREMANAGER AC-2..AC-9, AC-11
-// SPEC_CFG_PATHRESOLVER WORKSPACE_PATHS / getIgnoreEntries coverage invariant
+// DES_CFG_IGNOREMANAGER AC-2..AC-9, AC-11
+// DES_CFG_PATHRESOLVER WORKSPACE_PATHS / getIgnoreEntries coverage invariant
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
@@ -12,9 +12,9 @@ import { WORKSPACE_PATHS, getIgnoreEntries } from '../../packages/core/src/engin
 const BEGIN = '# BEGIN JARVIS MANAGED (see jarvis.gitignore.autoManage)';
 const END = '# END JARVIS MANAGED';
 
-// --- WORKSPACE_PATHS / getIgnoreEntries invariant (SPEC_CFG_PATHRESOLVER) ---
+// --- WORKSPACE_PATHS / getIgnoreEntries invariant (DES_CFG_PATHRESOLVER) ---
 
-describe('SPEC_CFG_PATHRESOLVER: WORKSPACE_PATHS coverage invariant', () => {
+describe('DES_CFG_PATHRESOLVER: WORKSPACE_PATHS coverage invariant', () => {
     it('getIgnoreEntries returns exactly the transient entries', () => {
         const entries = getIgnoreEntries();
         const transient = WORKSPACE_PATHS.filter(p => p.durability === 'transient').map(p => p.rel);
@@ -41,9 +41,9 @@ describe('SPEC_CFG_PATHRESOLVER: WORKSPACE_PATHS coverage invariant', () => {
     });
 });
 
-// --- locateRegion (SPEC_CFG_IGNOREMANAGER region parsing) ---
+// --- locateRegion (DES_CFG_IGNOREMANAGER region parsing) ---
 
-describe('SPEC_CFG_IGNOREMANAGER: locateRegion', () => {
+describe('DES_CFG_IGNOREMANAGER: locateRegion', () => {
     it('absent when no markers', () => {
         expect(locateRegion(['foo', 'bar'])).toEqual({ kind: 'absent' });
     });
@@ -75,7 +75,7 @@ describe('SPEC_CFG_IGNOREMANAGER: locateRegion', () => {
 
 // --- detectEol ---
 
-describe('SPEC_CFG_IGNOREMANAGER: detectEol', () => {
+describe('DES_CFG_IGNOREMANAGER: detectEol', () => {
     it('returns \\n for undefined (new file)', () => {
         expect(detectEol(undefined)).toBe('\n');
     });
@@ -89,9 +89,9 @@ describe('SPEC_CFG_IGNOREMANAGER: detectEol', () => {
     });
 });
 
-// --- applyGitignoreAt: real function under test (SPEC_CFG_IGNOREMANAGER) ---
+// --- applyGitignoreAt: real function under test (DES_CFG_IGNOREMANAGER) ---
 
-describe('SPEC_CFG_IGNOREMANAGER: applyGitignoreAt', () => {
+describe('DES_CFG_IGNOREMANAGER: applyGitignoreAt', () => {
     let tmpDir: string;
 
     beforeEach(() => { tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-ignore-')); });

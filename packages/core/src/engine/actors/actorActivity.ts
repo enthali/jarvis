@@ -47,7 +47,7 @@ export class ActorActivity {
         const nextLastActive = new Map<string, number>();
         for (const session of this.sessions) {
             if (!session.title) { continue; }
-            // A session belongs to the Actor of that name and working folder (SPEC_COM_STATE); ambiguity within one location gives no state.
+            // A session belongs to the Actor of that name and working folder (DES_COM_STATE); ambiguity within one location gives no state.
             const owners = actors.filter(a => a.name === session.title && sessionHasFolder(session, a.workingFolder));
             if (owners.length !== 1) { continue; }
             const id = owners[0].id;

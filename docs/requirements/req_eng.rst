@@ -163,7 +163,7 @@ Engine Requirements
      shape ``{ name: string; summary: string; agent: string; folder: string;
      id: string }`` — the entry shape of the former ``jarvis_listActors``
      tool, which the Jarvis AHP client replaces by ``jarvis_listActors`` of
-     ``SPEC_COM_TOOLS`` (name and summary by default). ``JarvisActor`` also carries
+     ``DES_COM_TOOLS`` (name and summary by default). ``JarvisActor`` also carries
      ``address`` (the canonical address, ``REQ_ACTOR_ADDRESS`` AC-2) and, for an
      Actor of a worktree, ``worktree`` (the worktree name).
    * AC-2: ``listActors()`` returns one ``JarvisActor`` per Actor discovered per

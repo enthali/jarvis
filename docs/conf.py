@@ -59,7 +59,7 @@ mermaid_init_config = {
 # https://sphinx-needs.readthedocs.io/
 # The ontology (types, fields, statuses, build options) lives in
 # docs/Jarvis Ontology/ontology.toml — the single source for Sphinx and the syspilot skills.
-# Implementation: SPEC_REL_SPHINXCOMPAT
+# Implementation: DES_REL_SPHINXCOMPAT
 # Requirements: REQ_REL_SPHINXCOMPAT
 
 needs_from_toml = "Jarvis Ontology/ontology.toml"

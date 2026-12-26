@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_CALENDAR
+// Implementation: DES_PIM_CALENDAR
 // Requirements: REQ_PIM_CALENDAR, REQ_ENG_ACTORMARK
 
 import * as vscode from 'vscode';

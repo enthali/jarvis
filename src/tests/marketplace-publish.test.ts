@@ -1,5 +1,5 @@
 /**
- * Offline tests of the idempotent Marketplace publish (REQ_REL_MKTPUBLISH AC-8..AC-11, SPEC_REL_MKTPUBLISH AC-8..AC-11).
+ * Offline tests of the idempotent Marketplace publish (REQ_REL_MKTPUBLISH AC-8..AC-11, DES_REL_MKTPUBLISH AC-8..AC-11).
  * `vsce` is replaced by injected `show` and `publish` functions, so nothing is published and no network is used.
  */
 import { describe, expect, it } from 'vitest';
@@ -27,7 +27,7 @@ function harness(opts: { listed?: (string[] | undefined)[]; results: boolean[] }
     };
 }
 
-describe('SPEC_REL_MKTPUBLISH AC-9: skip a version that is already listed', () => {
+describe('DES_REL_MKTPUBLISH AC-9: skip a version that is already listed', () => {
     it('skips and calls no publish', async () => {
         const h = harness({ listed: [['1.2.4', '1.2.3']], results: [] });
         await expect(h.run()).resolves.toBe('skipped');
@@ -47,7 +47,7 @@ describe('SPEC_REL_MKTPUBLISH AC-9: skip a version that is already listed', () =
     });
 });
 
-describe('SPEC_REL_MKTPUBLISH AC-10: publish when not listed or unknown', () => {
+describe('DES_REL_MKTPUBLISH AC-10: publish when not listed or unknown', () => {
     it('publishes when the version is not listed', async () => {
         const h = harness({ listed: [['1.2.2']], results: [true] });
         await expect(h.run()).resolves.toBe('published');
@@ -79,7 +79,7 @@ describe('SPEC_REL_MKTPUBLISH AC-10: publish when not listed or unknown', () => 
     });
 });
 
-describe('SPEC_REL_MKTPUBLISH AC-11: retry transient failures', () => {
+describe('DES_REL_MKTPUBLISH AC-11: retry transient failures', () => {
     it('after a failed publish, pauses 15 s, checks again and retries; the second attempt succeeds', async () => {
         const h = harness({ listed: [[], []], results: [false, true] });
         await expect(h.run()).resolves.toBe('published');

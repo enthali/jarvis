@@ -1,4 +1,4 @@
-// Verifies: SPEC_PIM_CALENDARLAYOUT AC-1..AC-12
+// Verifies: DES_PIM_CALENDARLAYOUT AC-1..AC-12
 import { describe, expect, it } from 'vitest';
 import {
     allDayBars, blockBox, cardLevel, categoryColor, contrastRatio, daySegments, entryCounts,
@@ -33,7 +33,7 @@ function localIso(year: number, month: number, day: number, hour: number, minute
     return `${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${pad(minute)}:00${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
 }
 
-describe('SPEC_PIM_CALENDARLAYOUT (K146 revision)', () => {
+describe('DES_PIM_CALENDARLAYOUT (K146 revision)', () => {
     it('AC-1: visibleDays covers day, workweek, week, and 35/42-day month grids', () => {
         expect(visibleDays('workweek', '2026-12-20')).toEqual([
             '2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18',

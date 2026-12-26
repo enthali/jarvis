@@ -1,4 +1,4 @@
-// REQ_REL_PKGCONTRACT AC-9, SPEC_REL_PKGCONTRACT AC-9 (vscode-minimum-1-144 CR).
+// REQ_REL_PKGCONTRACT AC-9, DES_REL_PKGCONTRACT AC-9 (vscode-minimum-1-144 CR).
 // Black-box repository check: every extension manifest and its lockfile entry declare one minimum VS Code.
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';

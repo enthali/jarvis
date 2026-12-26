@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_CALENDARVIEW (Panel State Model)
+// Implementation: DES_PIM_CALENDARVIEW (Panel State Model)
 // Requirements: REQ_PIM_CALENDARVIEW
 // Pure per-event form and state rules of the side panel (no DOM, no vscode).
 

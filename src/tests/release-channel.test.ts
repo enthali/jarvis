@@ -1,4 +1,4 @@
-// pre-release-channel CR, written from REQ_REL_CHANNEL AC-1..AC-8 and SPEC_REL_CHANNEL AC-1..AC-7.
+// pre-release-channel CR, written from REQ_REL_CHANNEL AC-1..AC-8 and DES_REL_CHANNEL AC-1..AC-7.
 // Static check of release.yml, manifests, the Release Contract and the guide; the live pre-release run is v0.35.1-pre.
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'child_process';
@@ -23,7 +23,7 @@ const publishSteps = steps.filter(s => (s.run ?? '').includes('marketplace-publi
 const marketplace = ['core', 'pim', 'pim-outlook-com', 'recorder', 'mcp', 'flow', 'kanban'];
 const IS_PRE = "endsWith(github.ref_name, '-pre')";
 
-describe('REQ_REL_CHANNEL AC-1 / SPEC_REL_CHANNEL AC-1: one workflow on v* tags', () => {
+describe('REQ_REL_CHANNEL AC-1 / DES_REL_CHANNEL AC-1: one workflow on v* tags', () => {
     it('release.yml triggers on v* tags only', () => {
         expect(wf.on.push.tags).toEqual(['v*']);
     });
@@ -36,7 +36,7 @@ describe('REQ_REL_CHANNEL AC-1 / SPEC_REL_CHANNEL AC-1: one workflow on v* tags'
     });
 });
 
-describe('SPEC_REL_CHANNEL AC-2: CHANNEL_FLAG', () => {
+describe('DES_REL_CHANNEL AC-2: CHANNEL_FLAG', () => {
     it('is derived from the -pre suffix as --pre-release or empty', () => {
         const expr = job.env?.CHANNEL_FLAG ?? '';
         expect(expr).toContain(IS_PRE);
@@ -46,7 +46,7 @@ describe('SPEC_REL_CHANNEL AC-2: CHANNEL_FLAG', () => {
     });
 });
 
-describe('REQ_REL_CHANNEL AC-3/AC-4/AC-5 / SPEC_REL_CHANNEL AC-3: flag on package and publish steps', () => {
+describe('REQ_REL_CHANNEL AC-3/AC-4/AC-5 / DES_REL_CHANNEL AC-3: flag on package and publish steps', () => {
     it('the seven marketplace package steps and seven publish steps carry $CHANNEL_FLAG', () => {
         for (const pkg of marketplace) {
             const pk = packageSteps.filter(s => s.run!.includes(`cd packages/${pkg} `));
@@ -69,7 +69,7 @@ describe('REQ_REL_CHANNEL AC-3/AC-4/AC-5 / SPEC_REL_CHANNEL AC-3: flag on packag
     });
 });
 
-describe('REQ_REL_CHANNEL AC-6 / SPEC_REL_CHANNEL AC-4: GitHub Release prerelease', () => {
+describe('REQ_REL_CHANNEL AC-6 / DES_REL_CHANNEL AC-4: GitHub Release prerelease', () => {
     it('sets prerelease from the -pre suffix', () => {
         const rel = steps.find(s => (s.uses ?? '').startsWith('softprops/action-gh-release'))!;
         expect(rel.with?.prerelease).toBe('${{ ' + IS_PRE + ' }}');
@@ -82,7 +82,7 @@ describe('REQ_REL_CHANNEL AC-6 / SPEC_REL_CHANNEL AC-4: GitHub Release prereleas
     });
 });
 
-describe('REQ_REL_CHANNEL AC-2 / SPEC_REL_CHANNEL AC-5: plain X.Y.Z manifests', () => {
+describe('REQ_REL_CHANNEL AC-2 / DES_REL_CHANNEL AC-5: plain X.Y.Z manifests', () => {
     it('tracks exactly the seven supported workspace packages', () => {
         const packages = execFileSync('git', ['ls-files', '--', 'packages'], { cwd: root, encoding: 'utf8' })
             .split(/\r?\n/).flatMap(file => {
@@ -103,7 +103,7 @@ describe('REQ_REL_CHANNEL AC-2 / SPEC_REL_CHANNEL AC-5: plain X.Y.Z manifests', 
     });
 });
 
-describe('REQ_REL_CHANNEL AC-7 / SPEC_REL_CHANNEL AC-6: Release Contract', () => {
+describe('REQ_REL_CHANNEL AC-7 / DES_REL_CHANNEL AC-6: Release Contract', () => {
     const rc = read('docs/Jarvis Contracts/release.md');
 
     it('states the tag spelling of each channel', () => {
@@ -117,7 +117,7 @@ describe('REQ_REL_CHANNEL AC-7 / SPEC_REL_CHANNEL AC-6: Release Contract', () =>
     });
 });
 
-describe('REQ_REL_CHANNEL AC-8 / SPEC_REL_CHANNEL AC-7: user guide', () => {
+describe('REQ_REL_CHANNEL AC-8 / DES_REL_CHANNEL AC-7: user guide', () => {
     const guide = read('docs/user guides/getting-started.md');
     const core = read('docs/user guides/core.md');
     const text = guide + core;

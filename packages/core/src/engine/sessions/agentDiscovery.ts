@@ -1,4 +1,4 @@
-// Implementation: SPEC_ACTOR_AGENT_DISCOVERY, SPEC_ACTOR_FILES
+// Implementation: DES_ACTOR_AGENT_DISCOVERY, DES_ACTOR_FILES
 // Requirements: REQ_ACTOR_AGENT_DISCOVERY
 
 import * as fs from 'fs';
@@ -39,7 +39,7 @@ function getAgentIdentity(content: string, filename: string): string {
         : filename;
 }
 
-/** workingFolder given: only that folder is scanned; omitted: every workspace folder (SPEC_ACTOR_AGENT_DISCOVERY AC-5). */
+/** workingFolder given: only that folder is scanned; omitted: every workspace folder (DES_ACTOR_AGENT_DISCOVERY AC-5). */
 export async function discoverAgentModes(workingFolder?: string): Promise<AgentModeEntry[]> {
     const folders = workingFolder ? [workingFolder] : (vscode.workspace.workspaceFolders ?? []).map(f => f.uri.fsPath);
     const agents: AgentModeEntry[] = [];

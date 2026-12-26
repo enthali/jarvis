@@ -3,7 +3,7 @@ Mail Attachments Acceptance Criteria
 
 These criteria validate that an Actor sees the attachments of a mail and gets one
 of them as a file through the ``jarvis_pim_mail`` tool and the bundled mail skill
-against a real Outlook, without the mail changing (``MOD_PIM``).
+against a real Outlook, without the mail changing (``AREA_PIM``).
 
 **Setup:** Use a disposable Extension Development Host (EDH) on the testdata
 workspace (``testdata/test.code-workspace``) with ``packages/core``,

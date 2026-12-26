@@ -1,4 +1,4 @@
-// REQ_MOD_READINESS AC-1..AC-4, SPEC_MOD_READINESS AC-1..AC-3, SPEC_MOD_SUITE AC-1..AC-2,
+// REQ_MOD_READINESS AC-1..AC-4, DES_MOD_READINESS AC-1..AC-3, DES_MOD_SUITE AC-1..AC-2,
 // REQ_REL_RELEASEACTION AC-7 (no Suite VSIX in release workflow).
 // Black-box repository checks over user-facing disclosures, package layout, and release workflow.
 import { describe, it, expect } from 'vitest';
@@ -35,7 +35,7 @@ describe('REQ_MOD_READINESS: maturity and capability disclosure', () => {
     });
 });
 
-describe('SPEC_MOD_SUITE / REQ_MOD_READINESS AC-4: Suite removed from repository and release', () => {
+describe('DES_MOD_SUITE / REQ_MOD_READINESS AC-4: Suite removed from repository and release', () => {
     it('AC-1: packages/suite is absent from the repository', () => {
         expect(exists('packages/suite')).toBe(false);
     });

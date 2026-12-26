@@ -1,4 +1,4 @@
-// Implementation: SPEC_KAN_RENDERER (webview side)
+// Implementation: DES_KAN_RENDERER (webview side)
 // Requirements: REQ_KAN_RENDERER
 // Bundled (esbuild, IIFE) into out/webview/kanban.js and loaded by
 // kanbanPanel.ts's renderHtml().
@@ -48,7 +48,7 @@ const defaultColors = [
 let currentBoard: BoardData | undefined;
 let filterText = '';
 
-// Status visibility, sort order, and read-only detail pane state (SPEC_KAN_RENDERER):
+// Status visibility, sort order, and read-only detail pane state (DES_KAN_RENDERER):
 // strictly in-memory in the webview, never persisted or sent to the host.
 type SortOrder = 'desc' | 'asc';
 let hiddenStatuses = new Set<string>();
@@ -56,7 +56,7 @@ let statusPopoverOpen = false;
 let sortOrder: SortOrder = 'desc';
 let selectedItemKey: string | null = null;
 
-// Lane state (SPEC_KAN_LANES): kept by the open page only, never sent anywhere.
+// Lane state (DES_KAN_LANES): kept by the open page only, never sent anywhere.
 type LaneBy = { kind: 'none' } | { kind: 'field'; field: string } | { kind: 'labels' };
 let laneBy: LaneBy = { kind: 'none' };
 let collapsed = new Set<string>();
@@ -77,7 +77,7 @@ function numericId(item: BoardItem): number | undefined {
     return typeof item.id === 'number' && Number.isFinite(item.id) ? item.id : undefined;
 }
 
-/** SPEC_KAN_RENDERER Sort Order: numeric id asc/desc, non-numeric ids last, stable YAML tie-break. */
+/** DES_KAN_RENDERER Sort Order: numeric id asc/desc, non-numeric ids last, stable YAML tie-break. */
 function sortKeyedItems(entries: KeyedItem[]): KeyedItem[] {
     return entries.slice().sort((a, b) => {
         const ai = numericId(a.item);
@@ -109,7 +109,7 @@ function compareCodePoints(a: string, b: string): number {
     return x.length - y.length;
 }
 
-/** SPEC_KAN_LANES step 3: option lanes are always drawn; label, Uncategorized and Unlabelled lanes only while they hold a card. */
+/** DES_KAN_LANES step 3: option lanes are always drawn; label, Uncategorized and Unlabelled lanes only while they hold a card. */
 function buildLanes(board: BoardData, shown: KeyedItem[]): Lane[] {
     if (laneBy.kind === 'field') {
         const by = laneBy.field;
@@ -189,7 +189,7 @@ function renderBoard(board: BoardData, opts: RenderOptions = {}): void {
         selectedItemKey = null;
     }
 
-    // A selected field the board no longer declares falls back to None (SPEC_KAN_LANES step 1).
+    // A selected field the board no longer declares falls back to None (DES_KAN_LANES step 1).
     const laneFields = board.fields.filter(f => f.type === 'single_select' && f.name !== 'status');
     if (laneBy.kind === 'field' && !laneFields.some(f => f.name === (laneBy as { field: string }).field)) {
         laneBy = { kind: 'none' };
@@ -417,7 +417,7 @@ function renderStatusPopover(options: FieldOption[], allItems: KeyedItem[]): str
     </div>`;
 }
 
-/** SPEC_KAN_LANES step 4: one header row of columns, then every lane with one cell per column. */
+/** DES_KAN_LANES step 4: one header row of columns, then every lane with one cell per column. */
 function renderLanes(
     board: BoardData,
     visibleOptions: FieldOption[],

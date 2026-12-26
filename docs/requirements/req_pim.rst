@@ -272,8 +272,8 @@ PIM Requirements
    * AC-7: The tool SHALL NOT enforce naming conventions — that is the caller's
      responsibility
    * AC-8: The tool SHALL be registered once through the engine's tool registry
-     (``SPEC_ENG_REGISTER_TOOL``); MCP availability follows from that registry
-     (``SPEC_MOD_MCP_PKG``) without a tool-specific MCP registration
+     (``DES_ENG_REGISTER_TOOL``); MCP availability follows from that registry
+     (``DES_MOD_MCP_PKG``) without a tool-specific MCP registration
    * AC-9: When no category providers are registered, the tool SHALL return a
      provider-agnostic informational error message instructing the user to
      install and enable a Jarvis PIM provider extension (naming no specific
@@ -522,8 +522,8 @@ PIM Requirements
    * AC-6: Without ``provider`` the operation targets the **first registered provider**
      (single-provider by design in v1); multi-provider fan-out is deferred
    * AC-7: The tool SHALL be registered once through the engine's tool registry
-     (``SPEC_ENG_REGISTER_TOOL``); MCP availability follows from that registry
-     (``SPEC_MOD_MCP_PKG``) without a tool-specific MCP registration
+     (``DES_ENG_REGISTER_TOOL``); MCP availability follows from that registry
+     (``DES_MOD_MCP_PKG``) without a tool-specific MCP registration
    * AC-8: When no task providers are registered, the tool SHALL return a
      provider-agnostic informational error message instructing the user to
      install and enable a Jarvis PIM provider extension (naming no specific
@@ -592,7 +592,7 @@ PIM Requirements
    * AC-7: A failed single-target request SHALL return an ``error`` object with
      ``code`` and ``message`` (no raw process output).
    * AC-8: The tool SHALL be registered once through the engine's tool
-     registry (``SPEC_ENG_REGISTER_TOOL``) as ``jarvis_pim_mail``; MCP
+     registry (``DES_ENG_REGISTER_TOOL``) as ``jarvis_pim_mail``; MCP
      availability follows from that registry without a tool-specific MCP
      registration.
    * AC-9: When no provider offers a ``mail`` facet, the tool SHALL return a
@@ -921,7 +921,7 @@ PIM Requirements
      file name, no reserved device name, bounded length), and SHALL never replace
      an existing file: a clash gets a numbered name.
    * AC-6: An attachment larger than 25 MiB, an attachment whose file type can run
-     code (``SPEC_PIM_MAILATTACHMENT``), and an attachment that is no file (such
+     code (``DES_PIM_MAILATTACHMENT``), and an attachment that is no file (such
      as a link) SHALL NOT be saved and SHALL fail with ``unsupported`` and a
      message naming the reason; no file remains.
    * AC-7: A mail that can no longer be resolved SHALL fail with ``staleRef``, an
@@ -1389,7 +1389,7 @@ PIM Requirements
    * AC-4: The panel SHALL read the range ``[first day 00:00, day after last day
      00:00)`` in local time (at most 42 days) from every registered provider
      offering ``calendar`` (every account and calendar), merge the events in the
-     order of ``SPEC_PIM_CALENDARTOOL`` and show them. Refresh SHALL bypass the
+     order of ``DES_PIM_CALENDARTOOL`` and show them. Refresh SHALL bypass the
      cache of ``CalendarService``; every other load SHALL use it
      (``REQ_PIM_CALENDAR`` AC-7).
    * AC-5: In Day, Work Week and Week, all-day events SHALL appear in a strip
@@ -1468,7 +1468,7 @@ PIM Requirements
      selectable in the panel.
    * AC-16: (Panel state model — Option A) Editable controls, immediate
      auto-saves, pending deltas, and enabled top-bar/context-menu actions SHALL
-     follow the simplified 4-state model in ``SPEC_PIM_CALENDARVIEW``
+     follow the simplified 4-state model in ``DES_PIM_CALENDARVIEW``
      (``NewDraft``, ``OwnEvent``, ``Pending``, ``ReceivedInvite``, plus the
      recurring modifier) with ``hasParticipants`` (live or in the delta) as the
      single commit switch.
@@ -1543,7 +1543,7 @@ PIM Requirements
      stay legible in the light, dark and high-contrast themes (no theme switch of
      its own). In layout and interaction it SHALL match the approved prototype
      named in ``AC_PIM_CALENDARVIEW_JOURNEY``, except for the deviations that
-     ``SPEC_PIM_CALENDARVIEW`` lists.
+     ``DES_PIM_CALENDARVIEW`` lists.
    * AC-27: Without a registered calendar source the command SHALL still open the
      panel and SHALL NOT fail; the contribution SHALL exist only when
      ``enthali.jarvis-pim`` is installed (``REQ_MOD_ZEROTRACE``).

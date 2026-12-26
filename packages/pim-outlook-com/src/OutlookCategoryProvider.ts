@@ -1,4 +1,4 @@
-// Implementation: SPEC_OLK_COMBRIDGE
+// Implementation: DES_OLK_COMBRIDGE
 // Requirements: REQ_OLK_COMBRIDGE
 
 import type { Category, CategoryFacet } from 'jarvis-pim';

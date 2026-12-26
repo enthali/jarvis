@@ -1,5 +1,5 @@
 // Adversarial acceptance tests for kanban-workspace-enable-toggle (K158):
-// REQ_KAN_ENABLE AC-1..AC-8 and SPEC_KAN_ENABLE AC-1..AC-6.
+// REQ_KAN_ENABLE AC-1..AC-8 and DES_KAN_ENABLE AC-1..AC-6.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -90,7 +90,7 @@ function start(initial: Record<string, unknown>): Harness {
 
 afterEach(() => { vi.restoreAllMocks(); });
 
-describe('REQ_KAN_ENABLE / SPEC_KAN_ENABLE AC-1: manifest and source hygiene', () => {
+describe('REQ_KAN_ENABLE / DES_KAN_ENABLE AC-1: manifest and source hygiene', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'packages/kanban/package.json'), 'utf-8'));
 
     it('declares jarvis.kanban.enabled (boolean, default true) in Jarvis Kanban group and no autoProvision anywhere', () => {
@@ -131,7 +131,7 @@ describe('REQ_KAN_ENABLE / SPEC_KAN_ENABLE AC-1: manifest and source hygiene', (
     });
 });
 
-describe('REQ_KAN_ENABLE AC-4, AC-5 / SPEC_KAN_ENABLE AC-2..AC-4, AC-6: live transitions & provisioning', () => {
+describe('REQ_KAN_ENABLE AC-4, AC-5 / DES_KAN_ENABLE AC-2..AC-4, AC-6: live transitions & provisioning', () => {
     it('starts disabled, then enables live without reload, calling rebuildIndex and keeping per-asset opt-outs', () => {
         const h = start({
             'jarvis.kanban.enabled': false,
@@ -214,7 +214,7 @@ describe('REQ_KAN_ENABLE AC-4, AC-5 / SPEC_KAN_ENABLE AC-2..AC-4, AC-6: live tra
     });
 });
 
-describe('REQ_KAN_ENABLE AC-6, AC-7 / SPEC_KAN_ENABLE AC-5, AC-6: editor off behavior', () => {
+describe('REQ_KAN_ENABLE AC-6, AC-7 / DES_KAN_ENABLE AC-5, AC-6: editor off behavior', () => {
     it('does not read or modify the board file and does not attach a save watcher when disabled', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-kanban-off-'));
         const boardPath = path.join(tmpDir, 'test.kanban.yaml');

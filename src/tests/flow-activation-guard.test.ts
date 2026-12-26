@@ -1,5 +1,5 @@
 /**
- * Focused activation test for packages/flow (SPEC_MOD_FLOW_PKG,
+ * Focused activation test for packages/flow (DES_MOD_FLOW_PKG,
  * REQ_MOD_ZEROTRACE): the core-API version guard must gate on the current
  * contract version (2), not the retired v1. On a matching version, both
  * jarvis.openMessageFlow and jarvis.openMessageLog are registered; on a
@@ -18,7 +18,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe('SPEC_MOD_FLOW_PKG / REQ_MOD_ZEROTRACE: core API version guard', () => {
+describe('DES_MOD_FLOW_PKG / REQ_MOD_ZEROTRACE: core API version guard', () => {
     it('registers both jarvis.openMessageFlow and jarvis.openMessageLog when core reports version 2', () => {
         vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue({ exports: { version: 2 } } as vscode.Extension<unknown>);
         const registerSpy = vi.spyOn(vscode.commands, 'registerCommand');

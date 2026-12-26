@@ -1,7 +1,7 @@
-// Implementation: SPEC_REC_ENGINE — recognition worker (runs in a child process, never in the extension host)
+// Implementation: DES_REC_ENGINE — recognition worker (runs in a child process, never in the extension host)
 // Requirements: REQ_REC_SPEECH, REQ_REC_FAILURE
 //
-// The SDK is not bundled: it is loaded from the directory SPEC_REC_COMPONENTS prepared.
+// The SDK is not bundled: it is loaded from the directory DES_REC_COMPONENTS prepared.
 // Only this file knows which SDK API is used (AudioSession with an ItemQueue, D-46).
 
 import * as path from 'path';
@@ -18,7 +18,7 @@ type ParentMessage = InitMessage | AudioMessage | FinishMessage;
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Sdk = any;
 
-// tsc (module: commonjs) rewrites import() to require(), which cannot load the ESM-only SDK (SPEC_REC_ENGINE AC-10).
+// tsc (module: commonjs) rewrites import() to require(), which cannot load the ESM-only SDK (DES_REC_ENGINE AC-10).
 const nativeImport = new Function('specifier', 'return import(specifier)') as (specifier: string) => Promise<Sdk>;
 
 function send(message: { t: string; [key: string]: unknown }): Promise<void> {

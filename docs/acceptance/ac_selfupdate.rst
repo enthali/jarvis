@@ -2,7 +2,7 @@ Self-Update Acceptance Criteria
 ===============================
 
 These criteria validate the update check, notification and install flow of the
-distribution module (``MOD_DISTRIBUTION``) against the live GitHub API.
+distribution module (``AREA_DISTRIBUTION``) against the live GitHub API.
 
 **Setup:** A published GitHub release with a ``.vsix`` asset exists at
 ``enthali/jarvis/releases/latest`` and the machine has internet access. To

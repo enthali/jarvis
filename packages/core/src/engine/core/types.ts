@@ -1,4 +1,4 @@
-// Implementation: SPEC_ENG_API, SPEC_ENG_REGISTER_TOOL, SPEC_ENG_TOOLREGISTRY, SPEC_ENG_ACTORLIST
+// Implementation: DES_ENG_API, DES_ENG_REGISTER_TOOL, DES_ENG_TOOLREGISTRY, DES_ENG_ACTORLIST
 // Requirements: REQ_ENG_CONTRACT, REQ_ENG_TOOLNS, REQ_ENG_ACTORLIST
 
 import type * as vscode from 'vscode';
@@ -12,7 +12,7 @@ export type ToolHandler = (
 ) => Promise<vscode.LanguageModelToolResult>;
 
 /**
- * Descriptor for a registered tool (SPEC_ENG_TOOLREGISTRY).
+ * Descriptor for a registered tool (DES_ENG_TOOLREGISTRY).
  */
 export interface ToolDescriptor {
     name: string;
@@ -33,7 +33,7 @@ export interface HeartbeatJob {
 }
 
 /**
- * Configuration for provisionModuleAssets (SPEC_MOD_SKILL_PROVISION).
+ * Configuration for provisionModuleAssets (DES_MOD_SKILL_PROVISION).
  */
 export interface ModuleAssetConfig {
     /** Required name prefix for every asset this module provisions. Also scopes the workspaceState key. */
@@ -48,28 +48,28 @@ export interface ModuleAssetConfig {
     excludeSkills?: string[];
     /** Directly toggled asset names whose unowned files should be reported. */
     notifyUnownedAssets?: readonly string[];
-    /** Default true. False de-provisions — see SPEC_MOD_SKILL_MANIFEST. */
+    /** Default true. False de-provisions — see DES_MOD_SKILL_MANIFEST. */
     enabled?: boolean;
 }
 
 /**
- * An Actor as exposed by the Jarvis core API (SPEC_ENG_ACTORLIST).
+ * An Actor as exposed by the Jarvis core API (DES_ENG_ACTORLIST).
  */
 export interface JarvisActor {
     name: string;
     summary: string;
-    /** The Actor's own agent, equal to name (SPEC_ACTOR_WHOAMI). */
+    /** The Actor's own agent, equal to name (DES_ACTOR_WHOAMI). */
     agent: string;
     folder: string;
     id: string;
-    /** Canonical address (SPEC_ACTOR_ADDRESS); '' when the name or worktree contains '@'. */
+    /** Canonical address (DES_ACTOR_ADDRESS); '' when the name or worktree contains '@'. */
     address: string;
     /** Name of the Git worktree the Actor belongs to; absent for an Actor of the workspace. */
     worktree?: string;
 }
 
 /**
- * One item contributed by an add-on under an Actor subfolder (SPEC_ENG_ACTORCHILDREN).
+ * One item contributed by an add-on under an Actor subfolder (DES_ENG_ACTORCHILDREN).
  */
 export interface ActorChildItem {
     id: string;
@@ -82,7 +82,7 @@ export interface ActorChildItem {
 }
 
 /**
- * Provider contributing one collapsible subfolder under each matching Actor node (SPEC_ENG_ACTORCHILDREN).
+ * Provider contributing one collapsible subfolder under each matching Actor node (DES_ENG_ACTORCHILDREN).
  */
 export interface ActorChildProvider {
     readonly id: string;
@@ -102,14 +102,14 @@ export interface JarvisCoreApi {
 
     registerTool(name: string, description: string, handler: ToolHandler): vscode.Disposable;
 
-    // --- Actor listing API (SPEC_ENG_ACTORLIST) ---
+    // --- Actor listing API (DES_ENG_ACTORLIST) ---
 
     /** Pure projection of the Actor scanner cache — no fs access, [] if none. */
     listActors(): JarvisActor[];
 
     /**
      * Show an icon on one Actor node until the returned Disposable is disposed
-     * (SPEC_ENG_ACTORMARK). Marks on the same Actor stack: the most recent one still
+     * (DES_ENG_ACTORMARK). Marks on the same Actor stack: the most recent one still
      * set is shown, and disposing a mark restores the one beneath it. Additive: add-ons
      * check that the member exists before calling it.
      */
@@ -117,28 +117,28 @@ export interface JarvisCoreApi {
 
     /**
      * Show a status icon on one Actor node until the returned Disposable is disposed
-     * (SPEC_ENG_ACTORINDICATOR). Weaker than the activity state and than marks. Additive:
+     * (DES_ENG_ACTORINDICATOR). Weaker than the activity state and than marks. Additive:
      * add-ons check that the member exists before calling it.
      */
     indicateActor(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable;
 
-    /** Fires after every completed Actor scan, changed or not (SPEC_ENG_ACTORINDICATOR). Additive. */
+    /** Fires after every completed Actor scan, changed or not (DES_ENG_ACTORINDICATOR). Additive. */
     readonly onDidScanActors: vscode.Event<void>;
 
     /**
-     * Register a collapsible subfolder under each Actor node (SPEC_ENG_ACTORCHILDREN).
+     * Register a collapsible subfolder under each Actor node (DES_ENG_ACTORCHILDREN).
      * Additive: version stays 2; add-ons check that the member exists before calling it.
      */
     registerActorChildren(provider: ActorChildProvider): vscode.Disposable;
 
     /**
      * Add a colon-delimited sub-tag to an Actor node's `contextValue` until disposed
-     * (SPEC_ENG_ACTORCONTEXTTAG). Additive: version stays 2; add-ons check that the member
+     * (DES_ENG_ACTORCONTEXTTAG). Additive: version stays 2; add-ons check that the member
      * exists before calling it.
      */
     tagActorContext(actorId: string, tag: string): vscode.Disposable;
 
-    // --- Heartbeat job API (SPEC_ENG_HEARTBEAT_JOBAPI) ---
+    // --- Heartbeat job API (DES_ENG_HEARTBEAT_JOBAPI) ---
 
     /** Idempotent upsert of a heartbeat job (PERSISTENT — survives restart/uninstall). */
     registerJob(job: HeartbeatJob): Promise<void>;
@@ -147,14 +147,14 @@ export interface JarvisCoreApi {
     /** Return all currently persisted heartbeat jobs. */
     listJobs(): HeartbeatJob[];
 
-    // --- Tool registry API (SPEC_ENG_TOOLREGISTRY) ---
+    // --- Tool registry API (DES_ENG_TOOLREGISTRY) ---
 
     /** Return a snapshot of all currently registered tools. */
     getRegisteredTools(): ToolDescriptor[];
     /** Invoke a registered tool directly (no LM round-trip). Throws if not registered. */
     invokeTool(name: string, options: vscode.LanguageModelToolInvocationOptions<unknown>, token: vscode.CancellationToken): Promise<vscode.LanguageModelToolResult>;
 
-    // --- Cross-actor messaging API (SPEC_ENG_API AC-8) ---
+    // --- Cross-actor messaging API (DES_ENG_API AC-8) ---
 
     /**
      * Queue a message for delivery to a destination actor/session.
@@ -165,7 +165,7 @@ export interface JarvisCoreApi {
      */
     sendMessage(destination: string, sender: string, text: string): void;
 
-    // --- Module asset provisioning (SPEC_MOD_SKILL_PROVISION) ---
+    // --- Module asset provisioning (DES_MOD_SKILL_PROVISION) ---
 
     provisionModuleAssets(context: vscode.ExtensionContext, config: ModuleAssetConfig): Promise<void>;
 

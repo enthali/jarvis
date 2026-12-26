@@ -1,5 +1,5 @@
 /**
- * SPEC_ENG_ACTORMARK AC-1..AC-4: Actor node icon marks held by ActorTreeProvider.
+ * DES_ENG_ACTORMARK AC-1..AC-4: Actor node icon marks held by ActorTreeProvider.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
@@ -37,7 +37,7 @@ async function setup(active: boolean | ActorActivityState) {
 const red = new ThemeIcon('circle-filled', new ThemeColor('charts.red'));
 const blue = new ThemeIcon('circle-filled', new ThemeColor('charts.blue'));
 
-describe('SPEC_ENG_ACTORMARK: ActorTreeProvider.mark', () => {
+describe('DES_ENG_ACTORMARK: ActorTreeProvider.mark', () => {
     it.each([['error', 'error', 'charts.red'], ['waiting', 'question', 'charts.blue']] as const)(
         'shows %s ahead of a recording mark', async (state, iconId, color) => {
             const { provider, node } = await setup(state);
@@ -129,7 +129,7 @@ function automation(kind: JarvisAutomationEntry['kind']): JarvisAutomationEntry 
     };
 }
 
-describe('SPEC_ENG_ACTORINDICATOR: ActorTreeProvider.indicate', () => {
+describe('DES_ENG_ACTORINDICATOR: ActorTreeProvider.indicate', () => {
     it('AC-3: an idle Actor without a mark shows the indicator icon', async () => {
         const { provider, node } = await setup(false);
         provider.indicate(node.id, green);
@@ -181,7 +181,7 @@ describe('SPEC_ENG_ACTORINDICATOR: ActorTreeProvider.indicate', () => {
         expect(automationNode?.entries).toEqual([reminder]);
     });
 
-    describe('SPEC_ACTOR_AUTOMATIONS: Actor Automations node', () => {
+    describe('DES_ACTOR_AUTOMATIONS: Actor Automations node', () => {
         it('shows one live refreshed node after Context and maps reminder leaves to chat opens', async () => {
             const { provider, node, refreshes } = await setup(false);
             const entry: JarvisAutomationEntry = {
@@ -297,7 +297,7 @@ describe('SPEC_ENG_ACTORINDICATOR: ActorTreeProvider.indicate', () => {
     });
 });
 
-describe('SPEC_ACTOR_TREE: priority sorting', () => {
+describe('DES_ACTOR_TREE: priority sorting', () => {
     async function sortable(states: Record<string, ActorActivityState>, lastActive: Record<string, number> = {}) {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-sort-'));
         roots.push(root);
@@ -399,7 +399,7 @@ describe('SPEC_ACTOR_TREE: priority sorting', () => {
     });
 });
 
-describe('SPEC_ACTOR_TREE: sort toggle contribution', () => {
+describe('DES_ACTOR_TREE: sort toggle contribution', () => {
     const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../packages/core/package.json'), 'utf8'));
 
     it('contributes one mutually exclusive three-mode title-bar cycle and hides all commands from the palette', () => {

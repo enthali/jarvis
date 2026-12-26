@@ -1,4 +1,4 @@
-// Implementation: SPEC_ACTOR_RECENTFILES
+// Implementation: DES_ACTOR_RECENTFILES
 // Requirements: REQ_ACTOR_RECENTFILES
 
 import * as path from 'path';

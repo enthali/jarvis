@@ -1,4 +1,4 @@
-// REQ_ENG_TOOLREF AC-1..AC-6, SPEC_ENG_TOOLREF AC-1..AC-5, US_MOD_TOOLREF AC-1..AC-4.
+// REQ_ENG_TOOLREF AC-1..AC-6, DES_ENG_TOOLREF AC-1..AC-5, US_MOD_TOOLREF AC-1..AC-4.
 // Black-box checks over the three package manifests and maintained documents; expected values come from the spec table.
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
@@ -16,7 +16,7 @@ interface Tool {
     inputSchema?: unknown;
 }
 
-// SPEC_ENG_TOOLREF "References after the change": tool name -> toolReferenceName, per package.
+// DES_ENG_TOOLREF "References after the change": tool name -> toolReferenceName, per package.
 const EXPECTED: Record<string, Record<string, string>> = {
     core: {
         jarvis_createActor: 'jarvis_core_createActor',
@@ -53,7 +53,7 @@ const DEPRECATED: string[] = [];
 const tools = (pkg: string): Tool[] =>
     JSON.parse(fs.readFileSync(path.join(ROOT, 'packages', pkg, 'package.json'), 'utf8')).contributes.languageModelTools ?? [];
 
-describe('REQ_ENG_TOOLREF / SPEC_ENG_TOOLREF: tool reference and description namespace', () => {
+describe('REQ_ENG_TOOLREF / DES_ENG_TOOLREF: tool reference and description namespace', () => {
     for (const pkg of Object.keys(EXPECTED)) {
         describe(`package ${pkg}`, () => {
             it('AC-4 (SPEC): contributes exactly the specified set of tools, none added or removed', () => {
@@ -116,7 +116,7 @@ describe('REQ_ENG_TOOLREF / SPEC_ENG_TOOLREF: tool reference and description nam
     });
 });
 
-describe('REQ_ENG_TOOLREF AC-6 / SPEC_ENG_TOOLREF AC-5 / US_MOD_TOOLREF AC-4: maintained documents use the new references', () => {
+describe('REQ_ENG_TOOLREF AC-6 / DES_ENG_TOOLREF AC-5 / US_MOD_TOOLREF AC-4: maintained documents use the new references', () => {
     const former = Object.values(EXPECTED).flatMap(m => Object.values(m)).map(ref => ref.replace(/^jarvis_[a-z]+_/, ''));
     // A former reference is stale as a "#" chat reference; "#" inside a path, URL or word is not a chat reference.
     const staleRef = new RegExp(`(?<![\\w./-])#(?:${[...new Set(former)].join('|')})\\b`, 'g');

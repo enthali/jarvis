@@ -1,16 +1,16 @@
 Message Flow Visualization Design Specifications
 ==================================================
 
-.. spec:: Flow Data Service
-   :id: SPEC_FLOW_DATASERVICE
+.. design:: Flow Data Service
+   :id: DES_FLOW_DATASERVICE
    :status: implemented
    :details: REQ_FLOW_DATASOURCE; REQ_FLOW_LOADMORE; REQ_MSG_AUDITLOG; REQ_MSG_MIGRATION
-   :links: SPEC_MSG_LOGSETTING; SPEC_ENG_API
+   :links: DES_MSG_LOGSETTING; DES_ENG_API
 
    **Description:**
    ``packages/flow/src/dataService.ts`` reads the message archive directory
    ``<workspaceRoot>/.jarvis/messages/archive/`` (one JSON file per archived
-   message, ``SPEC_MSG_AUDITLOG``) and aggregates it into the node/edge
+   message, ``DES_MSG_AUDITLOG``) and aggregates it into the node/edge
    shape the renderer consumes. Read-only — never writes to or removes files in
    ``archive/``. Scans ignore hidden dotfiles (``.tmp``) and skip malformed JSON
    files gracefully; valid entries are ordered ascending by ``timestamp``
@@ -21,9 +21,9 @@ Message Flow Visualization Design Specifications
    All archive I/O uses ``fs.promises`` (no ``fs.*Sync`` call on any path of
    ``packages/flow``). An ``ArchiveCache`` instance owns the parsed content
    of one archive directory, keyed by file name: archive files are immutable
-   once published (``SPEC_MSG_AUDITLOG``'s ``.tmp`` + rename), so a file is
+   once published (``DES_MSG_AUDITLOG``'s ``.tmp`` + rename), so a file is
    parsed once and never re-read. The cache's lifecycle, change detection and
-   sharing between panels are ``SPEC_FLOW_ARCHIVEWATCH``.
+   sharing between panels are ``DES_FLOW_ARCHIVEWATCH``.
 
    ``loadFlowData`` takes an explicit ``cap`` parameter
    (``REQ_FLOW_LOADMORE`` AC-1), and ``FlowData`` carries the raw, capped, entry
@@ -37,7 +37,7 @@ Message Flow Visualization Design Specifications
         sender: string;
         destination: string;
         timestamp: string; // ISO 8601
-        text: string;      // message text, for the tooltip sample (SPEC_FLOW_CHORDRENDER)
+        text: string;      // message text, for the tooltip sample (DES_FLOW_CHORDRENDER)
       }
 
       interface FlowEdge {
@@ -86,7 +86,7 @@ Message Flow Visualization Design Specifications
      returns
      ``{ nodes: [], edges: [], entries: [] }`` (empty state, no thrown error)
      — mirrors the existing tolerant-parse pattern in
-     ``readQueue()``/``SPEC_MSG_QUEUESTORE``.
+     ``readQueue()``/``DES_MSG_QUEUESTORE``.
    * AC-2: The entry cap (``REQ_FLOW_DATASOURCE`` AC-2, parameterized per
      ``REQ_FLOW_LOADMORE`` AC-1) is applied before aggregation, not after —
      node/edge counts and the ``entries`` array always reflect the
@@ -100,13 +100,13 @@ Message Flow Visualization Design Specifications
      re-runs an equivalent grouping client-side over a sub-range of
      ``entries``; it does not alter this host-side function.
    * AC-4: ``cap`` defaults to ``DEFAULT_CAP`` (30) for the first load of a
-     newly created panel; ``SPEC_FLOW_LOADMORE`` governs how and when a
+     newly created panel; ``DES_FLOW_LOADMORE`` governs how and when a
      larger ``cap`` value is supplied on subsequent calls.
    * AC-5: ``resolveWorkspaceRoot()`` in ``packages/flow/src/extension.ts``
      resolves ``<workspaceRoot>`` via
      ``coreApi.resolveWorkspaceRoot?.() ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath``
-     (``SPEC_ENG_API`` AC-13) and is injected into ``createArchiveFeed``
-     (``SPEC_FLOW_ARCHIVEWATCH``), which uses
+     (``DES_ENG_API`` AC-13) and is injected into ``createArchiveFeed``
+     (``DES_FLOW_ARCHIVEWATCH``), which uses
      ``path.join(root, '.jarvis', 'messages', 'archive')`` for the cache (no
      cache and no watcher when no workspace root is open), so linked Git
      worktrees read the main repository's shared archive directory.
@@ -120,7 +120,7 @@ Message Flow Visualization Design Specifications
    * AC-7: A capped ``sync(cap)`` reads every name that does not start with a
      timestamp prefix (``act-<sha256>.json``, whose entry timestamp is not in
      the name), and walks the prefixed names (``<timestampSafe>-<id>.json``,
-     ``SPEC_MSG_AUDITLOG``) newest first by file name, reading those not yet
+     ``DES_MSG_AUDITLOG``) newest first by file name, reading those not yet
      kept in chunks, until ``cap`` of the walked names hold a valid entry or
      the names run out. A name whose file is unparsable or lacks a string field
      counts as no entry, so newer invalid files never hide older valid ones
@@ -137,17 +137,17 @@ Message Flow Visualization Design Specifications
      run afterwards, so no file is parsed twice and no change is missed.
 
 
-.. spec:: Flow Webview Panel
-   :id: SPEC_FLOW_WEBVIEW
+.. design:: Flow Webview Panel
+   :id: DES_FLOW_WEBVIEW
    :status: implemented
    :details: REQ_FLOW_WEBVIEWPANEL; REQ_FLOW_LOADMORE
-   :links: SPEC_FLOW_DATASERVICE; SPEC_FLOW_ARCHIVEWATCH; SPEC_MSG_EDITORPLACEMENT; SPEC_ENG_API
+   :links: DES_FLOW_DATASERVICE; DES_FLOW_ARCHIVEWATCH; DES_MSG_EDITORPLACEMENT; DES_ENG_API
 
    **Description:**
    ``packages/flow/src/extension.ts`` registers ``jarvis.openMessageFlow``
    (``makeOpenMessageFlow``), which creates (or reveals, if already open) a
    single ``vscode.WebviewPanel`` at the fixed Content column
-   (``DOCS_COLUMN``, ``SPEC_MSG_EDITORPLACEMENT``), never via
+   (``DOCS_COLUMN``, ``DES_MSG_EDITORPLACEMENT``), never via
    ``resolveSecondaryColumn()``. The panel tracks its own in-memory
    data-load cap (``REQ_FLOW_LOADMORE``) and handles an ``increaseCap``
    message from the webview alongside the ``actorClick`` message. Paths
@@ -162,8 +162,8 @@ Message Flow Visualization Design Specifications
       function makeOpenMessageFlow(context: vscode.ExtensionContext, log: vscode.LogOutputChannel): () => void {
         let panel: vscode.WebviewPanel | undefined;
         let currentCap = DEFAULT_CAP;
-        let feed: ArchiveFeed | undefined;        // cache + watcher of the resolved root (SPEC_FLOW_ARCHIVEWATCH)
-        let gate: LoadGate | undefined;           // single-flight, stale-result guard (SPEC_FLOW_ARCHIVEWATCH)
+        let feed: ArchiveFeed | undefined;        // cache + watcher of the resolved root (DES_FLOW_ARCHIVEWATCH)
+        let gate: LoadGate | undefined;           // single-flight, stale-result guard (DES_FLOW_ARCHIVEWATCH)
 
         async function postData(isCurrent: () => boolean, reset = false): Promise<void> {
           const payload = feed?.cache ? await loadFlowData(feed.cache, currentCap) : EMPTY_FLOW;
@@ -216,11 +216,11 @@ Message Flow Visualization Design Specifications
      reveals the existing instance (``panel.reveal(DOCS_COLUMN)``) on
      subsequent calls — exactly one panel instance ever exists.
    * AC-2: The panel has no timer: refreshes are triggered by
-     ``SPEC_FLOW_ARCHIVEWATCH``'s debounced archive change notification, by the
+     ``DES_FLOW_ARCHIVEWATCH``'s debounced archive change notification, by the
      webview ``ready`` message (AC-10), by ``increaseCap``, by a root change
      (AC-7) and by the panel becoming visible or revealed. While
      ``panel.visible`` is false the gate loads nothing and remembers that a
-     refresh is due (``SPEC_FLOW_ARCHIVEWATCH`` AC-5).
+     refresh is due (``DES_FLOW_ARCHIVEWATCH`` AC-5).
    * AC-3: The title-bar button contribution (``package.json`` ``menus``,
      ``view/title`` for ``jarvisMessages``, group ``navigation@2``) invokes
      the same ``jarvis.openMessageFlow`` command.
@@ -249,7 +249,7 @@ Message Flow Visualization Design Specifications
      to or from ``undefined``), it updates the tracked root, resets
      ``currentCap = DEFAULT_CAP``, and posts
      ``{ type: 'data', payload, reset: true }`` after ``feed`` has been
-     rebound to the new root (``SPEC_FLOW_ARCHIVEWATCH`` AC-4; ``reset``
+     rebound to the new root (``DES_FLOW_ARCHIVEWATCH`` AC-4; ``reset``
      instructs ``chord.ts``
      to reset ``lensState`` to ``{ start: { mode: 'live' }, end: { id: '' } }``
      before rendering); if the root key is unchanged (e.g. switching between
@@ -284,11 +284,11 @@ Message Flow Visualization Design Specifications
      ``reset``.
 
 
-.. spec:: Flow Archive Cache, Watcher and Load Gate
-   :id: SPEC_FLOW_ARCHIVEWATCH
+.. design:: Flow Archive Cache, Watcher and Load Gate
+   :id: DES_FLOW_ARCHIVEWATCH
    :status: implemented
    :details: REQ_FLOW_DATASOURCE; REQ_FLOW_WEBVIEWPANEL; REQ_FLOW_LOGVIEWER
-   :links: SPEC_FLOW_DATASERVICE; SPEC_ENG_API
+   :links: DES_FLOW_DATASERVICE; DES_ENG_API
 
    **Description:**
    ``packages/flow/src/extension.ts`` (or a module it imports) gives both
@@ -346,7 +346,7 @@ Message Flow Visualization Design Specifications
      releases the old cache lease, acquires cache and watcher for the new root
      (``undefined`` root: ``cache`` is ``undefined``), calls
      ``gate.invalidate()``, and then requests the ``reset: true`` load of
-     ``SPEC_FLOW_WEBVIEW`` AC-7 / ``SPEC_FLOW_LOGVIEWER`` AC-8. If the key is
+     ``DES_FLOW_WEBVIEW`` AC-7 / ``DES_FLOW_LOGVIEWER`` AC-8. If the key is
      unchanged the feed is kept, so a worktree switch within one repository
      neither drops the cache nor recreates the watcher.
    * AC-5: ``LoadGate.request()`` runs ``load`` at most once at a time. A
@@ -369,21 +369,21 @@ Message Flow Visualization Design Specifications
      events for a watched folder that is created later; the Tester confirms it
      in the Extension Development Host, and AC-7 is the stated fallback.
 
-.. spec:: Chord Diagram Renderer
-   :id: SPEC_FLOW_CHORDRENDER
+.. design:: Chord Diagram Renderer
+   :id: DES_FLOW_CHORDRENDER
    :status: implemented
    :details: REQ_FLOW_CHORDVIEW; REQ_FLOW_TIMELENS
-   :links: SPEC_FLOW_WEBVIEW; SPEC_FLOW_TIMELENS
+   :links: DES_FLOW_WEBVIEW; DES_FLOW_TIMELENS
 
    **Description:**
    ``packages/flow/webview/chord.ts`` (bundled by esbuild into
    ``out/webview/chord.js``, with D3 from the ``d3`` dev dependency bundled
    in at build time — no CDN fetch, ``packages/flow/webview-build.js``)
-   renders the currently windowed (``SPEC_FLOW_TIMELENS``) subset of
+   renders the currently windowed (``DES_FLOW_TIMELENS``) subset of
    ``FlowData.entries`` as a D3 chord diagram (``d3.chord()`` + ``d3.ribbon()``
    on a node-index adjacency matrix built by re-aggregating that subset).
 
-   **Time lens fade (see ``SPEC_FLOW_TIMELENS`` for the full lens/rank
+   **Time lens fade (see ``DES_FLOW_TIMELENS`` for the full lens/rank
    mechanism):**
 
    .. code-block:: typescript
@@ -415,12 +415,12 @@ Message Flow Visualization Design Specifications
    (windowed) ``FlowEdge``. The node tooltip shows the node name, the number of
    messages it sent and received inside the window, their time range, and the
    truncated text of the newest of them. For this ``FlowMessageEntry`` carries
-   ``text`` (``SPEC_FLOW_DATASERVICE``), the windowed re-aggregation keeps it, so
+   ``text`` (``DES_FLOW_DATASERVICE``), the windowed re-aggregation keeps it, so
    ``sample`` is the text of the newest entry of the group inside the window
    and is never the empty string while a message exists.
    Separately, while dragging a lens handle, a drag tooltip
    shows the timestamp of the entry at that handle's current position
-   (``REQ_FLOW_TIMELENS`` AC-7; see ``SPEC_FLOW_TIMELENS``).
+   (``REQ_FLOW_TIMELENS`` AC-7; see ``DES_FLOW_TIMELENS``).
 
    **Dynamic outer radius & radial label fitting (``REQ_FLOW_CHORDVIEW`` AC-7):**
    Pure, DOM-free helper ``packages/flow/webview/chordLayout.ts`` (bundled into
@@ -471,7 +471,7 @@ Message Flow Visualization Design Specifications
    * AC-1: Node arcs and edge ribbons render from the lens-windowed subset
      of ``FlowData.entries``, re-aggregated client-side, with no server
      round-trip other than a live update / an explicit ``REQ_FLOW_LOADMORE``
-     cap increase (``SPEC_FLOW_WEBVIEW``).
+     cap increase (``DES_FLOW_WEBVIEW``).
    * AC-2: Moving either lens handle only affects rendering (windowed
      re-aggregation + ``opacityFor``), never triggers a new ``postMessage``
      request to the extension host.
@@ -497,15 +497,15 @@ Message Flow Visualization Design Specifications
      node arc tooltip (``REQ_FLOW_CHORDVIEW`` AC-4, AC-7).
 
 
-.. spec:: Time Lens (Rank Derivation, Live-Tracking & Anchoring)
-   :id: SPEC_FLOW_TIMELENS
+.. design:: Time Lens (Rank Derivation, Live-Tracking & Anchoring)
+   :id: DES_FLOW_TIMELENS
    :status: implemented
    :details: REQ_FLOW_TIMELENS
-   :links: SPEC_FLOW_DATASERVICE; SPEC_FLOW_CHORDRENDER
+   :links: DES_FLOW_DATASERVICE; DES_FLOW_CHORDRENDER
 
    **Description:**
    ``packages/flow/webview/chord.ts`` derives per-message rank from
-   ``FlowData.entries`` (``SPEC_FLOW_DATASERVICE``) and maintains two lens
+   ``FlowData.entries`` (``DES_FLOW_DATASERVICE``) and maintains two lens
    handles (``start``, ``end``) entirely client-side. A message's **identity**
    for anchoring purposes is the tuple ``(timestamp, sender, destination)`` —
    sufficiently unique in practice for a single workspace's message log, and
@@ -553,7 +553,7 @@ Message Flow Visualization Design Specifications
 
    Whenever new ``FlowData`` arrives (archive change notification, or a
    ``REQ_FLOW_LOADMORE`` cap-increase response — indistinguishable in shape,
-   ``SPEC_FLOW_WEBVIEW`` AC-6), ``currentWindow()`` is recomputed against the
+   ``DES_FLOW_WEBVIEW`` AC-6), ``currentWindow()`` is recomputed against the
    new ``entries`` array; the window's rendered content only changes if the
    underlying identities it resolves to change (which happens automatically
    for the live handle, and only when an anchored identity ages out for an
@@ -574,7 +574,7 @@ Message Flow Visualization Design Specifications
    **Client-side re-aggregation:** ``aggregateWindow(entries, startIdx,
    endIdx)`` groups the slice of ``entries`` between the resolved indices by
    ``(sender, destination)`` — logic intentionally mirrors (small, ~10-line)
-   the host's ``aggregate()`` in ``SPEC_FLOW_DATASERVICE`` — this is a
+   the host's ``aggregate()`` in ``DES_FLOW_DATASERVICE`` — this is a
    deliberate, minimal duplication to keep every lens-handle move a
    zero-round-trip client-side operation (``REQ_FLOW_TIMELENS`` AC-8), rather
    than introducing IPC plumbing for a small pure function.
@@ -608,16 +608,16 @@ Message Flow Visualization Design Specifications
      re-renders the diagram, like a mouse move.
 
 
-.. spec:: Expand Loaded History Button ("+30")
-   :id: SPEC_FLOW_LOADMORE
+.. design:: Expand Loaded History Button ("+30")
+   :id: DES_FLOW_LOADMORE
    :status: implemented
    :details: REQ_FLOW_LOADMORE
-   :links: SPEC_FLOW_WEBVIEW; SPEC_FLOW_DATASERVICE
+   :links: DES_FLOW_WEBVIEW; DES_FLOW_DATASERVICE
 
    **Description:**
    A button (``load-more-btn``) in the webview's HTML built by ``chord.ts``, adjacent to the time lens, posts
    ``{ type: 'increaseCap' }`` to the extension host on click
-   (``vscode.postMessage``) and is handled by ``SPEC_FLOW_WEBVIEW``'s
+   (``vscode.postMessage``) and is handled by ``DES_FLOW_WEBVIEW``'s
    ``onDidReceiveMessage`` (cap += 30, immediate reload + push).
 
    .. code-block:: typescript
@@ -627,8 +627,8 @@ Message Flow Visualization Design Specifications
       });
 
    The resulting ``FlowData`` update is applied through the exact same
-   code path as a regular live update (``SPEC_FLOW_WEBVIEW`` AC-6): existing
-   lens state (live or anchored) is preserved by ``SPEC_FLOW_TIMELENS``'s
+   code path as a regular live update (``DES_FLOW_WEBVIEW`` AC-6): existing
+   lens state (live or anchored) is preserved by ``DES_FLOW_TIMELENS``'s
    identity-based resolution — the newly reachable history simply becomes
    draggable-to via the end handle, without moving anything automatically.
 
@@ -647,20 +647,20 @@ Message Flow Visualization Design Specifications
      regardless of current cap size (``REQ_FLOW_LOADMORE`` AC-4).
 
 
-.. spec:: Actor Node Click Bridge
-   :id: SPEC_FLOW_ACTORCLICK
+.. design:: Actor Node Click Bridge
+   :id: DES_FLOW_ACTORCLICK
    :status: implemented
    :details: REQ_FLOW_ACTORCLICK
-   :links: SPEC_FLOW_CHORDRENDER; SPEC_COM_OPEN
+   :links: DES_FLOW_CHORDRENDER; DES_COM_OPEN
 
    **Description:**
    A ``click`` listener on each node arc in ``chord.ts`` posts
    ``{ type: 'actorClick', name }`` to the extension host (``vscode.postMessage``,
    the standard webview→host channel). The host-side handler
-   (``SPEC_FLOW_WEBVIEW``'s ``onDidReceiveMessage``, which accepts the message
+   (``DES_FLOW_WEBVIEW``'s ``onDidReceiveMessage``, which accepts the message
    only when ``name`` is a string and logs a failed call) invokes the
    already-registered ``jarvis.openMessageActorChat`` command by id
-   (``SPEC_COM_OPEN``). The Agent Host client lives in core and is not reachable
+   (``DES_COM_OPEN``). The Agent Host client lives in core and is not reachable
    via ``JarvisCoreApi``, so the command gives the Flow package the same
    behaviour without any lookup or placement logic of its own and without a
    change to ``JarvisCoreApi``:
@@ -669,7 +669,7 @@ Message Flow Visualization Design Specifications
 
       async function handleActorClick(name: string): Promise<void> {
         // jarvis.openMessageActorChat accepts any object shaped like
-        // SessionGroupNode (SPEC_MSG_TREEPROVIDER) — only `.destination`
+        // SessionGroupNode (DES_MSG_TREEPROVIDER) — only `.destination`
         // is read. It finds the chat itself and does nothing if none
         // exists (REQ_FLOW_ACTORCLICK AC-3) — the same command that is
         // bound to a Messages-tree group-node click.
@@ -683,27 +683,27 @@ Message Flow Visualization Design Specifications
      introduced, and no new engine API/export is added to ``JarvisCoreApi``.
    * AC-2: A click on a node whose Actor has no chat does nothing — no error,
      no notification — since ``jarvis.openMessageActorChat`` itself implements
-     that behavior (``SPEC_COM_OPEN``).
+     that behavior (``DES_COM_OPEN``).
    * AC-3: The Flow package invokes ``jarvis.openMessageActorChat`` via
      ``vscode.commands.executeCommand`` (a cross-extension command call,
      available regardless of which extension registered the command) —
      no dependency on ``JarvisCoreApi``'s exports for this interaction,
-     unlike ``SPEC_FLOW_DATASERVICE``'s direct file read of
+     unlike ``DES_FLOW_DATASERVICE``'s direct file read of
      the audit log.
 
 
-.. spec:: Message Log Viewer Panel
-   :id: SPEC_FLOW_LOGVIEWER
+.. design:: Message Log Viewer Panel
+   :id: DES_FLOW_LOGVIEWER
    :status: implemented
    :details: REQ_FLOW_LOGVIEWER
-   :links: SPEC_FLOW_WEBVIEW; SPEC_FLOW_ARCHIVEWATCH; SPEC_MSG_EDITORPLACEMENT; SPEC_ENG_API
+   :links: DES_FLOW_WEBVIEW; DES_FLOW_ARCHIVEWATCH; DES_MSG_EDITORPLACEMENT; DES_ENG_API
 
    **Description:**
    ``packages/flow/src/extension.ts`` registers ``jarvis.openMessageLog``,
    a second singleton ``vscode.WebviewPanel`` alongside the existing
-   ``jarvis.openMessageFlow`` panel (``SPEC_FLOW_WEBVIEW``), reusing the
+   ``jarvis.openMessageFlow`` panel (``DES_FLOW_WEBVIEW``), reusing the
    same viewtype-per-panel/reveal/Content-column pattern. It reads
-   the archive directly (the same directory ``SPEC_FLOW_DATASERVICE``
+   the archive directly (the same directory ``DES_FLOW_DATASERVICE``
    reads for the chord diagram, resolved the same way, through the same
    ``ArchiveCache``) via a small reader in ``dataService.ts`` — the log
    viewer's reader returns the raw, un-aggregated entry list
@@ -717,11 +717,11 @@ Message Flow Visualization Design Specifications
    .. code-block:: typescript
 
       export async function loadMessageLogEntries(cache: ArchiveCache): Promise<LoggedMessage[]> {
-          await cache.sync(); // every entry, no window (SPEC_FLOW_DATASERVICE AC-7)
+          await cache.sync(); // every entry, no window (DES_FLOW_DATASERVICE AC-7)
           return [...cache.snapshot()].reverse(); // newest first (REQ_FLOW_LOGVIEWER AC-5)
       }
 
-   ``ArchiveCache`` (``SPEC_FLOW_DATASERVICE``) already
+   ``ArchiveCache`` (``DES_FLOW_DATASERVICE``) already
    yields an empty snapshot for a missing directory — the empty-state handling
    (``REQ_FLOW_LOGVIEWER`` AC-4) is therefore already satisfied by reuse,
    no new tolerant-parse logic is needed. The webview shows
@@ -743,7 +743,7 @@ Message Flow Visualization Design Specifications
           log: vscode.LogOutputChannel
       ): () => void {
           let panel: vscode.WebviewPanel | undefined;
-          let feed: ArchiveFeed | undefined;      // SPEC_FLOW_ARCHIVEWATCH
+          let feed: ArchiveFeed | undefined;      // DES_FLOW_ARCHIVEWATCH
           let gate: LoadGate | undefined;
           let paused = false;                     // true between 'scrolledDown' and the next 'atTop'/'ready'
 
@@ -814,7 +814,7 @@ Message Flow Visualization Design Specifications
    while ``paused`` the gate loads and pushes nothing, so the rendered list
    never shifts, and the cache still takes up changes on the next load. This is
    the same split responsibility already used for ``increaseCap``
-   (``SPEC_FLOW_LOADMORE``) — webview owns UI/interaction state, host owns
+   (``DES_FLOW_LOADMORE``) — webview owns UI/interaction state, host owns
    data loading.
 
    **HTML/CSS (theme-consistent, per user decision):**
@@ -844,7 +844,7 @@ Message Flow Visualization Design Specifications
       </html>`;
       }
 
-   Same theme-CSS-variable approach as ``SPEC_FLOW_WEBVIEW``'s
+   Same theme-CSS-variable approach as ``DES_FLOW_WEBVIEW``'s
    ``renderHtml`` (``--vscode-editor-background`` /
    ``--vscode-editor-foreground`` / ``--vscode-font-family``) — no
    hardcoded colors — per ``REQ_FLOW_LOGVIEWER`` AC-10. Per-entry
@@ -882,7 +882,7 @@ Message Flow Visualization Design Specifications
       host has none).
    5. The panel has no timer: it uses the same archive feed, load gate and
       "load nothing while not ``panel.visible``" rule as the chord diagram
-      (``SPEC_FLOW_ARCHIVEWATCH``); on becoming visible again while not
+      (``DES_FLOW_ARCHIVEWATCH``); on becoming visible again while not
       ``paused`` it refreshes once.
    6. HTML/CSS uses VS Code theme CSS variables throughout (background,
       foreground, font, button colors) — no hardcoded color values.
@@ -896,7 +896,7 @@ Message Flow Visualization Design Specifications
       workspace-folder change, it recomputes the resolved root via
       ``coreApi.resolveWorkspaceRoot?.()``: if the root key changed (including
       to or from ``undefined``), it updates the tracked root, rebinds
-      ``feed`` to it (``SPEC_FLOW_ARCHIVEWATCH`` AC-4), clears ``paused``,
+      ``feed`` to it (``DES_FLOW_ARCHIVEWATCH`` AC-4), clears ``paused``,
       and posts ``{ type: 'logData', payload: entries, reset: true }`` (which
       instructs ``logviewer.ts`` to reset ``scrollTop = 0``, clear its
       scrolled-down state, and hide "Jump to Top" before rendering); if the
@@ -925,11 +925,11 @@ Message Flow Visualization Design Specifications
        reloaded) clears ``paused`` and is handled like the first.
 
 
-.. spec:: Message Requeue (Redelivery)
-   :id: SPEC_FLOW_REQUEUE
+.. design:: Message Requeue (Redelivery)
+   :id: DES_FLOW_REQUEUE
    :status: implemented
    :details: REQ_FLOW_REQUEUE; REQ_MSG_MIGRATION
-   :links: SPEC_FLOW_LOGVIEWER; SPEC_MSG_QUEUESTORE; SPEC_ENG_API
+   :links: DES_FLOW_LOGVIEWER; DES_MSG_QUEUESTORE; DES_ENG_API
 
    **Description:**
    A local, minimal inbox-publish function in ``packages/flow`` (NOT an
@@ -976,7 +976,7 @@ Message Flow Visualization Design Specifications
 
       // requeueService.ts
       async function requeueWithMigration(currentPath, legacyPath, entry): Promise<void> {
-          // Union read (SPEC_CFG_STATEMIGRATION): an older core may still be
+          // Union read (DES_CFG_STATEMIGRATION): an older core may still be
           // writing the flat path; ignoring it would strand those messages.
           // Unreadable/missing file => empty; a legacy file that exists counts as present.
           // Merge de-duplicated by (destination, sender, text, timestamp), sorted by timestamp.
@@ -1063,7 +1063,7 @@ Message Flow Visualization Design Specifications
    8. ``resolveInboxDir()`` in ``packages/flow/src/extension.ts`` resolves
       ``<workspaceRoot>`` via
       ``coreApi.resolveWorkspaceRoot?.() ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath``
-      (``SPEC_ENG_API`` AC-13) and returns
+      (``DES_ENG_API`` AC-13) and returns
       ``path.join(root, '.jarvis', 'messages', 'inbox')`` (or ``undefined``
       when no workspace root is open), so requeue from a linked Git worktree
       session writes into the main repository's ``inbox/``.

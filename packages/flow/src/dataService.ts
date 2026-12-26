@@ -1,13 +1,13 @@
-// Implementation: SPEC_FLOW_DATASERVICE
+// Implementation: DES_FLOW_DATASERVICE
 // Requirements: REQ_FLOW_DATASOURCE, REQ_MSG_AUDITLOG
 
 import * as fs from 'fs';
 import * as path from 'path';
 import { FlowData, FlowEdge } from './types';
 
-// Implementation: SPEC_FLOW_ARCHIVEWATCH (cache lifecycle) — the cache itself is specified in SPEC_FLOW_DATASERVICE
+// Implementation: DES_FLOW_ARCHIVEWATCH (cache lifecycle) — the cache itself is specified in DES_FLOW_DATASERVICE
 
-/** Same {destination, sender, text, timestamp} shape as a message file in messages/archive/ (SPEC_MSG_QUEUESTORE). */
+/** Same {destination, sender, text, timestamp} shape as a message file in messages/archive/ (DES_MSG_QUEUESTORE). */
 export interface LoggedMessage {
     destination: string;
     sender: string;
@@ -27,7 +27,7 @@ function isMissing(e: unknown): boolean {
 }
 
 /**
- * In-memory content of one archive directory, keyed by file name (SPEC_FLOW_DATASERVICE AC-6..AC-8).
+ * In-memory content of one archive directory, keyed by file name (DES_FLOW_DATASERVICE AC-6..AC-8).
  * Archive files are immutable once published, so a name is parsed once and kept until it disappears.
  * Read-only: never writes to or removes files in archive/.
  */
@@ -216,7 +216,7 @@ export async function loadFlowData(cache: ArchiveCache, cap: number = DEFAULT_CA
 }
 
 /**
- * SPEC_FLOW_LOGVIEWER: returns the raw, un-aggregated entry list in
+ * DES_FLOW_LOGVIEWER: returns the raw, un-aggregated entry list in
  * reverse-chronological (newest first) order (AC-5) — reuses the
  * ArchiveCache as-is, no duplicated parse/empty-state
  * logic (AC-3). Lists every entry, so the sync is unwindowed.

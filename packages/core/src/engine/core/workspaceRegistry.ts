@@ -1,4 +1,4 @@
-// Implementation: SPEC_MSG_WSREGISTRY
+// Implementation: DES_MSG_WSREGISTRY
 // Requirements: REQ_MSG_WSREGISTRY, REQ_ACTOR_ADDRESS
 // No `vscode` import: the extension passes the workspace facts in.
 //

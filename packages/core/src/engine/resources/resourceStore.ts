@@ -1,4 +1,4 @@
-// Implementation: SPEC_RES_STORE
+// Implementation: DES_RES_STORE
 // Requirements: REQ_RES_STATE_LOG, REQ_RES_INSTRUCTIONS
 
 import * as fs from 'fs';

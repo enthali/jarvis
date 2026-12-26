@@ -1,4 +1,4 @@
-// REQ_MSG_WSREGISTRY, SPEC_MSG_WSREGISTRY, US_COM_SEND/US_COM_FIND/US_COM_SENDER (cross-workspace branch of SPEC_COM_TOOLS)
+// REQ_MSG_WSREGISTRY, DES_MSG_WSREGISTRY, US_COM_SEND/US_COM_FIND/US_COM_SENDER (cross-workspace branch of DES_COM_TOOLS)
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
@@ -28,7 +28,7 @@ beforeEach(() => {
 });
 afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
-describe('SPEC_MSG_WSREGISTRY: the registry', () => {
+describe('DES_MSG_WSREGISTRY: the registry', () => {
     it('registers a root workspace as one file named by its id and refreshes lastSeen in place', () => {
         const root = mkRoot('proj');
         const first = registerWorkspace(facts(root), registry, new Date('2026-01-01T00:00:00Z'))!;
@@ -84,7 +84,7 @@ describe('SPEC_MSG_WSREGISTRY: the registry', () => {
     });
 });
 
-describe('SPEC_ACTOR_ADDRESS: the cross-workspace form', () => {
+describe('DES_ACTOR_ADDRESS: the cross-workspace form', () => {
     it('splits an address with exactly one colon and rejects more or an empty part', () => {
         expect(parseCrossWorkspaceAddress('Dev')).toEqual({ kind: 'local' });
         expect(parseCrossWorkspaceAddress('Dev@wt:proj')).toMatchObject({ kind: 'cross', actorPart: 'Dev@wt', workspace: 'proj' });
@@ -92,7 +92,7 @@ describe('SPEC_ACTOR_ADDRESS: the cross-workspace form', () => {
     });
 });
 
-describe('SPEC_COM_TOOLS: addressing another workspace', () => {
+describe('DES_COM_TOOLS: addressing another workspace', () => {
     interface Written { dir: string; destination: string; sender: string; text: string }
     interface Archived { destination: string; sender: string; text: string; timestamp: string }
 

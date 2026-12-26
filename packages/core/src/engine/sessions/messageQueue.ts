@@ -1,4 +1,4 @@
-// Implementation: SPEC_MSG_QUEUESTORE, SPEC_MSG_MIGRATION, SPEC_MSG_AUDITLOG
+// Implementation: DES_MSG_QUEUESTORE, DES_MSG_MIGRATION, DES_MSG_AUDITLOG
 // Requirements: REQ_MSG_QUEUE, REQ_MSG_DELETE, REQ_MSG_AUDITLOG, REQ_MSG_MIGRATION, REQ_CFG_MSGDIR, REQ_CFG_PATHSINGLESOURCE
 //
 // File-per-message store: `inbox/` holds pending messages, `archive/` the received ones. Publication is
@@ -189,7 +189,7 @@ function assertMessageId(id: string): void {
     }
 }
 
-// --- Scan-time migration of the legacy JSON-array files (SPEC_MSG_MIGRATION) ---
+// --- Scan-time migration of the legacy JSON-array files (DES_MSG_MIGRATION) ---
 
 function migrateLegacyFile(legacyPath: string, targetDir: string): void {
     let entries: unknown;

@@ -27,7 +27,7 @@ afterEach(() => {
     }
 });
 
-describe('REQ_ACTOR_AGENT_DISCOVERY AC-6 / SPEC_ACTOR_AGENT_DISCOVERY: no persistent cache', () => {
+describe('REQ_ACTOR_AGENT_DISCOVERY AC-6 / DES_ACTOR_AGENT_DISCOVERY: no persistent cache', () => {
     it('a newly added agent file is resolved on the very next call, no restart needed', async () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-agentdiscovery-'));
         roots.push(root);

@@ -1,4 +1,4 @@
-// REQ_COM_OPEN AC-7 / SPEC_FLOW_ACTORCLICK; Agents window support of the packages with Actor tools (ahp-mvp step 4, User decision 2026-10-28).
+// REQ_COM_OPEN AC-7 / DES_FLOW_ACTORCLICK; Agents window support of the packages with Actor tools (ahp-mvp step 4, User decision 2026-10-28).
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -21,7 +21,7 @@ describe('Agents window: packages that contribute Actor tools may run there', ()
     });
 });
 
-describe('SPEC_FLOW_ACTORCLICK: the Flow actor click uses the Messages-group command of core', () => {
+describe('DES_FLOW_ACTORCLICK: the Flow actor click uses the Messages-group command of core', () => {
     const src = fs.readFileSync(path.join(ROOT, 'packages', 'flow', 'src', 'extension.ts'), 'utf8');
 
     it('calls jarvis.openMessageActorChat with the destination, and no removed command', () => {

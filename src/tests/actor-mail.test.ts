@@ -1,6 +1,6 @@
 /**
- * SPEC_ACTOR_MAIL: mail indicators supplied by PIM (ActorMailStatus, readActorMail and its helpers),
- * plus the onDidScan event it depends on (SPEC_ACTOR_SCANNER).
+ * DES_ACTOR_MAIL: mail indicators supplied by PIM (ActorMailStatus, readActorMail and its helpers),
+ * plus the onDidScan event it depends on (DES_ACTOR_SCANNER).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
@@ -123,7 +123,7 @@ function codeOf(script: string): string {
     return script.replace(/#.*$/gm, '');
 }
 
-describe('SPEC_ACTOR_MAIL: parseFolderMail', () => {
+describe('DES_ACTOR_MAIL: parseFolderMail', () => {
     it('reads a JSON array of folder name, unread count and flag state', () => {
         expect(parseFolderMail('[{"name":"Solo","unread":3,"flagged":true,"checked":true},{"name":"Other","unread":0,"flagged":false,"checked":false}]')).toEqual([
             folder('Solo', 3, true, true),
@@ -148,7 +148,7 @@ describe('SPEC_ACTOR_MAIL: parseFolderMail', () => {
     });
 });
 
-describe('SPEC_ACTOR_SCANNER: onDidScan', () => {
+describe('DES_ACTOR_SCANNER: onDidScan', () => {
     function scannerIn(): ActorScanner {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-scan-'));
         roots.push(root);
@@ -173,7 +173,7 @@ describe('SPEC_ACTOR_SCANNER: onDidScan', () => {
     });
 });
 
-describe('SPEC_ACTOR_MAIL: read script', () => {
+describe('DES_ACTOR_MAIL: read script', () => {
     it('reads the direct Inbox children only (T-15)', () => {
         const code = codeOf(READ_SCRIPT);
         expect(code).toContain('GetDefaultFolder(6)');
@@ -225,7 +225,7 @@ describe('SPEC_ACTOR_MAIL: read script', () => {
     });
 });
 
-describe('SPEC_ACTOR_MAIL: ActorMailStatus reads', () => {
+describe('DES_ACTOR_MAIL: ActorMailStatus reads', () => {
     it('matches the folder name exactly, case-sensitive (T-16)', async () => {
         const { scan, shown, indicateActor } = await setup(['Test1']);
         mockExecFile(out(folder('test1', 1)));

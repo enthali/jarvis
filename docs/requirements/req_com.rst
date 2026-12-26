@@ -109,7 +109,7 @@ Actor Communication Requirements
 
    **Decided:**
    The ability reaches the chat as tools that the Jarvis AHP client publishes to
-   the Actor chats (User, 2026-10-28; ``SPEC_COM_TOOLS``). ``jarvis_receiveMessage``
+   the Actor chats (User, 2026-10-28; ``DES_COM_TOOLS``). ``jarvis_receiveMessage``
    was removed in K171 (2026-12-22); direct framed delivery is the sole
    delivery path.
 
@@ -129,7 +129,7 @@ Actor Communication Requirements
      (``US_COM_DELIVERY``).
    * AC-5: The sender of a message is the Actor whose chat sent it. A tool call
      never takes the sender, or the inbox it reads, from its own input
-     (``US_COM_SENDER`` AC-1, ``SPEC_COM_TOOLS`` Caller).
+     (``US_COM_SENDER`` AC-1, ``DES_COM_TOOLS`` Caller).
    * AC-6: The tools name Actors by address (``REQ_ACTOR_ADDRESS``): a recipient
      is resolved in the location of the calling Actor, and the sender returned
      by receiving and the Actors returned by listing are in the form relative to

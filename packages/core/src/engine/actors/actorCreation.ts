@@ -1,4 +1,4 @@
-// Implementation: SPEC_ACTOR_CREATE
+// Implementation: DES_ACTOR_CREATE
 // Requirements: REQ_ACTOR_CREATE
 
 import * as fs from 'fs';

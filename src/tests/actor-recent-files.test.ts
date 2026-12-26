@@ -10,7 +10,7 @@ import type { ActorTreeScanner } from '../../packages/core/src/engine/actors/act
 import { MessagePath } from '../../packages/core/src/engine/ahp/messagePath';
 import * as vscode from 'vscode';
 
-describe('SPEC_ACTOR_RECENTFILES: pure extraction and grouping', () => {
+describe('DES_ACTOR_RECENTFILES: pure extraction and grouping', () => {
     it('extracts only view/edit/create paths and resolves relatives', () => {
         const turns = [{
             startedAt: '2026-12-09T10:00:00.000Z',
@@ -61,7 +61,7 @@ describe('SPEC_ACTOR_RECENTFILES: pure extraction and grouping', () => {
         }]);
     });
 
-    describe('SPEC_ACTOR_RECENTFILES: Actor tree integration', () => {
+    describe('DES_ACTOR_RECENTFILES: Actor tree integration', () => {
         const actor = { id: 'a1', name: 'Alpha', localName: 'Alpha', summary: 'A', folder: '/actor', address: 'Alpha', worktree: undefined };
         const scanner: ActorTreeScanner = { actors: [actor], getActor: (id: string) => id === actor.id ? actor : undefined };
         const now = new Date(2026, 11, 9, 12, 0).getTime();
@@ -398,7 +398,7 @@ describe('SPEC_ACTOR_RECENTFILES: pure extraction and grouping', () => {
         });
     });
 
-    describe('SPEC_ACTOR_RECENTFILES: AHP history bridge', () => {
+    describe('DES_ACTOR_RECENTFILES: AHP history bridge', () => {
         it('reads the newest non-archived Actor chat without creating or restoring and emits tool-complete chats', async () => {
             const path = new MessagePath({ actors: () => [], tools: [] }, () => undefined);
             path.listActorChatSessions = async () => [

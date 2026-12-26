@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_SERVICE
+// Implementation: DES_PIM_SERVICE
 // Requirements: REQ_PIM_SERVICE
 
 import * as vscode from 'vscode';

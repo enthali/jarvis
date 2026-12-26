@@ -1,4 +1,4 @@
-// Implementation: SPEC_COM_INBOX (Announcement)
+// Implementation: DES_COM_INBOX (Announcement)
 // Requirements: REQ_COM_NOTIFY, US_COM_DELIVERY
 // No `vscode` import: the extension passes the inbox, the delivery and the log as arguments.
 //
@@ -21,7 +21,7 @@ export interface AnnounceOptions {
 
 export interface AnnouncerDeps {
     readQueue(): InboxMessage[];
-    /** Marks the announced messages one file at a time (SPEC_MSG_QUEUESTORE markNotified). */
+    /** Marks the announced messages one file at a time (DES_MSG_QUEUESTORE markNotified). */
     markNotified(ids: string[], batchId: string): void;
     /** Canonical addresses of the Actors whose automatic delivery is currently active (US_COM_DELIVERY). */
     autoDelivery(): string[];

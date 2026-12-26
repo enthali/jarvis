@@ -1,4 +1,4 @@
-// Verifies: REQ_PIM_MAILATTACHMENT, REQ_OLK_MAILATTACHMENT, SPEC_PIM_MAILATTACHMENT, SPEC_OLK_MAILATTACHMENT
+// Verifies: REQ_PIM_MAILATTACHMENT, REQ_OLK_MAILATTACHMENT, DES_PIM_MAILATTACHMENT, DES_OLK_MAILATTACHMENT
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -44,7 +44,7 @@ function writing(fileName: string, content = 'data', report: Partial<SavedAttach
     };
 }
 
-describe('SPEC_PIM_MAILATTACHMENT: saveAttachment of runMailTool', () => {
+describe('DES_PIM_MAILATTACHMENT: saveAttachment of runMailTool', () => {
     it('requires ref and attachmentId and rejects a foreign parameter, before any provider call', async () => {
         const save = vi.fn(writing('a.txt'));
         const registry = registryWith(save);
@@ -119,7 +119,7 @@ describe('SPEC_PIM_MAILATTACHMENT: saveAttachment of runMailTool', () => {
     });
 });
 
-describe('SPEC_OLK_MAILATTACHMENT: Outlook facet', () => {
+describe('DES_OLK_MAILATTACHMENT: Outlook facet', () => {
     const rawMail = {
         account: 'S1', accountName: 'Mail', id: 'm:1', subject: 's', received: '2026-01-01T10:00:00+01:00', unread: false, flag: 'none',
         dueDate: null, status: 'ok', preview: '', body: 'b', from: null, to: [], cc: [],

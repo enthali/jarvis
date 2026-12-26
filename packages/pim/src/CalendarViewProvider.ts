@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_CALENDARVIEW
+// Implementation: DES_PIM_CALENDARVIEW
 // Requirements: REQ_PIM_CALENDARVIEW
 
 import * as vscode from 'vscode';

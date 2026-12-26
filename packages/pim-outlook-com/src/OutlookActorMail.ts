@@ -1,4 +1,4 @@
-// Implementation: SPEC_OLK_ACTORMAIL
+// Implementation: DES_OLK_ACTORMAIL
 // Requirements: REQ_ACTOR_MAIL, REQ_OLK_ENABLE
 
 import type { CallOptions, ScopeStatus } from 'jarvis-pim';
@@ -14,7 +14,7 @@ export const FLAG_BUDGET_MS = 50_000;
 export interface FolderStatus { account: string; name: string; unread: number; flagged: boolean; checked: boolean }
 
 /**
- * Read the direct Inbox subfolders (SPEC_OLK_ACTORMAIL) in the persistent worker, which provides `$ol` (attach-only
+ * Read the direct Inbox subfolders (DES_OLK_ACTORMAIL) in the persistent worker, which provides `$ol` (attach-only
  * for background calls, never starting Outlook). Candidate names arrive as `$in.names`, never in this text
  * (REQ_ACTOR_MAIL AC-18).
  */
@@ -41,7 +41,7 @@ ConvertTo-Json -InputObject $list -Compress
 `;
 
 /**
- * Category-aware scope status read (SPEC_OLK_SCOPEMODE). Walks the Inbox hierarchy, restricts each folder
+ * Category-aware scope status read (DES_OLK_SCOPEMODE). Walks the Inbox hierarchy, restricts each folder
  * to unread or flagged items, derives each mail's scope (category wins over folder), and counts each EntryID once.
  */
 export const READ_SCRIPT_CATEGORIES = `
@@ -105,7 +105,7 @@ $list = @(foreach ($w in $wanted) {
 ConvertTo-Json -InputObject $list -Compress
 `;
 
-/** Parses the read output; `undefined` when it is not a JSON array (SPEC_OLK_ACTORMAIL). */
+/** Parses the read output; `undefined` when it is not a JSON array (DES_OLK_ACTORMAIL). */
 export function parseFolderMail(stdout: string): FolderStatus[] | undefined {
     let parsed: unknown;
     try {
@@ -130,7 +130,7 @@ export function parseFolderMail(stdout: string): FolderStatus[] | undefined {
 }
 
 /**
- * Stateless read of the Inbox subfolders (SPEC_OLK_ACTORMAIL). Rejects with PimError on any failure:
+ * Stateless read of the Inbox subfolders (DES_OLK_ACTORMAIL). Rejects with PimError on any failure:
  * non-Windows platform, Outlook not reachable, timeout or output that is not a JSON array.
  */
 export async function getScopeStatus(

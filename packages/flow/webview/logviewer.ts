@@ -1,4 +1,4 @@
-// Implementation: SPEC_FLOW_LOGVIEWER, SPEC_FLOW_REQUEUE
+// Implementation: DES_FLOW_LOGVIEWER, DES_FLOW_REQUEUE
 // Requirements: REQ_FLOW_LOGVIEWER, REQ_FLOW_REQUEUE
 // Bundled (esbuild, IIFE) into out/webview/logviewer.js and loaded by
 // extension.ts's renderLogViewerHtml().
@@ -124,5 +124,5 @@ window.addEventListener('message', (event: MessageEvent) => {
 // Initial state: at top, updates active (the host pushes the first payload after `ready`).
 checkScroll();
 
-// SPEC_FLOW_LOGVIEWER AC-11: the host sends no data before this, so no message can precede the listener above.
+// DES_FLOW_LOGVIEWER AC-11: the host sends no data before this, so no message can precede the listener above.
 vscodeApi.postMessage({ type: 'ready' });

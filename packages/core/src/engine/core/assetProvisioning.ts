@@ -1,4 +1,4 @@
-// Implementation: SPEC_MOD_SKILL_PROVISION, SPEC_MOD_SKILL_MANIFEST
+// Implementation: DES_MOD_SKILL_PROVISION, DES_MOD_SKILL_MANIFEST
 // Requirements: REQ_MOD_SKILL_PROVISION, REQ_MOD_SKILL_ORPHAN, REQ_MOD_SKILL_OPTOUT
 
 import * as vscode from 'vscode';
@@ -202,7 +202,7 @@ function normalizedTargetKey(folder: string): string {
     return process.platform === 'win32' ? normalised.toLowerCase() : normalised;
 }
 
-/** Runs calls with the same key one after the other (SPEC_MOD_SKILL_PROVISION AC-10). */
+/** Runs calls with the same key one after the other (DES_MOD_SKILL_PROVISION AC-10). */
 const chains = new Map<string, Promise<void>>();
 
 function serialized(key: string, work: () => Promise<void>): Promise<void> {

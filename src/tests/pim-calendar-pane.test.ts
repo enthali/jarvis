@@ -1,5 +1,5 @@
 // Panel State Model, per-event editing session and the shared save-or-wait routing
-// (REQ_PIM_CALENDARVIEW, SPEC_PIM_CALENDARVIEW, SPEC_PIM_CALENDARTOOL).
+// (REQ_PIM_CALENDARVIEW, DES_PIM_CALENDARVIEW, DES_PIM_CALENDARTOOL).
 import { describe, expect, it } from 'vitest';
 import { CalendarMeetings } from '../../packages/pim/src/CalendarMeetings';
 import type { CalendarSendBridge } from '../../packages/pim/src/CalendarBridge';

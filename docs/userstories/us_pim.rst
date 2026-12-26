@@ -4,7 +4,7 @@ PIM User Stories
 .. story:: Category Sync via Exchangeable Providers
    :id: US_PIM_CATEGORIES
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: mandatory
    :links: US_AUT_HEARTBEAT
 
@@ -30,7 +30,7 @@ PIM User Stories
 .. story:: Category Management Tool (LM/MCP)
    :id: US_PIM_CATTOOL
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: mandatory
    :links: US_PIM_CATEGORIES; US_MSG_MCPSERVER
 
@@ -63,7 +63,7 @@ PIM User Stories
 .. story:: Categories Sidebar View
    :id: US_PIM_CATVIEW
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: optional
    :links: US_PIM_CATEGORIES; US_EXP_SIDEBAR
 
@@ -92,7 +92,7 @@ PIM User Stories
 .. story:: Task Sync via Exchangeable Task Providers
    :id: US_PIM_TASKS
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: mandatory
    :links: US_AUT_HEARTBEAT; US_PIM_CATEGORIES
 
@@ -136,7 +136,7 @@ PIM User Stories
 .. story:: Mail Indicators on Actor Nodes
    :id: US_ACTOR_MAIL
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: optional
    :links: US_ACTOR_TREE; US_ACTOR_ACTIVITY; US_REC_CAPTURE
 
@@ -183,7 +183,7 @@ PIM User Stories
 .. story:: Choose How Outlook Mail Belongs to an Actor
    :id: US_PIM_MAILSCOPE
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: optional
    :links: US_PIM_MAILREAD; US_PIM_MAILWRITE; US_ACTOR_MAIL
 
@@ -224,7 +224,7 @@ PIM User Stories
 .. story:: Pluggable PIM Provider Extensions
    :id: US_PIM_PROVIDER_API
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: required
    :links: US_MOD_INSTALL; US_PIM_CATEGORIES; US_PIM_TASKS; US_ACTOR_MAIL
 
@@ -260,7 +260,7 @@ PIM User Stories
 .. story:: Read Mail Through PIM
    :id: US_PIM_MAILREAD
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: required
    :links: US_PIM_PROVIDER_API
 
@@ -308,7 +308,7 @@ PIM User Stories
 .. story:: Read Mail Attachments Through PIM
    :id: US_PIM_MAILATTACHMENT
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: required
    :links: US_PIM_MAILREAD; US_PIM_PROVIDER_API
 
@@ -344,7 +344,7 @@ PIM User Stories
 .. story:: Find Mail And Follow Conversations Through PIM
    :id: US_PIM_MAILDISCOVER
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: required
    :links: US_PIM_MAILREAD; US_PIM_MAILATTACHMENT; US_PIM_PROVIDER_API
 
@@ -386,7 +386,7 @@ PIM User Stories
 .. story:: Handle Mail Day To Day Through PIM
    :id: US_PIM_MAILWRITE
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: required
    :links: US_PIM_PROVIDER_API
 
@@ -451,7 +451,7 @@ PIM User Stories
 .. story:: Read My User's Calendar Through PIM
    :id: US_PIM_CALENDAR
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: required
    :links: US_PIM_PROVIDER_API; US_PIM_MAILREAD
 
@@ -498,7 +498,7 @@ PIM User Stories
 .. story:: See My Calendar Like in the Outlook-Style Prototype
    :id: US_PIM_CALENDARVIEW
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: optional
    :links: US_PIM_CALENDAR; US_PIM_PROVIDER_API; US_PIM_CATVIEW
 
@@ -563,7 +563,7 @@ PIM User Stories
 .. story:: Have a Default Actor That Handles Unassigned Mail
    :id: US_PIM_DEFAULTACTOR
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: optional
    :links: US_PIM_MAILSCOPE; US_ACTOR_MAIL
 

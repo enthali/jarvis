@@ -1,11 +1,11 @@
 Automation Design Specifications
 =================================
 
-.. spec:: Heartbeat Metadata Schema and Schedule Helper
-   :id: SPEC_AUT_JOBSCHEMA
+.. design:: Heartbeat Metadata Schema and Schedule Helper
+   :id: DES_AUT_JOBSCHEMA
    :status: implemented
    :details: REQ_AUT_JOBCONFIG; REQ_AUT_STEP_OUTPUT_VARS; REQ_AUT_AGENTMODEL
-   :links: SPEC_COM_AUTOMATIONS
+   :links: DES_COM_AUTOMATIONS
 
    **Description:**
    ``packages/core/src/apps/session/heartbeatRuntime.ts`` defines the AHP-backed
@@ -34,11 +34,11 @@ Automation Design Specifications
    file is never modified or deleted.
 
 
-.. spec:: Heartbeat Self-Rearm Controller
-   :id: SPEC_AUT_SCHEDULERLOOP
+.. design:: Heartbeat Self-Rearm Controller
+   :id: DES_AUT_SCHEDULERLOOP
    :status: implemented
    :details: REQ_AUT_SCHEDULER; REQ_AUT_JOBCONFIG; REQ_CFG_HEARTBEATINTERVAL
-   :links: SPEC_COM_AUTOMATIONS; SPEC_CFG_MANIFEST
+   :links: DES_COM_AUTOMATIONS; DES_CFG_MANIFEST
 
    **Description:**
    ``HeartbeatController`` in ``packages/core/src/apps/session/heartbeatRuntime.ts``
@@ -153,32 +153,32 @@ Automation Design Specifications
    scheduled Heartbeat.
 
 
-.. spec:: Legacy Job Step Executor (Retired)
-   :id: SPEC_AUT_EXECUTOR
+.. design:: Legacy Job Step Executor (Retired)
+   :id: DES_AUT_EXECUTOR
    :status: implemented
    :details: REQ_AUT_JOBEXEC
-   :links: SPEC_COM_AUTOMATIONS
+   :links: DES_COM_AUTOMATIONS
 
    **Description:**
    Retired. ``packages/core/src/apps/session/heartbeat.ts`` and all local step
    executors are removed.
 
 
-.. spec:: Legacy Manual Job Command (Retired)
-   :id: SPEC_AUT_MANUALCOMMAND
+.. design:: Legacy Manual Job Command (Retired)
+   :id: DES_AUT_MANUALCOMMAND
    :status: implemented
    :details: REQ_AUT_MANUALRUN
-   :links: SPEC_AUT_RUNJOBCOMMAND
+   :links: DES_AUT_RUNJOBCOMMAND
 
    **Description:**
-   Retired. Immediate execution of any Heartbeat uses ``SPEC_AUT_RUNJOBCOMMAND``.
+   Retired. Immediate execution of any Heartbeat uses ``DES_AUT_RUNJOBCOMMAND``.
 
 
-.. spec:: Status Bar Next-Heartbeat Display
-   :id: SPEC_AUT_STATUSBARITEM
+.. design:: Status Bar Next-Heartbeat Display
+   :id: DES_AUT_STATUSBARITEM
    :status: implemented
    :details: REQ_AUT_STATUSBAR
-   :links: SPEC_COM_AUTOMATIONS
+   :links: DES_COM_AUTOMATIONS
 
    **Description:**
    A single ``vscode.StatusBarItem`` in ``extension.ts`` subscribes to
@@ -187,43 +187,43 @@ Automation Design Specifications
    exists or AHP automations are unavailable.
 
 
-.. spec:: Heartbeat Logging (Shared Channel)
-   :id: SPEC_AUT_OUTPUTCHANNEL
+.. design:: Heartbeat Logging (Shared Channel)
+   :id: DES_AUT_OUTPUTCHANNEL
    :status: implemented
    :details: REQ_AUT_OUTPUT
-   :links: SPEC_COM_AUTOMATIONS
+   :links: DES_COM_AUTOMATIONS
 
    **Description:**
    All Heartbeat logs go to the shared Jarvis ``LogOutputChannel`` with the
    ``[Heartbeat]`` prefix; no separate script runner output channel is created.
 
 
-.. spec:: Legacy Agent Step Executor (Retired)
-   :id: SPEC_AUT_AGENTEXEC
+.. design:: Legacy Agent Step Executor (Retired)
+   :id: DES_AUT_AGENTEXEC
    :status: implemented
    :details: REQ_AUT_AGENTMODEL
-   :links: SPEC_AUT_EXECUTOR
+   :links: DES_AUT_EXECUTOR
 
    **Description:**
    Retired with ``heartbeat.ts``. The ``listAvailableModels`` helper is moved
-   to ``packages/core/src/engine/core/modelCatalog.ts`` (``SPEC_AUT_LISTMODELS``).
+   to ``packages/core/src/engine/core/modelCatalog.ts`` (``DES_AUT_LISTMODELS``).
 
 
-.. spec:: Legacy Queue Step Executor (Retired)
-   :id: SPEC_AUT_QUEUEEXEC
+.. design:: Legacy Queue Step Executor (Retired)
+   :id: DES_AUT_QUEUEEXEC
    :status: implemented
    :details: REQ_AUT_JOBEXEC
-   :links: SPEC_COM_AUTOMATIONS
+   :links: DES_COM_AUTOMATIONS
 
    **Description:**
    Retired with ``heartbeat.ts``.
 
 
-.. spec:: Heartbeat Tree Provider
-   :id: SPEC_AUT_HEARTBEATPROVIDER
+.. design:: Heartbeat Tree Provider
+   :id: DES_AUT_HEARTBEATPROVIDER
    :status: implemented
    :details: REQ_AUT_HEARTBEATVIEW
-   :links: SPEC_COM_AUTOMATIONS
+   :links: DES_COM_AUTOMATIONS
 
    **Description:**
    ``HeartbeatTreeProvider`` in
@@ -233,22 +233,22 @@ Automation Design Specifications
    ``isScheduledHeartbeat`` (excluding transient ``jarvis.runNow === true``
    entries) and subscribing to ``onChanged``. Each ``HeartbeatJobNode`` shows
    ``entry.title`` as label prefixed with the next run time
-   (``SPEC_UI_NEXTTRIGGER``), target Actor + schedule (or
+   (``DES_UI_NEXTTRIGGER``), target Actor + schedule (or
    ``⏸ paused``) as description, a tooltip with the full schedule and next run, icon ``$(pulse)`` or ``$(debug-pause)``,
    ``contextValue`` ``heartbeatJob`` or ``heartbeatJobPaused``, and click
-   command ``jarvis.openMessageActorChat`` (``SPEC_EXP_HEARTBEAT_OPENFILE``).
+   command ``jarvis.openMessageActorChat`` (``DES_EXP_HEARTBEAT_OPENFILE``).
    The view's ``when`` clause in ``packages/core/package.json`` is
    ``config.jarvis.heartbeat.enabled == true && config.jarvis.heartbeat.showInView == true``
-   (``SPEC_CFG_VIEWGATING``); ``jarvis.heartbeat.showInView`` (default ``true``)
+   (``DES_CFG_VIEWGATING``); ``jarvis.heartbeat.showInView`` (default ``true``)
    is display-only and is never checked by ``extension.ts`` when activating the
    Heartbeat controller, status bar, commands, or tools.
 
 
-.. spec:: Run Heartbeat Now Command
-   :id: SPEC_AUT_RUNJOBCOMMAND
+.. design:: Run Heartbeat Now Command
+   :id: DES_AUT_RUNJOBCOMMAND
    :status: implemented
    :details: REQ_AUT_RUNJOB
-   :links: SPEC_COM_AUTOMATIONS
+   :links: DES_COM_AUTOMATIONS
 
    **Description:**
    ``jarvis.runHeartbeatJob`` (inline ``$(play)`` on ``heartbeatJob`` and
@@ -261,11 +261,11 @@ Automation Design Specifications
    completes (live or on reconnect snapshot recovery) without re-arming.
 
 
-.. spec:: Pause, Resume, and Cancel Heartbeat Commands
-   :id: SPEC_AUT_PAUSECOMMAND
+.. design:: Pause, Resume, and Cancel Heartbeat Commands
+   :id: DES_AUT_PAUSECOMMAND
    :status: implemented
    :details: REQ_AUT_PAUSE
-   :links: SPEC_COM_AUTOMATIONS; SPEC_AUT_HEARTBEATPROVIDER
+   :links: DES_COM_AUTOMATIONS; DES_AUT_HEARTBEATPROVIDER
 
    **Description:**
 
@@ -279,18 +279,18 @@ Automation Design Specifications
      in place (never removing first, so a Host rejection leaves the paused
      Heartbeat intact).
    * ``jarvis.cancelHeartbeatJob``: invokes the coordinated cancellation path
-     in ``HeartbeatController`` (``SPEC_AUT_SCHEDULERLOOP``) so in-flight local
+     in ``HeartbeatController`` (``DES_AUT_SCHEDULERLOOP``) so in-flight local
      and cross-client re-arms are stopped and confirmed removed.
 
    All three commands work identically from both ``HeartbeatTreeProvider`` and
-   ``ActorTreeProvider`` (``SPEC_ACTOR_AUTOMATIONS``).
+   ``ActorTreeProvider`` (``DES_ACTOR_AUTOMATIONS``).
 
 
-.. spec:: Heartbeat Registration Tools
-   :id: SPEC_AUT_JOBREG
+.. design:: Heartbeat Registration Tools
+   :id: DES_AUT_JOBREG
    :status: implemented
    :details: REQ_AUT_JOBREG; REQ_ENG_TOOLREF
-   :links: SPEC_COM_AUTOMATIONS; SPEC_ENG_REGISTER_TOOL
+   :links: DES_COM_AUTOMATIONS; DES_ENG_REGISTER_TOOL
 
    **Description:**
    ``jarvis_registerJob`` and ``jarvis_removeJob`` are registered once through
@@ -305,7 +305,7 @@ Automation Design Specifications
      ``oneTime`` AHP automation via ``automations.schedule``, and returns
      ``{ id, name, actor, nextRunAt }``.
    * ``jarvis_removeJob({ name })``: invokes the coordinated cancellation path
-     (``SPEC_AUT_SCHEDULERLOOP``) for all workspace-owned Heartbeats matching
+     (``DES_AUT_SCHEDULERLOOP``) for all workspace-owned Heartbeats matching
      ``jarvis.heartbeatName`` or ``id`` — marking matching logical ``id``s in
      ``cancellingIds``, awaiting local in-flight re-arms across convergence
      loop iterations, removing **every** matching entry (**including** any
@@ -325,11 +325,11 @@ Automation Design Specifications
      ``{ status: 'not_found' }`` if none existed).
 
 
-.. spec:: List Jobs LM+MCP Tool
-   :id: SPEC_AUT_LISTJOBS_TOOL
+.. design:: List Jobs LM+MCP Tool
+   :id: DES_AUT_LISTJOBS_TOOL
    :status: implemented
    :details: REQ_AUT_LISTJOBS_TOOL; REQ_ENG_TOOLREF
-   :links: SPEC_COM_AUTOMATIONS; SPEC_ENG_REGISTER_TOOL
+   :links: DES_COM_AUTOMATIONS; DES_ENG_REGISTER_TOOL
 
    **Description:**
    ``jarvis_listJobs`` is registered once through ``engine.registerTool()``
@@ -339,17 +339,17 @@ Automation Design Specifications
    ``{ jobs: [{ id, name, actor, schedule, intervalSec, enabled, nextRunAt, runCount }] }``.
 
 
-.. spec:: List Available Language Models Command and Tool
-   :id: SPEC_AUT_LISTMODELS
+.. design:: List Available Language Models Command and Tool
+   :id: DES_AUT_LISTMODELS
    :status: implemented
    :details: REQ_AUT_LISTMODELS; REQ_ENG_TOOLREF
-   :links: SPEC_ENG_REGISTER_TOOL
+   :links: DES_ENG_REGISTER_TOOL
 
    **Description:**
    ``packages/core/src/engine/core/modelCatalog.ts`` provides
    ``listAvailableModels()``, ``toModelEntries()``, and ``formatModelEntry()``
-   (extracted from the retired ``heartbeat.ts`` so ``SPEC_ACTOR_CREATE``,
-   ``SPEC_ACTOR_CREATETOOL``, ``jarvis.listModels``, and ``jarvis_listModels``
+   (extracted from the retired ``heartbeat.ts`` so ``DES_ACTOR_CREATE``,
+   ``DES_ACTOR_CREATETOOL``, ``jarvis.listModels``, and ``jarvis_listModels``
    continue working without ``heartbeat.ts``).
 
    * Command ``jarvis.listModels`` writes available ``vendor`` / ``model``
@@ -359,32 +359,32 @@ Automation Design Specifications
      ``{ vendor, model }`` queried fresh from ``vscode.lm.selectChatModels()``.
 
 
-.. spec:: Legacy Load-Time Validation (Retired)
-   :id: SPEC_AUT_HEARTBEAT_LOAD_VALIDATION
+.. design:: Legacy Load-Time Validation (Retired)
+   :id: DES_AUT_HEARTBEAT_LOAD_VALIDATION
    :status: implemented
    :details: REQ_AUT_HEARTBEAT_LOAD_VALIDATION
-   :links: SPEC_AUT_JOBREG
+   :links: DES_AUT_JOBREG
 
    **Description:**
    Retired with ``heartbeat.yaml``; replaced by target validation in
-   ``SPEC_AUT_REGISTERJOB_VALIDATION``.
+   ``DES_AUT_REGISTERJOB_VALIDATION``.
 
 
-.. spec:: Legacy Queue Step Fire-Time Skip (Retired)
-   :id: SPEC_AUT_HEARTBEAT_INVALID_STEP_BEHAVIOR
+.. design:: Legacy Queue Step Fire-Time Skip (Retired)
+   :id: DES_AUT_HEARTBEAT_INVALID_STEP_BEHAVIOR
    :status: implemented
    :details: REQ_AUT_HEARTBEAT_INVALID_STEP_BEHAVIOR
-   :links: SPEC_AUT_EXECUTOR
+   :links: DES_AUT_EXECUTOR
 
    **Description:**
    Retired with legacy ``queue`` steps in ``heartbeat.ts``.
 
 
-.. spec:: ``jarvis_registerJob`` Target Validation
-   :id: SPEC_AUT_REGISTERJOB_VALIDATION
+.. design:: ``jarvis_registerJob`` Target Validation
+   :id: DES_AUT_REGISTERJOB_VALIDATION
    :status: implemented
    :details: REQ_AUT_REGISTERJOB_VALIDATION
-   :links: SPEC_AUT_JOBREG; SPEC_AUT_HEARTBEAT_RESOLVER_REUSE
+   :links: DES_AUT_JOBREG; DES_AUT_HEARTBEAT_RESOLVER_REUSE
 
    **Description:**
    ``createRegisterJobHandler`` resolves the ``actor`` parameter via the shared
@@ -393,33 +393,33 @@ Automation Design Specifications
    calling ``automations.schedule`` if the Actor is unknown or ambiguous.
 
 
-.. spec:: Shared Resolver Reuse for Heartbeat Validation
-   :id: SPEC_AUT_HEARTBEAT_RESOLVER_REUSE
+.. design:: Shared Resolver Reuse for Heartbeat Validation
+   :id: DES_AUT_HEARTBEAT_RESOLVER_REUSE
    :status: implemented
    :details: REQ_AUT_HEARTBEAT_RESOLVER_REUSE
-   :links: SPEC_COM_AUTOMATIONS
+   :links: DES_COM_AUTOMATIONS
 
    **Description:**
-   Both Reminders (``SPEC_MSG_REMINDERSTOOLS``) and Heartbeats
-   (``SPEC_AUT_JOBREG``) resolve their target Actor through the exact same
+   Both Reminders (``DES_MSG_REMINDERSTOOLS``) and Heartbeats
+   (``DES_AUT_JOBREG``) resolve their target Actor through the exact same
    ``AhpClient.resolveActorTarget`` helper.
 
 
-.. spec:: Legacy Command Step Soft-Skip (Retired)
-   :id: SPEC_AUT_HEARTBEAT_COMMAND_SOFTSKIP
+.. design:: Legacy Command Step Soft-Skip (Retired)
+   :id: DES_AUT_HEARTBEAT_COMMAND_SOFTSKIP
    :status: implemented
    :details: REQ_AUT_JOBEXEC
-   :links: SPEC_AUT_EXECUTOR
+   :links: DES_AUT_EXECUTOR
 
    **Description:**
    Retired with ``heartbeat.ts`` command steps.
 
 
-.. spec:: Legacy Step Output Variable Capture (Retired)
-   :id: SPEC_AUT_STEP_OUTPUT_VARS
+.. design:: Legacy Step Output Variable Capture (Retired)
+   :id: DES_AUT_STEP_OUTPUT_VARS
    :status: implemented
    :details: REQ_AUT_STEP_OUTPUT_VARS
-   :links: SPEC_AUT_EXECUTOR
+   :links: DES_AUT_EXECUTOR
 
    **Description:**
    Retired with ``heartbeat.ts``.

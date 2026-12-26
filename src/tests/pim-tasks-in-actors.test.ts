@@ -1,7 +1,7 @@
-// Verifies: REQ_ENG_ACTORCHILDREN, SPEC_ENG_ACTORCHILDREN, REQ_ENG_ACTORINDICATOR, SPEC_ENG_ACTORINDICATOR,
-//           REQ_OLK_TASKPROVIDER, SPEC_OLK_TASKPROVIDER, REQ_PIM_TASKPROVIDER, SPEC_PIM_ITASKPROVIDER,
-//           REQ_PIM_TASKSERVICE, SPEC_PIM_TASKSERVICE, REQ_PIM_TASKEDITOR, SPEC_PIM_TASKEDITOR,
-//           REQ_PIM_TASKTOOL, SPEC_PIM_TASKTOOL, REQ_ACTOR_MAIL, SPEC_ACTOR_MAIL
+// Verifies: REQ_ENG_ACTORCHILDREN, DES_ENG_ACTORCHILDREN, REQ_ENG_ACTORINDICATOR, DES_ENG_ACTORINDICATOR,
+//           REQ_OLK_TASKPROVIDER, DES_OLK_TASKPROVIDER, REQ_PIM_TASKPROVIDER, DES_PIM_ITASKPROVIDER,
+//           REQ_PIM_TASKSERVICE, DES_PIM_TASKSERVICE, REQ_PIM_TASKEDITOR, DES_PIM_TASKEDITOR,
+//           REQ_PIM_TASKTOOL, DES_PIM_TASKTOOL, REQ_ACTOR_MAIL, DES_ACTOR_MAIL
 import { describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -35,7 +35,7 @@ function makeTask(id: string, over: Partial<Task> = {}): Task {
     };
 }
 
-describe('SPEC_ENG_ACTORINDICATOR / SPEC_ENG_ACTORCHILDREN: priority ranking and contributed subfolders', () => {
+describe('DES_ENG_ACTORINDICATOR / DES_ENG_ACTORCHILDREN: priority ranking and contributed subfolders', () => {
     it('shows the highest-priority indicator (4 > 3 > 2 > 1), breaks ties by recency, and restores next highest on dispose', async () => {
         const actor = { id: 'a1', name: 'Dev', summary: 'Developer', folder: 'C:/actors/Dev' };
         const scanner = { actors: [actor], getActor: (id: string) => id === 'a1' ? actor : undefined };
@@ -114,7 +114,7 @@ describe('SPEC_ENG_ACTORINDICATOR / SPEC_ENG_ACTORCHILDREN: priority ranking and
     });
 });
 
-describe('SPEC_ACTOR_MAIL / ActorTaskStatus: 4-tier task indicator priorities', () => {
+describe('DES_ACTOR_MAIL / ActorTaskStatus: 4-tier task indicator priorities', () => {
     it('computes priority 3 for overdue/today, 1 for due <= 3d, undefined otherwise', () => {
         const today = '2026-12-21';
         expect(computeTaskIndicatorPriority([makeTask('1', { dueDate: '2026-12-20' })], today)).toBe(TASK_URGENT_PRIORITY);
@@ -162,7 +162,7 @@ describe('SPEC_ACTOR_MAIL / ActorTaskStatus: 4-tier task indicator priorities', 
     });
 });
 
-describe('SPEC_PIM_TASKSERVICE / taskLayout / TaskViewProvider', () => {
+describe('DES_PIM_TASKSERVICE / taskLayout / TaskViewProvider', () => {
     it('filters by scope and emits onDidUpdate on refresh and provider changes', async () => {
         const service = new TaskService();
         let updates = 0;
@@ -280,7 +280,7 @@ vi.mock('child_process', async () => {
     };
 });
 
-describe('SPEC_OLK_TASKPROVIDER: OutlookTaskProvider on persistent ComWorker', () => {
+describe('DES_OLK_TASKPROVIDER: OutlookTaskProvider on persistent ComWorker', () => {
     it.skipIf(process.platform !== 'win32')('reads and writes tasks via ComWorker with JSON $in and CATEGORY_PREFIX scope', async () => {
         const cp = await import('child_process');
         const execFile = vi.mocked(cp.execFile);

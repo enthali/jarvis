@@ -3,7 +3,7 @@
  * (kanban-list-details). The existing kanban tests call the pure module or assert source text; this file
  * drives the real tool handlers of packages/kanban/src/extension.ts with a fake core API and temp boards.
  *
- * Expectations come from the specifications (SPEC_KAN_LIST, SPEC_KAN_FILTERVALUES, REQ_KAN_LIST AC-9,
+ * Expectations come from the specifications (DES_KAN_LIST, DES_KAN_FILTERVALUES, REQ_KAN_LIST AC-9,
  * REQ_KAN_FILTERVALUES AC-1..AC-8) and from the protocol cases T-27 steps 4 and 5, not from observed output.
  * It runs against a fake host: it shows what the handlers do with the inputs they receive, not what
  * VS Code passes to them (protocol cases T-22..T-27 stay NOT RUN until run in the Development Host).
@@ -75,7 +75,7 @@ afterAll(() => {
     fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-describe('jarvis_listKanbanItems: the real handler (SPEC_KAN_LIST, REQ_KAN_LIST AC-9, AC-10)', () => {
+describe('jarvis_listKanbanItems: the real handler (DES_KAN_LIST, REQ_KAN_LIST AC-9, AC-10)', () => {
     it('default list: { path, count, items }, each item exactly id, name, status, labels; no notes', async () => {
         const file = writeBoard('Alpha', sample);
         const r = await call('jarvis_listKanbanItems', { ownerName: 'Alpha' });
@@ -126,7 +126,7 @@ describe('jarvis_listKanbanItems: the real handler (SPEC_KAN_LIST, REQ_KAN_LIST 
     });
 });
 
-describe('jarvis_listKanbanFilterValues: the real handler (SPEC_KAN_FILTERVALUES AC-1..AC-9)', () => {
+describe('jarvis_listKanbanFilterValues: the real handler (DES_KAN_FILTERVALUES AC-1..AC-9)', () => {
     it('sample board: declared order with counts, labels once, no card content', async () => {
         const file = writeBoard('Sample', sample);
         const r = await call('jarvis_listKanbanFilterValues', { ownerName: 'Sample' });
@@ -240,7 +240,7 @@ describe('jarvis_listKanbanFilterValues: the real handler (SPEC_KAN_FILTERVALUES
         expect(await call('jarvis_listKanbanItems', { ownerName: 'Empty', details: true })).toMatchObject({ count: 0, items: [] });
     });
 
-    it('read-only (SPEC_KAN_FILTERVALUES AC-9, SPEC_KAN_LIST AC-6): no call changes or adds a file', async () => {
+    it('read-only (DES_KAN_FILTERVALUES AC-9, DES_KAN_LIST AC-6): no call changes or adds a file', async () => {
         const file = writeBoard('ReadOnly', sample);
         const before = sha256(file);
         await call('jarvis_listKanbanItems', { ownerName: 'ReadOnly', details: true });
@@ -252,7 +252,7 @@ describe('jarvis_listKanbanFilterValues: the real handler (SPEC_KAN_FILTERVALUES
     });
 });
 
-describe('kanban-tool-validation: non-string labels in list projection (REQ_KAN_LIST AC-11, SPEC_KAN_LIST AC-12)', () => {
+describe('kanban-tool-validation: non-string labels in list projection (REQ_KAN_LIST AC-11, DES_KAN_LIST AC-12)', () => {
     const board = 'title: L\nfields:\n  - name: status\n    type: single_select\n    options:\n      - name: A\nitems:\n'
         + '  - id: 1\n    name: Mixed\n    status: A\n    labels:\n      - urgent\n      - 5\n      - ~\n      - {k: v}\n      - later\n'
         + '  - id: 2\n    name: Scalar\n    status: A\n    labels: urgent\n';

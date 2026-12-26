@@ -1,11 +1,11 @@
 Engine Design Specifications
 ============================
 
-.. spec:: JarvisCoreApi Contract & Types
-   :id: SPEC_ENG_API
+.. design:: JarvisCoreApi Contract & Types
+   :id: DES_ENG_API
    :status: implemented
    :details: REQ_ENG_CONTRACT; REQ_ENG_ACTORLIST; REQ_ACTOR_ADDRESS; REQ_ENG_ACTORMARK; REQ_ENG_ACTORINDICATOR; REQ_MOD_SKILL_PROVISION; REQ_ACTOR_SCHEMA; REQ_ENG_WORKTREEROOT
-   :links: SPEC_ENG_ACTORINDICATOR
+   :links: DES_ENG_ACTORINDICATOR
 
    **Description:**
    The core extension exposes a versioned ``JarvisCoreApi`` as the return value
@@ -17,14 +17,14 @@ Engine Design Specifications
 
    .. code-block:: typescript
 
-      /** One Actor as published to add-ons (SPEC_ENG_ACTORLIST). */
+      /** One Actor as published to add-ons (DES_ENG_ACTORLIST). */
       export interface JarvisActor {
           name: string;
           summary: string;   // "" when absent
           agent: string;     // "" when absent
           folder: string;    // absolute Actor folder
           id: string;        // absolute path of actor.yaml
-          address: string;   // canonical address (SPEC_ACTOR_ADDRESS); "" when the Actor has none
+          address: string;   // canonical address (DES_ACTOR_ADDRESS); "" when the Actor has none
           worktree?: string; // worktree name; absent for a root Actor
       }
 
@@ -52,12 +52,12 @@ Engine Design Specifications
           prompt?: string;
           outputFile?: string;
           append?: boolean;
-          vendor?: string;       // agent: language model vendor (SPEC_AUT_JOBSCHEMA)
-          model?: string;        // agent: language model id (SPEC_AUT_JOBSCHEMA)
+          vendor?: string;       // agent: language model vendor (DES_AUT_JOBSCHEMA)
+          model?: string;        // agent: language model id (DES_AUT_JOBSCHEMA)
           destination?: string;
           sender?: string;
           text?: string;
-          outputVar?: string;    // capture stdout (scripts) or response text (agent) into this named variable (SPEC_AUT_STEP_OUTPUT_VARS)
+          outputVar?: string;    // capture stdout (scripts) or response text (agent) into this named variable (DES_AUT_STEP_OUTPUT_VARS)
       }
 
       /**
@@ -77,12 +77,12 @@ Engine Design Specifications
           readonly version: 2;
           registerTool(name: string, description: string, handler: ToolHandler): vscode.Disposable;
 
-          /** Snapshot of all Actors from the Actor scanner (SPEC_ENG_ACTORLIST). */
+          /** Snapshot of all Actors from the Actor scanner (DES_ENG_ACTORLIST). */
           listActors(): JarvisActor[];
 
           /**
            * Show an icon on one Actor node until the returned Disposable is
-           * disposed (SPEC_ENG_ACTORMARK). Additive: add-ons check that the
+           * disposed (DES_ENG_ACTORMARK). Additive: add-ons check that the
            * member exists before calling it. Optional priority (default 0)
            * ranks marks in priority sort (higher first).
            */
@@ -90,7 +90,7 @@ Engine Design Specifications
 
           /**
            * Show a status indicator icon on one Actor node until the returned
-           * Disposable is disposed; weaker than a mark (SPEC_ENG_ACTORINDICATOR).
+           * Disposable is disposed; weaker than a mark (DES_ENG_ACTORINDICATOR).
            * Additive: add-ons check that the member exists before calling it.
            * Optional priority (default 0) ranks indicators in priority sort
            * (higher first).
@@ -99,11 +99,11 @@ Engine Design Specifications
 
           /**
            * Fires once after every completed Actor rescan, changed or not
-           * (SPEC_ENG_ACTORINDICATOR). Additive: add-ons check that the member exists.
+           * (DES_ENG_ACTORINDICATOR). Additive: add-ons check that the member exists.
            */
           readonly onDidScanActors: vscode.Event<void>;
 
-          // --- Tool registry exposure (SPEC_ENG_TOOLREGISTRY) ---
+          // --- Tool registry exposure (DES_ENG_TOOLREGISTRY) ---
 
           /** Return descriptors for all currently registered tools. */
           getRegisteredTools(): ToolDescriptor[];
@@ -114,7 +114,7 @@ Engine Design Specifications
               token: vscode.CancellationToken
           ): Promise<vscode.LanguageModelToolResult>;
 
-          // --- Heartbeat job registration (SPEC_ENG_HEARTBEAT_JOBAPI) ---
+          // --- Heartbeat job registration (DES_ENG_HEARTBEAT_JOBAPI) ---
           // PERSISTENT — jobs survive reload/uninstall. NOT session-scoped.
           // Callers sync on config change, not on extension lifecycle.
 
@@ -143,7 +143,7 @@ Engine Design Specifications
            * not validated: internal/module senders (e.g. heartbeat internals)
            * need not be registered Actors. The
            * destination is resolved with ActorScanner.resolveAddress from the
-           * root (SPEC_ACTOR_ADDRESS): a found Actor is queued under its
+           * root (DES_ACTOR_ADDRESS): a found Actor is queued under its
            * canonical address; an ambiguous one shows an error notification and
            * throws, nothing is queued (REQ_ACTOR_SCHEMA AC-7); an unknown
            * value is queued unchanged. Delivered by the auto-delivery poll loop like any
@@ -151,7 +151,7 @@ Engine Design Specifications
            */
           sendMessage(destination: string, sender: string, text: string): void;
 
-          // --- Module asset provisioning (SPEC_MOD_SKILL_PROVISION) ---
+          // --- Module asset provisioning (DES_MOD_SKILL_PROVISION) ---
 
           /**
            * Copy the calling module's VSIX-bundled Copilot Skill folders and
@@ -188,9 +188,9 @@ Engine Design Specifications
    * AC-2: ``version`` is the literal ``2``. Every add-on activates only when
      it reads ``version === 2`` and logs an error otherwise (PIM, kanban,
      MCP, recorder, flow). This AC is the sole normative statement
-     of the guard; an add-on's own package spec (``SPEC_MOD_*_PKG``) MAY
+     of the guard; an add-on's own package spec (``DES_MOD_*_PKG``) MAY
      restate it as its own AC when the guard is otherwise easy to lose track
-     of (e.g. ``SPEC_MOD_FLOW_PKG`` AC-5, added after Flow's guard was found
+     of (e.g. ``DES_MOD_FLOW_PKG`` AC-5, added after Flow's guard was found
      stale) but need not, and its absence from a given package spec is not a
      gap against this AC.
    * AC-3: The interface is the single published surface; the engine exposes no
@@ -203,19 +203,19 @@ Engine Design Specifications
      ``TreeNode``, ``SubtreeNode``, ``EntityKindConfig`` and
      ``TreeItemDecorator`` are removed with them.
    * AC-5: ``listActors()`` returns the Actor scanner's current entries as
-     ``JarvisActor[]`` (``SPEC_ENG_ACTORLIST``).
+     ``JarvisActor[]`` (``DES_ENG_ACTORLIST``).
    * AC-6: ``getRegisteredTools()`` and ``invokeTool()`` provide read-only
-     access to the tool registry (see ``SPEC_ENG_TOOLREGISTRY``).
+     access to the tool registry (see ``DES_ENG_TOOLREGISTRY``).
    * AC-7: ``registerJob(job)`` persists a heartbeat job (idempotent upsert by
      name); ``unregisterJob(name)`` removes it; ``listJobs()`` returns the
      current persisted set. These are PERSISTENT operations — they write to
      ``heartbeat.yaml`` and survive deactivation/restarts. They do NOT return
-     ``Disposable`` (see ``SPEC_ENG_HEARTBEAT_JOBAPI``).
+     ``Disposable`` (see ``DES_ENG_HEARTBEAT_JOBAPI``).
    * AC-8: ``sendMessage(destination, sender, text)`` appends a message to the
      queue file (same as ``appendMessage`` internally). It skips sender-name
      validation only, for module-internal senders
      that are not registered Actors. The destination is resolved with
-     ``ActorScanner.resolveAddress`` from the root (``SPEC_ACTOR_ADDRESS``): a
+     ``ActorScanner.resolveAddress`` from the root (``DES_ACTOR_ADDRESS``): a
      found Actor is queued under its canonical address, so ``name@`` is stored as
      ``name``; an ambiguous destination shows an error
      notification and throws without queuing (``REQ_ACTOR_SCHEMA`` AC-7); an
@@ -225,21 +225,21 @@ Engine Design Specifications
      config)`` provisions the calling module's bundled Copilot assets into the
      workspace root and registers the module so existing discovered worktrees
      and Worktree Actor sessions created later are provisioned into their
-     working folders as well (``SPEC_MOD_SKILL_PROVISION``), returning when the
+     working folders as well (``DES_MOD_SKILL_PROVISION``), returning when the
      root write and cleanup phases are complete. It
      never throws to the caller — all failures are logged. See
-     ``SPEC_MOD_SKILL_PROVISION`` for the algorithm and ``ModuleAssetConfig``
+     ``DES_MOD_SKILL_PROVISION`` for the algorithm and ``ModuleAssetConfig``
      shape.
    * AC-10: ``markActor(actorId, icon)`` sets an icon mark on one Actor node and
-     returns a ``Disposable`` that removes it (``SPEC_ENG_ACTORMARK``). It is not a
+     returns a ``Disposable`` that removes it (``DES_ENG_ACTORMARK``). It is not a
      decorator API: AC-4 stays true.
    * AC-11: ``HeartbeatStep`` lists every step field that ``heartbeat.yaml`` accepts,
      ``outputVar`` included (``REQ_AUT_JOBCONFIG`` AC-6), so an add-on can construct
      every kind of step through ``registerJob``. The ``steps`` schema of the
-     ``jarvis_registerJob`` tool lists the same fields (``SPEC_AUT_JOBREG`` AC-2).
+     ``jarvis_registerJob`` tool lists the same fields (``DES_AUT_JOBREG`` AC-2).
    * AC-12: ``indicateActor(actorId, icon)`` sets a status indicator on one Actor node and
      returns a ``Disposable`` that removes it; ``onDidScanActors`` fires after every completed
-     Actor rescan (``SPEC_ENG_ACTORINDICATOR``). Both are additive: ``version`` stays ``2``.
+     Actor rescan (``DES_ENG_ACTORINDICATOR``). Both are additive: ``version`` stays ``2``.
      Neither is a decorator API: AC-4 stays true.
    * AC-13: ``resolveWorkspaceRoot(folderPath?)`` resolves ``folderPath`` (or
      ``vscode.workspace.workspaceFolders?.[0]?.uri.fsPath`` when omitted;
@@ -271,8 +271,8 @@ Engine Design Specifications
      throwing. Additive: ``version`` stays ``2`` (``REQ_ENG_WORKTREEROOT``).
 
 
-.. spec:: registerTool Validation
-   :id: SPEC_ENG_REGISTER_TOOL
+.. design:: registerTool Validation
+   :id: DES_ENG_REGISTER_TOOL
    :status: approved
    :details: REQ_ENG_CONTRACT; REQ_ENG_TOOLNS
 
@@ -296,18 +296,18 @@ Engine Design Specifications
      surface.
 
 
-.. spec:: Language Model Tool Manifest Namespace
-   :id: SPEC_ENG_TOOLREF
+.. design:: Language Model Tool Manifest Namespace
+   :id: DES_ENG_TOOLREF
    :status: implemented
    :details: REQ_ENG_TOOLREF
-   :links: SPEC_ENG_REGISTER_TOOL
+   :links: DES_ENG_REGISTER_TOOL
 
    **Description:**
    ``toolReferenceName`` and ``modelDescription`` belong to the manifest entry
    of a tool in ``contributes.languageModelTools``; ``registerTool`` does not
-   read them, so ``SPEC_ENG_REGISTER_TOOL`` stays as it is. The registered
+   read them, so ``DES_ENG_REGISTER_TOOL`` stays as it is. The registered
    ``name`` remains the key of the LM surface and of the MCP surface, which
-   lists tools by ``name`` (``SPEC_ENG_TOOLREGISTRY``) and already begins with
+   lists tools by ``name`` (``DES_ENG_TOOLREGISTRY``) and already begins with
    ``jarvis_``. The two manifest fields are what the chat tool picker, a ``#``
    reference and a CLI listing show, and that is where a generic reference such
    as ``task`` can coincide with a tool of another extension.
@@ -322,7 +322,7 @@ Engine Design Specifications
    carry a deprecation notice, the package comes first because every description
    gets the same label, and the notice follows it directly, still ahead of the
    text that says what the tool did. No tool carries one since the Agent Host
-   path replaced the old message tools (``SPEC_COM_TOOLS``).
+   path replaced the old message tools (``DES_COM_TOOLS``).
 
    **References after the change** (the ``name`` of each tool is unchanged):
 
@@ -342,11 +342,11 @@ Engine Design Specifications
    **Message tools:** ``jarvis_sendMessage``, ``jarvis_listActors`` and
    ``jarvis_createActorSession`` have no manifest entry (K171 removed the
    pull/receive tool).
-   The Jarvis AHP client publishes them to Actor chats (``SPEC_COM_TOOLS``), so
+   The Jarvis AHP client publishes them to Actor chats (``DES_COM_TOOLS``), so
    they have no ``toolReferenceName`` and are not part of this table.
 
    **Why ``name`` stays:** the 19 registered names (core 8, kanban 9, pim 2) are pairwise different, and ``registerTool`` rejects a duplicate
-   (``SPEC_ENG_REGISTER_TOOL`` AC-2). The collision lies in the references
+   (``DES_ENG_REGISTER_TOOL`` AC-2). The collision lies in the references
    ``task`` and ``category``, not in the names. The MCP surface and the delivered
    kernel instructions address tools by ``name``, so keeping it breaks neither.
 
@@ -370,8 +370,8 @@ Engine Design Specifications
      reference.
 
 
-.. spec:: Tool Registry Exposure Surface
-   :id: SPEC_ENG_TOOLREGISTRY
+.. design:: Tool Registry Exposure Surface
+   :id: DES_ENG_TOOLREGISTRY
    :status: approved
    :details: REQ_ENG_TOOLREGISTRY
 
@@ -453,17 +453,17 @@ Engine Design Specifications
    * AC-6: The existing ``registerTool`` / disposal semantics are unchanged.
 
 
-.. spec:: Platform Actor List API
-   :id: SPEC_ENG_ACTORLIST
+.. design:: Platform Actor List API
+   :id: DES_ENG_ACTORLIST
    :status: implemented
    :details: REQ_ENG_ACTORLIST
-   :links: SPEC_ACTOR_SCANNER; SPEC_ACTOR_ADDRESS; SPEC_ENG_ACTORINDICATOR
+   :links: DES_ACTOR_SCANNER; DES_ACTOR_ADDRESS; DES_ENG_ACTORINDICATOR
 
    **Description:**
    ``JarvisCoreApi.listActors()`` publishes the Actor scanner's cache as
    ``JarvisActor[]`` (``REQ_ENG_ACTORLIST`` AC-1). It is a read-only
    projection; it never scans. ``onDidScanActors`` publishes the scanner's ``onDidScan``
-   event (``SPEC_ENG_ACTORINDICATOR``), so an add-on can read the list again after each scan.
+   event (``DES_ENG_ACTORINDICATOR``), so an add-on can read the list again after each scan.
 
    .. code-block:: typescript
 
@@ -476,7 +476,7 @@ Engine Design Specifications
 
    The entry shape is that of the former ``jarvis_listActors`` tool, plus
    ``address`` and ``worktree``; the tool of
-   the same name in ``SPEC_COM_TOOLS`` returns name and summary by default. Because
+   the same name in ``DES_COM_TOOLS`` returns name and summary by default. Because
    ``ActorEntry.name`` is the canonical name (``name@worktree`` for worktree
    Actors, bare ``name`` for root Actors), ``JarvisActor.name`` is unique across
    locations for every addressable Actor, so add-ons that match by ``name`` tell
@@ -486,12 +486,12 @@ Engine Design Specifications
 
    * ``kanban``: board discovery scans ``listActors().map(a => a.folder)``;
      owner resolution requires exactly one entry with the given ``name``
-     (``SPEC_KAN_CREATE`` step 1). Duplicates within one location are returned
+     (``DES_KAN_CREATE`` step 1). Duplicates within one location are returned
      as they are, so the add-on applies the unique-name rule itself; same-base-name
      Actors across locations have distinct ``name`` values (``name`` vs
      ``name@worktree``) and no longer collide (``REQ_ENG_ACTORLIST`` AC-7).
    * ``pim``: the Actor mail indicators read ``listActors()`` at activation and after every
-     ``onDidScanActors`` and apply the unique-name rule themselves (``SPEC_ACTOR_MAIL``).
+     ``onDidScanActors`` and apply the unique-name rule themselves (``DES_ACTOR_MAIL``).
 
    **Acceptance Criteria:**
 
@@ -505,16 +505,16 @@ Engine Design Specifications
      ``listActors()``.
    * AC-5: ``onDidScanActors`` is the scanner's ``onDidScan`` event: it fires once after every
      completed rescan, changed or not, and fires nothing extra for a call that returns the
-     in-flight promise (``SPEC_ACTOR_SCANNER``).
+     in-flight promise (``DES_ACTOR_SCANNER``).
    * AC-6: Actors of the same name in different locations are separate entries
      with different ``address`` values.
 
 
-.. spec:: Actor Node Mark API
-   :id: SPEC_ENG_ACTORMARK
+.. design:: Actor Node Mark API
+   :id: DES_ENG_ACTORMARK
    :status: implemented
    :details: REQ_ENG_ACTORMARK
-   :links: SPEC_ACTOR_TREE; SPEC_COM_STATE; SPEC_ENG_ACTORINDICATOR
+   :links: DES_ACTOR_TREE; DES_COM_STATE; DES_ENG_ACTORINDICATOR
 
    **Description:**
    ``JarvisCoreApi.markActor(actorId, icon, priority?)`` lets an add-on show an icon on one
@@ -542,7 +542,7 @@ Engine Design Specifications
 
    ``extension.ts`` wires ``markActor`` to ``actorTreeProvider.mark`` when it builds the API
    object, like ``listActors``. The node rendering reads the most recent mark that is still set first
-   (``SPEC_ACTOR_TREE``). A mark for an id with no node stays in the map and applies when the
+   (``DES_ACTOR_TREE``). A mark for an id with no node stays in the map and applies when the
    node appears.
 
    **Acceptance Criteria:**
@@ -551,35 +551,35 @@ Engine Design Specifications
      refreshes the tree. A second dispose changes nothing and refreshes nothing.
    * AC-2: Marks on the same id are separate entries. The node shows the most recent mark
      still set; when it is disposed, the next one still set shows, and when none is left the
-     node shows the indicator that applies (``SPEC_ACTOR_TREE`` AC-6).
+     node shows the indicator that applies (``DES_ACTOR_TREE`` AC-6).
    * AC-3: While a mark exists and the Actor is Idle the node's ``iconPath`` is the mark's
-     icon, ahead of any indicator (``SPEC_ENG_ACTORINDICATOR``); an activity state other than
+     icon, ahead of any indicator (``DES_ENG_ACTORINDICATOR``); an activity state other than
      Idle is shown instead of the mark. Nothing else on the node changes.
-   * AC-4: The mark does not touch the activity state (``SPEC_COM_STATE``,
+   * AC-4: The mark does not touch the activity state (``DES_COM_STATE``,
      ``REQ_COM_STATE``): while the Actor is not Idle the activity icon shows, and once it
      is Idle again the mark shows again.
    * AC-5: ``markActor`` is additive: ``version`` stays ``2``, and an add-on checks that the
      member exists before calling it (``REQ_ENG_ACTORMARK`` AC-5).
    * AC-6: Optional ``priority`` defaults to ``0`` when omitted or non-finite; when priority
-     sorting is active (``SPEC_ACTOR_TREE`` AC-7), Actors in the ``mark`` tier sort by their
+     sorting is active (``DES_ACTOR_TREE`` AC-7), Actors in the ``mark`` tier sort by their
      active mark's ``priority`` descending.
 
 
-.. spec:: Actor Node Indicator API
-   :id: SPEC_ENG_ACTORINDICATOR
+.. design:: Actor Node Indicator API
+   :id: DES_ENG_ACTORINDICATOR
    :status: implemented
    :details: REQ_ENG_ACTORINDICATOR; REQ_ENG_ACTORLIST
-   :links: SPEC_ACTOR_TREE; SPEC_ACTOR_SCANNER; SPEC_ENG_ACTORMARK; SPEC_COM_STATE
+   :links: DES_ACTOR_TREE; DES_ACTOR_SCANNER; DES_ENG_ACTORMARK; DES_COM_STATE
 
    **Description:**
    ``JarvisCoreApi.indicateActor(actorId, icon, priority?)`` lets an add-on show a status icon on one Actor
    node; ``JarvisCoreApi.onDidScanActors`` tells it when to look again. ``ActorTreeProvider`` holds
-   the indicators next to the marks and draws the node (``SPEC_ACTOR_TREE``); no callback into the
+   the indicators next to the marks and draws the node (``DES_ACTOR_TREE``); no callback into the
    add-on is made. An indicator is the weakest tier: the activity state and the marks
-   (``SPEC_ENG_ACTORMARK``) show before it. The core sets no indicator itself and contains no
+   (``DES_ENG_ACTORMARK``) show before it. The core sets no indicator itself and contains no
    Outlook or mail code; the former ``ActorMailState`` and its ``jarvis.outlook.enabled``
    listener in ``extension.ts`` are removed, and PIM supplies the mail indicators
-   (``SPEC_ACTOR_MAIL``).
+   (``DES_ACTOR_MAIL``).
 
    .. code-block:: typescript
 
@@ -587,7 +587,7 @@ Engine Design Specifications
       private indicators = new Map<string, { icon: vscode.ThemeIcon; priority: number }[]>();   // key = ActorEntry.id; oldest first
 
       indicate(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable {
-          // same stacking, priority normalization (default 0), and idempotent disposal as mark() (SPEC_ENG_ACTORMARK), on `indicators`
+          // same stacking, priority normalization (default 0), and idempotent disposal as mark() (DES_ENG_ACTORMARK), on `indicators`
       }
 
    ``extension.ts`` wires ``indicateActor`` to ``actorTreeProvider.indicate`` and
@@ -602,23 +602,23 @@ Engine Design Specifications
    * AC-2: Indicators on the same id are separate entries. The node shows the
      highest-``priority`` entry still set (breaking ties by most recently added;
      this supports the 4-tier priority ``flag (4) > task overdue/today (3) >
-     mail unread (2) > task due <= 3d (1)`` of ``SPEC_ACTOR_MAIL``). When it is
+     mail unread (2) > task due <= 3d (1)`` of ``DES_ACTOR_MAIL``). When it is
      disposed, the next highest entry still set shows, and when none is left the
      node shows its normal icon.
    * AC-3: The node's ``iconPath`` is the indicator's icon only while the Actor is Idle and has no
      mark; an activity state other than Idle and any mark are shown instead. Nothing else on the
-     node changes (``SPEC_ACTOR_TREE`` AC-6).
-   * AC-4: An indicator does not touch the activity state or the marks (``SPEC_COM_STATE``,
-     ``SPEC_ENG_ACTORMARK``).
+     node changes (``DES_ACTOR_TREE`` AC-6).
+   * AC-4: An indicator does not touch the activity state or the marks (``DES_COM_STATE``,
+     ``DES_ENG_ACTORMARK``).
    * AC-5: Both members are additive: ``version`` stays ``2``, and an add-on checks that the member
      exists before using it (``REQ_ENG_ACTORINDICATOR`` AC-6).
 
 
-.. spec:: Actor Tree Child-Folder Extension API
-   :id: SPEC_ENG_ACTORCHILDREN
+.. design:: Actor Tree Child-Folder Extension API
+   :id: DES_ENG_ACTORCHILDREN
    :status: implemented
    :details: REQ_ENG_ACTORCHILDREN
-   :links: SPEC_ACTOR_TREE; SPEC_ENG_API; SPEC_ENG_ACTORLIST
+   :links: DES_ACTOR_TREE; DES_ENG_API; DES_ENG_ACTORLIST
 
    **Description:**
    Adds ``registerActorChildren(provider: ActorChildProvider): vscode.Disposable``
@@ -663,11 +663,11 @@ Engine Design Specifications
      without breaking other Actor tree children.
 
 
-.. spec:: Actor Row Context-Tag Extension API
-   :id: SPEC_ENG_ACTORCONTEXTTAG
+.. design:: Actor Row Context-Tag Extension API
+   :id: DES_ENG_ACTORCONTEXTTAG
    :status: implemented
    :details: REQ_ENG_ACTORCONTEXTTAG
-   :links: SPEC_ACTOR_TREE; SPEC_ENG_API; SPEC_ENG_ACTORLIST
+   :links: DES_ACTOR_TREE; DES_ENG_API; DES_ENG_ACTORLIST
 
    **Description:**
    Adds ``tagActorContext(actorId: string, tag: string): vscode.Disposable`` to
@@ -698,22 +698,22 @@ Engine Design Specifications
    * AC-6: The core sets no indicator, reads no Outlook mail and no longer contains
      ``ActorMailState``; with no add-on no Actor node shows an indicator
      (``REQ_ENG_ACTORINDICATOR`` AC-5, ``REQ_ACTOR_MAIL`` AC-15).
-   * AC-7: ``onDidScanActors`` is the scanner's ``onDidScan`` event (``SPEC_ENG_ACTORLIST`` AC-5).
+   * AC-7: ``onDidScanActors`` is the scanner's ``onDidScan`` event (``DES_ENG_ACTORLIST`` AC-5).
    * AC-8: Optional ``priority`` defaults to ``0`` when omitted or non-finite; when priority
-     sorting is active (``SPEC_ACTOR_TREE`` AC-7), Actors in the ``indicator`` tier sort by their
+     sorting is active (``DES_ACTOR_TREE`` AC-7), Actors in the ``indicator`` tier sort by their
      active indicator's ``priority`` descending.
 
 
-.. spec:: Heartbeat Job Registration API Surface (Retired — Legacy Shim)
-   :id: SPEC_ENG_HEARTBEAT_JOBAPI
+.. design:: Heartbeat Job Registration API Surface (Retired — Legacy Shim)
+   :id: DES_ENG_HEARTBEAT_JOBAPI
    :status: implemented
    :details: REQ_AUT_JOBREG; REQ_MOD_ADDONS
-   :links: SPEC_AUT_JOBREG; SPEC_AUT_HEARTBEAT_COMMAND_SOFTSKIP
+   :links: DES_AUT_JOBREG; DES_AUT_HEARTBEAT_COMMAND_SOFTSKIP
 
    **Description:**
    The legacy YAML-backed ``HeartbeatScheduler`` in ``heartbeat.ts`` is retired
-   in favour of AHP-backed Actor Heartbeats (``SPEC_COM_AUTOMATIONS``,
-   ``SPEC_AUT_SCHEDULERLOOP``). To preserve binary compatibility for
+   in favour of AHP-backed Actor Heartbeats (``DES_COM_AUTOMATIONS``,
+   ``DES_AUT_SCHEDULERLOOP``). To preserve binary compatibility for
    ``JarvisCoreApi`` v2 add-ons without importing ``heartbeat.ts``:
 
    * ``registerJob(job)`` rejects with an explicit error explaining that
@@ -735,11 +735,11 @@ Engine Design Specifications
      ``listJobs`` returns ``[]``.
 
 
-.. spec:: Read-Before-Write Optimistic Concurrency Contract
-   :id: SPEC_ENG_OPTIMISTIC
+.. design:: Read-Before-Write Optimistic Concurrency Contract
+   :id: DES_ENG_OPTIMISTIC
    :status: implemented
    :details: REQ_ENG_OPTIMISTIC
-   :links: SPEC_ENG_API
+   :links: DES_ENG_API
 
    **Description:**
    Shared contract for mutable domain items across Jarvis modules (PIM, Kanban,
@@ -764,8 +764,8 @@ Engine Design Specifications
        fresh item and new token (read-after-write confirmation).
 
    * **Adoption scope:** in ``pim-calendar-write-complete``, Calendar
-     (``SPEC_PIM_CALENDAR``, ``SPEC_PIM_CALENDARTOOL``, ``SPEC_OLK_CALENDAR``)
-     implements this contract; ``SPEC_PIM_API`` references it via
+     (``DES_PIM_CALENDAR``, ``DES_PIM_CALENDARTOOL``, ``DES_OLK_CALENDAR``)
+     implements this contract; ``DES_PIM_API`` references it via
      ``VersionedCallOptions``. Other modules and facets (mail, tasks,
      categories, Kanban) remain untouched and adopt it in separate Changes.
 

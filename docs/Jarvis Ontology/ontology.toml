@@ -7,13 +7,13 @@ description = "Jarvis ontology - sphinx-needs reads [needs] via needs_from_toml;
 # [[needs.schema_definitions.schemas]] below.
 [[syspilot.diagram_edges]]
 link = "tracked_by"
-from = "mod"
+from = "area"
 to = "root"
 
 [[syspilot.diagram_edges]]
 link = "tracked_by"
 from = "story"
-to = "mod"
+to = "area"
 
 [[syspilot.diagram_edges]]
 link = "relates_to"
@@ -32,7 +32,7 @@ to = "story"
 
 [[syspilot.diagram_edges]]
 link = "details"
-from = "spec"
+from = "design"
 to = "req"
 
 [[syspilot.diagram_edges]]
@@ -52,7 +52,7 @@ engine = "dot"
 format = "svg"
 
 # Graph Root - WHERE the graph starts. Exactly one instance: the Jarvis VS Code
-# extension as a product. Impact analysis starts here and descends through the modules.
+# extension as a product. Impact analysis starts here and descends through the product areas.
 [[needs.types]]
 directive = "root"
 title = "Graph Root"
@@ -60,11 +60,11 @@ prefix = "ROOT_"
 color = "#4A4A4A"
 style = "node"
 
-# Module - WHICH capability of the product. Every Story belongs to exactly one.
+# Product Area - WHICH capability of the product. Every Story belongs to exactly one.
 [[needs.types]]
-directive = "mod"
-title = "Module"
-prefix = "MOD_"
+directive = "area"
+title = "Product Area"
+prefix = "AREA_"
 color = "#9AA5B1"
 style = "node"
 
@@ -84,11 +84,11 @@ prefix = "REQ_"
 color = "#BFD8D2"
 style = "node"
 
-# Design Specifications - HOW (technical approach)
+# Detailed Design - HOW (technical approach)
 [[needs.types]]
-directive = "spec"
-title = "Design Specification"
-prefix = "SPEC_"
+directive = "design"
+title = "Detailed Design"
+prefix = "DES_"
 color = "#FEDCD2"
 style = "node"
 
@@ -110,20 +110,6 @@ prefix = "DOC_"
 color = "#C9C2E8"
 style = "node"
 
-[[needs.types]]
-directive = "impl"
-title = "Implementation"
-prefix = "IMPL_"
-color = "#DF744A"
-style = "node"
-
-[[needs.types]]
-directive = "test"
-title = "Test Case"
-prefix = "TEST_"
-color = "#DCB239"
-style = "node"
-
 [needs.fields.priority]
 nullable = true
 
@@ -135,20 +121,17 @@ nullable = true
 [needs.fields.realized_by]
 nullable = true
 
-[needs.fields.acceptance_criteria]
-nullable = true
-
 [needs.fields.status.schema]
 enum = ["draft", "open", "approved", "implemented", "verified"]
 
-# Tree membership, always child -> parent: module -> root, story -> module.
+# Tree membership, always child -> parent: area -> root, story -> area.
 [[needs.extra_links]]
 option = "tracked_by"
 incoming = "tracks"
 outgoing = "tracked_by"
 
 # Story -> story. A functional dependency stated once, on the dependent story; the
-# incoming side shows the reverse. Used sparingly, so the module tree stays the main path.
+# incoming side shows the reverse. Used sparingly, so the area tree stays the main path.
 [[needs.extra_links]]
 option = "relates_to"
 incoming = "is related from"
@@ -166,7 +149,7 @@ option = "implements"
 incoming = "is implemented by"
 outgoing = "implements"
 
-# SPEC -> REQ. The design specification elaborates how the requirement is realized.
+# DES -> REQ. The detailed design elaborates how the requirement is realized.
 [[needs.extra_links]]
 option = "details"
 incoming = "is detailed by"
@@ -183,34 +166,34 @@ outgoing = "includes"
 # that names the Need and the warning key, so the strict build fails. The checks
 # establish that the minimum links exist, not that they are semantically right.
 [needs.warnings]
-module_lacks_root = "type == 'mod' and not tracked_by"
-story_lacks_module = "type == 'story' and not tracked_by"
+area_lacks_root = "type == 'area' and not tracked_by"
+story_lacks_area = "type == 'story' and not tracked_by"
 ac_lacks_validates = "type == 'ac' and not validates"
 story_lacks_incoming_implements = "type == 'story' and not implements_back"
 req_lacks_outgoing_implements = "type == 'req' and not implements"
-spec_lacks_outgoing_details = "type == 'spec' and not details"
+design_lacks_outgoing_details = "type == 'design' and not details"
 doc_lacks_includes = "type == 'doc' and not includes"
 
 # Endpoint types and multiplicity. A filter above sees one Need, so presence is checked
 # there; these schemas fix the type at each end of a link and allow one parent per Need.
 # A violation is reported as a warning, which fails the strict build.
 [[needs.schema_definitions.schemas]]
-id = "tracked_by_from_module_or_story"
-message = "tracked_by may only leave a mod or a story"
+id = "tracked_by_from_area_or_story"
+message = "tracked_by may only leave an area or a story"
 select = { required = ["tracked_by"], properties = { tracked_by = { minItems = 1 } } }
-validate = { local = { properties = { type = { enum = ["mod", "story"] } } } }
+validate = { local = { properties = { type = { enum = ["area", "story"] } } } }
 
 [[needs.schema_definitions.schemas]]
-id = "module_tracked_by_one_root"
-message = "a module is tracked_by exactly one root"
-select = { properties = { type = { const = "mod" } } }
+id = "area_tracked_by_one_root"
+message = "an area is tracked_by exactly one root"
+select = { properties = { type = { const = "area" } } }
 validate = { local = { properties = { tracked_by = { maxItems = 1 } } }, network = { tracked_by = { items = { local = { properties = { type = { const = "root" } } } } } } }
 
 [[needs.schema_definitions.schemas]]
-id = "story_tracked_by_one_module"
-message = "a story is tracked_by exactly one module"
+id = "story_tracked_by_one_area"
+message = "a story is tracked_by exactly one area"
 select = { properties = { type = { const = "story" } } }
-validate = { local = { properties = { tracked_by = { maxItems = 1 } } }, network = { tracked_by = { items = { local = { properties = { type = { const = "mod" } } } } } } }
+validate = { local = { properties = { tracked_by = { maxItems = 1 } } }, network = { tracked_by = { items = { local = { properties = { type = { const = "area" } } } } } } }
 
 [[needs.schema_definitions.schemas]]
 id = "relates_to_between_stories"
@@ -243,15 +226,15 @@ select = { properties = { type = { const = "req" } } }
 validate = { network = { implements = { items = { local = { properties = { type = { const = "story" } } } } } } }
 
 [[needs.schema_definitions.schemas]]
-id = "details_from_spec"
-message = "details may only leave a spec"
+id = "details_from_design"
+message = "details may only leave a design"
 select = { required = ["details"], properties = { details = { minItems = 1 } } }
-validate = { local = { properties = { type = { const = "spec" } } } }
+validate = { local = { properties = { type = { const = "design" } } } }
 
 [[needs.schema_definitions.schemas]]
 id = "details_to_req"
 message = "details must reach a req"
-select = { properties = { type = { const = "spec" } } }
+select = { properties = { type = { const = "design" } } }
 validate = { network = { details = { items = { local = { properties = { type = { const = "req" } } } } } } }
 
 [[needs.schema_definitions.schemas]]

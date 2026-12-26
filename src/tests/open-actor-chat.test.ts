@@ -15,7 +15,7 @@ function port(): ActorChatOpenPort {
     };
 }
 
-describe('SPEC_COM_OPEN', () => {
+describe('DES_COM_OPEN', () => {
     it.each([true, false])('offline shows information and does not look up or open (create=%s)', async create => {
         const deps = port();
         vi.mocked(deps.connected).mockReturnValue(false);

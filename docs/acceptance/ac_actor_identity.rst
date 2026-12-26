@@ -2,7 +2,7 @@ Actor Identity Acceptance Criteria
 ==================================
 
 These criteria validate that every Actor is recognisable in its chat by its own
-agent, however it was created, in the ``core`` module (``MOD_ACTOR``).
+agent, however it was created, in the ``core`` module (``AREA_ACTOR``).
 
 **Setup:** Use a disposable Extension Development Host (EDH) with a writable
 workspace and ``packages/core`` enabled. Set ``jarvis.actors.folder`` to

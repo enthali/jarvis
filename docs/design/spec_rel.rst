@@ -1,8 +1,8 @@
 Release Design Specifications
 ==============================
 
-.. spec:: Version in package.json
-   :id: SPEC_REL_SEMVER
+.. design:: Version in package.json
+   :id: DES_REL_SEMVER
    :status: implemented
    :details: REQ_REL_SEMVER
 
@@ -12,8 +12,8 @@ Release Design Specifications
    No other file duplicates or shadows this version.
 
 
-.. spec:: Extension Packaging Setup
-   :id: SPEC_REL_VSCEPKG
+.. design:: Extension Packaging Setup
+   :id: DES_REL_VSCEPKG
    :status: implemented
    :details: REQ_REL_VSCEPKG
 
@@ -103,8 +103,8 @@ Release Design Specifications
      no ``sql.js`` dependency
 
 
-.. spec:: Docs GitHub Actions Workflow
-   :id: SPEC_REL_DOCSWORKFLOW
+.. design:: Docs GitHub Actions Workflow
+   :id: DES_REL_DOCSWORKFLOW
    :status: implemented
    :details: REQ_REL_DOCSWORKFLOW; REQ_REL_SPHINXCOMPAT
 
@@ -183,17 +183,17 @@ Release Design Specifications
    Note: GitHub Pages must be configured in repo Settings → Pages → Source: GitHub Actions.
 
 
-.. spec:: Release GitHub Actions Workflow
-   :id: SPEC_REL_RELEASEACTION
+.. design:: Release GitHub Actions Workflow
+   :id: DES_REL_RELEASEACTION
    :status: implemented
    :details: REQ_REL_RELEASEACTION; REQ_REL_CHANNEL
-   :links: SPEC_REL_MKTPUBLISH; SPEC_REL_CHANNEL
+   :links: DES_REL_MKTPUBLISH; DES_REL_CHANNEL
 
    **Description:**
    ``.github/workflows/release.yml`` publishes only the committed, User-approved
    release notes as the initial public GitHub Release on both channels
    (``REQ_REL_RELEASEACTION`` AC-4, AC-6, AC-7). Marketplace OIDC publishing
-   (``SPEC_REL_MKTPUBLISH``) and channel flags (``SPEC_REL_CHANNEL``) stay
+   (``DES_REL_MKTPUBLISH``) and channel flags (``DES_REL_CHANNEL``) stay
    unchanged and run only after the verified GitHub Release is published.
 
    **Extraction and validation helper (``scripts/release-notes-publication.mjs``):**
@@ -230,8 +230,8 @@ Release Design Specifications
       and ``github.ref_name``, writing the validated body to
       ``$RUNNER_TEMP/release-body.md``. Any extraction or validation error stops
       the job before packaging or publication.
-   2. **Build & package all seven VSIXs** (``SPEC_REL_CHANNEL``,
-      ``SPEC_MOD_MONOREPO``): ``enthali.jarvis-core``, PIM, PIM Outlook COM,
+   2. **Build & package all seven VSIXs** (``DES_REL_CHANNEL``,
+      ``DES_MOD_MONOREPO``): ``enthali.jarvis-core``, PIM, PIM Outlook COM,
       Recorder, MCP, Flow, and Kanban.
    3. **Create draft GitHub Release** (``id: create_release``):
       ``softprops/action-gh-release@v3`` with ``name: ${{ github.ref_name }}``,
@@ -250,8 +250,8 @@ Release Design Specifications
       with ``{ "draft": false }`` using ``GITHUB_TOKEN``. The verified title and
       body are the first content ever made public for this release.
    6. **Marketplace publish:** the seven sequential Marketplace publish steps
-      (``SPEC_REL_MKTPUBLISH``). A re-run of the same tag reuses an already
-      public Release instead of recreating it (``SPEC_REL_MKTPUBLISH``, same-tag
+      (``DES_REL_MKTPUBLISH``). A re-run of the same tag reuses an already
+      public Release instead of recreating it (``DES_REL_MKTPUBLISH``, same-tag
       recovery).
 
    **Release Contract (``docs/Jarvis Contracts/release.md``):**
@@ -279,8 +279,8 @@ Release Design Specifications
      public GitHub Release title and body a prerequisite of the tag push.
 
 
-.. spec:: Branch Naming in copilot-instructions
-   :id: SPEC_REL_BRANCHNAMING
+.. design:: Branch Naming in copilot-instructions
+   :id: DES_REL_BRANCHNAMING
    :status: implemented
    :details: REQ_REL_BRANCHNAMING
 
@@ -290,8 +290,8 @@ Release Design Specifications
    and no-direct-commits policy.
 
 
-.. spec:: Release Agent Merge Policy Documentation
-   :id: SPEC_REL_AGENTPOLICY
+.. design:: Release Agent Merge Policy Documentation
+   :id: DES_REL_AGENTPOLICY
    :status: implemented
    :details: REQ_REL_AGENTPOLICY
 
@@ -303,8 +303,8 @@ Release Design Specifications
       feature branches must NOT be pushed to origin after merging.
 
 
-.. spec:: Marketplace Metadata in package.json
-   :id: SPEC_REL_MKTMETA
+.. design:: Marketplace Metadata in package.json
+   :id: DES_REL_MKTMETA
    :status: implemented
    :details: REQ_REL_MKTMETA
 
@@ -344,15 +344,15 @@ Release Design Specifications
    * AC-4: ``vsce package --no-dependencies`` still succeeds after these additions
 
 
-.. spec:: CI Marketplace Publish Step
-   :id: SPEC_REL_MKTPUBLISH
+.. design:: CI Marketplace Publish Step
+   :id: DES_REL_MKTPUBLISH
    :status: implemented
    :details: REQ_REL_MKTPUBLISH
 
    **Description:**
    ``.github/workflows/release.yml`` runs on every ``v*`` tag. After the GitHub
    Release step it publishes the already-packaged VSIX of ``enthali.jarvis-core`` and
-   of each supported add-on listed in ``SPEC_MOD_MONOREPO`` (PIM,
+   of each supported add-on listed in ``DES_MOD_MONOREPO`` (PIM,
    PIM Outlook COM, Recorder, MCP, Flow, and Kanban) to the Marketplace, one
    step per extension.
 
@@ -386,7 +386,7 @@ Release Design Specifications
      stays ``'22'``, which is the toolchain for the build and satisfies the ``vsce``
      4.x engine range ``>= 22``; the action majors concern the runtime of the
      actions themselves, not that toolchain.
-   * Channel flags are added to these steps by ``SPEC_REL_CHANNEL``; the shape above
+   * Channel flags are added to these steps by ``DES_REL_CHANNEL``; the shape above
      is the release channel.
    * The Marketplace side is a Trusted Publishing policy on publisher ``enthali``
      bound to repository ``enthali/jarvis`` and workflow file ``release.yml`` with no
@@ -461,7 +461,7 @@ Release Design Specifications
 
    * AC-1: ``.github/workflows/release.yml`` contains a ``Publish … to Marketplace``
      step for ``enthali.jarvis-core`` and for each supported add-on defined in
-     ``SPEC_MOD_MONOREPO`` (PIM, PIM Outlook COM, Recorder, MCP, Flow, Kanban),
+     ``DES_MOD_MONOREPO`` (PIM, PIM Outlook COM, Recorder, MCP, Flow, Kanban),
      with no legacy ``enthali.jarvis`` or retired Suite step
    * AC-2: Each step passes ``--package-path`` pointing to
      ``packages/<name>/jarvis-<name>-*.vsix`` (``packages/core/jarvis-core-*.vsix``
@@ -500,8 +500,8 @@ Release Design Specifications
      Marketplace steps with the original channel flag
 
 
-.. spec:: Release Channels in release.yml
-   :id: SPEC_REL_CHANNEL
+.. design:: Release Channels in release.yml
+   :id: DES_REL_CHANNEL
    :status: implemented
    :details: REQ_REL_CHANNEL
 
@@ -521,7 +521,7 @@ Release Design Specifications
       - name: Package enthali.jarvis-core
         run: cd packages/core && npx vsce package --no-dependencies $CHANNEL_FLAG
 
-      - name: Create GitHub Release (draft; verified and published in SPEC_REL_RELEASEACTION)
+      - name: Create GitHub Release (draft; verified and published in DES_REL_RELEASEACTION)
         uses: softprops/action-gh-release@v3
         with:
           name: ${{ github.ref_name }}
@@ -553,7 +553,7 @@ Release Design Specifications
      versions"). The channel lives in the tag and the flag; ``package.json`` stays
      ``MAJOR.MINOR.PATCH``.
 
-   * **Why the update check needs no change.** ``SPEC_REL_UPDATECHECK`` reads
+   * **Why the update check needs no change.** ``DES_REL_UPDATECHECK`` reads
      ``/releases/latest``, which GitHub defines to exclude pre-releases, so
      marking the GitHub Release as a pre-release is what keeps it out of the
      check. The check is not edited and must not be changed to list releases. The
@@ -588,8 +588,8 @@ Release Design Specifications
      Pre-Release Version* and *Switch to Release Version*
 
 
-.. spec:: No-Push Constraint in Release Agent
-   :id: SPEC_REL_BRANCHRETENTION
+.. design:: No-Push Constraint in Release Agent
+   :id: DES_REL_BRANCHRETENTION
    :status: implemented
    :details: REQ_REL_BRANCHRETENTION
 
@@ -597,12 +597,12 @@ Release Design Specifications
    The Release Agent `Constraints` block SHALL include the instruction:
    "Do NOT push feature branches to origin after merging."
 
-   <!-- Implementation: SPEC_REL_BRANCHRETENTION -->
+   <!-- Implementation: DES_REL_BRANCHRETENTION -->
    <!-- Requirements: REQ_REL_BRANCHRETENTION -->
 
 
-.. spec:: No Direct Commits Policy in copilot-instructions
-   :id: SPEC_REL_NOHOTFIX
+.. design:: No Direct Commits Policy in copilot-instructions
+   :id: DES_REL_NOHOTFIX
    :status: implemented
    :details: REQ_REL_NOHOTFIX
 
@@ -612,8 +612,8 @@ Release Design Specifications
    commits to `main`.
 
 
-.. spec:: Sphinx Configuration Migration to needs_fields + requirements.txt
-   :id: SPEC_REL_SPHINXCOMPAT
+.. design:: Sphinx Configuration Migration to needs_fields + requirements.txt
+   :id: DES_REL_SPHINXCOMPAT
    :status: implemented
    :details: REQ_REL_SPHINXCOMPAT
 
@@ -628,17 +628,17 @@ Release Design Specifications
 
    3. Update `docs/conf.py`: remove `needs_extra_options`, `needs_statuses`,
       `html_static_path`; add `needs_fields` dict with `priority`, `rationale`,
-      `acceptance_criteria` (plain string fields) and `status` with enum constraint.
+      `realized_by` (plain string fields) and `status` with enum constraint.
 
-   <!-- Implementation: SPEC_REL_SPHINXCOMPAT -->
+   <!-- Implementation: DES_REL_SPHINXCOMPAT -->
    <!-- Requirements: REQ_REL_SPHINXCOMPAT -->
 
 
-.. spec:: GitHub API Fetch and Version Compare
-   :id: SPEC_REL_UPDATECHECK
+.. design:: GitHub API Fetch and Version Compare
+   :id: DES_REL_UPDATECHECK
    :status: implemented
    :details: REQ_REL_UPDATECHECK
-   :links: SPEC_DEV_LOGCHANNEL
+   :links: DES_DEV_LOGCHANNEL
 
    **Description:**
    Create a new module ``src/updateCheck.ts`` with the core update-check logic.
@@ -693,13 +693,13 @@ Release Design Specifications
 
    * Calls ``fetchLatestRelease()``
    * Compares ``tag_name`` with ``context.extension.packageJSON.version``
-   * If newer → calls notification flow (SPEC_REL_UPDATENOTIFY)
+   * If newer → calls notification flow (DES_REL_UPDATENOTIFY)
    * If equal/older and ``silent === false`` → shows "up to date" message
    * On error and ``silent === true`` → swallow silently
 
 
-.. spec:: Update Notification UX
-   :id: SPEC_REL_UPDATENOTIFY
+.. design:: Update Notification UX
+   :id: DES_REL_UPDATENOTIFY
    :status: implemented
    :details: REQ_REL_UPDATENOTIFY; REQ_REL_UPDATEINSTALL
 
@@ -774,11 +774,11 @@ Release Design Specifications
          }
 
 
-.. spec:: Command Registration and Activation Hook
-   :id: SPEC_REL_UPDATECOMMAND
+.. design:: Command Registration and Activation Hook
+   :id: DES_REL_UPDATECOMMAND
    :status: implemented
    :details: REQ_REL_UPDATECOMMAND
-   :links: SPEC_DEV_LOGCHANNEL
+   :links: DES_DEV_LOGCHANNEL
 
    **Description:**
    Register the manual command and wire the automatic check into the activation flow.
@@ -814,11 +814,11 @@ Release Design Specifications
       );
 
 
-.. spec:: Release Notes on Update
-   :id: SPEC_REL_RELEASENOTES
+.. design:: Release Notes on Update
+   :id: DES_REL_RELEASENOTES
    :status: implemented
    :details: REQ_REL_NOTESTARGET; REQ_REL_NOTESMARKER; REQ_REL_NOTESONCE; REQ_REL_NOTESCOMMAND; REQ_REL_NOTESSETTING; REQ_CFG_FIXEDPATHS; REQ_CFG_PATHSINGLESOURCE; REQ_CFG_IGNOREPATTERNS
-   :links: SPEC_CFG_PATHRESOLVER; SPEC_DEV_LOGCHANNEL
+   :links: DES_CFG_PATHRESOLVER; DES_DEV_LOGCHANNEL
 
    **Description:**
    New module ``packages/core/src/engine/core/releaseNotes.ts`` shows the GitHub
@@ -850,7 +850,7 @@ Release Design Specifications
       }
 
    No new settings group is introduced, so ``REQ_CFG_GROUPS`` is neither
-   extended nor contradicted here. That requirement and ``SPEC_CFG_MANIFEST``
+   extended nor contradicted here. That requirement and ``DES_CFG_MANIFEST``
    are both stale and were escalated by GH #60; this element defines its own
    contributions rather than amending that snapshot.
 
@@ -1078,7 +1078,7 @@ Release Design Specifications
      activate in the same workspace, so nine of them would write the same
      marker file and race to announce the same update, and each would
      contribute its own palette entry. Same single-writer constraint, and the
-     same premise, as ``SPEC_CFG_IGNOREMANAGER`` (``US_CFG_RUNTIMELAYOUT``
+     same premise, as ``DES_CFG_IGNOREMANAGER`` (``US_CFG_RUNTIMELAYOUT``
      AC-5: no activation order is guaranteed).
 
    * **Why the module now asks GitHub, and only inside** ``open()``. The channel
@@ -1158,8 +1158,8 @@ Release Design Specifications
      AC-17 and AC-18
 
 
-.. spec:: Extension Package Contract
-   :id: SPEC_REL_PKGCONTRACT
+.. design:: Extension Package Contract
+   :id: DES_REL_PKGCONTRACT
    :status: implemented
    :details: REQ_REL_PKGCONTRACT
 
@@ -1232,8 +1232,8 @@ Release Design Specifications
    resolved by the VS Code extension host.
 
 
-.. spec:: Icon Generation and Alignment
-   :id: SPEC_REL_ICONALIGN
+.. design:: Icon Generation and Alignment
+   :id: DES_REL_ICONALIGN
    :status: implemented
    :details: REQ_REL_ICONALIGN; REQ_REL_PKGCONTRACT
 
@@ -1284,8 +1284,8 @@ Release Design Specifications
      is required.
 
 
-.. spec:: Contract Needs Check Script
-   :id: SPEC_REL_NEEDSCHECK
+.. design:: Contract Needs Check Script
+   :id: DES_REL_NEEDSCHECK
    :status: implemented
    :details: REQ_REL_NEEDSCHECK
 

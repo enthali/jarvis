@@ -5,7 +5,7 @@ These criteria validate that an Actor reads the calendar of its User through the
 read-only ``jarvis_pim_calendar`` tool: a day or a week with recurring series
 expanded, the Actor ``scope`` from Outlook categories, one appointment in full,
 opening an appointment for the User, and that nothing in the calendar is ever
-changed (``MOD_PIM``).
+changed (``AREA_PIM``).
 
 **Setup:** Use a disposable Extension Development Host (EDH) on the testdata
 workspace (``testdata/test.code-workspace``) with ``packages/core``,

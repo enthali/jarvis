@@ -1,4 +1,4 @@
-// Implementation: SPEC_KAN_RENDERER (custom editor integration)
+// Implementation: DES_KAN_RENDERER (custom editor integration)
 // Requirements: REQ_KAN_RENDERER
 
 import * as vscode from 'vscode';
@@ -6,7 +6,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as yaml from 'yaml';
 
-/** SPEC_KAN_ENABLE step 1: `jarvis.kanban.enabled`, true when unset. */
+/** DES_KAN_ENABLE step 1: `jarvis.kanban.enabled`, true when unset. */
 export function isKanbanEnabled(): boolean {
     return vscode.workspace.getConfiguration('jarvis.kanban').get<boolean>('enabled', true) !== false;
 }
@@ -49,15 +49,15 @@ function renderHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
 </html>`;
 }
 
-// Re-read functions of the open editors per board file (SPEC_KAN_REFRESH step 2); a set, because one file can be open in several editors.
+// Re-read functions of the open editors per board file (DES_KAN_REFRESH step 2); a set, because one file can be open in several editors.
 const refreshers = new Map<string, Set<() => void>>();
 
-/** SPEC_KAN_REFRESH step 4: re-reads the board of every editor open on `uri` and no other board. */
+/** DES_KAN_REFRESH step 4: re-reads the board of every editor open on `uri` and no other board. */
 export function refreshKanbanEditors(uri: vscode.Uri): void {
     for (const refresh of [...(refreshers.get(uri.toString()) ?? [])]) { refresh(); }
 }
 
-/** The board file of the active tab when it is a kanban custom editor (SPEC_KAN_REFRESH step 3). */
+/** The board file of the active tab when it is a kanban custom editor (DES_KAN_REFRESH step 3). */
 export function activeKanbanEditorUri(): vscode.Uri | undefined {
     const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
     return input instanceof vscode.TabInputCustom && input.viewType === 'jarvis.kanbanEditor' ? input.uri : undefined;
@@ -77,7 +77,7 @@ export class KanbanEditorProvider implements vscode.CustomReadonlyEditorProvider
         document: vscode.CustomDocument,
         webviewPanel: vscode.WebviewPanel
     ): void {
-        // SPEC_KAN_ENABLE step 6: the provider stays registered while Kanban is off and hands the file to the text editor.
+        // DES_KAN_ENABLE step 6: the provider stays registered while Kanban is off and hands the file to the text editor.
         if (!isKanbanEnabled()) {
             void vscode.commands.executeCommand('vscode.openWith', document.uri, 'default');
             webviewPanel.dispose();

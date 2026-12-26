@@ -4,7 +4,7 @@ Release User Stories
 .. story:: Documentation Publishing
    :id: US_REL_DOCS
    :status: implemented
-   :tracked_by: MOD_DISTRIBUTION
+   :tracked_by: AREA_DISTRIBUTION
    :priority: mandatory
 
    **As a** Jarvis Developer,
@@ -22,7 +22,7 @@ Release User Stories
 .. story:: Extension Release
    :id: US_REL_RELEASE
    :status: implemented
-   :tracked_by: MOD_DISTRIBUTION
+   :tracked_by: AREA_DISTRIBUTION
    :priority: mandatory
 
    **As a** Jarvis Developer,
@@ -44,7 +44,7 @@ Release User Stories
 .. story:: Semantic Versioning
    :id: US_REL_VERSION
    :status: implemented
-   :tracked_by: MOD_DISTRIBUTION
+   :tracked_by: AREA_DISTRIBUTION
    :priority: mandatory
 
    **As a** Jarvis Developer,
@@ -61,7 +61,7 @@ Release User Stories
 .. story:: Git Branch & Merge Workflow
    :id: US_REL_GITWORKFLOW
    :status: verified
-   :tracked_by: MOD_DEV
+   :tracked_by: AREA_DEV
    :priority: mandatory
    :links: US_DEV_CONVENTIONS
 
@@ -87,7 +87,7 @@ Release User Stories
 .. story:: Self-Update Check
    :id: US_REL_SELFUPDATE
    :status: implemented
-   :tracked_by: MOD_DISTRIBUTION
+   :tracked_by: AREA_DISTRIBUTION
    :priority: optional
    :links: US_REL_RELEASE; US_REL_VERSION
 
@@ -118,7 +118,7 @@ Release User Stories
 .. story:: See What Changed After an Update
    :id: US_REL_WHATSNEW
    :status: implemented
-   :tracked_by: MOD_DISTRIBUTION
+   :tracked_by: AREA_DISTRIBUTION
    :priority: required
    :links: US_REL_RELEASE; US_REL_SELFUPDATE
 
@@ -182,7 +182,7 @@ Release User Stories
 .. story:: VS Code Marketplace Discoverability
    :id: US_REL_MARKETPLACE
    :status: implemented
-   :tracked_by: MOD_DISTRIBUTION
+   :tracked_by: AREA_DISTRIBUTION
    :priority: mandatory
 
    *Context: Complements US_REL_RELEASE (GitHub Releases) by adding a second
@@ -209,7 +209,7 @@ Release User Stories
 .. story:: Pre-Release Channel
    :id: US_REL_PRERELEASE
    :status: implemented
-   :tracked_by: MOD_DISTRIBUTION
+   :tracked_by: AREA_DISTRIBUTION
    :priority: required
    :links: US_REL_RELEASE; US_REL_MARKETPLACE
 
@@ -238,7 +238,7 @@ Release User Stories
 .. story:: Opt In to Pre-Release Versions
    :id: US_REL_PRERELEASEOPTIN
    :status: implemented
-   :tracked_by: MOD_DISTRIBUTION
+   :tracked_by: AREA_DISTRIBUTION
    :priority: required
    :links: US_REL_PRERELEASE; US_REL_WHATSNEW
 
@@ -257,7 +257,7 @@ Release User Stories
 .. story:: Extension Package Contract
    :id: US_REL_PKGCONTRACT
    :status: implemented
-   :tracked_by: MOD_DISTRIBUTION
+   :tracked_by: AREA_DISTRIBUTION
    :priority: mandatory
 
    *Context: Complements US_REL_RELEASE (GitHub Releases) and US_REL_MARKETPLACE

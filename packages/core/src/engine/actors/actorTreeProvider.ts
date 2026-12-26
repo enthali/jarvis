@@ -1,4 +1,4 @@
-// Implementation: SPEC_ACTOR_TREE, SPEC_ACTOR_FILES, SPEC_COM_STATE, SPEC_ENG_ACTORMARK, SPEC_ENG_ACTORINDICATOR
+// Implementation: DES_ACTOR_TREE, DES_ACTOR_FILES, DES_COM_STATE, DES_ENG_ACTORMARK, DES_ENG_ACTORINDICATOR
 // Requirements: REQ_ACTOR_TREE, REQ_ACTOR_FILES_TREE, REQ_COM_STATE, REQ_ENG_ACTORMARK, REQ_ENG_ACTORINDICATOR
 
 import * as fs from 'fs';
@@ -143,13 +143,13 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
     private readonly _onDidChangeTreeData = new vscode.EventEmitter<ActorTreeNode | undefined>();
     readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
 
-    /** Icon marks per Actor id, oldest first; the last one still set is shown (SPEC_ENG_ACTORMARK). */
+    /** Icon marks per Actor id, oldest first; the last one still set is shown (DES_ENG_ACTORMARK). */
     private readonly _marks = new Map<string, { icon: vscode.ThemeIcon; priority: number }[]>();
-    /** Add-on indicators per Actor id, oldest first; weakest tier (SPEC_ENG_ACTORINDICATOR). */
+    /** Add-on indicators per Actor id, oldest first; weakest tier (DES_ENG_ACTORINDICATOR). */
     private readonly _indicators = new Map<string, { icon: vscode.ThemeIcon; priority: number }[]>();
-    /** Add-on child-folder providers (SPEC_ENG_ACTORCHILDREN). */
+    /** Add-on child-folder providers (DES_ENG_ACTORCHILDREN). */
     private readonly _childProviders: { provider: ActorChildProvider; sub?: vscode.Disposable }[] = [];
-    /** Add-on context-value sub-tags per Actor id (SPEC_ENG_ACTORCONTEXTTAG). */
+    /** Add-on context-value sub-tags per Actor id (DES_ENG_ACTORCONTEXTTAG). */
     private readonly _contextTags = new Map<string, string[]>();
     private _sortMode: ActorSortMode = 'alphabetical';
     private readonly _expandedActors = new Set<string>();
@@ -184,13 +184,13 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
 
     /**
      * Icon mark of an add-on on one Actor node. Marks on the same id stack; the node
-     * shows the most recent one still set (SPEC_ENG_ACTORMARK AC-1, AC-2, AC-3).
+     * shows the most recent one still set (DES_ENG_ACTORMARK AC-1, AC-2, AC-3).
      */
     mark(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable {
         return this._stack(this._marks, actorId, icon, priority);
     }
 
-    /** Add a colon-delimited sub-tag to an Actor node's `contextValue` (SPEC_ENG_ACTORCONTEXTTAG). */
+    /** Add a colon-delimited sub-tag to an Actor node's `contextValue` (DES_ENG_ACTORCONTEXTTAG). */
     tagContext(actorId: string, tag: string): vscode.Disposable {
         if (typeof tag !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(tag)) {
             throw new Error(`Invalid Actor context tag: ${String(tag)}`);
@@ -215,12 +215,12 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
         });
     }
 
-    /** Status indicator of an add-on; shown only below activity and marks (SPEC_ENG_ACTORINDICATOR). */
+    /** Status indicator of an add-on; shown only below activity and marks (DES_ENG_ACTORINDICATOR). */
     indicate(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable {
         return this._stack(this._indicators, actorId, icon, priority);
     }
 
-    /** Highest-priority indicator still set for `actorId`, breaking ties by most recently added (SPEC_ENG_ACTORINDICATOR AC-2). */
+    /** Highest-priority indicator still set for `actorId`, breaking ties by most recently added (DES_ENG_ACTORINDICATOR AC-2). */
     private _topIndicator(actorId: string): { icon: vscode.ThemeIcon; priority: number } | undefined {
         const list = this._indicators.get(actorId);
         if (!list || list.length === 0) { return undefined; }
@@ -231,7 +231,7 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
         return best;
     }
 
-    /** Register a collapsible subfolder provider under each Actor node (SPEC_ENG_ACTORCHILDREN). */
+    /** Register a collapsible subfolder provider under each Actor node (DES_ENG_ACTORCHILDREN). */
     registerChildrenProvider(provider: ActorChildProvider): vscode.Disposable {
         const entry: { provider: ActorChildProvider; sub?: vscode.Disposable } = { provider };
         if (provider.onDidChange) {
@@ -308,7 +308,7 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
 
     async getChildren(element?: ActorTreeNode): Promise<ActorTreeNode[]> {
         if (!element) {
-            // Root Actors first, then one group per worktree that has an Actor, in scanner order (SPEC_ACTOR_TREE).
+            // Root Actors first, then one group per worktree that has an Actor, in scanner order (DES_ACTOR_TREE).
             const actors = this._scanner.actors;
             const groups = [...new Set(actors.filter(a => a.worktree !== undefined).map(a => a.worktree!))];
             const rootNodes = this._orderedActors(actors.filter(a => a.worktree === undefined))

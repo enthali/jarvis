@@ -378,7 +378,7 @@ describe('REQ_OLK_MAILWRITE: Outlook facet process calls', () => {
     });
 });
 
-describe('REQ_PIM_MAILTOOL AC-20..22 / SPEC_PIM_MAILTOOL AC-16..20: batch with refs', () => {
+describe('REQ_PIM_MAILTOOL AC-20..22 / DES_PIM_MAILTOOL AC-16..20: batch with refs', () => {
     const refs = (...ids: string[]): ItemRef[] => ids.map(id => ({ provider: 'p', account: 'a', id }));
 
     it('rejects an invalid refs naming the parameter and calls no provider', async () => {

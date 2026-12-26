@@ -3,7 +3,7 @@ Default Actor and Sync Findings Acceptance Criteria
 
 These criteria validate that the default Actor is created without a chat and
 receives the findings of the mail sorting against a real Outlook
-(``MOD_PIM``).
+(``AREA_PIM``).
 
 **Setup:** As for ``AC_PIM_MAILSCOPE_JOURNEY``: a disposable Extension
 Development Host with ``packages/core``, ``packages/pim`` and

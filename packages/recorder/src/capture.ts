@@ -1,4 +1,4 @@
-// Implementation: SPEC_REC_CAPTURE — parent side of the audio capture helper
+// Implementation: DES_REC_CAPTURE — parent side of the audio capture helper
 // Requirements: REQ_REC_SPEECH, REQ_REC_FAILURE
 
 import { ChildProcess, spawn } from 'child_process';

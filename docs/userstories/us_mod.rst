@@ -4,7 +4,7 @@ Modular Delivery User Stories
 .. story:: Install Only the Capabilities I Need
    :id: US_MOD_INSTALL
    :status: implemented
-   :tracked_by: MOD_DISTRIBUTION
+   :tracked_by: AREA_DISTRIBUTION
    :priority: required
 
    **As a** Jarvis User,
@@ -45,7 +45,7 @@ Modular Delivery User Stories
 .. story:: Module Copilot Asset Self-Provisioning
    :id: US_MOD_SKILL_PROVISION
    :status: implemented
-   :tracked_by: MOD_DISTRIBUTION
+   :tracked_by: AREA_DISTRIBUTION
    :priority: required
    :links: US_MOD_INSTALL
 
@@ -103,7 +103,7 @@ Modular Delivery User Stories
 .. story:: Actor Behavioural Rules Delivered With the Product
    :id: US_MOD_ACTORRULES
    :status: implemented
-   :tracked_by: MOD_DISTRIBUTION
+   :tracked_by: AREA_DISTRIBUTION
    :priority: required
    :links: US_MOD_SKILL_PROVISION; US_ACTOR_ACTORS
 
@@ -148,7 +148,7 @@ Modular Delivery User Stories
 .. story:: Know the Readiness of Jarvis Extensions
   :id: US_MOD_READINESS
   :status: implemented
-  :tracked_by: MOD_DISTRIBUTION
+  :tracked_by: AREA_DISTRIBUTION
   :priority: required
   :links: US_MOD_INSTALL; US_REL_MARKETPLACE
 
@@ -178,7 +178,7 @@ Modular Delivery User Stories
 .. story:: Tell Jarvis Tools Apart From Other Tools
    :id: US_MOD_TOOLREF
    :status: implemented
-   :tracked_by: MOD_DISTRIBUTION
+   :tracked_by: AREA_DISTRIBUTION
    :priority: required
    :links: US_MOD_INSTALL
 
@@ -213,7 +213,7 @@ Modular Delivery User Stories
 .. story:: Actors Find Deferred Jarvis Tools
    :id: US_MOD_TOOLSEARCH
    :status: implemented
-   :tracked_by: MOD_DISTRIBUTION
+   :tracked_by: AREA_DISTRIBUTION
    :priority: required
    :links: US_MOD_ACTORRULES; US_MOD_TOOLREF
 

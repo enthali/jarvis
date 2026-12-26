@@ -109,12 +109,12 @@ function openCommand(name: string): () => void {
 type Posted = ReturnType<typeof vi.fn>;
 type WebviewLike = { webview: { postMessage: Posted; onDidReceiveMessage: Posted } };
 
-/** What the webview does once its listener is attached (SPEC_FLOW_WEBVIEW AC-10). */
+/** What the webview does once its listener is attached (DES_FLOW_WEBVIEW AC-10). */
 function sendFromWebview(panel: WebviewLike, msg: object): void {
     (panel.webview.onDidReceiveMessage.mock.calls[0][0] as (m: object) => void)(msg);
 }
 
-describe('SPEC_FLOW_WEBVIEW workspace following', () => {
+describe('DES_FLOW_WEBVIEW workspace following', () => {
     it('posts nothing before ready, then the first data, and resets on a different resolved root', async () => {
         activate({ extensionUri: vscode.Uri.file(path.resolve('packages/flow')), subscriptions: [] } as never);
         openCommand('jarvis.openMessageFlow')();
@@ -263,7 +263,7 @@ describe('SPEC_FLOW_WEBVIEW workspace following', () => {
     });
 });
 
-describe('SPEC_FLOW_ARCHIVEWATCH: watcher-driven updates', () => {
+describe('DES_FLOW_ARCHIVEWATCH: watcher-driven updates', () => {
     function archiveRoot(): string {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-watch-'));
         fs.mkdirSync(path.join(dir, '.jarvis', 'messages', 'archive'), { recursive: true });
@@ -325,7 +325,7 @@ describe('SPEC_FLOW_ARCHIVEWATCH: watcher-driven updates', () => {
         }
     });
 
-    it('SPEC_FLOW_LOGVIEWER: scrolledDown pauses pushes and atTop resumes with one refresh', async () => {
+    it('DES_FLOW_LOGVIEWER: scrolledDown pauses pushes and atTop resumes with one refresh', async () => {
         const dir = archiveRoot();
         try {
             root = dir;

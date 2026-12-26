@@ -1,4 +1,4 @@
-// Implementation: SPEC_COM_CLIENTMODULE (K169 parent-side worker manager)
+// Implementation: DES_COM_CLIENTMODULE (K169 parent-side worker manager)
 // No `vscode` import: this folder must stay movable into a process of its own.
 
 import { fork, type ChildProcess } from 'child_process';

@@ -1,4 +1,4 @@
-// Implementation: SPEC_COM_CLIENTMODULE, SPEC_COM_AHPDISCOVERY, SPEC_COM_LOGGING, SPEC_COM_BINDING
+// Implementation: DES_COM_CLIENTMODULE, DES_COM_AHPDISCOVERY, DES_COM_LOGGING, DES_COM_BINDING
 // Requirements: REQ_COM_CLIENT, REQ_COM_AGENTHOST, REQ_COM_LOG
 // No `vscode` import: this folder must stay movable into a process of its own.
 //
@@ -30,7 +30,7 @@ export interface AhpClientOptions {
     log: AhpLog;
     clientName?: string;
     clientVersion?: string;
-    /** The message path (SPEC_COM_TOOLS, SPEC_COM_BINDING, SPEC_COM_INJECT). Without it the client only records. */
+    /** The message path (DES_COM_TOOLS, DES_COM_BINDING, DES_COM_INJECT). Without it the client only records. */
     messagePath?: MessagePathOptions;
     retryBaseDelayMs?: number;
     retryMaxDelayMs?: number;
@@ -207,7 +207,7 @@ export class AhpClient {
 
     onSessionsChanged(listener: (sessions: SessionSummary[]) => void): () => void { return this.sessions.subscribe(listener); }
 
-    // ---- message path (SPEC_COM_CLIENTMODULE, interface of the message path step) ----
+    // ---- message path (DES_COM_CLIENTMODULE, interface of the message path step) ----
 
     async listActorChatSessions(workingFolder?: string): Promise<ActorChatSummary[]> { return this.needPath().listActorChatSessions(workingFolder); }
 
@@ -379,7 +379,7 @@ export class AhpClient {
         return { connected: true, closed };
     }
 
-    /** Recording (SPEC_COM_AHPDISCOVERY): protocol version, announced capabilities, then the sessions. */
+    /** Recording (DES_COM_AHPDISCOVERY): protocol version, announced capabilities, then the sessions. */
     private async record(conn: AhpConnection, entry: AgentHostEntry): Promise<void> {
         this.sessions.begin();
         const offered = [...new Set([entry.protocolVersion, ...FALLBACK_VERSIONS])];

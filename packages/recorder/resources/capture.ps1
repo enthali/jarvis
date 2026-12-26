@@ -1,4 +1,4 @@
-# Implementation: SPEC_REC_CAPTURE — audio capture helper
+# Implementation: DES_REC_CAPTURE — audio capture helper
 # Requirements: REQ_REC_SPEECH, REQ_REC_FAILURE
 #
 # Opens the default microphone and the default speaker output (WASAPI loopback) and writes ONE

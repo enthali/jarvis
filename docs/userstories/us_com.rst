@@ -4,7 +4,7 @@ Actor Communication User Stories
 .. story:: Actors Send and Receive Messages
    :id: US_COM_SEND
    :status: implemented
-   :tracked_by: MOD_MESSAGING
+   :tracked_by: AREA_MESSAGING
    :priority: mandatory
 
    **As an** Actor,
@@ -41,7 +41,7 @@ Actor Communication User Stories
 .. story:: Messages Name Their Sender and Fail Visibly When Misaddressed
    :id: US_COM_SENDER
    :status: implemented
-   :tracked_by: MOD_MESSAGING
+   :tracked_by: AREA_MESSAGING
    :priority: mandatory
 
    **As a** Jarvis User,
@@ -67,7 +67,7 @@ Actor Communication User Stories
 .. story:: Actors Find Other Actors
    :id: US_COM_FIND
    :status: implemented
-   :tracked_by: MOD_MESSAGING
+   :tracked_by: AREA_MESSAGING
    :priority: required
 
    **As an** Actor,
@@ -91,7 +91,7 @@ Actor Communication User Stories
 .. story:: Messages Cannot Pose as the User
    :id: US_COM_AUTHORITY
    :status: implemented
-   :tracked_by: MOD_MESSAGING
+   :tracked_by: AREA_MESSAGING
    :priority: mandatory
 
    **As a** Jarvis User,
@@ -112,7 +112,7 @@ Actor Communication User Stories
 .. story:: The User Controls Whether Messages Make Actors Act
    :id: US_COM_DELIVERY
    :status: implemented
-   :tracked_by: MOD_MESSAGING
+   :tracked_by: AREA_MESSAGING
    :priority: required
 
    **As a** Jarvis User,
@@ -148,7 +148,7 @@ Actor Communication User Stories
 .. story:: The User Can Follow Every Delivery and Review the History
    :id: US_COM_HISTORY
    :status: implemented
-   :tracked_by: MOD_MESSAGING
+   :tracked_by: AREA_MESSAGING
    :priority: optional
 
    **As a** Jarvis User,
@@ -172,7 +172,7 @@ Actor Communication User Stories
 .. story:: The User Can Let Actor Sessions Run Without Approval Prompts
    :id: US_COM_SESSIONCONFIG
    :status: implemented
-   :tracked_by: MOD_MESSAGING
+   :tracked_by: AREA_MESSAGING
    :priority: optional
 
    **As a** Jarvis User,
@@ -198,7 +198,7 @@ Actor Communication User Stories
 .. story:: An Actor's Chat Is Recognisable
    :id: US_COM_NAME
    :status: implemented
-   :tracked_by: MOD_MESSAGING
+   :tracked_by: AREA_MESSAGING
    :priority: required
 
    **As a** Jarvis User,

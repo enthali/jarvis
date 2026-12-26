@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_CALENDAR (internal view-only provider bridge, ADR-1)
+// Implementation: DES_PIM_CALENDAR (internal view-only provider bridge, ADR-1)
 // Requirements: REQ_PIM_CALENDAR
 
 import type { ItemRef } from './api';

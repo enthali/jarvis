@@ -1,4 +1,4 @@
-// REQ_COM_CAPABILITY AC-1/AC-5, REQ_COM_OPEN AC-1/AC-3/AC-6/AC-7, REQ_ACTOR_BINDING AC-1, US_COM_SENDER, SPEC_COM_TOOLS (Names), SPEC_COM_OPEN.
+// REQ_COM_CAPABILITY AC-1/AC-5, REQ_COM_OPEN AC-1/AC-3/AC-6/AC-7, REQ_ACTOR_BINDING AC-1, US_COM_SENDER, DES_COM_TOOLS (Names), DES_COM_OPEN.
 // Black-box repository checks: removed interfaces stay removed, required ones stay contributed, shipped instructions use the new inputs.
 import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
@@ -28,12 +28,12 @@ const contributedCommands = (pkg: string): string[] =>
 const settingKeys = (pkg: string): string[] =>
     [].concat(manifest(pkg).contributes?.configuration ?? []).flatMap((c: { properties?: object }) => Object.keys(c.properties ?? {}));
 
-// SPEC_COM_TOOLS Names: the three message tools belong to the Jarvis AHP client, one publisher per window.
+// DES_COM_TOOLS Names: the three message tools belong to the Jarvis AHP client, one publisher per window.
 const AGENT_HOST_TOOLS = ['jarvis_sendMessage', 'jarvis_listActors', 'jarvis_createActorSession'];
 // Removed tools; a contributed entry would offer an Actor a tool that no longer works.
 const REMOVED_TOOLS = ['jarvis_receiveMessage', 'jarvis_readMessage', 'jarvis_sendToSession', 'jarvis_listChatSessions', 'jarvis_injectPrompt'];
 
-describe('SPEC_COM_TOOLS Names: the message tools have one publisher', () => {
+describe('DES_COM_TOOLS Names: the message tools have one publisher', () => {
     it('no package manifest contributes a message tool of the Agent Host client', () => {
         const contributed = contributedToolNames();
         for (const name of AGENT_HOST_TOOLS) { expect(contributed, name).not.toContain(name); }

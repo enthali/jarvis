@@ -21,7 +21,7 @@ describe('I-8: bundled kanban skill always passes ownerName', () => {
         expect(skill).not.toMatch(/omit\s+`?ownerName`?/i);
     });
 
-    it('SPEC_MOD_TOOLSEARCH AC-2/AC-3: Tools mentions tool_search_tool before the tool table and unavailable', () => {
+    it('DES_MOD_TOOLSEARCH AC-2/AC-3: Tools mentions tool_search_tool before the tool table and unavailable', () => {
         const tools = skill.slice(skill.indexOf('## Tools'), skill.indexOf('## Owner Resolution'));
         const searchIdx = tools.indexOf('tool_search_tool');
         expect(searchIdx).toBeGreaterThanOrEqual(0);

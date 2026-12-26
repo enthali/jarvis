@@ -1,6 +1,6 @@
-// Verifies: REQ_PIM_TASKPROVIDER, SPEC_PIM_ITASKPROVIDER, REQ_PIM_TASKSERVICE, SPEC_PIM_TASKSERVICE,
-//           REQ_PIM_TASKEDITOR, SPEC_PIM_TASKEDITOR, REQ_PIM_TASKTOOL, SPEC_PIM_TASKTOOL,
-//           REQ_OLK_TASKPROVIDER, SPEC_OLK_TASKPROVIDER (K157)
+// Verifies: REQ_PIM_TASKPROVIDER, DES_PIM_ITASKPROVIDER, REQ_PIM_TASKSERVICE, DES_PIM_TASKSERVICE,
+//           REQ_PIM_TASKEDITOR, DES_PIM_TASKEDITOR, REQ_PIM_TASKTOOL, DES_PIM_TASKTOOL,
+//           REQ_OLK_TASKPROVIDER, DES_OLK_TASKPROVIDER (K157)
 import { describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -208,7 +208,7 @@ vi.mock('child_process', async () => {
     };
 });
 
-describe('SPEC_OLK_TASKPROVIDER (K157): OutlookTaskProvider listTaskLists and targeting', () => {
+describe('DES_OLK_TASKPROVIDER (K157): OutlookTaskProvider listTaskLists and targeting', () => {
     it.skipIf(process.platform !== 'win32')('discovers task lists with short account handles and targets setTask', async () => {
         const cp = await import('child_process');
         const execFile = vi.mocked(cp.execFile);

@@ -1,4 +1,4 @@
-// Verifies: REQ_COM_AGENTHOST AC-7/AC-8, SPEC_COM_AHPDISCOVERY, SPEC_COM_TOOLS (K164)
+// Verifies: REQ_COM_AGENTHOST AC-7/AC-8, DES_COM_AHPDISCOVERY, DES_COM_TOOLS (K164)
 import { describe, expect, it } from 'vitest';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { AddressInfo } from 'net';

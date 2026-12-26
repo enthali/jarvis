@@ -1,6 +1,6 @@
 /**
  * Requirement-level tests of the verified draft-then-publish GitHub Release (REQ_REL_RELEASEACTION AC-6..AC-8,
- * SPEC_REL_RELEASEACTION AC-1..AC-6, US_REL_RELEASE AC-5). The workflow commands are taken from release.yml and run
+ * DES_REL_RELEASEACTION AC-1..AC-6, US_REL_RELEASE AC-5). The workflow commands are taken from release.yml and run
  * for real against the helper; GitHub is replaced by a stubbed `fetch`, so no release is created or published.
  */
 import { afterEach, describe, expect, it } from 'vitest';
@@ -63,7 +63,7 @@ const NOTES = [
     '## v1.4.0 - Older', '', 'Old.', '',
 ].join('\n');
 
-describe('REQ_REL_RELEASEACTION AC-6, SPEC_REL_RELEASEACTION AC-1/AC-2: extraction through the workflow command', () => {
+describe('REQ_REL_RELEASEACTION AC-6, DES_REL_RELEASEACTION AC-1/AC-2: extraction through the workflow command', () => {
     const extractStep = steps[iExtract];
     const envFor = (tag: string, dir: string) => ({ GITHUB_REF_NAME: tag, RUNNER_TEMP: dir });
 
@@ -127,7 +127,7 @@ describe('REQ_REL_RELEASEACTION AC-6, SPEC_REL_RELEASEACTION AC-1/AC-2: extracti
     });
 });
 
-describe('extraction boundaries (SPEC_REL_RELEASEACTION section selection)', () => {
+describe('extraction boundaries (DES_REL_RELEASEACTION section selection)', () => {
     it('keeps the subsections and inner rules, drops only the final separator and outer blank lines', () => {
         expect(extractReleaseBody(NOTES, 'v2.0.0')).toBe('## v2.0.0 - Stable Title\n\n*2026-11-29*\n\n### Changes\n\n- **a**: first\n\n---\n- kept rule above');
     });
@@ -201,7 +201,7 @@ describe('REQ_REL_RELEASEACTION AC-6 on the committed notes: every entry the fil
     });
 });
 
-describe('REQ_REL_RELEASEACTION AC-7, SPEC_REL_RELEASEACTION AC-4: draft verification', () => {
+describe('REQ_REL_RELEASEACTION AC-7, DES_REL_RELEASEACTION AC-4: draft verification', () => {
     const body = '## v1.0.0 - T\n\nBody.';
     const good = { name: 'v1.0.0', body, prerelease: false };
     const fetchOf = (data: unknown, status = 200) => async () => ({ ok: status === 200, status, json: async () => data });
@@ -319,7 +319,7 @@ describe('REQ_REL_RELEASEACTION AC-7: the workflow verify command against a stub
     });
 });
 
-describe('REQ_REL_RELEASEACTION AC-6/AC-7, SPEC_REL_RELEASEACTION AC-3/AC-5: release.yml order and gates', () => {
+describe('REQ_REL_RELEASEACTION AC-6/AC-7, DES_REL_RELEASEACTION AC-3/AC-5: release.yml order and gates', () => {
     it('runs extract, packaging, find, draft, verify, publish and Marketplace in that order, each once', () => {
         expect([iExtract, iFind, iCreate, iVerify, iPublish].every(i => i >= 0)).toBe(true);
         expect(steps.filter(s => (s.run ?? '').includes('release-notes-publication.mjs extract'))).toHaveLength(1);
@@ -399,7 +399,7 @@ describe('REQ_REL_RELEASEACTION AC-6/AC-7, SPEC_REL_RELEASEACTION AC-3/AC-5: rel
     });
 });
 
-describe('REQ_REL_RELEASEACTION AC-8, SPEC_REL_RELEASEACTION AC-6: the Release Contract template', () => {
+describe('REQ_REL_RELEASEACTION AC-8, DES_REL_RELEASEACTION AC-6: the Release Contract template', () => {
     const template = read('docs/Jarvis Contracts/release.md');
 
     it('has a User-checked Release notes goal that approves the exact public title and body before the tag push', () => {

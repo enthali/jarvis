@@ -410,7 +410,7 @@ Outlook Requirements
      ``unavailable`` otherwise, never starting it; any other request SHALL start
      Outlook when it is not running. A session that Outlook closed or restarted
      SHALL be re-established under the same rule before the request runs.
-   * AC-4: The time limits of ``REQ_OLK_MAILREAD`` AC-4 and ``SPEC_OLK_MAILREAD``
+   * AC-4: The time limits of ``REQ_OLK_MAILREAD`` AC-4 and ``DES_OLK_MAILREAD``
      (30 s attach, 60 s start, 60 s background) SHALL apply from the moment a
      request is sent to the worker; waiting behind another request SHALL NOT
      count. A request that exceeds its limit SHALL fail with ``timeout``.
@@ -552,7 +552,7 @@ Outlook Requirements
    * AC-5: ``scope`` of an event SHALL be the Actor name ``X`` of the first
      Outlook category starting with the short Actor-scope prefix
      (candidate ``'* '``, or the verified safe short fallback recorded in
-     ``SPEC_OLK_SCOPEMODE``) of the appointment, and absent when it has
+     ``DES_OLK_SCOPEMODE``) of the appointment, and absent when it has
      none; the provider SHALL NOT create, change or remove a category, and
      SHALL NOT use a folder for it.
    * AC-6: ``ItemRef`` ``id`` and ``account`` SHALL be short handles that keep
@@ -607,7 +607,7 @@ Outlook Requirements
    * AC-4: The category of the scope ``X`` SHALL be named ``<prefix>X``, where
      ``<prefix>`` is the short grouping prefix (candidate ``'* '``, e.g.
      ``* GenAI``; if live verification on ``hw-outlook-com`` finds ``'* '``
-     unsuitable, the shortest safe fallback recorded in ``SPEC_OLK_SCOPEMODE``).
+     unsuitable, the shortest safe fallback recorded in ``DES_OLK_SCOPEMODE``).
      A category whose name does not start with ``<prefix>`` (including legacy
      ``'Jarvis: '`` categories, which are left alone) is not Jarvis's: the
      provider SHALL NOT create, rename, recolour or delete it, and SHALL NOT

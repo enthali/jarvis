@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_API
+// Implementation: DES_PIM_API
 // Requirements: REQ_PIM_API
 
 import {
@@ -122,7 +122,7 @@ export function guardProvider(provider: PimProvider, log?: ProviderLog): PimProv
 /** Registered providers by `id`; entries are the guarded wrappers. */
 export class PimProviderRegistry {
     private readonly _providers = new Map<string, PimProvider>();
-    /** Cache of calendar reads; emptied when a calendar provider registers or is disposed (SPEC_PIM_CALENDAR). */
+    /** Cache of calendar reads; emptied when a calendar provider registers or is disposed (DES_PIM_CALENDAR). */
     readonly calendar = new CalendarService();
 
     constructor(private readonly _log?: ProviderLog) {}

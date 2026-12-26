@@ -1,16 +1,16 @@
 Outlook Design Specifications
 =============================
 
-.. spec:: OutlookCategoryProvider (COM Bridge)
-   :id: SPEC_OLK_COMBRIDGE
+.. design:: OutlookCategoryProvider (COM Bridge)
+   :id: DES_OLK_COMBRIDGE
    :status: implemented
    :details: REQ_OLK_COMBRIDGE
-   :links: SPEC_PIM_IFACE; SPEC_OLK_WORKER
+   :links: DES_PIM_IFACE; DES_OLK_WORKER
 
    **Description:**
    File ``packages/pim-outlook-com/src/OutlookCategoryProvider.ts`` implements
    ``CategoryFacet`` (``ICategoryProvider``) using the shared persistent
-   PowerShell ``ComWorker`` (``SPEC_OLK_WORKER``).
+   PowerShell ``ComWorker`` (``DES_OLK_WORKER``).
 
    **COM execution pattern:**
 
@@ -110,18 +110,18 @@ Outlook Design Specifications
    **Error handling:**
 
    * Worker errors / timeout → propagated as ``PimError`` per
-     ``SPEC_OLK_WORKER`` (logged via ``log.warn`` / ``log.error``; worker kills
+     ``DES_OLK_WORKER`` (logged via ``log.warn`` / ``log.error``; worker kills
      and respawns on next request)
    * Non-Windows platform (``process.platform !== 'win32'``) →
      ``getCategories()`` returns ``[]``; ``setCategory()`` / ``deleteCategory()``
      / ``renameCategory()`` reject with ``"Windows + Outlook Classic required"``
 
 
-.. spec:: Outlook Settings and Dynamic Provider Registration
-   :id: SPEC_OLK_SETTINGS
+.. design:: Outlook Settings and Dynamic Provider Registration
+   :id: DES_OLK_SETTINGS
    :status: implemented
    :details: REQ_OLK_ENABLE; REQ_CFG_GROUPS
-   :links: SPEC_PIM_API; SPEC_MOD_PIM_OLK_PKG; SPEC_ACTOR_MAIL
+   :links: DES_PIM_API; DES_MOD_PIM_OLK_PKG; DES_ACTOR_MAIL
 
    **Description:**
    ``packages/pim-outlook-com/package.json`` declares two configuration groups
@@ -129,7 +129,7 @@ Outlook Design Specifications
    ``"Connection"`` (``jarvis.outlook.enabled``) and ``"Features"``
    (``jarvis.outlook.categories.enabled``, ``jarvis.outlook.tasks.enabled``,
    ``jarvis.outlook.scope.useFolders``, ``jarvis.outlook.scope.useCategories``;
-   the last two are defined in ``SPEC_OLK_SCOPEMODE`` and read per operation, so
+   the last two are defined in ``DES_OLK_SCOPEMODE`` and read per operation, so
    they never re-register the provider).
    ``packages/pim-outlook-com/src/extension.ts`` dynamically registers and
    disposes one Outlook COM provider (``id: 'outlook'``, display name
@@ -211,7 +211,7 @@ Outlook Design Specifications
 
    * ``createOutlookProvider`` returns a ``PimProvider`` whose facets and
      ``capabilities`` contain exactly the requested facets: ``mail``
-     (``OutlookMailFacet``, ``SPEC_OLK_ACTORMAIL`` and ``SPEC_OLK_MAILREAD``),
+     (``OutlookMailFacet``, ``DES_OLK_ACTORMAIL`` and ``DES_OLK_MAILREAD``),
      ``tasks`` (``OutlookTaskProvider``) and ``categories``
      (``OutlookCategoryProvider``).
    * A change of the facet set disposes the registration and registers a new one;
@@ -224,17 +224,17 @@ Outlook Design Specifications
      no stale provider remains in ``enthali.jarvis-pim``.
 
 
-.. spec:: OutlookTaskProvider (COM Bridge)
-   :id: SPEC_OLK_TASKPROVIDER
+.. design:: OutlookTaskProvider (COM Bridge)
+   :id: DES_OLK_TASKPROVIDER
    :status: implemented
    :details: REQ_OLK_TASKPROVIDER
-   :links: SPEC_PIM_ITASKPROVIDER; SPEC_OLK_COMBRIDGE; SPEC_OLK_WORKER; SPEC_OLK_SCOPEMODE
+   :links: DES_PIM_ITASKPROVIDER; DES_OLK_COMBRIDGE; DES_OLK_WORKER; DES_OLK_SCOPEMODE
 
    **Description:**
    File ``packages/pim-outlook-com/src/OutlookTaskProvider.ts`` implements
    ``TaskFacet`` (``ITaskProvider``) using the shared persistent PowerShell
-   ``ComWorker`` (``SPEC_OLK_WORKER``), matching ``OutlookCategoryProvider``
-   (``SPEC_OLK_COMBRIDGE``).
+   ``ComWorker`` (``DES_OLK_WORKER``), matching ``OutlookCategoryProvider``
+   (``DES_OLK_COMBRIDGE``).
 
    **COM execution pattern:**
 
@@ -368,16 +368,16 @@ Outlook Design Specifications
      exception which propagates as a rejected ``Promise``
 
 
-.. spec:: Tasks Sub-Toggle Setting
-   :id: SPEC_OLK_TASKENABLE
+.. design:: Tasks Sub-Toggle Setting
+   :id: DES_OLK_TASKENABLE
    :status: implemented
    :details: REQ_OLK_TASKENABLE
-   :links: SPEC_OLK_SETTINGS; SPEC_PIM_API
+   :links: DES_OLK_SETTINGS; DES_PIM_API
 
    **Description:**
    ``jarvis.outlook.tasks.enabled`` (boolean, default ``true``) lives in the
    ``"Features"`` configuration group of
-   ``packages/pim-outlook-com/package.json`` (``SPEC_OLK_SETTINGS``). The task
+   ``packages/pim-outlook-com/package.json`` (``DES_OLK_SETTINGS``). The task
    editor custom editor (``jarvis.taskEditor``) remains contributed by
    ``packages/pim/package.json`` (provider-agnostic). ``syncProvider()`` in
    ``packages/pim-outlook-com/src/extension.ts`` offers the
@@ -387,16 +387,16 @@ Outlook Design Specifications
    without it immediately when either toggle becomes ``false``.
 
 
-.. spec:: Categories Sub-Toggle Setting
-   :id: SPEC_OLK_CATENABLE
+.. design:: Categories Sub-Toggle Setting
+   :id: DES_OLK_CATENABLE
    :status: implemented
    :details: REQ_OLK_CATENABLE; REQ_PIM_CATVIEW
-   :links: SPEC_OLK_SETTINGS; SPEC_OLK_TASKENABLE; SPEC_PIM_API
+   :links: DES_OLK_SETTINGS; DES_OLK_TASKENABLE; DES_PIM_API
 
    **Description:**
    ``jarvis.outlook.categories.enabled`` (boolean, default ``false``) lives in
    the ``"Features"`` configuration group of
-   ``packages/pim-outlook-com/package.json`` (``SPEC_OLK_SETTINGS``). The legacy
+   ``packages/pim-outlook-com/package.json`` (``DES_OLK_SETTINGS``). The legacy
    setting ``jarvis.pim.showCategories`` does not exist in any manifest.
    ``syncProvider()`` in ``packages/pim-outlook-com/src/extension.ts``
    offers the ``categories`` facet (``OutlookCategoryProvider``) of the Outlook provider
@@ -405,7 +405,7 @@ Outlook Design Specifications
    ``jarvis.outlook.categories.enabled === true``, and re-registers the provider
    without it immediately when either toggle becomes ``false``. Registering/disposing a provider with a categories facet
    updates ``jarvis.pim.hasCategoryProviders`` inside ``enthali.jarvis-pim``
-   (``SPEC_PIM_API``, ``SPEC_PIM_CATVIEW``), showing or hiding the Categories
+   (``DES_PIM_API``, ``DES_PIM_CATVIEW``), showing or hiding the Categories
    view without requiring a window reload.
 
    **Behaviour while the setting is off:**
@@ -421,20 +421,20 @@ Outlook Design Specifications
      reads and writes it
 
 
-.. spec:: OutlookActorMail Provider (COM Bridge)
-   :id: SPEC_OLK_ACTORMAIL
+.. design:: OutlookActorMail Provider (COM Bridge)
+   :id: DES_OLK_ACTORMAIL
    :status: implemented
    :details: REQ_ACTOR_MAIL; REQ_PIM_MAILPROVIDER
-   :links: SPEC_PIM_IMAILPROVIDER; SPEC_ACTOR_MAIL; SPEC_OLK_SETTINGS; SPEC_MOD_PIM_OLK_PKG; SPEC_OLK_MAILREAD
+   :links: DES_PIM_IMAILPROVIDER; DES_ACTOR_MAIL; DES_OLK_SETTINGS; DES_MOD_PIM_OLK_PKG; DES_OLK_MAILREAD
 
    **Description:**
    File ``packages/pim-outlook-com/src/OutlookActorMail.ts`` implements
    ``MailFacet.getScopeStatus`` (provider ``id`` ``'outlook'``) and preserves the read-only
    PowerShell COM ``READ_SCRIPT`` and ``parseFolderMail`` parser previously
    hosted in ``packages/pim/src/outlookIntegration/OutlookActorMail.ts``. The
-   other facet operations are specified in ``SPEC_OLK_MAILREAD``. The read below
+   other facet operations are specified in ``DES_OLK_MAILREAD``. The read below
    is the read by folder; with ``useCategories`` on the algorithm of
-   ``SPEC_OLK_SCOPEMODE`` replaces it, keeping the read-only rule and the budgets.
+   ``DES_OLK_SCOPEMODE`` replaces it, keeping the read-only rule and the budgets.
 
    **COM execution & safety rules:**
 
@@ -442,7 +442,7 @@ Outlook Design Specifications
      ``PimError('unavailable')``
      so ``ActorMailStatus`` logs one warning and contributes no indicator
      (``REQ_ACTOR_MAIL`` AC-10).
-   * Runs ``READ_SCRIPT`` in the persistent worker (``SPEC_OLK_WORKER``) with a
+   * Runs ``READ_SCRIPT`` in the persistent worker (``DES_OLK_WORKER``) with a
      60 000 ms limit, candidate names passed as a JSON array in the request
      input (never concatenated into ``READ_SCRIPT``, ``REQ_ACTOR_MAIL`` AC-18).
    * Uses the worker's attach-only session for ``background: true`` and never
@@ -460,32 +460,32 @@ Outlook Design Specifications
      content) are written at Debug level on the provider's ``LogOutputChannel``.
 
 
-.. spec:: Outlook Mail Read Facet (COM Bridge)
-   :id: SPEC_OLK_MAILREAD
+.. design:: Outlook Mail Read Facet (COM Bridge)
+   :id: DES_OLK_MAILREAD
    :status: implemented
    :details: REQ_OLK_MAILREAD; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILTOOL
-   :links: SPEC_OLK_MAILATTACHMENT; SPEC_OLK_MAILDISCOVER; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_API; SPEC_OLK_ACTORMAIL; SPEC_OLK_SETTINGS; SPEC_OLK_MAILWRITE; SPEC_OLK_WORKER
+   :links: DES_OLK_MAILATTACHMENT; DES_OLK_MAILDISCOVER; DES_PIM_IMAILPROVIDER; DES_PIM_API; DES_OLK_ACTORMAIL; DES_OLK_SETTINGS; DES_OLK_MAILWRITE; DES_OLK_WORKER
 
    **Description:**
    File ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` implements
    ``MailFacet`` (``listMessages``, ``getMessage``, ``listScopes``) and the
    provider's ``accounts()`` using PowerShell COM automation through the
-   persistent worker of ``SPEC_OLK_WORKER``; ``getScopeStatus``
-   stays in ``OutlookActorMail.ts`` (``SPEC_OLK_ACTORMAIL``) and the write
-   operations are specified in ``SPEC_OLK_MAILWRITE``. The scopes of this spec
-   are those of the mapping by folder; ``SPEC_OLK_SCOPEMODE`` adds the mapping
+   persistent worker of ``DES_OLK_WORKER``; ``getScopeStatus``
+   stays in ``OutlookActorMail.ts`` (``DES_OLK_ACTORMAIL``) and the write
+   operations are specified in ``DES_OLK_MAILWRITE``. The scopes of this spec
+   are those of the mapping by folder; ``DES_OLK_SCOPEMODE`` adds the mapping
    by category.
 
    **Execution:**
 
    * Every call runs one fixed operation script in the persistent worker
-     (``SPEC_OLK_WORKER``); inputs travel as one JSON document in the request
+     (``DES_OLK_WORKER``); inputs travel as one JSON document in the request
      and are never concatenated into the script text.
    * Timeouts: 30 000 ms for a call that attaches to a running Outlook, 60 000 ms
      when the call has to start Outlook, 60 000 ms for ``background: true``
      (the background read of ``getScopeStatus`` is the slow one on a large
      mailbox; its follow-up flag lookup has a 50 000 ms budget inside it,
-     ``SPEC_OLK_ACTORMAIL``). An
+     ``DES_OLK_ACTORMAIL``). An
      expired timeout rejects with ``PimError('timeout')``.
    * The worker's session helper attaches with
      ``GetActiveObject('Outlook.Application')`` and keeps the object between
@@ -506,7 +506,7 @@ Outlook Design Specifications
      ``Inbox.Folders[name]`` (exact name, case-insensitive as Outlook matches it).
      ``listScopes`` returns ``@Inbox``, ``@Sent`` when the store has a Sent
      Items folder (``store.GetDefaultFolder(5)``, never a localized name;
-     ``SPEC_OLK_MAILDISCOVER``) and every direct child folder name.
+     ``DES_OLK_MAILDISCOVER``) and every direct child folder name.
 
    **Item reference:**
 
@@ -587,9 +587,9 @@ Outlook Design Specifications
      Contract.
    * ``getMessage`` records ``UnRead`` before opening the item and writes it back
      when it changed; no other property is written. It also returns
-     ``attachments`` from the ``Attachments`` collection (``SPEC_OLK_MAILATTACHMENT``).
+     ``attachments`` from the ``Attachments`` collection (``DES_OLK_MAILATTACHMENT``).
    * Every summary also carries ``conversationId`` and ``scope``
-     (``SPEC_OLK_MAILDISCOVER``).
+     (``DES_OLK_MAILDISCOVER``).
    * The sender SMTP address comes from ``Sender.GetExchangeUser().PrimarySmtpAddress``
      for Exchange senders and from ``SenderEmailAddress`` otherwise; recipients
      likewise through ``Recipients``. Timestamps use ``ToString('o')`` of the local time.
@@ -599,7 +599,7 @@ Outlook Design Specifications
    * AC-1: ``accounts()`` skips a store without Inbox and the facet never uses a
      localized folder name to find the Inbox.
    * AC-2: ``listMessages`` returns no item outside the ``IPM.Note`` family, at
-     most ``limit`` items, in the order of ``SPEC_PIM_IMAILPROVIDER``, with at
+     most ``limit`` items, in the order of ``DES_PIM_IMAILPROVIDER``, with at
      most 10 recipients each in ``to`` and ``cc``.
    * AC-3: ``getMessage`` leaves ``UnRead`` as before and writes no other
      property; an S/MIME mail that no window shows rejects with
@@ -636,26 +636,26 @@ Outlook Design Specifications
      is unchanged, and a missing appointment gives ``null`` fields.
 
 
-.. spec:: Outlook Mail Discovery (COM Bridge)
-   :id: SPEC_OLK_MAILDISCOVER
+.. design:: Outlook Mail Discovery (COM Bridge)
+   :id: DES_OLK_MAILDISCOVER
    :status: implemented
    :details: REQ_OLK_MAILDISCOVER; REQ_PIM_MAILDISCOVER
-   :links: SPEC_PIM_MAILDISCOVER; SPEC_OLK_MAILREAD; SPEC_OLK_MAILWRITE; SPEC_PIM_API
+   :links: DES_PIM_MAILDISCOVER; DES_OLK_MAILREAD; DES_OLK_MAILWRITE; DES_PIM_API
 
    **Description:**
    ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` implements
-   ``searchMessages`` and ``getThread`` of ``SPEC_PIM_MAILDISCOVER``, the scope
+   ``searchMessages`` and ``getThread`` of ``DES_PIM_MAILDISCOVER``, the scope
    ``@Sent`` and the summary fields ``conversationId`` and ``scope``, and lists
    ``search`` and ``thread`` in ``capabilities.mail`` of provider ``outlook``.
    Execution, Outlook attach and start, item references, the S/MIME pre-check and
-   error mapping are those of ``SPEC_OLK_MAILREAD``; the time limit is 60 000 ms
+   error mapping are those of ``DES_OLK_MAILREAD``; the time limit is 60 000 ms
    for ``searchMessages`` and ``getThread``.
 
    **Scope set:** per store, the default Inbox (``GetDefaultFolder(6)``), its direct
    child folders and the Sent Items folder (``GetDefaultFolder(5)``, when it
-   exists); with ``useCategories`` on, ``SPEC_OLK_SCOPEMODE`` widens it to the
+   exists); with ``useCategories`` on, ``DES_OLK_SCOPEMODE`` widens it to the
    whole Inbox hierarchy. A mail moves into the set only by living in one of these folders:
-   ``ItemRef`` resolution (``SPEC_OLK_MAILREAD``), ``searchMessages`` and
+   ``ItemRef`` resolution (``DES_OLK_MAILREAD``), ``searchMessages`` and
    ``getThread`` use this set and no other folder. ``listMessages`` without
    ``scope`` keeps covering the Inbox and its direct child folders only.
 
@@ -681,7 +681,7 @@ Outlook Design Specifications
      ``SenderName`` and ``SenderEmailAddress`` and dropped when it fails, so the
      input is plain text. The mail text is read only for ``preview``.
    * The merged result of the folders is cut to ``limit``. S/MIME mails are
-     reported as in ``SPEC_OLK_MAILREAD`` (locked: status ``needsUserInteraction``,
+     reported as in ``DES_OLK_MAILREAD`` (locked: status ``needsUserInteraction``,
      empty preview, item not opened; unlocked: as any other mail).
    * Live findings: an Exchange-internal sender stores an X.500 address, so a
      DASL filter on a full SMTP address found nothing. The provider therefore uses
@@ -694,9 +694,9 @@ Outlook Design Specifications
 
    **``getThread``:**
 
-   1. Resolve the start item: ``ref`` as in ``SPEC_OLK_MAILREAD`` (including the
+   1. Resolve the start item: ``ref`` as in ``DES_OLK_MAILREAD`` (including the
       Sent Items folder), ``MessageClass`` checked first (a locked ``IPM.Note.SMIME*``
-      item, see the unlock probe of ``SPEC_OLK_MAILREAD``, rejects with
+      item, see the unlock probe of ``DES_OLK_MAILREAD``, rejects with
       ``needsUserInteraction`` before opening); ``conversationId`` by
       comparing ``ConversationID`` of the newest 1500 items of each folder of the
       scope set of the account (a DASL ``Find`` on ``PR_CONVERSATION_ID`` never
@@ -715,7 +715,7 @@ Outlook Design Specifications
 
    Live Outlook confirmed that ``GetTable`` reaches the Sent Items folder; the
    Developer records the other live findings in the Contract. The observable
-   behavior of ``SPEC_PIM_MAILDISCOVER`` stays as specified.
+   behavior of ``DES_PIM_MAILDISCOVER`` stays as specified.
 
    Diagnostics log operation, outcome, folder and item counts and elapsed time at
    Debug level, never subjects, addresses, texts or ``conversationId`` values.
@@ -752,16 +752,16 @@ Outlook Design Specifications
      Outlook, both operations reject with ``unavailable``.
 
 
-.. spec:: Outlook COM Persistent Worker
-   :id: SPEC_OLK_WORKER
+.. design:: Outlook COM Persistent Worker
+   :id: DES_OLK_WORKER
    :status: implemented
    :details: REQ_OLK_WORKER; REQ_OLK_MAILREAD
-   :links: SPEC_OLK_MAILREAD; SPEC_OLK_ACTORMAIL; SPEC_OLK_SETTINGS; SPEC_MOD_PIM_OLK_PKG
+   :links: DES_OLK_MAILREAD; DES_OLK_ACTORMAIL; DES_OLK_SETTINGS; DES_MOD_PIM_OLK_PKG
 
    **Description:**
    File ``packages/pim-outlook-com/src/ComRunner.ts`` provides one ``ComWorker``
    that replaces the per-call ``execPowershell`` for ``OutlookMailFacet``,
-   ``OutlookCalendarFacet`` (``SPEC_OLK_CALENDAR``), ``OutlookActorMail`` and the
+   ``OutlookCalendarFacet`` (``DES_OLK_CALENDAR``), ``OutlookActorMail`` and the
    mail write and attachment operations. The
    provider created in ``OutlookProvider.ts`` owns the one instance and
    disposes it with the provider. ``OutlookCategoryProvider`` and
@@ -848,24 +848,24 @@ Outlook Design Specifications
 
 
 
-.. spec:: Outlook Mail Write Operations (COM Bridge)
-   :id: SPEC_OLK_MAILWRITE
+.. design:: Outlook Mail Write Operations (COM Bridge)
+   :id: DES_OLK_MAILWRITE
    :status: implemented
    :details: REQ_OLK_MAILWRITE; REQ_PIM_MAILWRITE
-   :links: SPEC_PIM_MAILWRITE; SPEC_OLK_MAILREAD; SPEC_OLK_MAILDISCOVER; SPEC_PIM_API
+   :links: DES_PIM_MAILWRITE; DES_OLK_MAILREAD; DES_OLK_MAILDISCOVER; DES_PIM_API
 
    **Description:**
    ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` implements the write
-   operations of ``SPEC_PIM_MAILWRITE`` and lists their capabilities in
+   operations of ``DES_PIM_MAILWRITE`` and lists their capabilities in
    ``capabilities.mail`` of provider ``outlook``. Execution, timeouts, Outlook
    attach and start, item references, scope mapping, the S/MIME pre-check and
-   error mapping are those of ``SPEC_OLK_MAILREAD``; this spec adds what is
+   error mapping are those of ``DES_OLK_MAILREAD``; this spec adds what is
    specific to writing. ``assignScope`` and ``ensureScope`` below are the
-   operations by folder; ``SPEC_OLK_SCOPEMODE`` defines them for categories.
+   operations by folder; ``DES_OLK_SCOPEMODE`` defines them for categories.
 
    **Write sequence (``setRead``, ``setFlag``):**
 
-   1. Resolve the item as in ``SPEC_OLK_MAILREAD``; read ``MessageClass``; an
+   1. Resolve the item as in ``DES_OLK_MAILREAD``; read ``MessageClass``; an
       ``IPM.Note.SMIME*`` item rejects with ``needsUserInteraction`` before it is
       opened.
    2. Open a fresh item with ``GetItemFromID(EntryID, StoreID)``, record
@@ -892,7 +892,7 @@ Outlook Design Specifications
      ``@Sent``: ``unsupported``), calls ``Move(target)`` on the item and, because the move
      changes the ``EntryID``, builds the returned ``ref`` from the moved item
      (``m:<Message-ID>`` where present, else the fallback handle of the new
-     ``EntryID``, ``SPEC_OLK_MAILREAD``) and reads the
+     ``EntryID``, ``DES_OLK_MAILREAD``) and reads the
      state back from it. A "message has been changed" COM error is retried up
      to three times with a pause of about 500 ms, then rejects with
      ``unavailable``. An item already in the target folder is returned as is.
@@ -924,14 +924,14 @@ Outlook Design Specifications
      rejects with ``needsUserInteraction`` before opening.
    * ``reveal``: opens the item and calls ``Display()``; Outlook is started
      when not running. A locked ``IPM.Note.SMIME*`` item (unlock probe of
-     ``SPEC_OLK_MAILREAD``) rejects with ``needsUserInteraction`` before opening
+     ``DES_OLK_MAILREAD``) rejects with ``needsUserInteraction`` before opening
      unless the input ``unlock`` is ``true``; then ``Display()`` runs and Outlook
      asks the User for the unlock or PIN itself, within the call's time limit (a
      ``timeout`` message tells that the dialog may still be open). An unlocked item
      is displayed without ``unlock``.
    * A ``timeout`` rejects with a message that the change may have been applied.
    * The reply ``body`` and every other input travel in the request input of
-     the worker (``SPEC_OLK_WORKER``) as JSON; the body is limited to 20000 characters by the tool.
+     the worker (``DES_OLK_WORKER``) as JSON; the body is limited to 20000 characters by the tool.
    * Provider diagnostics log operation, outcome and elapsed time at Debug
      level, never subjects, addresses or text.
 
@@ -972,19 +972,19 @@ Outlook Design Specifications
      recipients include the addresses; without ``cc`` it behaves as before.
 
 
-.. spec:: Outlook Mail Attachments (COM Bridge)
-   :id: SPEC_OLK_MAILATTACHMENT
+.. design:: Outlook Mail Attachments (COM Bridge)
+   :id: DES_OLK_MAILATTACHMENT
    :status: implemented
    :details: REQ_OLK_MAILATTACHMENT; REQ_PIM_MAILATTACHMENT
-   :links: SPEC_PIM_MAILATTACHMENT; SPEC_OLK_MAILREAD; SPEC_OLK_MAILWRITE; SPEC_PIM_API
+   :links: DES_PIM_MAILATTACHMENT; DES_OLK_MAILREAD; DES_OLK_MAILWRITE; DES_PIM_API
 
    **Description:**
    ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` returns attachment
    metadata from ``getMessage`` and implements ``saveAttachment`` of
-   ``SPEC_PIM_MAILATTACHMENT``; ``saveAttachment`` is listed in
+   ``DES_PIM_MAILATTACHMENT``; ``saveAttachment`` is listed in
    ``capabilities.mail`` of provider ``outlook``. Execution, timeouts (60 000 ms
    for ``saveAttachment``), Outlook attach and start, item references, the
-   S/MIME pre-check and error mapping are those of ``SPEC_OLK_MAILREAD``.
+   S/MIME pre-check and error mapping are those of ``DES_OLK_MAILREAD``.
 
    **Metadata (``getMessage``):** for each ``item.Attachments`` entry ``i``
    (1-based): ``id`` is ``i`` as a string; ``fileName`` is ``FileName`` (else
@@ -1006,14 +1006,14 @@ Outlook Design Specifications
 
    **``saveAttachment`` sequence:**
 
-   1. Resolve the item and check ``MessageClass`` as in ``SPEC_OLK_MAILWRITE``;
+   1. Resolve the item and check ``MessageClass`` as in ``DES_OLK_MAILWRITE``;
       ``IPM.Note.SMIME*`` rejects with ``needsUserInteraction`` before opening.
    2. Open a fresh item, record ``UnRead``, find ``Attachments.Item(id)``; an id
       that is not an integer in range rejects with ``notFound``.
    3. Refuse before saving: ``Type`` ``olByReference`` (4) or ``olOLE`` (6) with
       ``unsupported``; ``Size`` above ``maxBytes`` or an extension of the run-code
       set with ``unsupported``.
-   4. Reduce the name and pick the free path as in ``SPEC_PIM_MAILATTACHMENT``
+   4. Reduce the name and pick the free path as in ``DES_PIM_MAILATTACHMENT``
       (an embedded mail item (``olEmbeddeditem`` 5) gets the extension ``.msg``);
       call ``Attachment.SaveAsFile(path)``; check that the file exists and take
       its size.
@@ -1021,7 +1021,7 @@ Outlook Design Specifications
       return ``{ path, fileName, size, contentType }``.
 
    The target ``directory``, ``attachmentId`` and ``maxBytes`` travel in the
-   request input of the worker (``SPEC_OLK_WORKER``). Diagnostics log operation, outcome and elapsed time
+   request input of the worker (``DES_OLK_WORKER``). Diagnostics log operation, outcome and elapsed time
    at Debug level, never subjects, attachment names or paths.
 
    **Acceptance Criteria:**
@@ -1050,21 +1050,21 @@ Outlook Design Specifications
      returns ``true``; a PNG without Content-ID and hidden flag returns ``false``.
 
 
-.. spec:: Outlook Calendar Facet (COM Bridge)
-   :id: SPEC_OLK_CALENDAR
+.. design:: Outlook Calendar Facet (COM Bridge)
+   :id: DES_OLK_CALENDAR
    :status: implemented
    :details: REQ_OLK_CALENDAR; REQ_PIM_CALENDAR
-   :links: SPEC_PIM_CALENDAR; SPEC_OLK_MAILREAD; SPEC_OLK_WORKER; SPEC_OLK_SETTINGS; SPEC_PIM_API
+   :links: DES_PIM_CALENDAR; DES_OLK_MAILREAD; DES_OLK_WORKER; DES_OLK_SETTINGS; DES_PIM_API
 
    **Description:**
    ``packages/pim-outlook-com/src/OutlookCalendarFacet.ts`` implements
-   ``CalendarFacet`` of ``SPEC_PIM_CALENDAR`` and ``OutlookProvider.ts`` lists
+   ``CalendarFacet`` of ``DES_PIM_CALENDAR`` and ``OutlookProvider.ts`` lists
    ``calendars``, ``list``, ``get``, ``reveal``, ``timeZones``,
    ``resolveParticipants``, ``create``, ``update``, ``delete``, ``setScope``,
    and ``setCategories`` in ``capabilities.calendar`` of provider ``outlook``.
    Execution, Outlook attach and start, the account handle, the error mapping
-   and the diagnostics rules are those of ``SPEC_OLK_MAILREAD`` and
-   ``SPEC_OLK_WORKER``; every call runs one fixed operation script in the
+   and the diagnostics rules are those of ``DES_OLK_MAILREAD`` and
+   ``DES_OLK_WORKER``; every call runs one fixed operation script in the
    persistent worker with its input as one JSON document. Write scripts call
    ``Save()`` (never ``Send()`` or ``Display()``), verify
    ``LastModificationTime`` against ``expectedModified`` (``staleRef``), reject
@@ -1197,7 +1197,7 @@ Outlook Design Specifications
      settings.
 
    The added display fields (``categories``, ``hasAttachments``, ``attendees``,
-   ``onlineMeeting``) serve the Calendar view (``SPEC_PIM_CALENDARVIEW``).
+   ``onlineMeeting``) serve the Calendar view (``DES_PIM_CALENDARVIEW``).
 
    **Calendars:** per store of ``accounts()`` whose ``GetDefaultFolder(9)``
    succeeds, ``@Default`` is that folder and every direct child folder whose
@@ -1255,7 +1255,7 @@ Outlook Design Specifications
      on the item, use it in addition and record it in the code header. Each of
      the four is read in its own ``try`` so that an unreadable property gives
      ``[]`` or ``false`` for that item only.
-   * ``ref``: ``account`` is ``accountHandle(StoreID)`` of ``SPEC_OLK_MAILREAD``;
+   * ``ref``: ``account`` is ``accountHandle(StoreID)`` of ``DES_OLK_MAILREAD``;
      ``id`` is ``c:`` plus the first 10 lowercase hex digits of the SHA-256 of
      ``EntryID + '|' + start`` (``start`` the occurrence start in UTC, ``Z``
      form), minted in ``OutlookCalendarFacet.ts`` and kept in a bounded
@@ -1276,7 +1276,7 @@ Outlook Design Specifications
 
    **``getEvent``:** the summary plus ``Body`` cut to 20 000 characters
    (``bodyTruncated``), ``organizer`` with its SMTP address resolved the way
-   ``SPEC_OLK_MAILREAD`` resolves a sender, and the first 100 entries of
+   ``DES_OLK_MAILREAD`` resolves a sender, and the first 100 entries of
    ``Recipients``: ``Name``, SMTP address (resolved, else ``Address``), ``Type``
    (1 required, 2 optional, 3 resource) and ``MeetingResponseStatus`` with the
    mapping of ``responseStatus``; ``attendeesTruncated`` when more existed.
@@ -1321,7 +1321,7 @@ Outlook Design Specifications
    * AC-8: On a non-Windows platform, and with ``background: true`` and no running
      Outlook, every operation rejects with ``unavailable``; a ``listEvents`` over
      the limit rejects with ``timeout`` and the worker restarts
-     (``SPEC_OLK_WORKER``).
+     (``DES_OLK_WORKER``).
    * AC-9: On a live Outlook, a running recurring event that started before the
      window is returned for a window that lies entirely after its first
      occurrence (``hw-outlook-com``).
@@ -1332,18 +1332,18 @@ Outlook Design Specifications
    category name that itself contains a comma is split.
 
 
-.. spec:: Outlook Mail Scope Mapping by Folder and Category
-   :id: SPEC_OLK_SCOPEMODE
+.. design:: Outlook Mail Scope Mapping by Folder and Category
+   :id: DES_OLK_SCOPEMODE
    :status: implemented
    :details: REQ_OLK_SCOPEMODE
-   :links: SPEC_OLK_MAILREAD; SPEC_OLK_MAILDISCOVER; SPEC_OLK_MAILWRITE; SPEC_OLK_ACTORMAIL; SPEC_OLK_SETTINGS; SPEC_OLK_WORKER; SPEC_PIM_IMAILPROVIDER; SPEC_OLK_SCOPESYNC
+   :links: DES_OLK_MAILREAD; DES_OLK_MAILDISCOVER; DES_OLK_MAILWRITE; DES_OLK_ACTORMAIL; DES_OLK_SETTINGS; DES_OLK_WORKER; DES_PIM_IMAILPROVIDER; DES_OLK_SCOPESYNC
 
    **Description:**
    ``packages/pim-outlook-com/src/OutlookMailFacet.ts`` and
    ``OutlookActorMail.ts`` derive and assign the ``scope`` of a mail by folder, by
    category or by both. The code that knows categories stays inside
    ``packages/pim-outlook-com``; ``packages/pim`` and the Actors see only
-   ``scope`` (``SPEC_PIM_IMAILPROVIDER`` is unchanged).
+   ``scope`` (``DES_PIM_IMAILPROVIDER`` is unchanged).
 
    **Setting definitions** (``"Features"`` group of
    ``packages/pim-outlook-com/package.json``):
@@ -1413,7 +1413,7 @@ Outlook Design Specifications
    **Reads:**
 
    * ``listMessages(scope)`` and ``searchMessages``: per folder of the hierarchy a
-     DASL ``Restrict`` as in ``SPEC_OLK_MAILDISCOVER``; for an Actor scope with
+     DASL ``Restrict`` as in ``DES_OLK_MAILDISCOVER``; for an Actor scope with
      categories on, the filter adds ``"urn:schemas-microsoft-com:office:office#Keywords"
      LIKE '%<escaped prefix + X>%'`` and every candidate is re-checked in the
      script by an exact match of the split ``Categories`` entries (``LIKE``
@@ -1426,7 +1426,7 @@ Outlook Design Specifications
      deeper folders without a category keep the scope ``@Inbox``. Mails deeper than
      the direct children are reached only in categories mode.
    * ``getThread`` and the resolution of a Message-ID use the same hierarchy plus
-     Sent Items. The ``EntryID`` resolution of ``SPEC_OLK_MAILDISCOVER`` AC-2 is
+     Sent Items. The ``EntryID`` resolution of ``DES_OLK_MAILDISCOVER`` AC-2 is
      unchanged.
    * ``listScopes``: ``@Inbox``, ``@Sent`` and the union of the direct child folder
      names (folders on) and the ``CATEGORY_PREFIX`` category names of ``store.Categories``
@@ -1437,13 +1437,13 @@ Outlook Design Specifications
      Keywords ``LIKE`` over the requested names when categories are on); each
      returned mail is assigned its derived scope, keyed by ``EntryID`` so it counts
      once, and only mails whose derived scope is a requested name are counted. The
-     flag lookup and the 50 000 ms budget of ``SPEC_OLK_ACTORMAIL`` apply to the whole
+     flag lookup and the 50 000 ms budget of ``DES_OLK_ACTORMAIL`` apply to the whole
      pass; at the budget the unread state of the finished folders is returned and
      the rest is ``checked: false``. The result records the requested names for
-     ``SPEC_OLK_SCOPESYNC``; nothing else is stored and nothing is written.
+     ``DES_OLK_SCOPESYNC``; nothing else is stored and nothing is written.
 
    **Writes** (all with the S/MIME pre-check and the Sent Items refusal of
-   ``SPEC_OLK_MAILWRITE``):
+   ``DES_OLK_MAILWRITE``):
 
    .. list-table::
       :header-rows: 1
@@ -1452,8 +1452,8 @@ Outlook Design Specifications
         - ``assignScope(ref, X)``
         - ``ensureScope(X)``
       * - folders only
-        - as ``SPEC_OLK_MAILWRITE``
-        - as ``SPEC_OLK_MAILWRITE``
+        - as ``DES_OLK_MAILWRITE``
+        - as ``DES_OLK_MAILWRITE``
       * - categories only
         - ``notFound`` when ``<prefix>X`` is not in ``store.Categories``; else open
           a fresh item, set ``Categories`` to the other entries plus ``<prefix>X``
@@ -1462,14 +1462,14 @@ Outlook Design Specifications
         - ``Categories.Add`` when missing; ``exists`` and ``created`` of the category
       * - both
         - ``notFound`` when the category or the folder is missing; set the category
-          as above, then ``Move`` as ``SPEC_OLK_MAILWRITE`` with its retry; a failed
+          as above, then ``Move`` as ``DES_OLK_MAILWRITE`` with its retry; a failed
           move rejects with ``unavailable`` and leaves the category
         - folder and category; ``exists`` when both existed, ``created`` when either was created
 
    A name with a comma or a semicolon is refused with ``unsupported`` by
    ``ensureScope`` and ``assignScope`` when categories are on.
 
-   **Errors and logging:** as ``SPEC_OLK_MAILREAD``. Debug lines carry operation,
+   **Errors and logging:** as ``DES_OLK_MAILREAD``. Debug lines carry operation,
    mode, counts and elapsed time, never a subject, address, scope name or category
    name.
 
@@ -1508,11 +1508,11 @@ Outlook Design Specifications
      for ``@Inbox`` as before.
 
 
-.. spec:: Outlook Mail Scope Background Sync
-   :id: SPEC_OLK_SCOPESYNC
+.. design:: Outlook Mail Scope Background Sync
+   :id: DES_OLK_SCOPESYNC
    :status: implemented
    :details: REQ_OLK_SCOPESYNC
-   :links: SPEC_OLK_SCOPEMODE; SPEC_OLK_WORKER; SPEC_OLK_MAILWRITE; SPEC_OLK_SETTINGS
+   :links: DES_OLK_SCOPEMODE; DES_OLK_WORKER; DES_OLK_MAILWRITE; DES_OLK_SETTINGS
 
    **Description:**
    ``packages/pim-outlook-com/src/OutlookScopeSync.ts`` keeps the mail of the
@@ -1552,7 +1552,7 @@ Outlook Design Specifications
      without the Keywords entry ``<prefix>X`` (``NOT (... LIKE ...)`` then an exact
      re-check); skip a mail that already carries another ``<prefix>`` category and
      is therefore moved by the file rule below, and skip any mail with two or more
-     ``<prefix>`` categories. Change: add ``<prefix>X`` as in ``SPEC_OLK_SCOPEMODE``
+     ``<prefix>`` categories. Change: add ``<prefix>X`` as in ``DES_OLK_SCOPEMODE``
      (``Save()``, ``Close(olDiscard)``).
    * File (only when ``folders`` is on): ``Restrict`` the Inbox itself and the other
      direct child folders for mails whose only ``<prefix>`` category is ``<prefix>X``;

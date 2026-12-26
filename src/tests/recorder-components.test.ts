@@ -1,5 +1,5 @@
 /**
- * SPEC_REC_COMPONENTS: allow list, extraction guard, integrity check, marker.
+ * DES_REC_COMPONENTS: allow list, extraction guard, integrity check, marker.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import * as crypto from 'crypto';
@@ -76,7 +76,7 @@ function makeZip(files: Record<string, string>, deflate = true): Buffer {
     return Buffer.concat([...locals, dir, end]);
 }
 
-describe('SPEC_REC_COMPONENTS AC-1: allow list', () => {
+describe('DES_REC_COMPONENTS AC-1: allow list', () => {
     it('accepts https from registry.npmjs.org and *.nuget.org only', () => {
         expect(isAllowedUrl(new URL('https://registry.npmjs.org/x.tgz'))).toBe(true);
         expect(isAllowedUrl(new URL('https://api.nuget.org/v3/x.nupkg'))).toBe(true);
@@ -106,7 +106,7 @@ describe('SPEC_REC_COMPONENTS AC-1: allow list', () => {
     });
 });
 
-describe('SPEC_REC_COMPONENTS AC-2: extraction never leaves the target', () => {
+describe('DES_REC_COMPONENTS AC-2: extraction never leaves the target', () => {
     it('resolveInside rejects traversal and absolute paths', () => {
         const t = tmp();
         expect(() => resolveInside(t, '../x')).toThrow();
@@ -173,7 +173,7 @@ function fakeRequest(bodies: Record<string, Buffer>): RequestFn {
 }
 function sha512(b: Buffer): string { return crypto.createHash('sha512').update(b).digest('base64'); }
 
-describe('SPEC_REC_COMPONENTS ensure(): integrity, marker', () => {
+describe('DES_REC_COMPONENTS ensure(): integrity, marker', () => {
     const tgz = makeTgz({ 'package/dist/index.js': 'js', 'package/package.json': '{}' });
     const manifest = (hash: string): ComponentManifest => ({
         sdkVersion: '1.0.0',

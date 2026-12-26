@@ -30,4 +30,4 @@ All Specifications
 ------------------
 
 .. needlist::
-   :types: spec
+   :types: design

@@ -1,4 +1,4 @@
-// Implementation: SPEC_ACTOR_MAIL, SPEC_PIM_TASKEDITOR
+// Implementation: DES_ACTOR_MAIL, DES_PIM_TASKEDITOR
 // Requirements: REQ_ACTOR_MAIL, REQ_PIM_TASKEDITOR
 
 import * as vscode from 'vscode';

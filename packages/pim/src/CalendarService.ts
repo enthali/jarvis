@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_CALENDAR
+// Implementation: DES_PIM_CALENDAR
 // Requirements: REQ_PIM_CALENDAR
 
 import type { PimProvider } from './api';

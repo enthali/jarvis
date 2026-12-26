@@ -39,7 +39,7 @@ function provider(id: string, mails: MailSummary[], extra: Partial<PimProvider> 
     };
 }
 
-describe('SPEC_PIM_API: provider registry guard', () => {
+describe('DES_PIM_API: provider registry guard', () => {
     it('rejects an operation outside the capabilities without calling the provider', async () => {
         const registry = new PimProviderRegistry();
         const raw = provider('p', []);
@@ -70,7 +70,7 @@ describe('SPEC_PIM_API: provider registry guard', () => {
     });
 });
 
-describe('SPEC_PIM_MAILTOOL: runMailTool', () => {
+describe('DES_PIM_MAILTOOL: runMailTool', () => {
     it('answers informationally without a mail provider and rejects unknown input', async () => {
         const registry = new PimProviderRegistry();
         expect(await runMailTool(registry, { action: 'list' })).toBe(NO_MAIL_PROVIDERS);
@@ -116,7 +116,7 @@ describe('SPEC_PIM_MAILTOOL: runMailTool', () => {
     });
 });
 
-describe('SPEC_OLK_MAILREAD: Outlook mail facet process calls', () => {
+describe('DES_OLK_MAILREAD: Outlook mail facet process calls', () => {
     function answer(stdout: string, error?: Record<string, unknown>) {
         execFile.mockImplementation((file: string, _a: string[], _o: unknown, cb: (...x: unknown[]) => void) => {
             if (file === 'tasklist') { cb(null, 'OUTLOOK.EXE', ''); return; }
@@ -199,7 +199,7 @@ describe('SPEC_OLK_MAILREAD: Outlook mail facet process calls', () => {
     });
 });
 
-describe('SPEC_PIM_MAILWRITE: write actions of runMailTool', () => {
+describe('DES_PIM_MAILWRITE: write actions of runMailTool', () => {
     const ref = { provider: 'p', account: 'acc', id: 'm:1' };
     // The registry guard appends the options argument, which is undefined here.
     const firstArgs = (fn: unknown, call = 0): unknown[] => (fn as ReturnType<typeof vi.fn>).mock.calls[call].filter(arg => arg !== undefined);
@@ -334,7 +334,7 @@ describe('SPEC_PIM_MAILWRITE: write actions of runMailTool', () => {
     });
 });
 
-describe('SPEC_OLK_MAILWRITE: Outlook mail facet write calls', () => {
+describe('DES_OLK_MAILWRITE: Outlook mail facet write calls', () => {
     const ref = { provider: 'outlook', account: 'S1', id: 'm:1' };
     const raw = { account: 'S1', accountName: 'Mail', id: 'm:1', subject: 's', received: '2026-01-01T10:00:00+01:00', unread: false, flag: 'open', dueDate: '2026-05-01', status: 'ok', preview: '', body: '', from: null, to: [], cc: [] };
     function answer(stdout: string, error?: Record<string, unknown>) {
@@ -474,7 +474,7 @@ describe('SPEC_OLK_MAILWRITE: Outlook mail facet write calls', () => {
         }
     });
 });
-describe('SPEC_PIM_MAILSKILL: bundled skill', () => {
+describe('DES_PIM_MAILSKILL: bundled skill', () => {
     const skill = fs.readFileSync(path.join(root, 'packages/pim/skills/jarvis-pim-mail/SKILL.md'), 'utf8');
 
     it('has frontmatter whose name equals its folder', () => {

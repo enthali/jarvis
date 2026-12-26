@@ -2,7 +2,7 @@ Actor Mail Indicator Acceptance Criteria
 ========================================
 
 These criteria validate the mail icon and the follow-up flag icon on Actor nodes
-of the ACTORS tree (``MOD_ACTOR``, supplied by ``MOD_PIM``) against a real Outlook.
+of the ACTORS tree (``AREA_ACTOR``, supplied by ``AREA_PIM``) against a real Outlook.
 
 **Setup:** Use a disposable Extension Development Host (EDH) on the testdata
 workspace (``testdata/test.code-workspace``) with ``packages/core``,

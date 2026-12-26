@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_SYNCFINDINGS
+// Implementation: DES_PIM_SYNCFINDINGS
 // Requirements: REQ_PIM_SYNCFINDINGS
 // Validates provider-agnostic sync findings and delivers at most 50 entries per message to the default Actor.
 

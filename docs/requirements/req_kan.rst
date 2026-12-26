@@ -335,7 +335,7 @@ Kanban Requirements
      already required this on every write path, and this tool was the exception.
    * AC-10: (``kanban-update-validation`` CR) Validation SHALL complete before
      the document is mutated, so a rejected update leaves the board file
-     byte-identical (``REQ_KAN_WRITEVALID``, ``SPEC_KAN_WRITEVALID`` AC-6).
+     byte-identical (``REQ_KAN_WRITEVALID``, ``DES_KAN_WRITEVALID`` AC-6).
    * AC-11: (``kanban-tool-validation`` CR) The tool's published input schema
      SHALL let a caller supply ``labels`` in ``changes`` as an array of strings
      and every other key as a string. A schema that types every value as a string
@@ -375,7 +375,7 @@ Kanban Requirements
    **Description:**
    The kanban custom editor (``REQ_KAN_FILEOPEN``) SHALL offer a Refresh action
    that re-reads the board file and re-renders the board at once. The board
-   follows its file through change events (``SPEC_KAN_RENDERER`` AC-4); a tab
+   follows its file through change events (``DES_KAN_RENDERER`` AC-4); a tab
    that has missed an update could until now only be closed and opened again
    (GH #55).
 
@@ -535,7 +535,7 @@ Kanban Requirements
      (``REQ_KAN_UPDATE`` AC-4).
    * AC-6: (``kanban-update-validation`` CR) Every tool named in "Applicable
      tools" SHALL reach these rules through the one shared helper
-     (``SPEC_KAN_WRITEVALID``), not through its own copy. A second
+     (``DES_KAN_WRITEVALID``), not through its own copy. A second
      implementation would be free to diverge without failing any AC of its own.
    * AC-7: (``kanban-tool-validation`` CR) A ``labels`` value written by an
      applicable tool SHALL be an array of strings, else the tool SHALL return an

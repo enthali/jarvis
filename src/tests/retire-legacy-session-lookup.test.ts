@@ -1,4 +1,4 @@
-// retire-legacy-session-lookup CR: SPEC_REL_VSCEPKG AC-6, SPEC_ACTOR_CREATETOOL AC-6, REQ_AUT_HEARTBEAT_RESOLVER_REUSE.
+// retire-legacy-session-lookup CR: DES_REL_VSCEPKG AC-6, DES_ACTOR_CREATETOOL AC-6, REQ_AUT_HEARTBEAT_RESOLVER_REUSE.
 // Static checks of the committed sources and manifests; the packaged VSIX itself is Quality's build row.
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
@@ -10,7 +10,7 @@ const root = path.resolve(__dirname, '../..');
 const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
 const json = (rel: string) => JSON.parse(read(rel));
 
-describe('SPEC_REL_VSCEPKG AC-6: no sql.js dependency and no WebAssembly file in Core', () => {
+describe('DES_REL_VSCEPKG AC-6: no sql.js dependency and no WebAssembly file in Core', () => {
     it('no manifest or lockfile declares sql.js', () => {
         for (const rel of ['package.json', 'packages/core/package.json']) {
             const p = json(rel);
@@ -66,7 +66,7 @@ describe('K75: the session lookup module keeps only the destination validator', 
     });
 });
 
-describe('K64, SPEC_ACTOR_CREATETOOL AC-6: jarvis_createActor describes the configured actors folder', () => {
+describe('K64, DES_ACTOR_CREATETOOL AC-6: jarvis_createActor describes the configured actors folder', () => {
     const tool = json('packages/core/package.json').contributes.languageModelTools.find((t: { name: string }) => t.name === 'jarvis_createActor');
 
     it('names the setting and its default and states no fixed workspace path', () => {

@@ -1,4 +1,4 @@
-// Implementation: SPEC_COM_CLIENTMODULE (K169 dedicated worker IPC protocol)
+// Implementation: DES_COM_CLIENTMODULE (K169 dedicated worker IPC protocol)
 // No `vscode` import: this folder must stay movable into a process of its own.
 
 import type { AhpSeverity, SessionSummary } from './protocol';

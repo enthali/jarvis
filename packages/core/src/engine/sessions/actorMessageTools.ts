@@ -1,10 +1,10 @@
-// Implementation: SPEC_COM_TOOLS
+// Implementation: DES_COM_TOOLS
 // Requirements: REQ_COM_CAPABILITY, US_COM_SENDER, US_COM_FIND
 // No `vscode` import: the handlers run in the extension host but everything they reach arrives as arguments.
 //
 // The three message tools the Jarvis AHP client publishes to the chats of the Actors. The sender and the
 // inbox of a call are the Actor of the calling chat, taken from the session title and working folder that the
-// client read from the session state; no tool takes either from its input. Addresses are those of SPEC_ACTOR_ADDRESS.
+// client read from the session state; no tool takes either from its input. Addresses are those of DES_ACTOR_ADDRESS.
 
 import * as fs from 'fs';
 import type { AhpToolSpec, ToolCallContext, ToolResult } from '../ahp';
@@ -12,7 +12,7 @@ import { ambiguousActorMessage, parseCrossWorkspaceAddress, type ActorEntry, typ
 import { getValidDestinations } from './sessionLookup';
 import { isOnline, workspaceToken, type WorkspaceLookup, type WorkspaceRegistryEntry } from '../core/workspaceRegistry';
 
-/** The workspace registry and the read-only access to other workspaces (SPEC_MSG_WSREGISTRY). */
+/** The workspace registry and the read-only access to other workspaces (DES_MSG_WSREGISTRY). */
 export interface CrossWorkspaceDeps {
     /** The entry of this workspace; undefined when it does not register (a linked Git worktree). */
     self(): WorkspaceRegistryEntry | undefined;
@@ -101,7 +101,7 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
         return names.length > 0 ? names.join(', ') : '(none)';
     };
 
-    /** The Actor of the calling session: title and working folder match exactly one entry (SPEC_COM_BINDING). */
+    /** The Actor of the calling session: title and working folder match exactly one entry (DES_COM_BINDING). */
     const callerActor = (ctx: ToolCallContext): { address: string; worktree?: string } | ToolResult => {
         const actor = deps.scanner.actorOfChat(ctx.title, ctx.workingFolder);
         if (actor?.address) { return { address: actor.address, worktree: actor.worktree }; }

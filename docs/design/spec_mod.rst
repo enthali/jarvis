@@ -1,8 +1,8 @@
 Modular Delivery Design Specifications
 ======================================
 
-.. spec:: Monorepo Layout & Shared Build
-  :id: SPEC_MOD_MONOREPO
+.. design:: Monorepo Layout & Shared Build
+  :id: DES_MOD_MONOREPO
   :status: implemented
   :details: REQ_MOD_CORE; REQ_MOD_ADDONS; REQ_MOD_READINESS
 
@@ -36,11 +36,11 @@ Modular Delivery Design Specifications
      assigned by the Release Manager, not this change).
 
 
-.. spec:: Core Package
-   :id: SPEC_MOD_CORE_PKG
+.. design:: Core Package
+   :id: DES_MOD_CORE_PKG
    :status: implemented
    :details: REQ_MOD_CORE; REQ_MOD_NOMIGRATION; REQ_MOD_ZEROTRACE
-   :links: SPEC_REL_PKGCONTRACT
+   :links: DES_REL_PKGCONTRACT
 
    **Description:**
    ``packages/core`` builds the ``enthali.jarvis-core`` extension — the primary
@@ -57,20 +57,20 @@ Modular Delivery Design Specifications
    * AC-2: ``contributes`` in the core manifest contains no PIM or recorder
      views, settings, commands, or tools.
    * AC-3: Settings keep their existing ``jarvis.*`` keys.
-   * AC-4: ``activate()`` returns ``JarvisCoreApi`` (per ``SPEC_ENG_API``).
+   * AC-4: ``activate()`` returns ``JarvisCoreApi`` (per ``DES_ENG_API``).
    * AC-5: No legacy ``enthali.jarvis`` shim package exists in the repository;
      ``enthali.jarvis-core`` is the sole Core extension package (supported
-     add-on packages remain governed by ``SPEC_MOD_MONOREPO``).
+     add-on packages remain governed by ``DES_MOD_MONOREPO``).
    * AC-6 (``module-skill-provisioning`` CR): ``JarvisCoreApi`` exposes
      ``provisionModuleAssets`` so any add-on can self-install its bundled Copilot
-     assets — see ``SPEC_MOD_SKILL_PROVISION``.
+     assets — see ``DES_MOD_SKILL_PROVISION``.
 
 
-.. spec:: PIM Package
-   :id: SPEC_MOD_PIM_PKG
+.. design:: PIM Package
+   :id: DES_MOD_PIM_PKG
    :status: implemented
    :details: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_ENG_TOOLNS; REQ_PIM_API
-   :links: SPEC_REL_PKGCONTRACT; SPEC_ENG_API; SPEC_PIM_API; SPEC_ACTOR_MAIL; SPEC_ENG_ACTORINDICATOR; SPEC_PIM_MAILTOOL; SPEC_PIM_MAILSKILL
+   :links: DES_REL_PKGCONTRACT; DES_ENG_API; DES_PIM_API; DES_ACTOR_MAIL; DES_ENG_ACTORINDICATOR; DES_PIM_MAILTOOL; DES_PIM_MAILSKILL
 
    **Description:**
    ``packages/pim`` builds ``enthali.jarvis-pim`` with
@@ -78,12 +78,12 @@ Modular Delivery Design Specifications
    ``api.version === 2``, registers the PIM tools (``jarvis_pim_*``), the
    Categories view (gated on ``jarvis.pim.hasCategoryProviders``), and the task
    editor and the read-only Calendar view (``jarvis.openCalendar``,
-   ``SPEC_PIM_CALENDARVIEW``), starts ``ActorMailStatus`` (``SPEC_ACTOR_MAIL``), provisions its
-   bundled skill ``jarvis-pim-mail`` (``SPEC_PIM_MAILSKILL``), and returns
-   ``JarvisPimApi`` (v2, ``SPEC_PIM_API``) so separate provider extensions can
+   ``DES_PIM_CALENDARVIEW``), starts ``ActorMailStatus`` (``DES_ACTOR_MAIL``), provisions its
+   bundled skill ``jarvis-pim-mail`` (``DES_PIM_MAILSKILL``), and returns
+   ``JarvisPimApi`` (v2, ``DES_PIM_API``) so separate provider extensions can
    register one provider offering mail, task, and category facets. It provisions the
-   default Actor (``SPEC_PIM_DEFAULTACTOR``) and delivers provider sync findings to it
-   (``SPEC_PIM_SYNCFINDINGS``). It contains zero Outlook COM
+   default Actor (``DES_PIM_DEFAULTACTOR``) and delivers provider sync findings to it
+   (``DES_PIM_SYNCFINDINGS``). It contains zero Outlook COM
    code and zero ``jarvis.outlook.*`` settings, and contributes one configuration
    group, "Jarvis PIM", with ``jarvis.pim.defaultActor``,
    ``jarvis.pim.calendar.visible``,
@@ -100,7 +100,7 @@ Modular Delivery Design Specifications
    * AC-1: Manifest declares ``extensionDependencies: ["enthali.jarvis-core"]``.
    * AC-2: PIM registers its tools via ``registerTool`` and uses no other
      engine registration (the Calendar view uses none), except that the Actor mail indicators use ``listActors``,
-     ``onDidScanActors`` and ``indicateActor`` (``SPEC_ACTOR_MAIL``).
+     ``onDidScanActors`` and ``indicateActor`` (``DES_ACTOR_MAIL``).
    * AC-3: ``activate()`` exports ``JarvisPimApi`` (``version: 2``); ``packages/pim``
      contains zero Outlook COM code, zero ``jarvis.outlook.*`` settings, and
      zero ``jarvis.projects.*`` / ``jarvis.events.*`` settings.
@@ -108,11 +108,11 @@ Modular Delivery Design Specifications
      ``REQ_MOD_ZEROTRACE``).
 
 
-.. spec:: PIM Outlook COM Provider Package
-   :id: SPEC_MOD_PIM_OLK_PKG
+.. design:: PIM Outlook COM Provider Package
+   :id: DES_MOD_PIM_OLK_PKG
    :status: implemented
    :details: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_OLK_ENABLE; REQ_PIM_API
-   :links: SPEC_REL_PKGCONTRACT; SPEC_PIM_API; SPEC_OLK_SETTINGS; SPEC_OLK_ACTORMAIL; SPEC_OLK_MAILREAD
+   :links: DES_REL_PKGCONTRACT; DES_PIM_API; DES_OLK_SETTINGS; DES_OLK_ACTORMAIL; DES_OLK_MAILREAD
 
    **Description:**
    ``packages/pim-outlook-com`` builds ``enthali.jarvis-pim-outlook-com`` with
@@ -140,24 +140,24 @@ Modular Delivery Design Specifications
      entry, and zero views, commands, tools, or custom editors.
    * AC-3: Activation checks ``pimApi?.version === 2`` and logs an error
      without throwing if unavailable or incompatible.
-   * AC-4: Follows ``SPEC_REL_PKGCONTRACT`` (``build.js``, ``icon``,
+   * AC-4: Follows ``DES_REL_PKGCONTRACT`` (``build.js``, ``icon``,
      ``README.md`` marked ``ALPHA``, ``LICENSE``, ``.vscodeignore``) and
-     ``SPEC_MOD_ADDON_ONBOARDING``.
+     ``DES_MOD_ADDON_ONBOARDING``.
    * AC-5: When ``enthali.jarvis-pim-outlook-com`` is not installed, zero
      Outlook settings or COM calls exist (per ``REQ_MOD_ZEROTRACE``).
 
 
-.. spec:: Recorder Package
-   :id: SPEC_MOD_REC_PKG
+.. design:: Recorder Package
+   :id: DES_MOD_REC_PKG
    :status: implemented
    :details: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_ENG_TOOLNS
-   :links: SPEC_REL_PKGCONTRACT
+   :links: DES_REL_PKGCONTRACT
 
    **Description:**
    ``packages/recorder`` builds ``enthali.jarvis-recorder`` with
    ``extensionDependencies: ["enthali.jarvis-core"]``. It contributes the recording
    commands and the setting and the on-device speech recognition pipeline
-   (``SPEC_REC_*``). It depends on no other add-on; it uses the core only through
+   (``DES_REC_*``). It depends on no other add-on; it uses the core only through
    ``JarvisCoreApi`` and the ``jarvisActor`` context value of the ACTORS tree.
 
    **Acceptance Criteria:**
@@ -168,7 +168,7 @@ Modular Delivery Design Specifications
    * AC-3: Recording functions with core alone (no PIM dependency).
    * AC-4: When the recorder is not installed, none of its contributions exist.
    * AC-5: What the speech recognition needs is not part of the VSIX; it is fetched at the
-     first start (``SPEC_REC_COMPONENTS``).
+     first start (``DES_REC_COMPONENTS``).
    * AC-6: The package holds only what the recorder needs now: the entry point, the engine
      worker, the capture helper, the components manifest, the manifest, readme and licence
      files and the icon. Output of removed sources does not ship: the output folder is cleaned before a
@@ -176,11 +176,11 @@ Modular Delivery Design Specifications
      release. Inclusion in the package does not depend on whether Git tracks a file.
 
 
-.. spec:: Flow Package
-  :id: SPEC_MOD_FLOW_PKG
+.. design:: Flow Package
+  :id: DES_MOD_FLOW_PKG
   :status: implemented
   :details: REQ_FLOW_PACKAGE; REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE
-  :links: SPEC_REL_PKGCONTRACT; SPEC_ENG_API
+  :links: DES_REL_PKGCONTRACT; DES_ENG_API
 
    **Description:**
    ``packages/flow`` builds ``enthali.jarvis-flow`` with
@@ -194,7 +194,7 @@ Modular Delivery Design Specifications
    activation, the package checks ``api.version === 2`` and only then
    registers the two command handlers and the Webview Panel they open; a
    mismatch is logged and skips only that registration, not the manifest
-   contribution (``SPEC_ENG_API`` AC-2). It reads the message audit log
+   contribution (``DES_ENG_API`` AC-2). It reads the message audit log
    directly from the workspace — it registers no new engine tools and does
    not require PIM or the recorder.
 
@@ -210,9 +210,9 @@ Modular Delivery Design Specifications
      ``REQ_MOD_ZEROTRACE`` AC-6).
    * AC-5: Activation checks ``api.version === 2`` and logs an error instead
      of registering ``jarvis.openMessageFlow``/``jarvis.openMessageLog`` when
-     it does not match (``SPEC_ENG_API`` AC-2); it does not call any of the
+     it does not match (``DES_ENG_API`` AC-2); it does not call any of the
      removed API members (``listJarvisSessions``, entity-kind registration,
-     tree/decorator access — ``SPEC_ENG_API`` AC-4).
+     tree/decorator access — ``DES_ENG_API`` AC-4).
    * AC-6: A version mismatch therefore still shows the title-bar button
      (AC-2); invoking it fails with VS Code's own "command not found" error
      because AC-5 skipped registration. No add-on in this workspace ties a
@@ -230,14 +230,14 @@ Modular Delivery Design Specifications
      ``jarvisMessages`` to open first.
 
 
-.. spec:: Extension Readiness Disclosures
-  :id: SPEC_MOD_READINESS
+.. design:: Extension Readiness Disclosures
+  :id: DES_MOD_READINESS
   :status: implemented
   :details: REQ_MOD_READINESS
-  :links: SPEC_MOD_SUITE; SPEC_REL_MKTPUBLISH
+  :links: DES_MOD_SUITE; DES_REL_MKTPUBLISH
 
    **Description:**
-    User-facing readiness claims are consistent across the root README, affected extension pages, and Marketplace descriptions. The exact warning and capability boundary are governed by ``REQ_MOD_READINESS``. Complete Suite retirement is specified by ``SPEC_MOD_SUITE``.
+    User-facing readiness claims are consistent across the root README, affected extension pages, and Marketplace descriptions. The exact warning and capability boundary are governed by ``REQ_MOD_READINESS``. Complete Suite retirement is specified by ``DES_MOD_SUITE``.
 
    **Acceptance Criteria:**
 
@@ -261,8 +261,8 @@ Modular Delivery Design Specifications
      deletion of historical GitHub assets remain open User decisions.
 
 
-.. spec:: Suite Extension Pack Retirement
-  :id: SPEC_MOD_SUITE
+.. design:: Suite Extension Pack Retirement
+  :id: DES_MOD_SUITE
   :status: approved
   :details: REQ_MOD_ADDONS; REQ_MOD_READINESS
 
@@ -274,7 +274,7 @@ Modular Delivery Design Specifications
    **Acceptance Criteria:**
 
    * AC-1: ``packages/suite/`` is absent from the resulting repository and
-     ``SPEC_MOD_MONOREPO`` target layout.
+     ``DES_MOD_MONOREPO`` target layout.
    * AC-2: No future release workflow packages a Suite VSIX, uploads it as a
      GitHub Release asset, or publishes it to the Marketplace.
    * AC-3: The User unpublishes the Marketplace listing; the extension ID and
@@ -284,11 +284,11 @@ Modular Delivery Design Specifications
      explicit User decision.
 
 
-.. spec:: MCP Package
-   :id: SPEC_MOD_MCP_PKG
+.. design:: MCP Package
+   :id: DES_MOD_MCP_PKG
    :status: approved
    :details: REQ_MOD_ADDONS; REQ_MOD_ZEROTRACE; REQ_ENG_TOOLREGISTRY
-   :links: SPEC_REL_PKGCONTRACT
+   :links: DES_REL_PKGCONTRACT
 
    **Description:**
    ``packages/mcp`` builds ``enthali.jarvis-mcp`` with
@@ -334,8 +334,8 @@ Modular Delivery Design Specifications
      ``registerTool`` — it is purely a consumer of the registry.
 
 
-.. spec:: Add-on Onboarding Checklist
-   :id: SPEC_MOD_ADDON_ONBOARDING
+.. design:: Add-on Onboarding Checklist
+   :id: DES_MOD_ADDON_ONBOARDING
    :status: implemented
    :details: REQ_MOD_ADDONS
 
@@ -348,14 +348,14 @@ Modular Delivery Design Specifications
 
    **Checklist items:**
 
-   1. **Release CI** (``SPEC_REL_RELEASEACTION``, ``SPEC_REL_MKTPUBLISH``):
+   1. **Release CI** (``DES_REL_RELEASEACTION``, ``DES_REL_MKTPUBLISH``):
       ``.github/workflows/release.yml`` has a ``vsce package`` step for the
       add-on, lists its VSIX in the GitHub Release ``files`` and has a
       Marketplace ``vsce publish`` step.
    2. **Self-update VSIX mapping — requirement** (``REQ_REL_UPDATEINSTALL``):
       The add-on's extension ID → VSIX filename row is present in the
       mapping table.
-   3. **Self-update VSIX mapping — design** (``SPEC_REL_UPDATENOTIFY``):
+   3. **Self-update VSIX mapping — design** (``DES_REL_UPDATENOTIFY``):
       The add-on's extension ID → VSIX filename row is present in the
       design-level mapping table.
    4. **Self-update code** (``packages/core/src/engine/core/updateCheck.ts``):
@@ -363,7 +363,7 @@ Modular Delivery Design Specifications
    5. **Add-on registry requirement** (``REQ_MOD_ADDONS``): An AC is
       added for the add-on, following the established pattern (one AC per
       add-on declaring ``extensionDependencies``).
-   6. **Monorepo layout** (``SPEC_MOD_MONOREPO``): The package appears in
+   6. **Monorepo layout** (``DES_MOD_MONOREPO``): The package appears in
       the "Target layout" code block.
 
    **Process integration:**
@@ -383,15 +383,15 @@ Modular Delivery Design Specifications
      ``:links:`` so it is discoverable in the traceability graph.
 
 
-.. spec:: Module Asset Provisioning Helper
-   :id: SPEC_MOD_SKILL_PROVISION
+.. design:: Module Asset Provisioning Helper
+   :id: DES_MOD_SKILL_PROVISION
    :status: implemented
    :details: REQ_MOD_SKILL_PROVISION; REQ_MOD_SKILL_OPTOUT
-   :links: SPEC_ENG_API
+   :links: DES_ENG_API
 
    **Description:**
    ``packages/core/src/engine/core/assetProvisioning.ts`` implements
-   ``provisionModuleAssets``, exposed on ``JarvisCoreApi`` (``SPEC_ENG_API``
+   ``provisionModuleAssets``, exposed on ``JarvisCoreApi`` (``DES_ENG_API``
    AC-9). A module calls it fire-and-forget from ``activate()`` with its own
    ``ExtensionContext`` and a namespace; the helper copies the module's
    VSIX-bundled Copilot assets into the workspace, removes the module's own
@@ -444,7 +444,7 @@ Modular Delivery Design Specifications
            *  emit a single visible warning naming the untouched path(s).
            *  Stripped before storing in JarvisEngine._provisioned. */
           notifyUnownedAssets?: readonly string[];
-          /** Default true. False de-provisions — see SPEC_MOD_SKILL_MANIFEST. */
+          /** Default true. False de-provisions — see DES_MOD_SKILL_MANIFEST. */
           enabled?: boolean;
       }
 
@@ -466,12 +466,12 @@ Modular Delivery Design Specifications
       (``REQ_CFG_PATHSINGLESOURCE``). If undefined, log a warning and return.
       When ``targetDir`` is a worktree folder (not the workspace root) and is
       not an existing directory on disk, skip without creating the folder and
-      return (consistent with ``SPEC_ACTOR_WORKTREE`` AC-5).
+      return (consistent with ``DES_ACTOR_WORKTREE`` AC-5).
    2. Acquire a per-``(namespace, manifestKey)`` promise chain so concurrent
       calls for the same module and target folder run sequentially and never
       race on file copies or manifest updates.
    3. If ``enabled === false``, run the de-provision path
-      (``SPEC_MOD_SKILL_MANIFEST``) for this target folder and return.
+      (``DES_MOD_SKILL_MANIFEST``) for this target folder and return.
    4. **Enumerate and filter** the bundle: immediate subdirectories of
       ``skillsSourceDir`` (excluding any folder name listed in
       ``excludeSkills``) and immediate files of ``instructionsSourceDir``
@@ -505,7 +505,7 @@ Modular Delivery Design Specifications
       record the file's target-relative POSIX path in the new manifest. Skill
       folders are traversed recursively and tracked file by file.
    7. **Clean up** orphans and **persist** the target-scoped manifest
-      (``SPEC_MOD_SKILL_MANIFEST``).
+      (``DES_MOD_SKILL_MANIFEST``).
 
    **Worktree provisioning triggers (``REQ_MOD_SKILL_PROVISION`` AC-7, AC-8):**
 
@@ -643,15 +643,15 @@ Modular Delivery Design Specifications
      preserved).
 
 
-.. spec:: Actor Rule Set Provisioning
-   :id: SPEC_MOD_ACTORRULES
+.. design:: Actor Rule Set Provisioning
+   :id: DES_MOD_ACTORRULES
    :status: implemented
    :details: REQ_MOD_ACTORRULES; REQ_MOD_ACTORRULES_MIGRATE
-   :links: SPEC_MOD_SKILL_PROVISION; SPEC_MOD_CORE_PKG
+   :links: DES_MOD_SKILL_PROVISION; DES_MOD_CORE_PKG
 
    **Description:**
    ``packages/core`` becomes the first consumer of its own provisioning helper.
-   No change to ``SPEC_MOD_SKILL_PROVISION`` or ``SPEC_MOD_SKILL_MANIFEST`` is
+   No change to ``DES_MOD_SKILL_PROVISION`` or ``DES_MOD_SKILL_MANIFEST`` is
    required — this spec is a call site and a bundle layout.
 
    **Bundle layout:**
@@ -726,7 +726,7 @@ Modular Delivery Design Specifications
    **Settings contribution** (``packages/core/package.json``):
    ``jarvis.actor.autoProvision`` is omitted from ``contributes.configuration``
    so it does not compete with the five ``jarvis.actor.provision.*``
-   checkboxes in the Settings UI (``SPEC_CFG_MANIFEST``), while still read at
+   checkboxes in the Settings UI (``DES_CFG_MANIFEST``), while still read at
    runtime (default ``true``) to honour any existing explicit ``false`` opt-out
    in ``settings.json`` (``REQ_MOD_ACTORRULES`` AC-3).
 
@@ -752,7 +752,7 @@ Modular Delivery Design Specifications
      ``mermaid.instructions.md``, any unowned pre-existing collision, and any
      user-created sibling inside a skill folder.
    * AC-4: A second activation with the setting unchanged writes nothing
-     (idempotent, ``SPEC_MOD_SKILL_PROVISION`` AC-4).
+     (idempotent, ``DES_MOD_SKILL_PROVISION`` AC-4).
    * AC-5: ``packages/core/.vscodeignore`` does not exclude ``assets/**``.
    * AC-6: The bundled instruction filenames each start with ``jarvis-actor.``
      and the bundled skill folder starts with ``jarvis-actor-`` (matching VS
@@ -765,13 +765,13 @@ Modular Delivery Design Specifications
      ``jarvis-actor.resources.instructions.md`` with a combined size of
      ~3–5 KB (at most 5,000 bytes, including the concise two-level Actor-Skills
      and external-link / write-boundary rules in
-     ``jarvis-actor.memory.instructions.md`` per ``SPEC_ACTOR_SKILLS`` and its
-     outcome-learning and consolidation rules per ``SPEC_ACTOR_MEMORYLEARNING``),
+     ``jarvis-actor.memory.instructions.md`` per ``DES_ACTOR_SKILLS`` and its
+     outcome-learning and consolidation rules per ``DES_ACTOR_MEMORYLEARNING``),
      contain no Git commit or push rules in
      ``jarvis-actor.kernel.instructions.md`` or
      ``jarvis-actor.memory.instructions.md``, and satisfy
      ``REQ_MOD_ACTORRULES`` AC-9, ``REQ_ACTOR_SKILLS`` AC-6,
-     ``REQ_COM_CAPABILITY`` AC-5, and ``SPEC_ACTOR_WHOAMI`` AC-10 (headings
+     ``REQ_COM_CAPABILITY`` AC-5, and ``DES_ACTOR_WHOAMI`` AC-10 (headings
      ``## 1. Local Memory``, ``## 2. Messaging``, ``## 3. Escalation``,
      ``## 4. Culture``; no identity section; no ``jarvis_whoAmI``).
    * AC-8: ``packages/core/package.json`` contributes the five boolean
@@ -786,8 +786,8 @@ Modular Delivery Design Specifications
      discovered worktrees without requiring a window reload.
 
 
-.. spec:: Provisioning Manifest & Orphan Cleanup
-   :id: SPEC_MOD_SKILL_MANIFEST
+.. design:: Provisioning Manifest & Orphan Cleanup
+   :id: DES_MOD_SKILL_MANIFEST
    :status: implemented
    :details: REQ_MOD_SKILL_ORPHAN; REQ_MOD_SKILL_OPTOUT
 
@@ -864,7 +864,7 @@ Modular Delivery Design Specifications
       converge on. On any other filesystem error (e.g. ``EACCES``), log a
       warning naming the path, retain that entry in the persisted manifest so
       ownership evidence is preserved for retry, and continue processing all
-      remaining entries (``SPEC_MOD_SKILL_PROVISION`` AC-6).
+      remaining entries (``DES_MOD_SKILL_PROVISION`` AC-6).
    3. Write the persisted manifest (newly provisioned owned files plus any
       failed-to-inspect or failed-to-remove owned entries retained for retry).
 
@@ -914,15 +914,15 @@ Modular Delivery Design Specifications
      assets in the workspace root or in another worktree.
 
 
-.. spec:: Deferred Jarvis Tool Lookup Wording
-   :id: SPEC_MOD_TOOLSEARCH
+.. design:: Deferred Jarvis Tool Lookup Wording
+   :id: DES_MOD_TOOLSEARCH
    :status: implemented
    :details: REQ_MOD_TOOLSEARCH
-   :links: SPEC_MOD_ACTORRULES; SPEC_PIM_MAILSKILL; SPEC_KAN_SKILLCONTENT
+   :links: DES_MOD_ACTORRULES; DES_PIM_MAILSKILL; DES_KAN_SKILLCONTENT
 
    **Description:**
    Three bundled assets carry the same rule in their own place; no code, setting
-   or tool changes, and delivery stays ``SPEC_MOD_SKILL_PROVISION``.
+   or tool changes, and delivery stays ``DES_MOD_SKILL_PROVISION``.
 
    * ``packages/core/assets/instructions/jarvis-actor.kernel.instructions.md``:
      one bullet in ``## 2. Messaging``, since Actor messaging is the first

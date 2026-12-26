@@ -1,4 +1,4 @@
-// SPEC_PIM_CALENDAR AC-1..AC-7, SPEC_PIM_CALENDARTOOL AC-1..AC-7, SPEC_OLK_CALENDAR AC-4, AC-5, AC-7, AC-8.
+// DES_PIM_CALENDAR AC-1..AC-7, DES_PIM_CALENDARTOOL AC-1..AC-7, DES_OLK_CALENDAR AC-4, AC-5, AC-7, AC-8.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -43,7 +43,7 @@ function provider(id: string, events: CalendarEvent[] = [], extra: Partial<PimPr
 
 const listed = (p: PimProvider) => (p.calendar!.listEvents as ReturnType<typeof vi.fn>);
 
-describe('SPEC_PIM_CALENDAR: capability gate and cache', () => {
+describe('DES_PIM_CALENDAR: capability gate and cache', () => {
     it('gates the four operations, registers without a calendar facet, and has no writing member', async () => {
         const registry = new PimProviderRegistry();
         const raw = provider('p', [], { capabilities: { calendar: ['list'] } });
@@ -107,7 +107,7 @@ describe('SPEC_PIM_CALENDAR: capability gate and cache', () => {
     });
 });
 
-describe('SPEC_PIM_CALENDARTOOL: runCalendarTool', () => {
+describe('DES_PIM_CALENDARTOOL: runCalendarTool', () => {
     it('answers every action with the guard message when no provider offers a calendar', async () => {
         const registry = new PimProviderRegistry();
         for (const input of [{ action: 'list' }, { action: 'calendars' }, { action: 'get', ref: { provider: 'p', account: 'a', id: 'i' } }]) {
@@ -190,7 +190,7 @@ describe('SPEC_PIM_CALENDARTOOL: runCalendarTool', () => {
     });
 });
 
-describe('SPEC_OLK_CALENDAR: Outlook calendar facet', () => {
+describe('DES_OLK_CALENDAR: Outlook calendar facet', () => {
     function answer(stdout: string, error?: Record<string, unknown>) {
         execFile.mockImplementation((file: string, _a: string[], _o: unknown, cb: (...x: unknown[]) => void) => {
             if (file === 'tasklist') { cb(null, 'OUTLOOK.EXE', ''); return; }

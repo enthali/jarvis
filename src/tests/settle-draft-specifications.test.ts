@@ -1,6 +1,6 @@
 // settle-draft-specifications CR, written from the specification.
 // Zero draft/open Needs; macOS wording; Flow requeue notifications (REQ_FLOW_REQUEUE AC-4/5,
-// SPEC_FLOW_REQUEUE AC-6).
+// DES_FLOW_REQUEUE AC-6).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';

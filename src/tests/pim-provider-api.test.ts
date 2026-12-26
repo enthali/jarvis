@@ -15,7 +15,7 @@ const read = (file: string): string => fs.readFileSync(path.join(root, file), 'u
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('SPEC_PIM_API: provider registration lifecycle', () => {
+describe('DES_PIM_API: provider registration lifecycle', () => {
     it('CategoryService removes the exact registered instance and invalidates cached data', async () => {
         let reads = 0;
         const provider: ICategoryProvider = {
@@ -280,7 +280,7 @@ describe('REQ_OLK_ENABLE / REQ_OLK_CATENABLE / REQ_OLK_TASKENABLE: live registra
     });
 });
 
-describe('SPEC_MOD_PIM_PKG / SPEC_MOD_PIM_OLK_PKG: extension boundary', () => {
+describe('DES_MOD_PIM_PKG / DES_MOD_PIM_OLK_PKG: extension boundary', () => {
     it('PIM exports v2 and contains no concrete Outlook integration', () => {
         const source = read('packages/pim/src/extension.ts');
         expect(source).toContain('version: 2');

@@ -1,4 +1,4 @@
-// REQ_COM_STATE AC-1..AC-8, SPEC_COM_STATE
+// REQ_COM_STATE AC-1..AC-8, DES_COM_STATE
 import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as http from 'http';
@@ -18,7 +18,7 @@ afterEach(async () => {
     for (const c of cleanups.splice(0).reverse()) { await c(); }
 });
 
-describe('SPEC_COM_STATE session summaries', () => {
+describe('DES_COM_STATE session summaries', () => {
     it('replays events received while the initial listing is in flight', () => {
         const state = new SessionState();
         const changes: unknown[][] = [];
@@ -40,7 +40,7 @@ describe('SPEC_COM_STATE session summaries', () => {
     });
 });
 
-describe('SPEC_COM_STATE Actor activity', () => {
+describe('DES_COM_STATE Actor activity', () => {
     it('decodes status bits, ignoring read and archived flags', () => {
         expect([1, 8, 24, 2, 32 + 64 + 24, 2 + 8].map(activityForStatus))
             .toEqual(['idle', 'working', 'waiting', 'error', 'waiting', 'working']);

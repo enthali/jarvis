@@ -1,4 +1,4 @@
-// Verifies: REQ_OLK_SCOPEMODE, REQ_OLK_SCOPESYNC, SPEC_OLK_SCOPEMODE, SPEC_OLK_SCOPESYNC
+// Verifies: REQ_OLK_SCOPEMODE, REQ_OLK_SCOPESYNC, DES_OLK_SCOPEMODE, DES_OLK_SCOPESYNC
 import { describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -17,7 +17,7 @@ function fakeWorker(handler: (script: string, input: unknown, opts?: unknown) =>
     return { request: vi.fn(handler), dispose: vi.fn() } as unknown as ComWorker;
 }
 
-describe('SPEC_OLK_SCOPEMODE: mode resolution, validation, and manifest', () => {
+describe('DES_OLK_SCOPEMODE: mode resolution, validation, and manifest', () => {
     it('resolves defaults, single switches, both on, and falls back to folders when both are off', () => {
         const warn = vi.fn();
         expect(resolveScopeMode({}, warn)).toEqual({ folders: true, categories: false });
@@ -101,7 +101,7 @@ describe('SPEC_OLK_SCOPEMODE: mode resolution, validation, and manifest', () => 
     });
 });
 
-describe('SPEC_OLK_SCOPESYNC: chunked background sync scheduler', () => {
+describe('DES_OLK_SCOPESYNC: chunked background sync scheduler', () => {
     it('stays idle when categories are off, disabled, or names are empty', async () => {
         const worker = fakeWorker(async () => '{}');
         let mode: ScopeMode = { folders: true, categories: false };

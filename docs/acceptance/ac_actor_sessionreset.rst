@@ -2,7 +2,7 @@ Actor Chat Reset Acceptance Criteria
 ====================================
 
 These criteria validate **Delete Chat Session...** on Actor nodes of the ACTORS
-tree (``MOD_ACTOR``).
+tree (``AREA_ACTOR``).
 
 **Setup:** Use a disposable Extension Development Host (EDH) on the testdata
 workspace (``testdata/test.code-workspace``) with ``packages/core`` enabled and

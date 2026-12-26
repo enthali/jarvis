@@ -1,4 +1,4 @@
-// Implementation: SPEC_MOD_PIM_PKG — PIM extension activation
+// Implementation: DES_MOD_PIM_PKG — PIM extension activation
 // Requirements: REQ_MOD_ADDONS
 
 import * as vscode from 'vscode';
@@ -327,7 +327,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         }
     ));
 
-    // --- Actor mail indicators (SPEC_ACTOR_MAIL) & inline quick-send ---
+    // --- Actor mail indicators (DES_ACTOR_MAIL) & inline quick-send ---
     const actorMailQuickSend = new ActorMailQuickSend(api, log);
     const actorMail = new ActorMailStatus(api, log, true, desired => actorMailQuickSend.update(desired));
     const actorTaskQuickSend = new ActorTaskQuickSend(api, log);
@@ -387,7 +387,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         }),
     );
 
-    // --- Actor tree "Tasks" subfolder (SPEC_ENG_ACTORCHILDREN, SPEC_PIM_TASKEDITOR) ---
+    // --- Actor tree "Tasks" subfolder (DES_ENG_ACTORCHILDREN, DES_PIM_TASKEDITOR) ---
     if (typeof api.registerActorChildren === 'function') {
         const tasksChanged = new vscode.EventEmitter<void>();
         const tasksSub = taskService.onDidUpdate(() => tasksChanged.fire());
@@ -420,13 +420,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         );
     }
 
-    // --- Bundled skills (SPEC_PIM_MAILSKILL) ---
+    // --- Bundled skills (DES_PIM_MAILSKILL) ---
     void api.provisionModuleAssets(context, {
         namespace: 'jarvis-pim',
         skillsSourceDir: context.asAbsolutePath('skills'),
     }).catch(err => log.warn(`[PIM] Asset provisioning failed: ${err instanceof Error ? err.message : err}`));
 
-    // --- Default Actor provisioning (SPEC_PIM_DEFAULTACTOR) ---
+    // --- Default Actor provisioning (DES_PIM_DEFAULTACTOR) ---
     const getDefaultActorSetting = (): string => vscode.workspace.getConfiguration().get<string>(DEFAULT_ACTOR_SETTING, '');
     const getActorsFolderSetting = (): string => vscode.workspace.getConfiguration().get<string>('jarvis.actors.folder', DEFAULT_ACTORS_FOLDER);
     const runDefaultActorCheck = (): void => {

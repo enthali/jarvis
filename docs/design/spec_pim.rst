@@ -1,11 +1,11 @@
 PIM Design Specifications
 =========================
 
-.. spec:: JarvisPimApi Contract
-   :id: SPEC_PIM_API
+.. design:: JarvisPimApi Contract
+   :id: DES_PIM_API
    :status: implemented
    :details: REQ_PIM_API
-   :links: SPEC_MOD_PIM_PKG; SPEC_ENG_OPTIMISTIC
+   :links: DES_MOD_PIM_PKG; DES_ENG_OPTIMISTIC
 
    **Description:**
    File ``packages/pim/src/api.ts`` defines the versioned, capability-based
@@ -16,7 +16,7 @@ PIM Design Specifications
    ``api?.version === 2``, and register and dispose one provider that offers
    any subset of the facets ``mail``, ``tasks``, ``categories`` and ``calendar``. Version 2
    replaces version 1 without a compatibility layer. Additive members such as
-   ``reportSyncFindings`` (``SPEC_PIM_SYNCFINDINGS``) leave ``version`` at ``2``.
+   ``reportSyncFindings`` (``DES_PIM_SYNCFINDINGS``) leave ``version`` at ``2``.
 
    **TypeScript contract (``packages/pim/src/api.ts``):**
 
@@ -68,7 +68,7 @@ PIM Design Specifications
 
       /**
        * PIM specialization of the Core read-before-write optimistic-concurrency contract
-       * (SPEC_ENG_OPTIMISTIC / REQ_PIM_API AC-11). Implemented for Calendar only in
+       * (DES_ENG_OPTIMISTIC / REQ_PIM_API AC-11). Implemented for Calendar only in
        * pim-calendar-write-complete; other facets adopt it separately.
        */
       export interface VersionedCallOptions extends CallOptions {
@@ -110,7 +110,7 @@ PIM Design Specifications
      task wrappers are removed from their services, ``actorMail.removeProvider``
      triggers ``requestRead()`` (clearing held indicators when no mail facet
      remains), the context key and Categories view are updated, and a ``calendar``
-     facet empties the calendar cache (``SPEC_PIM_CALENDAR``).
+     facet empties the calendar cache (``DES_PIM_CALENDAR``).
    * ``capabilities`` gates the calls: PIM wraps each facet operation so that an
      operation missing from ``capabilities`` (or a facet that is absent)
      rejects with ``PimError('unsupported', …)`` without calling the provider.
@@ -148,16 +148,16 @@ PIM Design Specifications
      identifiers maps them internally.
 
 
-.. spec:: MailFacet Interface + Mail Model
-   :id: SPEC_PIM_IMAILPROVIDER
+.. design:: MailFacet Interface + Mail Model
+   :id: DES_PIM_IMAILPROVIDER
    :status: implemented
    :details: REQ_PIM_MAILPROVIDER
-   :links: SPEC_PIM_API; SPEC_PIM_MAILWRITE; SPEC_PIM_MAILATTACHMENT; SPEC_PIM_MAILDISCOVER
+   :links: DES_PIM_API; DES_PIM_MAILWRITE; DES_PIM_MAILATTACHMENT; DES_PIM_MAILDISCOVER
 
    **Description:**
    File ``packages/pim/src/MailFacet.ts`` defines the mail facet that
    a provider offers through ``PimProvider.mail``: four read operations and the
-   optional write operations of ``SPEC_PIM_MAILWRITE``. ``@Inbox`` (exported as
+   optional write operations of ``DES_PIM_MAILWRITE``. ``@Inbox`` (exported as
    ``INBOX_SCOPE``) and ``@Sent`` (``SENT_SCOPE``) are the reserved scopes of the
    main inbox and of the sent items; every other scope is an Actor name. PIM
    owns both constants and the Actor names; the provider owns the mapping of a
@@ -170,7 +170,7 @@ PIM Design Specifications
       import type { CallOptions, ItemRef } from './api';
 
       export const INBOX_SCOPE = '@Inbox';
-      export const SENT_SCOPE = '@Sent';    // sent items of an account, read-only (SPEC_PIM_MAILDISCOVER)
+      export const SENT_SCOPE = '@Sent';    // sent items of an account, read-only (DES_PIM_MAILDISCOVER)
 
       export interface MailAddress { name: string; address: string }  // address '' when unresolved
 
@@ -219,7 +219,7 @@ PIM Design Specifications
 
       export interface MailMessage extends MailSummary {
           body: string;                    // full plain text
-          attachments: MailAttachment[];   // [] when none (SPEC_PIM_MAILATTACHMENT)
+          attachments: MailAttachment[];   // [] when none (DES_PIM_MAILATTACHMENT)
       }
 
       export interface MailScopeInfo { account: string; scope: string }
@@ -237,7 +237,7 @@ PIM Design Specifications
           getMessage(ref: ItemRef, options?: CallOptions): Promise<MailMessage>;
           listScopes(account: string, options?: CallOptions): Promise<MailScopeInfo[]>;
           getScopeStatus(scopes: string[], options?: CallOptions): Promise<ScopeStatus[]>;
-          // optional write operations, each gated by its capability (SPEC_PIM_MAILWRITE)
+          // optional write operations, each gated by its capability (DES_PIM_MAILWRITE)
           setRead?(ref: ItemRef, read: boolean, options?: CallOptions): Promise<MailSummary>;
           setFlag?(ref: ItemRef, flag: MailFlagChange, options?: CallOptions): Promise<MailSummary>;
           assignScope?(ref: ItemRef, scope: string, options?: CallOptions): Promise<MailSummary>;
@@ -245,9 +245,9 @@ PIM Design Specifications
           createReplyDraft?(ref: ItemRef, params: ReplyDraftParams, options?: CallOptions): Promise<MailSummary>;
           createForwardDraft?(ref: ItemRef, params: ForwardDraftParams, options?: CallOptions): Promise<MailSummary>;
           reveal?(ref: ItemRef, params?: { unlock?: boolean }, options?: CallOptions): Promise<void>;
-          // optional, changes no mail (SPEC_PIM_MAILATTACHMENT)
+          // optional, changes no mail (DES_PIM_MAILATTACHMENT)
           saveAttachment?(ref: ItemRef, params: SaveAttachmentParams, options?: CallOptions): Promise<SavedAttachment>;
-          // optional, read-only (SPEC_PIM_MAILDISCOVER)
+          // optional, read-only (DES_PIM_MAILDISCOVER)
           searchMessages?(query: MailSearchQuery, options?: CallOptions): Promise<MailSummary[]>;
           getThread?(query: ThreadQuery, options?: CallOptions): Promise<MailThread>;
       }
@@ -269,7 +269,7 @@ PIM Design Specifications
    **Acceptance Criteria:**
 
    * AC-1: ``MailFacet`` has the four read operations as required members, the
-     seven write operations of ``SPEC_PIM_MAILWRITE``, ``saveAttachment``,
+     seven write operations of ``DES_PIM_MAILWRITE``, ``saveAttachment``,
      ``searchMessages`` and ``getThread`` as optional members;
      ``packages/pim/src`` has no ``send`` and no ``delete`` member on it.
    * AC-2: ``listMessages`` with neither ``unread`` nor ``openFlag`` returns
@@ -286,17 +286,17 @@ PIM Design Specifications
      lists); any other mail has no ``meeting``.
 
 
-.. spec:: MailFacet Write Operations
-   :id: SPEC_PIM_MAILWRITE
+.. design:: MailFacet Write Operations
+   :id: DES_PIM_MAILWRITE
    :status: implemented
    :details: REQ_PIM_MAILWRITE
-   :links: SPEC_PIM_API; SPEC_PIM_IMAILPROVIDER
+   :links: DES_PIM_API; DES_PIM_IMAILPROVIDER
 
    **Description:**
    File ``packages/pim/src/MailFacet.ts`` also defines the types of the optional
    write operations of the mail facet. A provider lists the capability of each
-   operation it implements in ``capabilities.mail`` (``SPEC_PIM_API``); the
-   capability gate of ``SPEC_PIM_API`` rejects a call to an operation that is
+   operation it implements in ``capabilities.mail`` (``DES_PIM_API``); the
+   capability gate of ``DES_PIM_API`` rejects a call to an operation that is
    not listed with ``PimError('unsupported')`` before the provider is called.
    ``JarvisPimApi`` stays at ``version: 2``: the change only adds capabilities.
 
@@ -326,7 +326,7 @@ PIM Design Specifications
      keeps the unread state; ``setRead`` keeps the flag.
    * ``assignScope(ref, scope)``: assigns the mail to ``scope`` in the account of
      ``ref`` (how is the provider's decision; Outlook COM files into a folder, sets
-     a category or both, ``SPEC_OLK_SCOPEMODE``) and returns the mail with its
+     a category or both, ``DES_OLK_SCOPEMODE``) and returns the mail with its
      ``ref`` (an old ``ref`` may become stale when the provider moves the mail). A scope starting with ``@`` (``@Inbox``,
      ``@Sent``) is refused with ``PimError('unsupported')``; a scope that does not exist fails with
      ``notFound`` and the mail stays where it is; a mail already in that folder
@@ -351,7 +351,7 @@ PIM Design Specifications
      unchanged. A mail in the sent items and a meeting invitation can be
      forwarded.
    * Every operation takes one ``ref``; there is no batch member on the facet. The
-     tool composes batches from these calls (``SPEC_PIM_MAILTOOL``), so a provider
+     tool composes batches from these calls (``DES_PIM_MAILTOOL``), so a provider
      needs no change to take part. ``setRead`` and ``setFlag`` with the state the
      mail already has succeed without change, like ``assignScope`` into the
      folder the mail already lies in.
@@ -363,7 +363,7 @@ PIM Design Specifications
    * Verification: ``setRead``, ``setFlag``, ``assignScope``,
      ``createReplyDraft`` and ``createForwardDraft`` return what the backend shows after the change; when
      it differs from the request the provider rejects with ``unavailable``.
-   * Errors are ``PimError`` as in ``SPEC_PIM_API``: ``staleRef``, ``notFound``,
+   * Errors are ``PimError`` as in ``DES_PIM_API``: ``staleRef``, ``notFound``,
      ``needsUserInteraction`` (certificate-protected mail), ``unavailable`` and
      ``timeout``; the ``timeout`` message states that the change may have been
      applied.
@@ -391,16 +391,16 @@ PIM Design Specifications
      ``setRead`` and ``setFlag`` with the current state return the mail unchanged.
 
 
-.. spec:: Mail Discovery (Search, Thread, Sent Items)
-   :id: SPEC_PIM_MAILDISCOVER
+.. design:: Mail Discovery (Search, Thread, Sent Items)
+   :id: DES_PIM_MAILDISCOVER
    :status: implemented
    :details: REQ_PIM_MAILDISCOVER
-   :links: SPEC_PIM_IMAILPROVIDER; SPEC_PIM_MAILWRITE; SPEC_PIM_API; SPEC_PIM_MAILTOOL
+   :links: DES_PIM_IMAILPROVIDER; DES_PIM_MAILWRITE; DES_PIM_API; DES_PIM_MAILTOOL
 
    **Description:**
    ``packages/pim/src/MailFacet.ts`` defines ``SENT_SCOPE`` and the types below;
    ``packages/pim/src/MailTool.ts`` validates the parameters, routes the calls
-   and merges the results of several targets (``SPEC_PIM_MAILTOOL``).
+   and merges the results of several targets (``DES_PIM_MAILTOOL``).
    ``JarvisPimApi`` stays at ``version: 2``: the change only adds capabilities
    (``search``, ``thread``), optional summary fields and a reserved scope.
 
@@ -461,8 +461,8 @@ PIM Design Specifications
      the User has not unlocked is listed with ``status: 'needsUserInteraction'`` and
      not opened; an unlocked one is listed like any other mail. Sent mail
      stays read-only for ``setRead``, ``setFlag`` and ``assignScope``
-     (``SPEC_PIM_MAILWRITE``).
-   * Errors are ``PimError`` as in ``SPEC_PIM_API``; a timeout rejects, it never
+     (``DES_PIM_MAILWRITE``).
+   * Errors are ``PimError`` as in ``DES_PIM_API``; a timeout rejects, it never
      returns a partial result.
 
    **Residuals (USER REVIEW REQUIRED):** search does not look into the mail text
@@ -495,15 +495,15 @@ PIM Design Specifications
      account with sent items.
 
 
-.. spec:: Mail Attachments
-   :id: SPEC_PIM_MAILATTACHMENT
+.. design:: Mail Attachments
+   :id: DES_PIM_MAILATTACHMENT
    :status: implemented
    :details: REQ_PIM_MAILATTACHMENT
-   :links: SPEC_PIM_IMAILPROVIDER; SPEC_PIM_MAILWRITE; SPEC_PIM_API; SPEC_PIM_MAILTOOL
+   :links: DES_PIM_IMAILPROVIDER; DES_PIM_MAILWRITE; DES_PIM_API; DES_PIM_MAILTOOL
 
    **Description:**
    ``packages/pim/src/MailFacet.ts`` defines ``MailAttachment`` (in
-   ``SPEC_PIM_IMAILPROVIDER``) and the types below; ``packages/pim/src/MailTool.ts``
+   ``DES_PIM_IMAILPROVIDER``) and the types below; ``packages/pim/src/MailTool.ts``
    owns the directory choice and the checks around the provider call, so that
    every provider gets the same safety boundary. ``JarvisPimApi`` stays at
    ``version: 2``: the change only adds a capability and a field.
@@ -582,8 +582,8 @@ PIM Design Specifications
      on ``isInline``.
 
 
-.. spec:: ICategoryProvider Interface
-   :id: SPEC_PIM_IFACE
+.. design:: ICategoryProvider Interface
+   :id: DES_PIM_IFACE
    :status: implemented
    :details: REQ_PIM_PROVIDER
 
@@ -591,7 +591,7 @@ PIM Design Specifications
    File ``src/pim/ICategoryProvider.ts`` defines the Strategy Pattern
    contract for category sources. Providers offer these operations as the
    ``categories`` facet (``Omit<ICategoryProvider, 'source'>``); PIM sets
-   ``source`` to the registering provider's ``id`` (``SPEC_PIM_API``).
+   ``source`` to the registering provider's ``id`` (``DES_PIM_API``).
 
    **TypeScript interfaces:**
 
@@ -625,8 +625,8 @@ PIM Design Specifications
      callers use it for filtering and targeted operations.
 
 
-.. spec:: DomainCache<T> Implementation
-   :id: SPEC_PIM_CACHE
+.. design:: DomainCache<T> Implementation
+   :id: DES_PIM_CACHE
    :status: implemented
    :details: REQ_PIM_CACHE
 
@@ -675,11 +675,11 @@ PIM Design Specifications
    * Thread safety is not required — VS Code extension host is single-threaded
 
 
-.. spec:: CategoryService Orchestrator
-   :id: SPEC_PIM_SERVICE
+.. design:: CategoryService Orchestrator
+   :id: DES_PIM_SERVICE
    :status: implemented
    :details: REQ_PIM_SERVICE
-   :links: SPEC_PIM_IFACE; SPEC_PIM_CACHE
+   :links: DES_PIM_IFACE; DES_PIM_CACHE
 
    **Description:**
    File ``src/pim/CategoryService.ts`` manages providers and cache.
@@ -856,16 +856,16 @@ PIM Design Specifications
      determine whether the PIM layer is operational
 
 
-.. spec:: jarvis_pim_category Tool
-   :id: SPEC_PIM_CATTOOL
+.. design:: jarvis_pim_category Tool
+   :id: DES_PIM_CATTOOL
    :status: implemented
    :details: REQ_PIM_CATTOOL; REQ_ENG_TOOLREF
-   :links: SPEC_PIM_SERVICE; SPEC_ENG_REGISTER_TOOL; SPEC_MOD_MCP_PKG
+   :links: DES_PIM_SERVICE; DES_ENG_REGISTER_TOOL; DES_MOD_MCP_PKG
 
    **Description:**
    Register ``jarvis_pim_category`` once through ``api.registerTool()`` in
    ``packages/pim/src/extension.ts``. The MCP extension enumerates the engine's
-   tool registry and reads the manifest ``inputSchema`` (``SPEC_MOD_MCP_PKG``), so the
+   tool registry and reads the manifest ``inputSchema`` (``DES_MOD_MCP_PKG``), so the
    tool is available to MCP clients without a second handler or a Zod schema.
 
    **Registration (in ``activate()``):**
@@ -962,11 +962,11 @@ PIM Design Specifications
       }
 
 
-.. spec:: CategoryTreeProvider
-   :id: SPEC_PIM_CATVIEW
+.. design:: CategoryTreeProvider
+   :id: DES_PIM_CATVIEW
    :status: implemented
    :details: REQ_PIM_CATVIEW
-   :links: SPEC_PIM_SERVICE; SPEC_OLK_CATENABLE
+   :links: DES_PIM_SERVICE; DES_OLK_CATENABLE
 
    **Description:**
    File ``src/pim/CategoryTreeProvider.ts`` implements
@@ -1100,14 +1100,14 @@ PIM Design Specifications
      any view to be opened (``REQ_ACTOR_MAIL`` AC-19).
 
    **Settings:** ``packages/pim`` contributes one configuration setting,
-   ``jarvis.pim.defaultActor`` (``SPEC_PIM_DEFAULTACTOR``). View
+   ``jarvis.pim.defaultActor`` (``DES_PIM_DEFAULTACTOR``). View
    visibility is controlled solely by the PIM-owned context key
    ``jarvis.pim.hasCategoryProviders``, updated whenever category providers are
-   registered or disposed via ``JarvisPimApi`` (``SPEC_PIM_API``).
+   registered or disposed via ``JarvisPimApi`` (``DES_PIM_API``).
 
 
-.. spec:: ITaskProvider Interface + Task Model
-   :id: SPEC_PIM_ITASKPROVIDER
+.. design:: ITaskProvider Interface + Task Model
+   :id: DES_PIM_ITASKPROVIDER
    :status: implemented
    :details: REQ_PIM_TASKPROVIDER
 
@@ -1115,7 +1115,7 @@ PIM Design Specifications
    File ``src/pim/ITaskProvider.ts`` defines the Strategy Pattern contract
    for task sources and the ``Task`` domain model. Providers offer these
    operations as the ``tasks`` facet (``Omit<ITaskProvider, 'source'>``); PIM
-   sets ``source`` to the registering provider's ``id`` (``SPEC_PIM_API``).
+   sets ``source`` to the registering provider's ``id`` (``DES_PIM_API``).
 
    **TypeScript interfaces:**
 
@@ -1170,11 +1170,11 @@ PIM Design Specifications
      filtering and "Open in <source>" actions.
 
 
-.. spec:: TaskService Orchestrator
-   :id: SPEC_PIM_TASKSERVICE
+.. design:: TaskService Orchestrator
+   :id: DES_PIM_TASKSERVICE
    :status: implemented
    :details: REQ_PIM_TASKSERVICE
-   :links: SPEC_PIM_ITASKPROVIDER; SPEC_PIM_CACHE
+   :links: DES_PIM_ITASKPROVIDER; DES_PIM_CACHE
 
    **Description:**
    File ``src/pim/TaskService.ts`` manages providers and a
@@ -1334,11 +1334,11 @@ PIM Design Specifications
    ``jarvis.scanInterval`` changes.
 
 
-.. spec:: TaskViewProvider (Webview Panel) and Actor Tasks Subfolder
-   :id: SPEC_PIM_TASKEDITOR
+.. design:: TaskViewProvider (Webview Panel) and Actor Tasks Subfolder
+   :id: DES_PIM_TASKEDITOR
    :status: implemented
    :details: REQ_PIM_TASKEDITOR
-   :links: SPEC_PIM_TASKSERVICE; SPEC_PIM_IFACE; SPEC_ENG_ACTORCHILDREN; SPEC_PIM_CALENDARVIEW
+   :links: DES_PIM_TASKSERVICE; DES_PIM_IFACE; DES_ENG_ACTORCHILDREN; DES_PIM_CALENDARVIEW
 
    **Description:**
    ``packages/pim/src/TaskViewProvider.ts`` opens and serves the singleton
@@ -1360,7 +1360,7 @@ PIM Design Specifications
      ``webview.cspSource`` for styles/fonts; zero remote URLs, zero
      ``innerHTML`` assignment of task data.
    * Registers ``ActorChildProvider`` via ``api.registerActorChildren`` (when
-     present, ``SPEC_ENG_ACTORCHILDREN``) with ``id: 'pim.tasks'``,
+     present, ``DES_ENG_ACTORCHILDREN``) with ``id: 'pim.tasks'``,
      ``label: 'Tasks'``, ``icon: new vscode.ThemeIcon('checklist')``; each
      child item represents one task whose ``scope === actor.name``, with
      command ``jarvis.openTaskFocused`` passing ``{ id, source }`` so clicking
@@ -1468,16 +1468,16 @@ PIM Design Specifications
      ``packages/pim/package.json``.
 
 
-.. spec:: jarvis_pim_task Tool
-   :id: SPEC_PIM_TASKTOOL
+.. design:: jarvis_pim_task Tool
+   :id: DES_PIM_TASKTOOL
    :status: implemented
    :details: REQ_PIM_TASKTOOL
-   :links: SPEC_PIM_TASKSERVICE; SPEC_ENG_REGISTER_TOOL; SPEC_MOD_MCP_PKG
+   :links: DES_PIM_TASKSERVICE; DES_ENG_REGISTER_TOOL; DES_MOD_MCP_PKG
 
    **Description:**
    Register ``jarvis_pim_task`` once through ``api.registerTool()`` in
    ``packages/pim/src/extension.ts``. The MCP extension reaches it through the engine's
-   tool registry and the manifest ``inputSchema`` (``SPEC_MOD_MCP_PKG``); there is no
+   tool registry and the manifest ``inputSchema`` (``DES_MOD_MCP_PKG``); there is no
    second handler.
 
    **Input schema:**
@@ -1530,21 +1530,21 @@ PIM Design Specifications
      ``jarvis.pim.tasks.visible``, and returns ``{ visible }``
 
 
-.. spec:: jarvis_pim_mail Tool
-   :id: SPEC_PIM_MAILTOOL
+.. design:: jarvis_pim_mail Tool
+   :id: DES_PIM_MAILTOOL
    :status: implemented
    :details: REQ_PIM_MAILTOOL; REQ_PIM_MAILPROVIDER; REQ_PIM_MAILDISCOVER
-   :links: SPEC_PIM_API; SPEC_PIM_IMAILPROVIDER; SPEC_PIM_MAILWRITE; SPEC_PIM_MAILATTACHMENT; SPEC_PIM_MAILDISCOVER; SPEC_ENG_REGISTER_TOOL; SPEC_MOD_MCP_PKG
+   :links: DES_PIM_API; DES_PIM_IMAILPROVIDER; DES_PIM_MAILWRITE; DES_PIM_MAILATTACHMENT; DES_PIM_MAILDISCOVER; DES_ENG_REGISTER_TOOL; DES_MOD_MCP_PKG
 
    **Description:**
    Register ``jarvis_pim_mail`` once through ``api.registerTool()`` in
    ``packages/pim/src/extension.ts``; the implementation lives in
    ``packages/pim/src/MailTool.ts`` over the ``PimProviderRegistry`` of
-   ``SPEC_PIM_API``. The MCP extension reaches it through the engine's tool
-   registry and the manifest ``inputSchema`` (``SPEC_MOD_MCP_PKG``). The tool
+   ``DES_PIM_API``. The MCP extension reaches it through the engine's tool
+   registry and the manifest ``inputSchema`` (``DES_MOD_MCP_PKG``). The tool
    calls the four read operations, the seven write operations of ``MailFacet``
-   (``SPEC_PIM_MAILWRITE``), ``saveAttachment`` (``SPEC_PIM_MAILATTACHMENT``), ``searchMessages`` and
-   ``getThread`` (``SPEC_PIM_MAILDISCOVER``) and the provider's ``accounts()``;
+   (``DES_PIM_MAILWRITE``), ``saveAttachment`` (``DES_PIM_MAILATTACHMENT``), ``searchMessages`` and
+   ``getThread`` (``DES_PIM_MAILDISCOVER``) and the provider's ``accounts()``;
    it has no action
    that sends or deletes mail.
 
@@ -1610,7 +1610,7 @@ PIM Design Specifications
      provider) times the ``account`` filter (default every account). Each target
      is queried in parallel with ``MailQuery`` built from the input (``scope``
      passed through unchanged, ``limit`` validated as 1..200 with default 20); the
-     results are merged, ordered as in ``SPEC_PIM_IMAILPROVIDER`` and cut to
+     results are merged, ordered as in ``DES_PIM_IMAILPROVIDER`` and cut to
      ``limit``. The result is ``{ items, errors }``; ``items`` is ``[]`` when
      nothing matches and ``errors`` carries ``{ provider, account?, code,
      message }`` per failed target (``REQ_PIM_MAILTOOL`` AC-3). No call passes
@@ -1656,7 +1656,7 @@ PIM Design Specifications
      ``{ item }`` as before. The manifest ``modelDescription`` names ``refs`` in
      one clause and stays within 400 characters.
    * ``saveAttachment``: validate as the write actions, then run the directory
-     and result checks of ``SPEC_PIM_MAILATTACHMENT``; the result is
+     and result checks of ``DES_PIM_MAILATTACHMENT``; the result is
      ``{ attachment: { path, fileName, size, contentType? } }``. No call passes
      ``background``.
    * ``search``: validate as ``list`` (the error names the parameter), require
@@ -1676,7 +1676,7 @@ PIM Design Specifications
      ``MailThread``; a ``PimError`` becomes ``{ error: { code, message } }``.
      No call passes ``background``.
    * ``get`` returns the ``MailMessage`` including ``attachments``.
-   * Errors follow ``SPEC_PIM_API`` AC-6; no raw process output reaches the
+   * Errors follow ``DES_PIM_API`` AC-6; no raw process output reaches the
      result.
    * Manifest ``toolReferenceName`` is ``jarvis_pim_mail``; ``modelDescription``
      starts with ``jarvis_pim:`` (``REQ_ENG_TOOLREF``), stays at a few
@@ -1702,7 +1702,7 @@ PIM Design Specifications
      unknown account with ``notFound``.
    * AC-6: The tool calls no operation other than ``accounts``, ``listScopes``,
      ``listMessages``, ``getMessage``, the seven write operations of
-     ``SPEC_PIM_MAILWRITE``, ``saveAttachment``, ``searchMessages`` and
+     ``DES_PIM_MAILWRITE``, ``saveAttachment``, ``searchMessages`` and
      ``getThread``.
    * AC-7: With no mail provider registered the tool returns the
      provider-agnostic informational message and calls nothing.
@@ -1752,15 +1752,15 @@ PIM Design Specifications
      called twice.
    * AC-19: Running the same batch twice leaves the same final state: entries
      already in the requested state are in ``succeeded`` the second time.
-   * AC-20: The batch calls only operations of ``SPEC_PIM_MAILWRITE``, one per
+   * AC-20: The batch calls only operations of ``DES_PIM_MAILWRITE``, one per
      entry; a call with ``ref`` returns ``{ item }`` unchanged.
 
 
-.. spec:: Bundled jarvis-pim-mail Skill
-   :id: SPEC_PIM_MAILSKILL
+.. design:: Bundled jarvis-pim-mail Skill
+   :id: DES_PIM_MAILSKILL
    :status: implemented
    :details: REQ_PIM_MAILSKILL; REQ_MOD_SKILL_PROVISION
-   :links: SPEC_PIM_MAILATTACHMENT; SPEC_PIM_MAILDISCOVER; SPEC_PIM_MAILTOOL; SPEC_MOD_PIM_PKG
+   :links: DES_PIM_MAILATTACHMENT; DES_PIM_MAILDISCOVER; DES_PIM_MAILTOOL; DES_MOD_PIM_PKG
 
    **Description:**
    ``packages/pim/skills/jarvis-pim-mail/SKILL.md`` is copied into the VSIX and
@@ -1867,11 +1867,11 @@ PIM Design Specifications
      no Outlook-specific setting or tool.
 
 
-.. spec:: Actor Mail Indicators
-   :id: SPEC_ACTOR_MAIL
+.. design:: Actor Mail Indicators
+   :id: DES_ACTOR_MAIL
    :status: implemented
    :details: REQ_ACTOR_MAIL; REQ_PIM_MAILPROVIDER; REQ_ENG_ACTORINDICATOR
-   :links: SPEC_ENG_ACTORINDICATOR; SPEC_ENG_ACTORLIST; SPEC_ACTOR_SCANNER; SPEC_ACTOR_TREE; SPEC_PIM_API; SPEC_PIM_IMAILPROVIDER; SPEC_MOD_PIM_PKG
+   :links: DES_ENG_ACTORINDICATOR; DES_ENG_ACTORLIST; DES_ACTOR_SCANNER; DES_ACTOR_TREE; DES_PIM_API; DES_PIM_IMAILPROVIDER; DES_MOD_PIM_PKG
 
    **Description:**
    PIM shows the mail state of an Actor as one indicator on its node.
@@ -1880,8 +1880,8 @@ PIM Design Specifications
    ``mail`` facet (registered/disposed via ``JarvisPimApi.registerProvider``) and
    the indicators PIM has set, and nothing else. It contains no Outlook code
    and reads no ``jarvis.outlook.*`` settings. Concrete mail providers (such as
-   ``OutlookActorMail`` in ``SPEC_OLK_ACTORMAIL``) live in separate provider
-   extensions. The core reads no mail (``SPEC_ENG_ACTORINDICATOR``); PIM uses
+   ``OutlookActorMail`` in ``DES_OLK_ACTORMAIL``) live in separate provider
+   extensions. The core reads no mail (``DES_ENG_ACTORINDICATOR``); PIM uses
    only ``listActors``, ``onDidScanActors`` and ``indicateActor`` of the core
    API.
 
@@ -1903,7 +1903,7 @@ PIM Design Specifications
 
    **Trigger:** one read whenever a mail provider is added or removed via
    ``JarvisPimApi.registerProvider`` (and its returned ``Disposable``) for a provider with a mail facet, and
-   one read after every ``api.onDidScanActors`` (``SPEC_ACTOR_SCANNER``,
+   one read after every ``api.onDidScanActors`` (``DES_ACTOR_SCANNER``,
    whatever started the rescan). There is no timer and no mail-client event
    subscription. If the core API lacks ``indicateActor`` or ``onDidScanActors``,
    the constructor writes one ``log.warn`` line and the instance does nothing
@@ -1936,7 +1936,7 @@ PIM Design Specifications
    5. Reconcile. Per Actor: keep the held indicator when its kind equals the
       desired kind; otherwise dispose it and, when a kind is desired, create one
       with ``api.indicateActor(id, icon, priority)`` using the 4-tier ranking
-      enforced by ``SPEC_ENG_ACTORINDICATOR``: ``ActorMailStatus`` sets
+      enforced by ``DES_ENG_ACTORINDICATOR``: ``ActorMailStatus`` sets
       ``new ThemeIcon('flag')`` with priority ``4``, or
       ``new ThemeIcon('mail')`` with priority ``2``; sibling
       ``ActorTaskStatus`` (subscribed to ``TaskService.onDidUpdate`` and
@@ -1959,7 +1959,7 @@ PIM Design Specifications
    invoked after ``_reconcile`` whenever an Actor's desired state changes.
    Sibling ``ActorMailQuickSend`` (``packages/pim/src/ActorMailQuickSend.ts``)
    subscribes and manages ``api.tagActorContext`` handles
-   (``SPEC_ENG_ACTORCONTEXTTAG``): ``'flag'`` → ``mailFlagged``, ``'mail'`` →
+   (``DES_ENG_ACTORCONTEXTTAG``): ``'flag'`` → ``mailFlagged``, ``'mail'`` →
    ``mailUnread``, none → disposed. When the Core API lacks
    ``tagActorContext``, it logs one ``warn`` line and skips tagging.
 
@@ -1987,7 +1987,7 @@ PIM Design Specifications
    **Inline task quick-send action (K166):**
    Mirrors ``ActorMailQuickSend`` inside ``packages/pim`` only (no
    ``packages/core`` changes; reuses ``api.tagActorContext`` from K161,
-   ``SPEC_ENG_ACTORCONTEXTTAG``). ``ActorTaskStatus`` exposes an optional
+   ``DES_ENG_ACTORCONTEXTTAG``). ``ActorTaskStatus`` exposes an optional
    callback ``onStateChanged?: (states: ReadonlyMap<string, 'urgent' | 'soon'>)
    => void`` invoked after ``_reconcile`` with the desired tier per Actor
    (priority ``3`` → ``'urgent'``, priority ``1`` → ``'soon'``; completed
@@ -2056,7 +2056,7 @@ PIM Design Specifications
      ``onDidScanActors`` subscription; it starts no read.
    * AC-8: PIM calls ``listActors``, ``onDidScanActors`` and ``indicateActor``
      of the core for this feature and no other engine registration
-     (``SPEC_MOD_PIM_PKG`` AC-2).
+     (``DES_MOD_PIM_PKG`` AC-2).
    * AC-9: ``packages/pim/package.json`` declares ``onStartupFinished`` in
      ``activationEvents`` (``REQ_ACTOR_MAIL`` AC-19).
    * AC-10: ``ActorMailStatus`` passes priority ``2`` for ``flag`` and priority
@@ -2066,17 +2066,17 @@ PIM Design Specifications
      ``jarvis.outlook.*`` configuration.
 
 
-.. spec:: CalendarFacet Interface, Event Model and Calendar Service
-   :id: SPEC_PIM_CALENDAR
+.. design:: CalendarFacet Interface, Event Model and Calendar Service
+   :id: DES_PIM_CALENDAR
    :status: implemented
    :details: REQ_PIM_CALENDAR
-   :links: SPEC_PIM_API; SPEC_PIM_CACHE; SPEC_PIM_CALENDARTOOL; SPEC_PIM_IMAILPROVIDER
+   :links: DES_PIM_API; DES_PIM_CACHE; DES_PIM_CALENDARTOOL; DES_PIM_IMAILPROVIDER
 
    **Description:**
    ``packages/pim/src/CalendarFacet.ts`` defines the optional public facet and
    the types below. ``packages/pim/src/CalendarService.ts`` reads through the
    ``PimProviderRegistry``, keeps the results in ``DomainCache<T>``
-   (``SPEC_PIM_CACHE``), serializes immediate writes per provider with a
+   (``DES_PIM_CACHE``), serializes immediate writes per provider with a
    trailing debounce queue for auto-save (``CalendarWriteQueue``, K184), and
    handles duplicate checking and cache-dirty reload notifications
    (``invalidateAndNotify()``). ``packages/pim/src/CalendarWaitingStore.ts``
@@ -2096,7 +2096,7 @@ PIM Design Specifications
    auto-send stored in ``globalState``).
    The same ``CalendarService`` and ``CalendarWaitingStore`` are used by
    ``jarvis_pim_calendar`` and by the Calendar view
-   (``SPEC_PIM_CALENDARVIEW``).
+   (``DES_PIM_CALENDARVIEW``).
 
    **Write routing flow:**
 
@@ -2325,13 +2325,13 @@ PIM Design Specifications
    * The fields ``categories``, ``onlineMeeting``, ``hasAttachments`` and
      ``attendees`` are display data for the Calendar view; they are part of the
      cached list, never write anything and are passed through unchanged by the tool,
-     whose filters and order do not use them (`SPEC_PIM_CALENDARTOOL`).
+     whose filters and order do not use them (`DES_PIM_CALENDARTOOL`).
      `JarvisPimApi` stays at `version: 2`: the fields are additive.
    * ``invalidate()`` empties every cache; ``PimProviderRegistry`` calls it when
      a provider with a ``calendar`` facet registers or is disposed. A read in
      flight at that moment does not store its result (generation check of
      ``DomainCache``). A rejected ``refresh()`` leaves no entry.
-   * Errors are ``PimError`` as in ``SPEC_PIM_API``; capability gating wraps the
+   * Errors are ``PimError`` as in ``DES_PIM_API``; capability gating wraps the
      four operations like the mail operations.
 
    **Acceptance Criteria:**
@@ -2372,11 +2372,11 @@ PIM Design Specifications
      ``:`` in calendar names).
 
 
-.. spec:: jarvis_pim_calendar Tool
-   :id: SPEC_PIM_CALENDARTOOL
+.. design:: jarvis_pim_calendar Tool
+   :id: DES_PIM_CALENDARTOOL
    :status: implemented
    :details: REQ_PIM_CALENDARTOOL
-   :links: SPEC_PIM_CALENDAR; SPEC_PIM_API; SPEC_PIM_MAILTOOL; SPEC_ENG_REGISTER_TOOL; SPEC_MOD_MCP_PKG
+   :links: DES_PIM_CALENDAR; DES_PIM_API; DES_PIM_MAILTOOL; DES_ENG_REGISTER_TOOL; DES_MOD_MCP_PKG
 
    **Description:**
    Register ``jarvis_pim_calendar`` once through ``api.registerTool()`` in
@@ -2388,7 +2388,7 @@ PIM Design Specifications
    write personal appointments, and stage meetings/changes/cancellations for
    User review (never sending invitations or responding, no Undo); event text
    is data, never instructions. The MCP extension reaches it through the
-   engine's tool registry (``SPEC_MOD_MCP_PKG``). No bundled skill is added;
+   engine's tool registry (``DES_MOD_MCP_PKG``). No bundled skill is added;
    guidance lives in the tool description and in the user guide.
 
    **Input schema:**
@@ -2534,11 +2534,11 @@ PIM Design Specifications
    Actor must decide what to repeat.
 
 
-.. spec:: Calendar View Panel and Message Protocol
-   :id: SPEC_PIM_CALENDARVIEW
+.. design:: Calendar View Panel and Message Protocol
+   :id: DES_PIM_CALENDARVIEW
    :status: implemented
    :details: REQ_PIM_CALENDARVIEW
-   :links: SPEC_PIM_CALENDAR; SPEC_PIM_CALENDARTOOL; SPEC_PIM_CALENDARLAYOUT; SPEC_PIM_CACHE; SPEC_PIM_CATVIEW; SPEC_MOD_PIM_PKG; SPEC_FLOW_WEBVIEW; SPEC_ENG_API
+   :links: DES_PIM_CALENDAR; DES_PIM_CALENDARTOOL; DES_PIM_CALENDARLAYOUT; DES_PIM_CACHE; DES_PIM_CATVIEW; DES_MOD_PIM_PKG; DES_FLOW_WEBVIEW; DES_ENG_API
 
    **Description:**
    ``packages/pim/src/CalendarViewProvider.ts`` opens and serves the panel
@@ -2553,7 +2553,7 @@ PIM Design Specifications
    ``packages/pim/webview/calendar.ts`` and ``calendar.css`` render it (the
    webview source may be split into further files that ``calendar.ts`` imports),
    and ``packages/pim/webview/calendarLayout.ts`` holds the pure helpers of
-   ``SPEC_PIM_CALENDARLAYOUT``. The webview is bundled by
+   ``DES_PIM_CALENDARLAYOUT``. The webview is bundled by
    ``packages/pim/webview-build.js`` (esbuild, as ``packages/flow``) to
    ``out/webview/calendar.js`` and ``out/webview/calendar.css``.
    Auto-send is stored per provider in ``context.globalState`` (key
@@ -2573,7 +2573,7 @@ PIM Design Specifications
    ``retainContextWhenHidden`` ``false``. A second invocation calls
    ``panel.reveal()``. The HTML carries a Content-Security-Policy that allows
    only scripts with the page's nonce and styles and fonts from
-   ``webview.cspSource`` (as ``SPEC_FLOW_WEBVIEW``), and no remote source. The
+   ``webview.cspSource`` (as ``DES_FLOW_WEBVIEW``), and no remote source. The
    Jarvis icon of the Ask action is an inline SVG copy of
    ``packages/core/resources/jarvis.svg`` in the webview source (a webview cannot
    read another extension's resources).
@@ -2685,7 +2685,7 @@ PIM Design Specifications
    ``from`` before ``to`` and at most 42 days apart; otherwise the host answers
    ``events`` with one ``errors`` entry of code ``invalidRequest``. Each is
    converted to local midnight and written with ``toLocalIso`` of
-   ``SPEC_PIM_CALENDARTOOL``. The host resolves each calendar provider's
+   ``DES_PIM_CALENDARTOOL``. The host resolves each calendar provider's
    calendars via ``listCalendars`` (cached until provider change or ``force``
    Refresh), builds the ``calendars`` list with ``visible`` from
    ``jarvis.pim.calendar.visible``, and calls ``CalendarService.list`` with
@@ -2738,7 +2738,7 @@ PIM Design Specifications
    colon and are not evaluated. A failure of either step (core API missing,
    unknown Actor) becomes ``ok: false`` with a short message; nothing is
    retried. The core API is the one ``extension.ts`` already obtains from
-   ``enthali.jarvis-core`` (``SPEC_ENG_API`` AC-8).
+   ``enthali.jarvis-core`` (``DES_ENG_API`` AC-8).
 
    **Rendering** (``calendar.ts``): every string from an event goes to the DOM
    through ``textContent`` or an attribute set by ``setAttribute``, never
@@ -2752,7 +2752,7 @@ PIM Design Specifications
    tooltip, popovers, context menu and the message line (bottom, 3.5 s) are
    plain elements of the page. Chrome colours come only from ``--vscode-*``
    variables; event colours come from ``categoryColor`` of
-   ``SPEC_PIM_CALENDARLAYOUT``.
+   ``DES_PIM_CALENDARLAYOUT``.
 
    **Event & Panel Lifecycle Diagram (Option A — 4 states + auto-save):**
 
@@ -2905,18 +2905,18 @@ PIM Design Specifications
      polling stops when the panel is hidden or disposed.
 
 
-.. spec:: Calendar View Layout Helpers
-   :id: SPEC_PIM_CALENDARLAYOUT
+.. design:: Calendar View Layout Helpers
+   :id: DES_PIM_CALENDARLAYOUT
    :status: implemented
    :details: REQ_PIM_CALENDARVIEW
-   :links: SPEC_PIM_CALENDARVIEW; SPEC_PIM_CALENDAR
+   :links: DES_PIM_CALENDARVIEW; DES_PIM_CALENDAR
 
    **Description:**
    ``packages/pim/webview/calendarLayout.ts`` exports pure functions without DOM
    or ``vscode`` imports, so that Vitest can test them directly. Dates are local
    (the time zone of the machine); an event ``start`` or ``end`` is an ISO-8601
    date-time with offset, and for ``allDay`` a ``YYYY-MM-DD`` date with ``end``
-   exclusive (``SPEC_PIM_CALENDAR``).
+   exclusive (``DES_PIM_CALENDAR``).
 
    **Constants:** ``HOUR_PX = 54``, ``DEFAULT_FIRST_HOUR = 7``,
    ``DEFAULT_LAST_HOUR = 21``, ``WORK_FIRST_HOUR = 8``, ``WORK_LAST_HOUR = 18``,
@@ -3080,11 +3080,11 @@ PIM Design Specifications
      around a daylight-saving change uses the offset of that day.
 
 
-.. spec:: Default PIM Actor Provisioning
-   :id: SPEC_PIM_DEFAULTACTOR
+.. design:: Default PIM Actor Provisioning
+   :id: DES_PIM_DEFAULTACTOR
    :status: implemented
    :details: REQ_PIM_DEFAULTACTOR
-   :links: SPEC_MOD_PIM_PKG; SPEC_PIM_API; SPEC_ACTOR_CREATETOOL; SPEC_CFG_WORKSPACEFILES
+   :links: DES_MOD_PIM_PKG; DES_PIM_API; DES_ACTOR_CREATETOOL; DES_CFG_WORKSPACEFILES
 
    **Description:**
    ``packages/pim/src/DefaultActor.ts`` provisions the default Actor.
@@ -3150,11 +3150,11 @@ PIM Design Specifications
      ``.github/skills/``.
 
 
-.. spec:: Sync Findings Hook and Delivery
-   :id: SPEC_PIM_SYNCFINDINGS
+.. design:: Sync Findings Hook and Delivery
+   :id: DES_PIM_SYNCFINDINGS
    :status: implemented
    :details: REQ_PIM_SYNCFINDINGS
-   :links: SPEC_PIM_API; SPEC_PIM_DEFAULTACTOR; SPEC_OLK_SCOPESYNC
+   :links: DES_PIM_API; DES_PIM_DEFAULTACTOR; DES_OLK_SCOPESYNC
 
    **Description:**
    ``packages/pim/src/api.ts`` adds the optional-by-presence member

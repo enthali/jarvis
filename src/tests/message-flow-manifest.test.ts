@@ -1,6 +1,6 @@
 /**
  * message-flow-diagram CR
- * REQ_FLOW_PACKAGE (SPEC_MOD_FLOW_PKG): manifest shape.
+ * REQ_FLOW_PACKAGE (DES_MOD_FLOW_PKG): manifest shape.
  */
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
@@ -10,7 +10,7 @@ const flowPkg = JSON.parse(
     fs.readFileSync(path.resolve(__dirname, '../../packages/flow/package.json'), 'utf-8')
 );
 
-describe('SPEC_MOD_FLOW_PKG: packages/flow manifest', () => {
+describe('DES_MOD_FLOW_PKG: packages/flow manifest', () => {
     it('AC-1: declares extensionDependencies on enthali.jarvis-core', () => {
         expect(flowPkg.extensionDependencies).toEqual(['enthali.jarvis-core']);
     });

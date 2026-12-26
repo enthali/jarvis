@@ -1,4 +1,4 @@
-// Implementation: SPEC_ACTOR_MAIL
+// Implementation: DES_ACTOR_MAIL
 // Requirements: REQ_ACTOR_MAIL, REQ_PIM_MAILPROVIDER
 
 import * as vscode from 'vscode';

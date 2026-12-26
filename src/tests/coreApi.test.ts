@@ -1,5 +1,5 @@
 /**
- * JarvisEngine (SPEC_ENG_API) unit tests — Actor-only core API contract.
+ * JarvisEngine (DES_ENG_API) unit tests — Actor-only core API contract.
  *
  * Covers: registerTool namespacing/uniqueness, listActors projection,
  * heartbeat job delegation, tool registry introspection/invocation,
@@ -28,7 +28,7 @@ function makeEngine(actors: { name: string; summary: string; folder: string; id:
     return { engine: new JarvisEngine(scanner), scanner };
 }
 
-describe('SPEC_ENG_API: JarvisEngine.registerTool', () => {
+describe('DES_ENG_API: JarvisEngine.registerTool', () => {
     it('requires the jarvis_ prefix', () => {
         const { engine } = makeEngine();
         expect(() => engine.registerTool('bad_name', 'desc', async () => new vscode.LanguageModelToolResult([])))
@@ -51,7 +51,7 @@ describe('SPEC_ENG_API: JarvisEngine.registerTool', () => {
     });
 });
 
-describe('SPEC_ENG_ACTORLIST: JarvisEngine.listActors', () => {
+describe('DES_ENG_ACTORLIST: JarvisEngine.listActors', () => {
     it('projects the Actor scanner cache to the public shape, agent equal to name', () => {
         const actor = { name: 'A', summary: 'S', folder: '/f', id: '/f/actor.yaml' };
         const { engine } = makeEngine([actor]);
@@ -59,7 +59,7 @@ describe('SPEC_ENG_ACTORLIST: JarvisEngine.listActors', () => {
     });
 });
 
-describe('SPEC_ENG_HEARTBEAT_JOBAPI: JarvisEngine job delegation', () => {
+describe('DES_ENG_HEARTBEAT_JOBAPI: JarvisEngine job delegation', () => {
     it('throws when no scheduler is wired', async () => {
         const { engine } = makeEngine();
         await expect(engine.registerJob({ name: 'j', schedule: '* * * * *', steps: [] })).rejects.toThrow(/retired/);
@@ -75,7 +75,7 @@ describe('SPEC_ENG_HEARTBEAT_JOBAPI: JarvisEngine job delegation', () => {
     });
 });
 
-describe('SPEC_ENG_TOOLREGISTRY: JarvisEngine tool introspection/invocation', () => {
+describe('DES_ENG_TOOLREGISTRY: JarvisEngine tool introspection/invocation', () => {
     it('lists registered tools and invokes by name', async () => {
         const { engine } = makeEngine();
         const handler = vi.fn(async () => new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart('ok')]));
@@ -95,13 +95,13 @@ describe('SPEC_ENG_TOOLREGISTRY: JarvisEngine tool introspection/invocation', ()
     });
 });
 
-describe('SPEC_ENG_API AC-8: JarvisEngine.sendMessage', () => {
+describe('DES_ENG_API AC-8: JarvisEngine.sendMessage', () => {
     it('throws when messaging is not wired', () => {
         const { engine } = makeEngine();
         expect(() => engine.sendMessage('dest', 'sender', 'text')).toThrow(/Messaging is not available/);
     });
 
-    describe('SPEC_ENG_API AC-13: JarvisEngine.resolveWorkspaceRoot', () => {
+    describe('DES_ENG_API AC-13: JarvisEngine.resolveWorkspaceRoot', () => {
         it.each([
             'plain folder',
             'normal repository',
@@ -267,7 +267,7 @@ describe('SPEC_ENG_API AC-8: JarvisEngine.sendMessage', () => {
             { name: 'empty value', config: '[core]\nbare =\n', fallback: false },
             { name: 'nonzero integer', config: '[core]\nbare = -2\n', fallback: true },
             { name: 'unrecognized value', config: '[core]\nbare = invalid\n', fallback: true },
-        ])('SPEC_ENG_API AC-13: handles $name in worktree config', ({ config, fallback }) => {
+        ])('DES_ENG_API AC-13: handles $name in worktree config', ({ config, fallback }) => {
             const base = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-config-'));
             const main = path.join(base, 'main');
             const worktree = path.join(base, 'worktree');
@@ -458,7 +458,7 @@ describe('REQ_ENG_CONTRACT: legacy kind machinery is absent (retire-legacy-actor
     });
 });
 
-describe('SPEC_ACTOR_SCANNER: JarvisEngine.dispose() cascades to actorScanner.dispose() (finding 9)', () => {
+describe('DES_ACTOR_SCANNER: JarvisEngine.dispose() cascades to actorScanner.dispose() (finding 9)', () => {
     it('stops the scanner-owned rescan timer on dispose', () => {
         const { engine, scanner } = makeEngine();
         const disposeSpy = vi.spyOn(scanner, 'dispose');

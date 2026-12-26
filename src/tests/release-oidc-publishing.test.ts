@@ -1,4 +1,4 @@
-// marketplace-oidc-publishing CR, written from REQ_REL_MKTPUBLISH AC-1..AC-7 and SPEC_REL_MKTPUBLISH.
+// marketplace-oidc-publishing CR, written from REQ_REL_MKTPUBLISH AC-1..AC-7 and DES_REL_MKTPUBLISH.
 // Static check of release.yml, package.json and the lockfile; the live token exchange runs in release 0.35.1.
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
@@ -117,10 +117,10 @@ describe('REQ_REL_MKTPUBLISH AC-7: Node-24 action majors', () => {
         expect(parseInt(String(setup.with?.['node-version']), 10)).toBeGreaterThanOrEqual(22);
     });
 
-    it('SPEC_REL_MKTPUBLISH names the same action versions', () => {
+    it('DES_REL_MKTPUBLISH names the same action versions', () => {
         const spec = read('docs/design/spec_rel.rst');
-        const i = spec.indexOf(':id: SPEC_REL_MKTPUBLISH');
-        const block = spec.slice(i, spec.indexOf('.. spec::', i + 10) === -1 ? undefined : spec.indexOf('.. spec::', i + 10));
+        const i = spec.indexOf(':id: DES_REL_MKTPUBLISH');
+        const block = spec.slice(i, spec.indexOf('.. design::', i + 10) === -1 ? undefined : spec.indexOf('.. design::', i + 10));
         for (const u of ['actions/checkout@v7', 'actions/setup-node@v7', 'softprops/action-gh-release@v3']) {
             expect(block).toContain(u);
         }

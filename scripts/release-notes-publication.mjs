@@ -1,4 +1,4 @@
-// Implementation: SPEC_REL_RELEASEACTION
+// Implementation: DES_REL_RELEASEACTION
 // Requirements: REQ_REL_RELEASEACTION
 // Extracts the public GitHub Release body from docs/releasenotes.md and verifies a draft release against it.
 // Usage:
