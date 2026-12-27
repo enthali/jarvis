@@ -1,9 +1,9 @@
 # Change Contract: on-demand-actor-rescan
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-27<br>
 **Assigned crew:** Crew1<br>
@@ -26,13 +26,14 @@
 | 2026-12-27T14:40Z | Quality@Crew1 | Architect@Crew1 | Quality round 1 found one minor architecture-spec drift: `DES_DEV_ACTIVATION` boot step 2 still shows the old ActorScanner change callback with only `actorTreeProvider.refresh()`, while the implemented callback also runs `messageProvider.reload()` and `publishToolsInUse()` on Actor-list changes. Next: correct that summary, then return to Quality. |
 | 2026-12-27T14:41Z | Architect@Crew1 | Quality@Crew1 | Updated `DES_DEV_ACTIVATION` boot step 2 (`c86aef36`) to list `actorTreeProvider?.refresh()`, `messageProvider.reload()`, and `ahpClient?.publishToolsInUse()`. Strict Sphinx (`-W`) passed. Next: Quality re-check. |
 | 2026-12-27T14:43Z | Quality@Crew1 | Project Manager | Quality round 2: correction verified; exact-revision after-validation Needs gate and strict Sphinx pass. All Quality-owned active Goals are checked; final decision `proceed`. Next: `Integration & Closure`. |
+| 2026-12-27T14:44Z | Project Manager | — | `Integration & Closure` complete: `merge-tree` clean, squash-merged `feature/on-demand-actor-rescan` (`5f426d89`) into `development` (`be5be3b4`, branch retained, 13 files `+348/−44`, zero stray `testdata/` files), generated `.syspilot/stats/on-demand-actor-rescan-stat.md`, pushed `development`, detached `Crew1` onto `development`, and released `development` and `Crew1`. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew1` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew1` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -51,7 +52,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | n/a (swept README, CONTRIBUTING, user guides, packages/core README for scanInterval/rescan: the setting still reads as a background rescan interval and no guide describes tool lookup or timer internals) |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ ca63385f |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ be5be3b4 |
 
 ## Records
 
