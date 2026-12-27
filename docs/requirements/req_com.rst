@@ -455,9 +455,12 @@ Actor Communication Requirements
    * AC-8: Every failed request shows as Error, whatever the cause (rate limit,
      quota, sign-in, model not available). The kind of error is not
      distinguished (User, 2026-10-28).
-   * AC-9: A chat whose last turn ended with an error is in Error until its next
-     turn runs, also when the status that the Agent Host reports for its session
-     does not carry Error (K190).
+   * AC-9: A chat whose last turn ended with a resumable error is in Error until
+     its next turn runs, also when the status that the Agent Host reports for its
+     session does not carry Error (K190). Jarvis SHALL learn this state only
+     from chat snapshots already fetched when a message is delivered or stuck in
+     the host (``DES_COM_STATE``), never by eagerly subscribing to idle sessions
+     on startup or reconnect (K192).
 
    **Note:**
    The Agent Host starts no message that is queued behind a failed request that

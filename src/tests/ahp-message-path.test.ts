@@ -71,6 +71,7 @@ class RichHost {
     disposed: string[] = [];
     failDispose = new Set<string>();
     clientIds: string[] = [];
+    subscribed: string[] = [];
     /** Names of the agent files the host lists in the customizations of a session; `undefined` list means none. */
     agents: { name: string; uri: string }[] = [];
     /** Action types the host rejects. */
@@ -185,6 +186,7 @@ class RichHost {
             s.workingDirectories = p.workingDirectories;
             s.activeClient = p.activeClient;
         } else if (msg.method === 'subscribe') {
+            this.subscribed.push(p.channel);
             const s = this.sessions.get(p.channel);
             const chatSession = [...this.sessions.values()].find(candidate => candidate.chat === p.channel);
             result = s
@@ -257,6 +259,7 @@ async function connected(host: RichHost, over: {
     lookupPendingMessages?: (actorName: string, workingFolder: string) => DeliveryMessage[];
     lookupBatchIds?: (batchId: string) => string[];
     onUserPrompt?: (event: import('../../packages/core/src/engine/ahp/messagePath').UserPromptEvent) => void;
+    openChatTitles?: () => string[];
 } = {}) {
     const lines: string[] = [];
     const calls: Call[] = [];
@@ -280,6 +283,7 @@ async function connected(host: RichHost, over: {
             lookupPendingMessages: over.lookupPendingMessages,
             lookupBatchIds: over.lookupBatchIds,
             onUserPrompt: over.onUserPrompt,
+            openChatTitles: over.openChatTitles,
         },
     });
     cleanups.push(() => client.dispose());
@@ -903,6 +907,7 @@ describe('DES_COM_INBOX / DES_COM_INJECT: the announcement (REQ_COM_NOTIFY)', ()
             lookupPendingMessages: () => [message],
             onBatchConsumed: ids => consumed.push(ids),
         });
+        await client.publishTools(dev.uri);
         await until(() => consumed.length === 1, 'reattach reconciliation');
 
         const undelivered = { ...message, id: 'two.json', text: 'new', timestamp: '2026-12-10T05:01:00Z', batchId: undefined };
@@ -963,6 +968,7 @@ describe('DES_COM_INBOX / DES_COM_INJECT: the announcement (REQ_COM_NOTIFY)', ()
             lookupPendingMessages: () => [exact, embedded, waiting, bareEnd, incompleteNextFrame],
             onBatchConsumed: ids => consumed.push(ids),
         });
+        await client.publishTools(dev.uri);
         await until(() => consumed.length === 1, 'completed-turn reconciliation');
 
         dev.activeTurn = { id: 'busy-turn', message: { text: 'working' } };
@@ -1209,58 +1215,93 @@ describe('DES_COM_INBOX / DES_COM_INJECT: the announcement (REQ_COM_NOTIFY)', ()
     });
 });
 
-describe('DES_COM_TOOLS: publication', () => {
-    it('publishes the tools to the existing chats of the Actors of this workspace only', async () => {
+describe('DES_COM_TOOLS: publication (K192: only chats that are in use)', () => {
+    const published = (host: RichHost) => host.ofType('session/activeClientSet').map(d => d.channel);
+    const settle = () => new Promise(r => setTimeout(r, 150));
+    const addRunning = (host: RichHost, title: string, folder: string, status: number, modifiedAt = '2026-10-28T10:00:00Z') =>
+        Object.assign(host.addSession(title, folder, modifiedAt), { status });
+
+    it('touches no idle chat on connect or reconnect', async () => {
         const host = await new RichHost().start();
-        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
-        const arch = host.addSession('Architect', WORKSPACE, '2026-10-28T10:00:00Z');
-        const foreign = host.addSession('Developer', path.join(os.tmpdir(), 'another-workspace'), '2026-10-28T10:00:00Z');
-        const other = host.addSession('Not an Actor', WORKSPACE, '2026-10-28T10:00:00Z');
-        const { lines } = await connected(host);
-        await until(() => host.ofType('session/activeClientSet').length === 2, 'tools published');
-
-        expect(new Set(host.ofType('session/activeClientSet').map(d => d.channel))).toEqual(new Set([dev.uri, arch.uri]));
-        expect(foreign.activeClient).toBeUndefined();
-        expect(other.activeClient).toBeUndefined();
-        const published = host.ofType('session/activeClientSet')[0].action.activeClient;
-        expect(published.clientId).toBe(host.clientIds[0]);
-        expect(published.tools.map((t: { name: string }) => t.name)).toEqual(['jarvis_createActorSession', 'jarvis_sendToActor', 'jarvis_receiveFromActor', 'jarvis_findActors']);
-        expect(published.tools.every((t: { name: string }) => t.name.startsWith('jarvis_'))).toBe(true);
-        // The summary is logged after the last action is echoed back, so it is awaited.
-        await until(() => lines.some(l => l.includes('tools published to 2 of 2 existing Actor chat(s)')), 'publication summary logged');
-    });
-
-    it('publishes again after each connection, reusing the stable per-instance client id (ADR-2, K164)', async () => {
-        const host = await new RichHost().start();
-        host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
-        const { client } = await connected(host, { actors: ['Developer'] });
-        await until(() => host.ofType('session/activeClientSet').length === 1, 'first publication');
-
+        const idle = [addRunning(host, 'Developer', WORKSPACE, 1), addRunning(host, 'Architect', WORKSPACE, 1)];
+        const { client } = await connected(host);
         host.dropConnection();
         await until(() => host.clientIds.length === 2 && client.isConnected(), 'reconnected');
-        await until(() => host.ofType('session/activeClientSet').length === 2, 'second publication');
-        expect(host.ofType('session/activeClientSet')[1].action.activeClient.clientId).toBe(host.clientIds[1]);
+        await settle();
+
+        expect(published(host)).toEqual([]);
+        for (const session of idle) {
+            expect(host.subscribed).not.toContain(session.uri);
+            expect(host.subscribed).not.toContain(session.chat);
+        }
+    });
+
+    it('publishes on connect to the running and waiting chats of its Actors, never to archived or foreign ones', async () => {
+        const host = await new RichHost().start();
+        const dev = addRunning(host, 'Developer', WORKSPACE, 8);
+        const arch = addRunning(host, 'Architect', WORKSPACE, 24);
+        addRunning(host, 'Developer', WORKSPACE, 1);
+        addRunning(host, 'Developer', WORKSPACE, 8 | 64);
+        addRunning(host, 'Developer', path.join(os.tmpdir(), 'another-workspace'), 8);
+        addRunning(host, 'Not an Actor', WORKSPACE, 8);
+        await connected(host);
+        await until(() => published(host).length === 2, 'tools published');
+        await settle();
+
+        expect(new Set(published(host))).toEqual(new Set([dev.uri, arch.uri]));
+        const client = host.ofType('session/activeClientSet')[0].action.activeClient;
+        expect(client.clientId).toBe(host.clientIds[0]);
+        expect(client.tools.map((t: { name: string }) => t.name)).toEqual(['jarvis_createActorSession', 'jarvis_sendToActor', 'jarvis_receiveFromActor', 'jarvis_findActors']);
+    });
+
+    it('publishes to the newest chat of an Actor with an open tab, also with a cut-off label, and again after a reconnect', async () => {
+        const host = await new RichHost().start();
+        const longName = 'An Actor with a name the tab cuts off';
+        addRunning(host, 'Developer', WORKSPACE, 1, '2026-10-27T10:00:00Z');
+        const dev = addRunning(host, 'Developer', WORKSPACE, 1);
+        const long = addRunning(host, longName, WORKSPACE, 1);
+        addRunning(host, 'Architect', WORKSPACE, 1);
+        let tabs: string[] = [];
+        const { client } = await connected(host, { actors: ['Developer', 'Architect', longName], openChatTitles: () => tabs });
+        await settle();
+        expect(published(host)).toEqual([]);
+
+        tabs = ['Developer', 'An Actor with a name the…', 'Arch', 'notes.md'];
+        await client.publishToolsInUse();
+        await client.publishToolsInUse();
+        expect(published(host).sort()).toEqual([dev.uri, long.uri].sort());
+
+        host.dropConnection();
+        await until(() => published(host).length === 4, 'published again');
         expect(host.clientIds[1]).toBe(host.clientIds[0]);
+    });
+
+    it('publishes to the chat an automation is about to run in, not for a later, finished or disabled one', async () => {
+        const host = await new RichHost().start();
+        const chats = [0, 1, 2, 3].map(() => addRunning(host, 'Developer', WORKSPACE, 1));
+        const { client } = await connected(host, { actors: ['Developer'] });
+        const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+        client.automations.list = () => [
+            { session: chats[0].uri, enabled: true, runAt: at(1) },
+            { session: chats[1].uri, enabled: true, runAt: at(10) },
+            { session: chats[2].uri, enabled: true, runAt: at(-5), lastRunCompletedAt: at(-4) },
+            { session: chats[3].uri, enabled: false, runAt: at(1) },
+        ] as ReturnType<typeof client.automations.list>;
+
+        await client.publishToolsInUse();
+
+        expect(published(host)).toEqual([chats[0].uri]);
     });
 
     it('does not let two subscriptions to one channel cancel each other (publication racing with a delivery)', async () => {
         const host = await new RichHost().start();
         host.subscribeDelayMs = 40;
-        host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
         host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
         const { client, lines } = await connected(host, { actors: ['Developer'] });
-        await Promise.all([client.publishTools(), client.deliverAnnouncement(REQ('Developer'), 1), client.publishTools()]);
+        await Promise.all([client.publishTools(dev.uri), client.deliverAnnouncement(REQ('Developer'), 1), client.publishTools(dev.uri)]);
         expect(lines.filter(l => l.startsWith('warn'))).toEqual([]);
         expect(host.ofType('chat/pendingMessageSet')).toHaveLength(1);
-        expect(host.ofType('session/activeClientSet')).toHaveLength(1);
-    });
-
-    it('publishes to chats of Actors that appear later when asked again', async () => {
-        const host = await new RichHost().start();
-        const { client } = await connected(host, { actors: ['Developer'] });
-        host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
-        await client.publishTools();
-        await client.publishTools();
         expect(host.ofType('session/activeClientSet')).toHaveLength(1);
     });
 });
@@ -1271,7 +1312,7 @@ describe('DES_COM_TOOLS: calls (REQ_COM_CAPABILITY AC-4, US_COM_SENDER)', () => 
         const dev = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
         const arch = host.addSession('Architect', WORKSPACE, '2026-10-28T10:00:00Z');
         const c = await connected(host, over);
-        await until(() => host.ofType('session/activeClientSet').length === 2, 'tools published');
+        await Promise.all([c.client.publishTools(dev.uri), c.client.publishTools(arch.uri)]);
         return { host, dev, arch, ...c };
     }
     const start = (host: RichHost, chat: string, id: string, extra: object = {}) =>
@@ -2011,24 +2052,23 @@ describe('K190: held chat, removal by kind, and last-turn Error state', () => {
         expect(lines.some(l => l.includes('delivered '))).toBe(false);
     });
 
-    it('reads last-turn error state once per (session, modifiedAt) and emits on change', async () => {
+    it('K192: a delivery reports whether the chat is held, from the snapshot it reads anyway', async () => {
         const host = await new RichHost().start();
         const dev = host.addSession('Developer', WORKSPACE, '2026-12-24T10:00:00Z');
+        host.agents = [{ name: 'Developer', uri: AGENT_URI('Developer') }];
         const { client } = await connected(host);
         const events: Array<{ session: string; failed: boolean }> = [];
         client.onChatErrorState((session, failed) => events.push({ session, failed }));
+        const message = (id: string) => ({ id, destination: 'Developer', sender: 'Lead', text: id, timestamp: '2026-12-24T03:00:00Z' });
 
-        dev.turns = [{ id: 't1', state: 'error' }];
-        expect(await client.checkSessionLastTurnError(dev.uri, 100)).toBe(true);
-        // Same modifiedAt returns cached value without re-reading the changed turn list.
+        dev.turns = [{ id: 't1', state: 'error', responseParts: [{ kind: 'error', resumable: true, error: { message: 'rate limit' } }] }];
+        await client.deliverMessages(REQ('Developer'), [message('k192-held')], [message('k192-held')]);
+        expect(events).toEqual([{ session: dev.uri, failed: true }]);
+
         dev.turns = [{ id: 't2', state: 'completed' }];
-        expect(await client.checkSessionLastTurnError(dev.uri, 100)).toBe(true);
-        // New modifiedAt re-reads and clears the Error state.
-        expect(await client.checkSessionLastTurnError(dev.uri, 200)).toBe(false);
-        expect(events).toEqual([
-            { session: dev.uri, failed: true },
-            { session: dev.uri, failed: false },
-        ]);
+        dev.queuedMessages = [];
+        await client.deliverMessages(REQ('Developer'), [message('k192-free')], [message('k192-free')]);
+        expect(events.at(-1)).toEqual({ session: dev.uri, failed: false });
     });
 
     it('F2: does not replay a stalled message that started between snapshot and removal confirmation', async () => {
@@ -2073,31 +2113,39 @@ describe('K190: held chat, removal by kind, and last-turn Error state', () => {
         expect(consumed).toEqual([['f2-race.json']]);
     });
 
-    it('F3: logs a warning and keeps last known state when checkSessionLastTurnError fails, retrying on next read', async () => {
-        const host = await new RichHost().start();
-        const dev = host.addSession('Developer', WORKSPACE, '2026-12-24T10:00:00Z');
-        const { client, lines } = await connected(host);
-        const events: Array<{ session: string; failed: boolean }> = [];
-        client.onChatErrorState((session, failed) => events.push({ session, failed }));
+    it('K192: idle chats are never read just to find an error: no scan exists', () => {
+        for (const file of ['extension.ts', 'engine/ahp/client.ts', 'engine/ahp/messagePath.ts']) {
+            const source = fs.readFileSync(path.resolve(__dirname, '../../packages/core/src', file), 'utf8');
+            expect(source, file).not.toMatch(/checkSessionLastTurnError|lastTurnErrors/);
+        }
+    });
 
-        dev.turns = [{ id: 't1', state: 'error' }];
-        expect(await client.checkSessionLastTurnError(dev.uri, 100)).toBe(true);
+    it('K192: the message path is attached before the sessions of a new connection are published', async () => {
+        for (const automationsFail of [false, true]) {
+            const lines: string[] = [];
+            const client = new AhpClient({
+                userDataDir: os.tmpdir(), log: (severity, text) => lines.push(`${severity} ${text}`),
+                messagePath: { actors: () => [], tools: [] },
+            });
+            const internals = client as unknown as {
+                worker: unknown;
+                automationAdapter: { attach(): Promise<void> };
+                path: { connected: boolean };
+                handleWorkerReady(sessions: unknown[]): Promise<void>;
+            };
+            internals.worker = { request: async () => ({}), dispatch: () => {}, stop: async () => {} };
+            internals.automationAdapter.attach = async () => { if (automationsFail) { throw new Error('no automations'); } };
+            const seen: { connected: boolean; path: boolean; sessions: number }[] = [];
+            client.onSessionsChanged(sessions => seen.push({
+                connected: client.isConnected(), path: internals.path.connected, sessions: sessions.length,
+            }));
 
-        const path = Reflect.get(client, 'path') as MessagePath;
-        const origSnapshot = Reflect.get(path, 'snapshot') as (ch: string) => Promise<unknown>;
-        Reflect.set(path, 'snapshot', async () => { throw new Error('transient subscribe error'); });
-        expect(await client.checkSessionLastTurnError(dev.uri, 200)).toBe(true);
-        expect(lines.some(l => l.startsWith('warn ') && l.includes('cannot check last-turn error state') && l.includes('transient subscribe error'))).toBe(true);
-        expect(events).toEqual([{ session: dev.uri, failed: true }]);
+            await internals.handleWorkerReady([{ resource: 's1', title: 'Developer' }]);
 
-        // Same modifiedAt retries after failure because the failed read was not cached.
-        Reflect.set(path, 'snapshot', origSnapshot.bind(path));
-        dev.turns = [{ id: 't2', state: 'completed' }];
-        expect(await client.checkSessionLastTurnError(dev.uri, 200)).toBe(false);
-        expect(events).toEqual([
-            { session: dev.uri, failed: true },
-            { session: dev.uri, failed: false },
-        ]);
+            expect(seen).toEqual([{ connected: true, path: true, sessions: 1 }]);
+            expect(lines.some(l => l.includes('cannot attach automations adapter'))).toBe(automationsFail);
+            client.dispose();
+        }
     });
 
     it('K190: manual Play on a held chat with only waiting messages changes nothing and logs held', async () => {

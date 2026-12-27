@@ -37,6 +37,11 @@ export class ActorActivity {
     }
 
     update(sessions: SessionSummary[]): void {
+        // A running or waiting turn ends the error of the last one (REQ_COM_STATE AC-9, K192).
+        for (const session of sessions) {
+            const state = activityForStatus(session.status ?? 0);
+            if (session.resource && (state === 'working' || state === 'waiting')) { this.failedSessions.delete(session.resource); }
+        }
         this.sessions = sessions;
         this.refresh();
     }

@@ -108,13 +108,16 @@ describe('DES_COM_STATE Actor activity', () => {
         activity.setSessionFailed('s1', true);
         expect(changes).toBe(1);
 
-        // Working / waiting still outrank Idle+failed promotion rules when status is not Idle.
-        activity.update([{ resource: 's1', title: 'Dev', status: 8, workingDirectories: ['/workspace'] }]);
-        expect(activity.state('dev')).toBe('working');
+        // A running or waiting turn ends the error of the last one, so no chat has to be read again (K192).
+        for (const running of [8, 24]) {
+            activity.setSessionFailed('s1', true);
+            activity.update([{ resource: 's1', title: 'Dev', status: running, workingDirectories: ['/workspace'] }]);
+            expect(activity.state('dev')).toBe(running === 8 ? 'working' : 'waiting');
+            activity.update([{ resource: 's1', title: 'Dev', status: 1, workingDirectories: ['/workspace'] }]);
+            expect(activity.state('dev')).toBe('idle');
+        }
 
-        activity.update([{ resource: 's1', title: 'Dev', status: 1, workingDirectories: ['/workspace'] }]);
-        expect(activity.state('dev')).toBe('error');
-
+        activity.setSessionFailed('s1', true);
         activity.setSessionFailed('s1', false);
         expect(activity.state('dev')).toBe('idle');
     });

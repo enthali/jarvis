@@ -9,7 +9,7 @@
 import { randomUUID } from 'crypto';
 import { fileURLToPath } from 'url';
 import {
-    fileUri, folderKey, listAllSessions, modifiedTime, sessionHasFolder, unwrapSnapshot,
+    fileUri, listAllSessions, modifiedTime, sessionHasFolder, unwrapSnapshot,
     type AhpLog, type HostLink, type SessionSummary,
 } from './protocol';
 import type { JarvisAutomationTarget } from './automations';
@@ -59,6 +59,8 @@ export interface MessagePathOptions {
     hasArchivedBatchId?: (batchId: string) => boolean;
     lookupPendingMessages?: (actorName: string, workingFolder: string) => DeliveryMessage[];
     onUserPrompt?: (event: UserPromptEvent) => void;
+    /** Labels of the chat tabs open in this window; the editor exposes no address of a chat tab (K192). */
+    openChatTitles?: () => readonly string[];
 }
 
 export interface UserPromptEvent {
@@ -97,6 +99,16 @@ export interface DeliverMessagesOptions { manual?: boolean }
 
 /** `SessionSummary.status` bit of an archived session. */
 const ARCHIVED = 64;
+/** `SessionSummary.status` bit of a running turn; also set while the turn waits for input. */
+const RUNNING = 8;
+
+/** The Actor a chat tab belongs to: its label is the chat title, which VS Code may cut off with an ellipsis. */
+function actorOfTabTitle(title: string, names: readonly string[]): string | undefined {
+    if (names.includes(title)) { return title; }
+    if (!title.endsWith('…')) { return undefined; }
+    const matches = names.filter(name => name.startsWith(title.slice(0, -1)));
+    return matches.length === 1 ? matches[0] : undefined;
+}
 
 export class NotConnectedError extends Error {
     constructor() { super('Jarvis is not connected to the Agent Host'); }
@@ -198,7 +210,6 @@ export class MessagePath {
     private readonly toolCallCompleteListeners = new Set<(chat: string) => void>();
     private readonly userPromptListeners = new Set<(event: UserPromptEvent) => void>();
     private readonly chatErrorListeners = new Set<(session: string, failed: boolean) => void>();
-    private readonly lastTurnErrors = new Map<string, { modifiedAt: number; failed: boolean }>();
     private sessionKeysLogged = false;
 
     constructor(private readonly options: MessagePathOptions, private readonly log: AhpLog) {
@@ -225,7 +236,6 @@ export class MessagePath {
         this.announcedIds.clear();
         this.subscribes.clear();
         this.publishing.clear();
-        this.lastTurnErrors.clear();
         for (const [chat, batch] of this.pendingBatches) {
             batch.inFlight = undefined;
             if (batch.committedIds.length === 0) { this.pendingBatches.delete(chat); }
@@ -284,27 +294,6 @@ export class MessagePath {
     private emitChatErrorState(session: string, failed: boolean): void {
         for (const listener of this.chatErrorListeners) {
             try { listener(session, failed); } catch { /* one subscriber must not block the rest */ }
-        }
-    }
-
-    /** Reads the last turn of an Idle session's default chat once per (session, modifiedAt) (REQ_COM_STATE AC-9, K190). */
-    async checkSessionLastTurnError(session: string, modifiedAt: number): Promise<boolean> {
-        const cached = this.lastTurnErrors.get(session);
-        if (cached && cached.modifiedAt === modifiedAt) { return cached.failed; }
-        try {
-            const sessionState = await this.snapshot(session);
-            const chat = typeof sessionState.defaultChat === 'string' ? sessionState.defaultChat : undefined;
-            if (!chat) { return cached?.failed ?? false; }
-            const chatState = await this.snapshot(chat);
-            const turns = Array.isArray(chatState.turns) ? chatState.turns : [];
-            const failed = turns.length > 0 && isTurnError(turns[turns.length - 1]);
-            const prev = this.lastTurnErrors.get(session)?.failed;
-            this.lastTurnErrors.set(session, { modifiedAt, failed });
-            if (prev !== failed) { this.emitChatErrorState(session, failed); }
-            return failed;
-        } catch (err) {
-            this.log('warn', `cannot check last-turn error state for session ${session}: ${err instanceof Error ? err.message : err}`);
-            return cached?.failed ?? false;
         }
     }
 
@@ -380,7 +369,6 @@ export class MessagePath {
         this.appliedConfigKeys.delete(session);
         this.publishing.delete(session);
         this.subscribes.delete(session);
-        this.lastTurnErrors.delete(session);
         for (const chat of chats) {
             this.chatToSession.delete(chat);
             this.subscribes.delete(chat);
@@ -515,6 +503,8 @@ export class MessagePath {
         }
         const isBusy = Boolean(state.activeTurn && typeof state.activeTurn === 'object');
         const held = isHeldChat(state);
+        // The only place the Actor's Error state is learned from: a snapshot read for a delivery anyway (K192).
+        this.emitChatErrorState(chat.session, held);
         const manual = options?.manual === true;
         const graceMs = this.options.stallGraceMs ?? 30000;
         const now = Date.now();
@@ -865,19 +855,34 @@ export class MessagePath {
         };
     }
 
-    /** Publishes the tools to every existing chat of an Actor of this workspace. */
-    async publishToExistingSessions(): Promise<void> {
+    /**
+     * Publishes the tools to the Actor chats that get a turn without Jarvis delivering to them: a running or waiting
+     * one, one with an open chat tab, the target of a due automation (K192). Any action loads a session in the host,
+     * so no other chat is touched; a chat is never created or restored here.
+     */
+    async publishToChatsInUse(sessions: readonly SessionSummary[], due: ReadonlySet<string>): Promise<void> {
         const actors = this.options.actors();
-        if (actors.length === 0) { return; }
-        const keys = new Set(actors.map(a => `${a.name}\n${folderKey(a.workingFolder)}`));
-        const chats = (await this.listActorChatSessions())
-            .filter(c => c.folders.some(f => keys.has(`${c.title}\n${folderKey(f)}`)));
-        let ok = 0;
-        for (const c of chats) {
-            try { await this.ensurePublished(c.session); ok++; }
-            catch (err) { this.log('warn', `cannot publish the tools to ${c.session}: ${err instanceof Error ? err.message : err}`); }
+        const names = [...new Set(actors.map(actor => actor.name))];
+        const open = new Set((this.options.openChatTitles?.() ?? []).map(title => actorOfTabTitle(title, names)));
+        const wanted = new Set<string>();
+        for (const actor of actors) {
+            const chats = sessions
+                .filter(s => s.resource && s.title === actor.name && ((s.status ?? 0) & ARCHIVED) === 0 && sessionHasFolder(s, actor.workingFolder))
+                .sort((a, b) => modifiedTime(b) - modifiedTime(a));
+            for (const chat of chats) {
+                if (((chat.status ?? 0) & RUNNING) !== 0 || due.has(chat.resource!)) { wanted.add(chat.resource!); }
+            }
+            if (open.has(actor.name) && chats[0]) { wanted.add(chats[0].resource!); }
         }
-        if (chats.length > 0) { this.log('info', `tools published to ${ok} of ${chats.length} existing Actor chat(s)`); }
+        for (const session of wanted) {
+            try { await this.ensurePublished(session); }
+            catch (err) { this.log('warn', `cannot publish the tools to ${session}: ${err instanceof Error ? err.message : err}`); }
+        }
+    }
+
+    /** Publishes the tools to one existing chat session of an Actor; once per connection. */
+    publishToSession(session: string): Promise<void> {
+        return this.ensurePublished(session);
     }
 
     private ensurePublished(session: string): Promise<void> {

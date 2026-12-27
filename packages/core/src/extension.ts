@@ -32,15 +32,13 @@ import { readAssetProvisioningOverrides, setAssetProvisioningLogger } from './en
 import { announceIfNewVersion, showReleaseNotes } from './engine/core/releaseNotes';
 import { ActorScanner, ActorEntry, ambiguousActorMessage } from './engine/actors/actorScanner';
 import { actorWorkingFolder } from './engine/actors/actorWorktree';
-import { ActorActivity, activityForStatus } from './engine/actors/actorActivity';
+import { ActorActivity } from './engine/actors/actorActivity';
 import { ActorTreeProvider, ActorNode, actorSortMode, type ActorSortMode } from './engine/actors/actorTreeProvider';
 import { actorNameProblem, actorSummaryProblem, existingActorFolder, writeActorFiles } from './engine/actors/actorCreation';
 import { ensureActorAgent, setActorAgentLogger } from './engine/actors/actorAgent';
 import { createActorHandler } from './engine/actors/actorRuntime';
 import { registerJarvisYamlSchemaContributor } from './engine/core/yamlSchemaContributor';
 import { AhpClient, userDataDirFromGlobalStorage, desktopUserDataDir } from './engine/ahp';
-import { modifiedTime, sessionHasFolder } from './engine/ahp/protocol';
-import { sessionListFingerprint } from './engine/ahp/sessionState';
 import type { ActorChatRequest } from './engine/ahp/messagePath';
 import { createActorMessageTools } from './engine/sessions/actorMessageTools';
 import { createAnnouncer } from './engine/sessions/actorAnnouncements';
@@ -391,6 +389,13 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
                 },
                 lookupBatchIds: batchId => lookupBatchIds(resolveMessagesPath(), batchId),
                 hasArchivedBatchId: batchId => hasArchivedBatchId(resolveMessagesPath(), batchId),
+                openChatTitles: () => {
+                    // Not in the typed API; without it no tab is recognised, never a wrong one.
+                    const ChatTab = (vscode as unknown as { TabInputChat?: new () => unknown }).TabInputChat;
+                    return ChatTab
+                        ? vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab => tab.input instanceof ChatTab).map(tab => tab.label)
+                        : [];
+                },
                 lookupPendingMessages: (actorName, workingFolder) => {
                     const actor = actorScanner.actors.find(entry =>
                         entry.name === actorName && workingFolder === workingFolderOf(entry));
@@ -418,25 +423,13 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             } : undefined,
         });
         actorTreeProvider.setAutomations(ahpClient.automations);
-        let lastSessionsFingerprint: string | undefined;
         context.subscriptions.push(
             { dispose: () => ahpClient?.dispose() },
             { dispose: ahpClient.onChatErrorState((session, failed) => activity.setSessionFailed(session, failed)) },
-            { dispose: ahpClient.onSessionsChanged(sessions => {
-                activity.update(sessions);
-                for (const session of sessions) {
-                    if (!session.resource || !session.title || activityForStatus(session.status ?? 0) !== 'idle') { continue; }
-                    const owners = actorScanner.actors.filter(a => a.name === session.title && sessionHasFolder(session, workingFolderOf(a)));
-                    if (owners.length !== 1) { continue; }
-                    void ahpClient?.checkSessionLastTurnError(session.resource, modifiedTime(session));
-                }
-                const nextFingerprint = sessionListFingerprint(sessions);
-                if (nextFingerprint !== lastSessionsFingerprint) {
-                    lastSessionsFingerprint = nextFingerprint;
-                    void ahpClient?.publishTools();
-                }
-            }) },
-            actorScanner.onDidScan(() => { void ahpClient?.publishTools(); }),
+            { dispose: ahpClient.onSessionsChanged(sessions => { activity.update(sessions); }) },
+            // Tools go only to chats that are in use (K192): an opened tab, or an Actor that has just been found.
+            vscode.window.tabGroups.onDidChangeTabs(() => { void ahpClient?.publishToolsInUse(); }),
+            actorScanner.onDidScan(() => { void ahpClient?.publishToolsInUse(); }),
         );
         ahpClient.start();
         context.subscriptions.push({
@@ -760,7 +753,10 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
                 isActor: address => actorScanner.resolveAddress(address).status === 'found',
                 find: async address => {
                     const found = actorScanner.resolveAddress(address);
-                    return found.status === 'found' ? ahpClient!.findActorChat(found.actor.name, workingFolderOf(found.actor)) : undefined;
+                    if (found.status !== 'found') { return undefined; }
+                    const session = await ahpClient!.findActorChat(found.actor.name, workingFolderOf(found.actor));
+                    if (session) { await ahpClient!.publishTools(session); }
+                    return session;
                 },
                 ensure: async address => (await ahpClient!.ensureActorChat(await resolveActorForChat(address))).session,
                 groups: () => vscode.window.tabGroups.all.map(group => ({

@@ -55,6 +55,9 @@ export interface AhpClientOptions {
 
 /** Versions offered after the one the registry entry names; the host picks the highest it speaks. */
 const FALLBACK_VERSIONS = ['1.0.0', '0.9.0'];
+/** An automation gets its tools this long before it runs; the check runs once a minute. */
+const AUTOMATION_LEAD_MS = 2 * 60_000;
+const IN_USE_CHECK_MS = 60_000;
 
 interface InitializeResult {
     protocolVersion?: string;
@@ -79,6 +82,7 @@ export class AhpClient {
     private wake: (() => void) | undefined;
     private sleepTimer: NodeJS.Timeout | undefined;
     private startTimer: NodeJS.Immediate | undefined;
+    private inUseTimer: NodeJS.Timeout | undefined;
     private readonly path: MessagePath | undefined;
     private readonly sessions = new SessionState();
     private readonly clientId = `jarvis-core-${randomUUID()}`;
@@ -104,6 +108,8 @@ export class AhpClient {
     start(): void {
         if (this.started || this.disposed) { return; }
         this.started = true;
+        this.inUseTimer = setInterval(() => { void this.publishToolsInUse(); }, IN_USE_CHECK_MS);
+        this.inUseTimer.unref?.();
         if ((this.options.workerMode ?? 'process') === 'process') {
             this.worker = new AhpWorkerClient({
                 workerScriptPath: this.options.workerScriptPath,
@@ -152,6 +158,7 @@ export class AhpClient {
         if (this.disposed) { return; }
         this.disposed = true;
         if (this.startTimer) { clearImmediate(this.startTimer); this.startTimer = undefined; }
+        if (this.inUseTimer) { clearInterval(this.inUseTimer); this.inUseTimer = undefined; }
         this.wake?.();
         this.ready = false;
         this.path?.detach();
@@ -177,8 +184,6 @@ export class AhpClient {
     private async handleWorkerReady(sessions: SessionSummary[]): Promise<void> {
         const worker = this.worker;
         if (this.disposed || !worker) { return; }
-        this.sessions.begin();
-        this.sessions.finish(sessions);
         const link: HostLink = {
             clientId: this.clientId,
             request: (method, params) => worker.request(method, params),
@@ -188,18 +193,17 @@ export class AhpClient {
                 return clientSeq;
             },
         };
+        // The message path is attached before the sessions are published, so no listener meets a missing link.
+        this.path?.attach(link);
+        this.ready = true;
+        this.sessions.begin();
+        this.sessions.finish(sessions);
         try {
             await this.automationAdapter.attach(link);
         } catch (err) {
             this.log('warn', `cannot attach automations adapter: ${explain(err)}`);
-            return;
         }
-        if (this.disposed || this.worker !== worker) { return; }
-        if (this.path) {
-            this.path.attach(link);
-            void this.publishTools();
-        }
-        this.ready = true;
+        void this.publishToolsInUse();
     }
 
     /** True while a connection to the Agent Host is up and `initialize` is done. */
@@ -228,11 +232,6 @@ export class AhpClient {
     onChatErrorState(listener: (session: string, failed: boolean) => void): () => void {
         if (!this.path) { return () => undefined; }
         return this.path.onChatErrorState(listener);
-    }
-
-    async checkSessionLastTurnError(session: string, modifiedAt: number): Promise<boolean> {
-        if (!this.path) { return false; }
-        return this.path.checkSessionLastTurnError(session, modifiedAt);
     }
 
     async findActorChat(actorName: string, workingFolder: string): Promise<string | undefined> { return this.needPath().findActorChat(actorName, workingFolder); }
@@ -265,10 +264,26 @@ export class AhpClient {
         return this.needPath().deliverAnnouncement(req, count);
     }
 
-    /** Publishes the message tools to the existing chats of the Actors of the workspace (again after the Actors changed). */
-    async publishTools(): Promise<void> {
+    /**
+     * Gives the chat of an Actor the message tools, before it is used. Never done for chats that are not used:
+     * the Agent Host loads a session for any action on it (K192).
+     */
+    async publishTools(session: string): Promise<void> {
         if (!this.path?.connected) { return; }
-        try { await this.path.publishToExistingSessions(); }
+        try { await this.path.publishToSession(session); }
+        catch (err) { this.log('warn', `cannot publish the tools to ${session}: ${explain(err)}`); }
+    }
+
+    /** The tools for the chats that are in use (K192): on connect, on a tab change and once a minute. */
+    async publishToolsInUse(): Promise<void> {
+        if (!this.path?.connected) { return; }
+        const dueBy = Date.now() + AUTOMATION_LEAD_MS;
+        // The host starts automations itself. A run that is already over needs no tools.
+        const due = new Set(this.automations.list().filter(entry => {
+            const at = Date.parse(entry.nextRunAt ?? entry.runAt);
+            return entry.enabled && at <= dueBy && !(Date.parse(entry.lastRunCompletedAt ?? '') >= at);
+        }).map(entry => entry.session));
+        try { await this.path.publishToChatsInUse(this.sessions.list(), due); }
         catch (err) { this.log('warn', `cannot publish the tools: ${explain(err)}`); }
     }
 
@@ -419,11 +434,9 @@ export class AhpClient {
             dispatch: (channel, action) => conn.dispatch(channel, action),
         };
         await this.automationAdapter.attach(link);
-        if (this.path) {
-            this.path.attach(link);
-            void this.publishTools();
-        }
+        if (this.path) { this.path.attach(link); }
         this.ready = true;
+        void this.publishToolsInUse();
     }
 
     private recordRoot(root: Record<string, unknown>): void {

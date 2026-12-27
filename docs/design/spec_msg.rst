@@ -757,9 +757,12 @@ Message Queue Design Specifications
       ``address`` via ``options.actors()``. Skip when no workspace Actor matches.
    4. Emit ``{ actor, text, timestamp: a.startedAt ?? new Date().toISOString(), chat: channel, turnId: a.turnId ?? '' }``.
 
-   ``extension.ts`` also invokes ``ahpClient.publishTools()`` when
-   ``ahpClient.onSessionsChanged`` reports sessions not yet tracked so newly
-   opened Actor chats are subscribed promptly. Its ``ahpClient.onUserPrompt``
+   Prompts are captured only for sessions subscribed under the lazy
+   publication rules of ``DES_COM_TOOLS`` (created, opened via Jarvis,
+   delivered to, open in a chat tab, due for an enabled automation, or already
+   running/waiting on connect); an idle, unsubscribed chat (or an Agents Window
+   chat with no tab) has no subscription and its typed prompts are not
+   captured in the Message Log. ``extension.ts``'s ``ahpClient.onUserPrompt``
    listener checks ``jarvis.messages.logging === true && jarvis.messages.logUserPrompts === true``
    live and calls
    ``archiveMessage(messagesDir, ev.actor, 'User', logUserPromptContent ? ev.text : '', ev.timestamp, ev.turnId ? `turn:${ev.chat}:${ev.turnId}` : undefined)``

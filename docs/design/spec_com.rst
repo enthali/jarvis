@@ -319,17 +319,33 @@ confirm** are assumptions that no run has checked yet.
    development host, and no run with a second window that still has the old
    version has been made (User, 2026-10-28).
 
-   **Publication:** The client publishes the tools in two cases: when it creates
-   a session (``createSession`` with ``activeClient``), and with a later
-   ``activeClientSet`` for each existing session that ``DES_COM_BINDING``
-   finds for an Actor of the workspace. It repeats the publication after each
-   connection to the Agent Host, because the Agent Host removes the tools about
-   33 seconds after the client has disconnected, and after ``actorScanner``
-   scans. Once ``AhpConnection`` keepalive is active (K164,
-   ``DES_COM_AHPDISCOVERY``), ``onSessionsChanged`` in ``extension.ts`` MUST
-   trigger ``publishTools()`` only when the relevant session-list fingerprint
-   (session URIs and working directories) changes — not on every unrelated
-   session state update — avoiding unnecessary ``publishTools()`` storms.
+   **Publication (K192+K193, lazy + in-use):** Because
+   ``session/activeClientSet`` triggers ``restoreSession(.., "action")`` /
+   ``SDK resumeSession`` on any unloaded session (VS Code 1.150
+   ``agentHostMain.js`` L1758, verified live), Jarvis **never** publishes tools
+   eagerly to all existing idle Actor sessions on startup, reconnect,
+   ``onSessionsChanged``, or ``actorScanner.onDidScan``. Instead,
+   ``ensurePublished(session)`` runs **only** when:
+
+   1. Jarvis creates a session (``createSession`` with ``activeClient``),
+   2. Jarvis opens or ensures an Actor chat (``openActorChat`` /
+      ``ensureActorChat``),
+   3. Jarvis delivers a message to an Actor (``deliverMessages``),
+   4. An Actor chat tab is open in ``vscode.window.tabGroups.all`` (matched by
+      defensively checked ``vscode.TabInputChat`` and tab ``label`` equaling
+      the Actor name, or a unique ``…``-truncated prefix, to that Actor's
+      newest non-archived chat of ``name + workingFolder`` — never restoring an
+      archived chat; VS Code 1.150 exposes no URI on chat tabs),
+   5. An enabled automation (heartbeat/reminder) is within two minutes of its
+      ``runAt`` (skipping already-finished runs), or
+   6. An Actor session is already ``working`` or ``waiting`` on connect
+      (already loaded in the host, so no ``SDK resumeSession``).
+
+   The in-use check for (4)–(6) runs on connect, on
+   ``vscode.window.tabGroups.onDidChangeTabs``, on Actor scans, and once a
+   minute, publishing at most once per connection. Idle, closed Actor sessions
+   receive neither ``subscribe`` nor ``session/activeClientSet`` on cold start
+   or Agent Host restart.
 
    **Mismatched ``clientId`` diagnostics (K164):** When ``chat/toolCallStart``
    arrives for a Jarvis tool name whose ``contributor.clientId`` differs from
@@ -638,8 +654,9 @@ confirm** are assumptions that no run has checked yet.
         Messages view (``changed()``). When a confirmed batch starts while
         Jarvis is unsubscribed (warm reconnect or cold restart), ``MessagePath``
         reconciles stamped ``inbox/`` records against ``state.activeTurn`` and
-        ``state.turns`` both on reattach (``publishToExistingSessions`` /
-        ``track``, without creating any chat) and inside ``deliverMessages``
+        ``state.turns`` both inside ``track(session)`` (when a session is
+        subscribed lazily on open, delivery, or an open Actor tab, without
+        creating any chat) and inside ``deliverMessages``
         before dispatching (including manual delivery): messages whose
         ``batchId`` is absent from ``state.queuedMessages`` and whose exact
         framed block appears in a started turn are retired via
@@ -917,9 +934,9 @@ confirm** are assumptions that no run has checked yet.
           and cannot cover cold restarts or evicted sequence windows.
           Therefore, ``MessagePath`` reconciles stamped ``inbox/`` records
           (``typeof m.batchId === 'string' && m.batchId.length > 0``) against
-          chat snapshots in two places: (a) inside ``track(session)`` on every
-          connect/reattach (``publishToExistingSessions``), using
-          ``lookupPendingMessages(tracked.title, tracked.workingFolder)``
+          chat snapshots in two places: (a) inside ``track(session)`` when a
+          session is subscribed lazily (open, delivery, or open Actor tab),
+          using ``lookupPendingMessages(tracked.title, tracked.workingFolder)``
           without creating any chat, and (b) inside ``deliverMessages`` right
           after ``snapshot(chatChannel)`` (and in ``steering`` mode before
           dispatch when any pending message carries a ``batchId``). For each
@@ -993,9 +1010,12 @@ confirm** are assumptions that no run has checked yet.
             because a ``steering`` entry is held in the same way. The log line
             is ``<n> message(s) held until the chat is retried`` at ``warn``
             level, never ``delivered``; step 8 consumes them on
-            ``chat/turnStarted``. If the host later reports the chat not held
-            (the User sent a message or the tail is no longer resumable), the
-            normal classification applies.
+            ``chat/turnStarted``. Whenever step 9 inspects a chat snapshot,
+            ``MessagePath`` also updates ``onChatErrorState(session, held)``
+            (``DES_COM_STATE``, K192) — setting Error while held and clearing
+            it once the host reports the chat not held (the User sent a message
+            or the tail is no longer resumable), after which the normal
+            classification applies.
           * **Idle chat (no ``state.activeTurn``, not held):** dispatch
             ``chat/pendingMessageRemoved`` with the ``kind`` of that entry in
             ``state.queuedMessages`` (``queued`` when it has none) for each stalled
@@ -1316,21 +1336,31 @@ confirm** are assumptions that no run has checked yet.
    Idle. A failed turn keeps Error until the next turn runs. A client tool in
    flight, a compaction and a subagent change nothing.
 
-   **Failed last turn (K190, ``REQ_COM_STATE`` AC-9):** The host sets the
+   **Failed last turn (K190, K192, ``REQ_COM_STATE`` AC-9):** The host sets the
    ``Error`` bit only when the ``chat/error`` action is applied; every later
    recomputation of the chat status (``ZC`` in VS Code 1.150
    ``agentHostMain.js``) yields exactly one of Idle, InProgress or InputNeeded.
-   Whether a restored chat such as ``Presentations`` (``52fb2a61``) reports
-   ``Error`` was not observable without a live host and is **open**: the
-   Developer records the status of that session from a real host before the
-   fix. The state therefore does not rest on the bit alone: for a session of an
-   Actor whose status shows Idle, the client reads the last turn of its default
-   chat from the chat snapshot (the one ``MessagePath`` already subscribes to)
-   and the Actor is in Error when that turn has ``state: 'error'``. The read
-   happens once per session and ``modifiedAt`` value, so the tree stays fresh
-   after a failure and after the next turn without polling. The Developer
-   proposes the exact owner (``ActorActivity`` input from the client) in the
-   Design Review.
+   When a message is delivered or recovered (``DES_COM_INJECT`` step 9),
+   ``MessagePath`` already fetches the chat snapshot and checks whether it is
+   held on a resumable-error tail (``isHeldChat``). Only from that snapshot —
+   **never** via an eager ``onSessionsChanged`` scan of idle sessions on
+   startup or reconnect — ``MessagePath`` emits
+   ``onChatErrorState(session, held)`` so ``ActorActivity`` marks the Actor as
+   Error while a message is stuck in the host (and clears it if the snapshot is
+   no longer held). ``checkSessionLastTurnError`` and the ``lastTurnErrors``
+   cache are removed; ``ActorActivity.update`` also clears a session's failed
+   mark as soon as the session status reports ``working`` or ``waiting`` (so a
+   successful retry clears Error without another delivery snapshot or any extra
+   ``subscribe``). Idle sessions with no stuck message are never subscribed
+   solely to probe their last turn.
+
+   **Reconnect ordering (K192):** In ``AhpClient.handleWorkerReady``,
+   ``this.path.attach(link)`` and ``this.ready = true`` run **before**
+   ``this.sessions.begin()`` / ``this.sessions.finish(sessions)`` so no
+   ``onSessionsChanged`` listener can observe sessions before the host link is
+   attached and throw ``Jarvis is not connected to the Agent Host``. If the
+   automations adapter fails to attach, ``this.sessions`` is still published so
+   session state stays up to date.
 
    **Actor:** A session belongs to the Actor whose name equals its title and whose
    working folder is the working folder of the Actor (``DES_COM_BINDING``), so

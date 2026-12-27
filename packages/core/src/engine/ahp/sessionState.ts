@@ -2,17 +2,6 @@ import type { SessionSummary } from './protocol';
 
 type SessionEvent = { method: string; params: Record<string, unknown> };
 
-/**
- * Stable fingerprint of the session list fields that affect `publishTools()`
- * (session URIs and working directories), ignoring unrelated state changes (K164).
- */
-export function sessionListFingerprint(sessions: readonly SessionSummary[]): string {
-    return sessions
-        .map(s => `${s.resource ?? ''}\0${s.workingDirectory ?? ''}`)
-        .sort()
-        .join('\n');
-}
-
 export class SessionState {
     private readonly sessions = new Map<string, SessionSummary>();
     private readonly listeners = new Set<(sessions: SessionSummary[]) => void>();
@@ -22,6 +11,9 @@ export class SessionState {
         this.listeners.add(listener);
         return () => this.listeners.delete(listener);
     }
+
+    /** The current sessions, as the list of the host and its notifications describe them. */
+    list(): SessionSummary[] { return [...this.sessions.values()]; }
 
     begin(): void { this.pending = []; }
 
