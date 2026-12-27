@@ -58,6 +58,7 @@ export class ActorScanner {
     private _actors: ActorEntry[] = [];
     private _timer: ReturnType<typeof setInterval> | undefined;
     private _rescanPromise: Promise<void> | undefined;
+    private _fallbackScanDue = true;
     private readonly _onDidScan = new vscode.EventEmitter<void>();
 
     /** Fired after every completed rescan, changed or not (DES_ENG_ACTORINDICATOR). */
@@ -117,8 +118,14 @@ export class ActorScanner {
         return matches.length === 1 ? matches[0] : undefined;
     }
 
-    /** A rescan already in flight is not started twice — returns the same promise. */
+    /** An event or on-demand scan: the next timer tick has nothing left to do. */
     rescan(): Promise<void> {
+        this._fallbackScanDue = false;
+        return this._startRescan();
+    }
+
+    /** A rescan already in flight is not started twice — returns the same promise. */
+    private _startRescan(): Promise<void> {
         if (this._rescanPromise) { return this._rescanPromise; }
         const promise = this._doRescan().finally(() => {
             if (this._rescanPromise === promise) { this._rescanPromise = undefined; }
@@ -177,11 +184,17 @@ export class ActorScanner {
         return actors;
     }
 
-    /** Owned periodic rescan — a plain setInterval, not a heartbeat job. */
+    private _timerTick(): void {
+        const shouldScan = this._fallbackScanDue;
+        this._fallbackScanDue = true;
+        if (shouldScan) { void this._startRescan(); }
+    }
+
+    /** Owned fallback rescan — a plain setInterval, not a heartbeat job. */
     startTimer(minutes: number): void {
         this.stopTimer();
         if (minutes > 0) {
-            this._timer = setInterval(() => { void this.rescan(); }, minutes * 60_000);
+            this._timer = setInterval(() => { this._timerTick(); }, minutes * 60_000);
         }
     }
 

@@ -1,5 +1,5 @@
 // REQ_COM_CAPABILITY AC-2/AC-3/AC-5, US_COM_SENDER, US_COM_FIND (DES_COM_TOOLS), REQ_COM_NOTIFY (DES_COM_INBOX)
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -24,6 +24,7 @@ function scannerOf(specs: string[]): ActorScanner {
         return { id: `${folder}/actor.yaml`, name: worktree ? `${name}@${worktree}` : name, localName: name, summary: `${name} summary`, folder, worktree, address: canonicalAddress(name, worktree) };
     });
     (scanner as unknown as { _actors: unknown[] })._actors = entries;
+    scanner.rescan = async () => undefined; // the entries are set by hand; there is no folder to read
     return scanner;
 }
 
@@ -336,6 +337,63 @@ describe('DES_ACTOR_ADDRESS in the tools: bare name, name@ and name@worktree', (
         const r = await toolOf(h, TOOL_CREATE_SESSION).handler(ctx('Developer'), { actor: 'Tester@wt' });
         expect(JSON.parse(r.text).actor).toBe('Tester@wt');
         expect(h.chats).toEqual(['Tester@wt']);
+    });
+});
+
+describe('REQ_COM_CAPABILITY AC-14/AC-15: an Actor written to disk after the last scan', () => {
+    async function onDisk() {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'on-demand-scan-'));
+        const actors = path.join(root, '.jarvis', 'actors');
+        const write = (folder: string, name = folder) => {
+            fs.mkdirSync(path.join(actors, folder), { recursive: true });
+            fs.writeFileSync(path.join(actors, folder, 'actor.yaml'), `name: ${name}\n`);
+        };
+        write('Developer');
+        const scanner = new ActorScanner(() => actors, () => undefined, () => root);
+        await scanner.rescan();
+        write('Newcomer');
+        const h = harness();
+        h.deps.scanner = scanner;
+        const rescans = vi.spyOn(scanner, 'rescan');
+        const call = (name: string, input: Record<string, unknown>) => toolOf(h, name).handler(ctx('Developer', root), input);
+        const cleanup = () => fs.rmSync(root, { recursive: true, force: true });
+        return { h, call, write, scanner, rescans, cleanup };
+    }
+
+    it('jarvis_listActors returns it', async () => {
+        const t = await onDisk();
+        try {
+            const result = await t.call(TOOL_FIND, {});
+            expect(JSON.parse(result.text).actors.map((a: { name: string }) => a.name)).toEqual(['Developer', 'Newcomer']);
+        } finally { t.cleanup(); }
+    });
+
+    it('jarvis_sendMessage reads the folders once per call, and only when a recipient is unknown', async () => {
+        const t = await onDisk();
+        try {
+            const mixed = await t.call(TOOL_SEND, { session: ['Newcomer', 'Ghost'], text: 'hi' });
+            expect(mixed.text).toContain('Actor "Ghost" does not exist.');
+            expect(t.rescans).toHaveBeenCalledTimes(1);
+
+            expect((await t.call(TOOL_SEND, { session: 'Newcomer', text: 'hi' })).isError).toBeUndefined();
+            expect(t.rescans).toHaveBeenCalledTimes(1);
+            expect(t.h.inbox.map(m => m.destination)).toEqual(['Newcomer']);
+        } finally { t.cleanup(); }
+    });
+
+    it('jarvis_createActorSession finds it, and does not read again for an ambiguous name', async () => {
+        const t = await onDisk();
+        try {
+            expect((await t.call(TOOL_CREATE_SESSION, { actor: 'Newcomer' })).isError).toBeUndefined();
+            expect(t.h.chats).toEqual(['Newcomer']);
+
+            t.write('One', 'Twin');
+            t.write('Two', 'Twin');
+            await t.scanner.rescan();
+            t.rescans.mockClear();
+            expect((await t.call(TOOL_CREATE_SESSION, { actor: 'Twin' })).text).toContain('ambiguous');
+            expect(t.rescans).not.toHaveBeenCalled();
+        } finally { t.cleanup(); }
     });
 });
 

@@ -14,6 +14,7 @@ function setup(dir: string, files: Record<string, string | undefined>, others: {
     (scanner as unknown as { _actors: unknown[] })._actors = names.map(name => ({
         id: path.join(dir, name + '.yaml'), name, localName: name, summary: `${name} summary`, folder: ROOT, address: canonicalAddress(name, undefined),
     }));
+    scanner.rescan = async () => undefined; // the entries are set by hand; there is no folder to read
     for (const [name, text] of Object.entries(files)) { if (text !== undefined) { fs.writeFileSync(path.join(dir, name + '.yaml'), text); } }
     const log = { scans: 0, resolves: 0 };
     const deps = {

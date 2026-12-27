@@ -219,7 +219,11 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     let actorTreeProvider: ActorTreeProvider | undefined;
     actorScanner = new ActorScanner(
         () => configPaths.getActorsDir() ?? '',
-        () => actorTreeProvider?.refresh(),
+        () => {
+            actorTreeProvider?.refresh();
+            messageProvider.reload();
+            void ahpClient?.publishToolsInUse();
+        },
     );
     const workingFolderOf = (actor: { worktree?: string }): string => actorWorkingFolder(configPaths.getWorkspaceRoot() ?? '', actor);
     const resourceCatalogFolders = (): string[] => {
@@ -427,9 +431,8 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             { dispose: () => ahpClient?.dispose() },
             { dispose: ahpClient.onChatErrorState((session, failed) => activity.setSessionFailed(session, failed)) },
             { dispose: ahpClient.onSessionsChanged(sessions => { activity.update(sessions); }) },
-            // Tools go only to chats that are in use (K192): an opened tab, or an Actor that has just been found.
+            // Tools go only to chats that are in use (K192): an opened tab here, an Actor just found in the scanner callback above.
             vscode.window.tabGroups.onDidChangeTabs(() => { void ahpClient?.publishToolsInUse(); }),
-            actorScanner.onDidScan(() => { void ahpClient?.publishToolsInUse(); }),
         );
         ahpClient.start();
         context.subscriptions.push({
@@ -481,7 +484,6 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     }
     context.subscriptions.push(actorScanner.onDidScan(() => {
         activity.refresh();
-        messageProvider.reload();
         syncResourceCatalog();
     }));
 

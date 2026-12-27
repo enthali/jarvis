@@ -315,7 +315,7 @@ Developer Tooling Design Specifications
 
 .. design:: Activation Events & Boot Sequence
    :id: DES_DEV_ACTIVATION
-   :status: approved
+   :status: implemented
    :details: REQ_DEV_ACTIVATION
    :links: DES_EXP_EXTENSION; DES_ACTOR_SCANNER
 
@@ -345,15 +345,17 @@ Developer Tooling Design Specifications
    1. ``vscode.window.createOutputChannel('Jarvis', { log: true })`` — shared
       LogOutputChannel; ``initSessionLookup(...)``; path resolver; the removal of
       hook files left by earlier versions (``DES_CFG_HOOKCLEANUP``).
-   2. ``new ActorScanner(configPaths.getActorsDir, () => actorTreeProvider.refresh())``,
+   2. ``new ActorScanner(configPaths.getActorsDir, onDidChange)`` (whose
+      ``onDidChange`` callback runs ``actorTreeProvider?.refresh()``,
+      ``messageProvider.reload()``, and ``ahpClient?.publishToolsInUse()``;
+      ``DES_ACTOR_SCANNER``),
       ``new ActorTreeProvider(...)``, ``createTreeView('jarvisActors', …)`` with
       the dynamic title (``DES_ACTOR_TREE``).
    3. The Jarvis AHP client, started without blocking the activation (``DES_COM_CLIENTMODULE``).
    4. ``actorScanner.rescan()`` and ``actorScanner.startTimer(jarvis.scanInterval)``
       (``DES_ACTOR_SCANNER``).
    5. Heartbeat block (if ``jarvis.heartbeat.enabled``):
-      ``activateHeartbeat(context, messageProvider, resolveMessagesPath, log, actorScanner)``,
-      then ``scheduler.unregisterJob('Jarvis: Rescan')`` for a leftover job.
+      ``activateHeartbeat(context, messageProvider, resolveMessagesPath, log, actorScanner)``.
    6. Messages and Reminders blocks (each behind its toggle).
    7. ``checkForUpdates(context, true, log)`` — automatic update check (if enabled).
    8. Register commands, Actor tools and the remaining LM tools; configuration

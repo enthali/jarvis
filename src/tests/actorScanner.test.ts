@@ -110,6 +110,38 @@ describe('REQ_ACTOR_WORKTREE AC-1/AC-9: the canonical name of a worktree Actor',
     });
 });
 
+describe('REQ_CFG_SCANINTERVAL AC-2: the fallback timer', () => {
+    it('scans on a tick only when no other scan ran since the previous tick', async () => {
+        vi.useFakeTimers();
+        const scanner = new ActorScanner(() => '', () => {});
+        try {
+            let scans = 0;
+            scanner.onDidScan(() => { scans++; });
+            const tick = () => vi.advanceTimersByTimeAsync(60_000);
+            scanner.startTimer(1);
+
+            await tick();
+            await tick();
+            expect(scans).toBe(2);
+
+            await scanner.rescan();
+            await tick();
+            expect(scans).toBe(3);
+            await tick();
+            expect(scans).toBe(4);
+
+            // An on-demand scan that joins a running timer scan still spares the next tick.
+            vi.advanceTimersByTime(60_000);
+            await scanner.rescan();
+            await tick();
+            expect(scans).toBe(5);
+        } finally {
+            scanner.dispose();
+            vi.useRealTimers();
+        }
+    });
+});
+
 function writeActor(root: string, relativeFolder: string, content: string): void {
     const folder = path.join(root, relativeFolder);
     fs.mkdirSync(folder, { recursive: true });

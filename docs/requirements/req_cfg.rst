@@ -21,7 +21,7 @@ Configuration Requirements
 
 .. req:: Configurable Scan Interval
    :id: REQ_CFG_SCANINTERVAL
-   :status: approved
+   :status: implemented
    :priority: mandatory
    :implements: US_ACTOR_TREE
    :links: REQ_EXP_REACTIVECACHE; REQ_AUT_JOBREG
@@ -36,14 +36,14 @@ Configuration Requirements
 
    * AC-1: ``jarvis.scanInterval`` accepts an integer number of minutes; minimum 0,
      default 2; value 0 disables automatic scanning
-   * AC-2: A non-zero value SHALL cause the extension to rescan the Actors every
-     ``<value>`` minutes in the background, also when ``jarvis.heartbeat.enabled``
-     is ``false``
+   * AC-2: A non-zero value SHALL cause the extension to run a fallback scan
+     tick every ``<value>`` minutes in the background, also when
+     ``jarvis.heartbeat.enabled`` is ``false``: the tick rescans only when no
+     event or on-demand scan ran since the previous tick, skips when one did
+     run, and always re-arms the fallback flag at the end of the tick
    * AC-3: A change to the interval SHALL take effect immediately: the background
      rescan restarts with the new interval, or stops if the new value is 0
    * AC-4: No heartbeat job SHALL be created for the background rescan
-   * AC-5: When the heartbeat feature starts, a job named ``"Jarvis: Rescan"``
-     left in ``heartbeat.yaml`` by an earlier version SHALL be removed
 
 
 .. req:: Default Heartbeat Interval Setting

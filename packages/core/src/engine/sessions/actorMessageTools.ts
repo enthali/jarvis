@@ -8,7 +8,7 @@
 
 import * as fs from 'fs';
 import type { AhpToolSpec, ToolCallContext, ToolResult } from '../ahp';
-import { ambiguousActorMessage, parseCrossWorkspaceAddress, type ActorEntry, type ActorScanner } from '../actors/actorScanner';
+import { ambiguousActorMessage, parseCrossWorkspaceAddress, type ActorEntry, type ActorLookup, type ActorScanner } from '../actors/actorScanner';
 import { getValidDestinations } from './sessionLookup';
 import { isOnline, workspaceToken, type WorkspaceLookup, type WorkspaceRegistryEntry } from '../core/workspaceRegistry';
 
@@ -29,7 +29,7 @@ export interface CrossWorkspaceDeps {
 }
 
 export interface ActorMessageToolDeps {
-    scanner: Pick<ActorScanner, 'actors' | 'resolveAddress' | 'relativeAddress' | 'actorOfChat'>;
+    scanner: Pick<ActorScanner, 'actors' | 'resolveAddress' | 'relativeAddress' | 'actorOfChat' | 'rescan'>;
     /** `destination` and `sender` are canonical addresses. */
     appendMessage(destination: string, sender: string, text: string): void;
     /** Finds or creates the chat of an Actor and returns its session address. */
@@ -108,6 +108,17 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
         return fail('This chat is not the chat of an Actor, so it cannot use the message tools.');
     };
     const isResult = (v: { address: string } | ToolResult): v is ToolResult => 'text' in v;
+    /** One per tool call: the first `unknown` reads the folders again and looks once more (REQ_COM_CAPABILITY AC-15). */
+    const localLookup = () => {
+        let rescanned = false;
+        return async (input: string, from?: string): Promise<ActorLookup> => {
+            const found = deps.scanner.resolveAddress(input, from);
+            if (found.status !== 'unknown' || rescanned) { return found; }
+            rescanned = true;
+            await deps.scanner.rescan();
+            return deps.scanner.resolveAddress(input, from);
+        };
+    };
     const unknownActor = (value: string, from?: string): ToolResult =>
         fail(`Actor "${value}" does not exist.\nValid Actors: ${sortedAddresses(from)}`);
 
@@ -178,7 +189,7 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
         };
     }
 
-    async function validateRecipient(caller: { address: string; worktree?: string }, input: string): Promise<ValidatedRecipient | ToolResult> {
+    async function validateRecipient(caller: { address: string; worktree?: string }, input: string, lookup: ReturnType<typeof localLookup>): Promise<ValidatedRecipient | ToolResult> {
         const parsed = parseCrossWorkspaceAddress(input);
         if (parsed.kind === 'invalid') {
             return fail(`"${input}" is not a valid address: a workspace address is <actor>[@<worktree>]:<workspace> with exactly one ":".`);
@@ -186,7 +197,7 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
         if (parsed.kind === 'cross') {
             return validateCrossRecipient(caller, input, parsed.actorPart, parsed.workspace);
         }
-        const dest = deps.scanner.resolveAddress(input, caller.worktree);
+        const dest = await lookup(input, caller.worktree);
         if (dest.status === 'ambiguous') { return fail(ambiguousActorMessage(dest.matches[0].name, dest.matches)); }
         if (dest.status === 'unknown' || !dest.actor.address) { return unknownActor(input, caller.worktree); }
         return {
@@ -279,8 +290,9 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
                 const validated: ValidatedRecipient[] = [];
                 const seen = new Map<string, ValidatedRecipient>();
                 crossScannerCache.clear();
+                const lookup = localLookup();
                 for (const value of inputs) {
-                    const recipient = await validateRecipient(caller, value);
+                    const recipient = await validateRecipient(caller, value, lookup);
                     if (!isValidatedRecipient(recipient)) {
                         return isRecipientList
                             ? fail(`Recipient "${value}" is invalid.\n${recipient.text}`)
@@ -338,6 +350,7 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
                         .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
                     return ok(JSON.stringify({ workspace: target.token, online: target.online, actors }));
                 }
+                await deps.scanner.rescan();
                 const caller = callerActor(ctx);
                 const from = isResult(caller) ? undefined : caller.worktree;
                 const entries = await Promise.all(addressable().map(async ([address, actor]) => {
@@ -373,7 +386,7 @@ export function createActorMessageTools(deps: ActorMessageToolDeps): AhpToolSpec
                 if (value.includes(':')) { return fail('An Actor chat can only be created in this workspace: the address of another workspace is not accepted here.'); }
                 const caller = callerActor(ctx);
                 const from = isResult(caller) ? undefined : caller.worktree;
-                const found = deps.scanner.resolveAddress(value, from);
+                const found = await localLookup()(value, from);
                 if (found.status === 'ambiguous') { return fail(ambiguousActorMessage(found.matches[0].name, found.matches)); }
                 if (found.status === 'unknown') { return unknownActor(value, from); }
                 const session = await deps.ensureChat(found.actor);

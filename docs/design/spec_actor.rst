@@ -95,7 +95,15 @@ Actor Design Specifications
       AC-3).
    6. Compare with the previous cache; call ``onDidChange()`` only when the
       result differs, so a periodic rescan of an unchanged folder does not
-      refresh the view.
+      refresh the view. Core listeners that depend only on Actor-list changes
+      (``messageProvider.reload()`` and ``ahpClient?.publishToolsInUse()``) run
+      in the ``onDidChange`` callback in ``extension.ts``, not on ``onDidScan``,
+      so unchanged rescans avoid redundant downstream refreshes.
+      ``activity.refresh()`` and ``syncResourceCatalog()`` stay on
+      ``onDidScan``: both are already diff-gated (no notification or write when
+      unchanged), and keeping ``syncResourceCatalog()`` on ``onDidScan``
+      preserves ``REQ_RES_INSTRUCTIONS`` AC-3 when the Actor list is empty on
+      activation or a worktree catalog file is recreated.
 
    **Scan completion** (``REQ_ACTOR_MAIL`` AC-5, ``REQ_ENG_ACTORLIST`` AC-6): ``rescan()`` fires
    ``onDidScan`` once after every completed rescan, whether or not the result changed. A call that
@@ -103,28 +111,55 @@ Actor Design Specifications
    ``JarvisCoreApi.onDidScanActors`` (``DES_ENG_ACTORINDICATOR``); the mail indicators of PIM
    (``DES_ACTOR_MAIL``) read Outlook on it. The core has no other subscriber of its own for mail.
 
-   **Rescan triggers** (``REQ_ACTOR_TREE`` AC-5 to AC-7):
+   **Rescan triggers** (``REQ_ACTOR_TREE`` AC-5 to AC-7, ``REQ_COM_CAPABILITY`` AC-14/AC-15):
 
    * once at activation;
    * ``jarvis.rescan`` (the view's ``$(refresh)`` button);
-   * the background timer (below);
+   * the background fallback timer (below);
    * ``onDidChangeConfiguration`` for ``jarvis.actors.folder``;
-   * explicitly after a create (``DES_ACTOR_CREATE``).
+   * explicitly after a create (``DES_ACTOR_CREATE``);
+   * local ``jarvis_listActors`` (before reading the list) and one retry on
+     ``unknown`` local lookup in ``jarvis_sendMessage`` /
+     ``jarvis_createActorSession`` (``DES_COM_TOOLS``).
 
    ``jarvis.rescan`` calls ``actorScanner.rescan()`` only; there is no other
    scanner.
 
    **Background timer** (``REQ_CFG_SCANINTERVAL``, ``REQ_EXP_REACTIVECACHE``):
-   ``ActorScanner`` owns the periodic rescan. It is a plain ``setInterval``,
-   not a heartbeat job, so it is invisible in the Heartbeat view and runs
-   whether or not ``jarvis.heartbeat.enabled`` is on.
+   ``ActorScanner`` owns the periodic fallback rescan. It is a plain
+   ``setInterval``, not a heartbeat job, so it is invisible in the Heartbeat
+   view and runs whether or not ``jarvis.heartbeat.enabled`` is on. A single
+   boolean flag ``_fallbackScanDue`` (initially ``true``) turns the interval
+   into a fallback: every event/on-demand ``rescan()`` clears it to ``false``,
+   while each timer tick scans only when it is ``true``, skips when ``false``,
+   and **always** sets it back to ``true`` (leaving the flag unaffected if an
+   on-demand ``rescan()`` clears it while a timer scan is in flight).
 
    .. code-block:: typescript
 
+      private _fallbackScanDue = true;
+
+      rescan(): Promise<void> {
+          this._fallbackScanDue = false;
+          return this._startRescan();
+      }
+      private _startRescan(): Promise<void> {
+          if (this._rescanPromise) { return this._rescanPromise; }
+          const promise = this._doRescan().finally(() => {
+              if (this._rescanPromise === promise) { this._rescanPromise = undefined; }
+          });
+          this._rescanPromise = promise;
+          return promise;
+      }
+      private _timerTick(): void {
+          const shouldScan = this._fallbackScanDue;
+          this._fallbackScanDue = true;
+          if (shouldScan) { void this._startRescan(); }
+      }
       startTimer(minutes: number): void {
           this.stopTimer();
           if (minutes > 0) {
-              this._timer = setInterval(() => { void this.rescan(); }, minutes * 60_000);
+              this._timer = setInterval(() => { this._timerTick(); }, minutes * 60_000);
           }
       }
       stopTimer(): void { if (this._timer) { clearInterval(this._timer); this._timer = undefined; } }
@@ -136,12 +171,6 @@ Actor Design Specifications
    ``context.subscriptions``. A rescan that is still
    running when the next tick fires is not started twice: ``rescan()``
    returns the in-flight promise.
-
-   **Leftover heartbeat job:** earlier versions registered ``"Jarvis:
-   Rescan"`` in ``heartbeat.yaml``. When the heartbeat feature activates,
-   ``extension.ts`` calls ``scheduler.unregisterJob('Jarvis: Rescan')``
-   once (``DES_AUT_JOBREG``; a no-op when absent). ``syncRescanJob()`` is
-   removed.
 
    **Unique-name resolution** (``REQ_ACTOR_SCHEMA`` AC-7): ``resolveName``
    is the one place that turns a local name into an Actor of one location (the
@@ -209,8 +238,7 @@ Actor Design Specifications
    * AC-6: Heartbeat and message destination validation read Actor names from
      this scanner and from no other enumeration.
    * AC-7: The periodic rescan is a ``setInterval`` owned by the scanner; no
-     heartbeat job is created for it, and a leftover ``"Jarvis: Rescan"``
-     job is removed when the heartbeat feature starts.
+     heartbeat job is created for it.
    * AC-8: ``getValidDestinations()`` excludes every address that resolves to
      ``ambiguous`` and every Actor without ``address``.
    * AC-10: Actors of the same name in different locations are separate entries

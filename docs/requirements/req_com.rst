@@ -182,6 +182,14 @@ Actor Communication Requirements
      ``workspace``, each with an error naming the parameter and before reading
      any workspace or file; a call with ``workspace`` and without ``includeYaml``
      (or with ``false``) SHALL return name and summary only, as before.
+   * AC-14: A local ``jarvis_listActors`` call (when ``workspace`` is omitted)
+     SHALL run one on-demand Actor rescan before reading the local Actor list,
+     after argument validation passes (matching the remote ``workspace`` path).
+   * AC-15: When a local Actor lookup returns ``unknown``, ``jarvis_sendMessage``
+     and ``jarvis_createActorSession`` SHALL run at most one on-demand Actor
+     rescan per call and retry the lookup once; genuine unknown Actors SHALL
+     NOT trigger a second retry, and ``ambiguous`` or invalid-address results
+     SHALL NOT trigger a rescan.
 
 .. req:: Direct Batch Message Delivery
    :id: REQ_COM_NOTIFY

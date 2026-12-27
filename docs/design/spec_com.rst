@@ -379,8 +379,12 @@ confirm** are assumptions that no run has checked yet.
      non-blank string or a non-empty array whose elements are all non-empty,
      non-blank strings. Each recipient entry is validated in input order before
      any inbox write occurs. For a local entry (no ``:``), the recipient is
-     ``resolveAddress(entry, <worktree of the caller>)``; an unknown or
-     ambiguous value fails as before. For a cross-workspace entry
+     ``resolveAddress(entry, <worktree of the caller>)``. If that lookup returns
+     ``unknown`` and the call has not yet rescanned locally, the handler calls
+     ``await deps.scanner.rescan()`` once (shared across a multi-recipient call)
+     and retries ``resolveAddress`` once; an ``unknown`` result after that
+     single retry, or an ``ambiguous`` / invalid-address result, fails without
+     any further rescan. For a cross-workspace entry
      (``<actorPart>:<workspace>``): resolve ``<workspace>`` via
      ``DES_MSG_WSREGISTRY`` (unknown or ambiguous workspace fails with
      known/disambiguated workspace ids); verify the calling workspace is
@@ -434,7 +438,9 @@ confirm** are assumptions that no run has checked yet.
      failed.
    * ``jarvis_listActors`` with optional ``workspace`` (string) and optional
      ``includeYaml`` (boolean). When
-     ``workspace`` is omitted, it returns the local workspace's Actors
+     ``workspace`` is omitted, after argument validation passes it calls
+     ``await deps.scanner.rescan()`` (matching the remote ``workspace`` path)
+     and then returns the local workspace's Actors
      (``{ actors }``, each ``name`` in ``relativeAddress`` form) and, when other
      registered workspaces exist, a ``workspaces`` array
      (``{ name, id, online }``). With ``includeYaml: true`` each entry of
@@ -457,7 +463,9 @@ confirm** are assumptions that no run has checked yet.
      Actor's ``name`` formatted as ``<canonical>:<workspaceToken>`` so it can be
      passed unchanged as ``session`` to ``jarvis_sendMessage``.
    * ``jarvis_createActorSession`` with ``actor``, a local address resolved like
-     ``session`` of ``jarvis_sendMessage``. Passing a cross-workspace address
+     ``session`` of ``jarvis_sendMessage`` (including the same single
+     ``await deps.scanner.rescan()`` and retry when the lookup returns
+     ``unknown``). Passing a cross-workspace address
      (containing ``:``) fails with an error explaining that sessions can only be
      created in the local workspace. Otherwise it finds or creates the chat of
      that Actor (``DES_COM_BINDING``) and returns its session address.

@@ -112,6 +112,7 @@ describe('DES_COM_TOOLS: addressing another workspace', () => {
         const logged: string[] = [];
         const local = new ActorScanner(() => '', () => undefined, () => myRoot);
         (local as unknown as { _actors: unknown[] })._actors = [{ id: 'x', name: 'Developer', localName: 'Developer', summary: 's', folder: path.join(myRoot, 'd'), address: canonicalAddress('Developer', undefined) }];
+        local.rescan = async () => undefined;
         const deps: ActorMessageToolDeps = {
             scanner: local,
             appendMessage: (destination, sender, text) => { localWritten.push({ dir: myRoot, destination, sender, text }); },
