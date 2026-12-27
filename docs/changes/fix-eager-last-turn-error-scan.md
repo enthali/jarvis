@@ -1,9 +1,9 @@
 # Change Contract: fix-eager-last-turn-error-scan
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-26<br>
 **Assigned crew:** Crew1<br>
@@ -34,13 +34,14 @@
 | 2026-12-26T21:40Z | Technical Writer | Tester@Crew1 | `User Documentation` `done @ 03ed74b0` (`core.md`: Jarvis tools only on chats in use, closed idle and tabless Agents Window chats get none until opened or delivered to, their typed prompts are not archived; setting row for `logUserPrompts`; strict docs build exit 0). Written from the spec, not seen live. Next: `Acceptance Testing` (incl. live cold-start/restart and open-tab Oracle).
 | 2026-12-26T20:34Z | Tester@Crew1 | Quality@Crew1 | `Acceptance Testing` `done @ 03ed74b0` (lazy publishing diff reviewed, 0 `publishToExistingSessions`/`sessionListFingerprint` leftovers; compile, webview rebuild, lint, strict Sphinx, Needs check `verification-only` exit 0; full Vitest 136/136 files 2298 passed, 3 skipped in 145.33s; minor non-blocking note on `actorOfTabTitle('…', [single])`). Live cold start / Agent Host restart and live Actor tab label check were **not run** (left for live check with User / `Quality@Crew1`). Next: `Quality@Crew1` review and live cold-start/restart Oracle. |
 | 2026-12-27T10:25Z | Quality@Crew1 | Project Manager | Quality `proceed`: all Quality-owned Goals checked; final `syspilot.needs-check --mode after-validation` passed on clean detached committed state `b5548750`; User explicitly deferred the live cold-start/restart/open-tab Oracle to post-merge local-VSIX verification before `v0.46.0`; `hw-edh` released. Next: integration and closure, retaining the named pre-release live gate. |
+| 2026-12-27T09:25Z | Project Manager | — | `Integration & Closure` complete: `merge-tree` clean, squash-merged `feature/fix-eager-last-turn-error-scan` (`314d28e7`) into `development` (`b1a9a54a`, branch retained, 13 files `+468/−224`, absorbs K193), generated `.syspilot/stats/fix-eager-last-turn-error-scan-stat.md`, pushed `development`, detached `Crew1` onto `development`, and released `development` and `Crew1`. Pre-`v0.46.0` live gate retained: cold start / `Restart Local Agent Host` / open-tab tool attachment on real multi-window profile via local VSIX install. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew1` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew1` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -60,7 +61,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ 03ed74b0 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 03ed74b0 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ b1a9a54a |
 
 ## Records
 
