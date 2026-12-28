@@ -1,6 +1,6 @@
 ---
 name: jarvis-actor-building-actor-skills
-description: Create, refine, or cold-test a private Actor skill under <actor>/skills/<name>/SKILL.md or a shared Actor skill under <actors-folder>/skills/<name>/SKILL.md. Use when Actors need a repeatable workflow indexed in their memory.
+description: Create, refine, or cold-test a private Actor skill under <actor>/skills/<name>/SKILL.md, a shared Actor skill under <actors-folder>/skills/<name>/SKILL.md, or a workspace-wide Copilot skill under .github/skills/<name>/SKILL.md. Use when an Actor and User need a repeatable workflow.
 ---
 
 # Building Actor Skills
@@ -9,22 +9,37 @@ Use this procedure with the owning Actor to record a standard Copilot skill.
 Only the owning Actor may modify its own directory. Change shared skills or
 other files outside it only under a Contract or on explicit User instruction.
 
+## Skill tiers
+
+- **Private Actor-Skill**: `<actor>/skills/<name>/SKILL.md`. Index it under
+  `## Actor-Skills` in the owning Actor's `context.md` as
+  `skills/<name>/SKILL.md`; it is discovered only through that index.
+- **Shared Actor-Skill**: `<actors-folder>/skills/<name>/SKILL.md`; each using Actor
+  indexes it under `## Actor-Skills` in its `context.md`. It is discovered
+  only through that index, not auto-discovered into `<available_skills>`.
+  From a root Actor use `../skills/<name>/SKILL.md`; from a worktree Actor use
+  `../../skills/<name>/SKILL.md`.
+- **Workspace-wide Copilot skill**: `.github/skills/<name>/SKILL.md`; no
+  `context.md` index is required. Copilot auto-discovers it into
+  `<available_skills>` for every chat in the workspace.
+
 ## Walk through the work first
 
-1. Agree the recurring workflow and one concrete example task with the User.
-2. Perform the example step by step with the User. Ask when a step, decision,
+1. Agree with the User which of the three tiers to target before creating or
+   editing `SKILL.md`.
+2. Agree the recurring workflow and one concrete example task with the User.
+3. Perform the example step by step with the User. Ask when a step, decision,
    branch, or permission is unknown.
-3. Record only observed prerequisites, inputs, outputs, URLs, sign-in paths, UI
+4. Record only observed prerequisites, inputs, outputs, URLs, sign-in paths, UI
    labels, commands, output locations, failures, and fallbacks.
-4. Never guess, invent a missing step, or store credentials, session tokens, or
+5. Never guess, invent a missing step, or store credentials, session tokens, or
    personalized sign-in URLs. Mark every untested branch explicitly as untested.
-5. Define one observable success criterion that can prove completion without
+6. Define one observable success criterion that can prove completion without
    interpreting a plausible but unverified outcome.
 
-## Write and index the skill
+## Write the skill and index Actor-Skills
 
-Create a private `<actor>/skills/<name>/SKILL.md` or a shared
-`<actors-folder>/skills/<name>/SKILL.md` when authorized. Use standard Copilot
+Create or update `SKILL.md` at the agreed tier's path. Use standard Copilot
 skill frontmatter and optional sibling folders such as `scripts/` or `references/`:
 
 ```markdown
@@ -45,8 +60,9 @@ description: <what the skill does and when to invoke it>
 Keep the procedure action-oriented. Include exact observed details only, and
 label any branch not exercised during the walkthrough as untested.
 
-After the file exists, verify that it resolves, then add exactly one concise
-line to `## Actor-Skills` in the owning Actor's `context.md`:
+For a private or shared Actor-Skill, after the file exists, verify that it
+resolves, then add exactly one concise line to `## Actor-Skills` in the using
+Actor's own `context.md`:
 
 ```markdown
 - [<name>](skills/<name>/SKILL.md) — <the frontmatter description>
@@ -56,9 +72,11 @@ Mirror frontmatter `name` and `description`; do not add the index line before
 the skill file exists. For a shared skill, use `../skills/<name>/SKILL.md`
 from a root Actor's `context.md` or `../../skills/<name>/SKILL.md` from a
 worktree Actor's `context.md`. Relative links are recommended and resolved
-against the file containing the link. The index is the single source for all
-skills known to that Actor; if private and shared skills have duplicate names,
-the index link selects the target.
+against the file containing the link. The index is the single source for the
+Actor's private and shared skills; if they have duplicate names, the index
+link selects the target.
+
+A workspace-wide skill does not require a `context.md` index entry.
 
 ## Optional cold test
 
@@ -80,11 +98,10 @@ subagent. A rerun by the same coached agent is not a cold test.
 
 ## Commit and share deliberately
 
-Commit the skill and `context.md` index change together when the Actor memory
-directory is tracked. Never include secrets or User-specific session data.
+Commit a private or shared Actor-Skill and its `context.md` index change
+together when the Actor memory directory is tracked. Never include secrets or
+User-specific session data.
 
-Keep Actor-private procedures under `<actor>/skills/`, skills shared across
-the Actors collection under `<actors-folder>/skills/`, and workspace-wide
-Copilot skills under `.github/skills/`. All use the same `<name>/SKILL.md`
-plus YAML-frontmatter format. To migrate between tiers, copy or move the
-folder and have each owning Actor update its `## Actor-Skills` index line.
+All three tiers use the same `<name>/SKILL.md` plus YAML-frontmatter format.
+To migrate, copy or move the folder and have each affected owning Actor update
+its `## Actor-Skills` index line when entering or leaving a `context.md`-indexed tier.

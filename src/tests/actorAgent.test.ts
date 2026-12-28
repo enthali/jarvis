@@ -388,7 +388,7 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
         }
     });
 
-    it('ships the shared and private Actor-Skills meta-skill', () => {
+    it('ships the Actor-Skills meta-skill with three-tier guidance', () => {
         const file = path.resolve(
             __dirname, '..', '..', 'packages', 'core', 'assets', 'skills',
             'jarvis-actor-building-actor-skills', 'SKILL.md',
@@ -423,5 +423,60 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
         ]) {
             expect(skill, invariant).toContain(invariant);
         }
+
+        const description = skill.match(/^description:\s*(.+)$/m)?.[1];
+        for (const tierPath of [
+            '<actor>/skills/<name>/SKILL.md',
+            '<actors-folder>/skills/<name>/SKILL.md',
+            '.github/skills/<name>/SKILL.md',
+        ]) {
+            expect(description, tierPath).toContain(tierPath);
+        }
+
+        const tiersStart = skill.indexOf('## Skill tiers');
+        const walkthroughStart = skill.indexOf('## Walk through the work first');
+        const writingStart = skill.indexOf('## Write the skill and index Actor-Skills');
+        const coldTestStart = skill.indexOf('## Optional cold test');
+        expect(tiersStart).toBeGreaterThanOrEqual(0);
+        expect(walkthroughStart).toBeGreaterThan(tiersStart);
+        expect(writingStart).toBeGreaterThan(walkthroughStart);
+        expect(coldTestStart).toBeGreaterThan(writingStart);
+
+        const tiers = skill.slice(tiersStart, walkthroughStart)
+            .split(/(?=^- \*\*)/m)
+            .map(tier => tier.replace(/\s+/g, ' '));
+        const privateTier = tiers.find(tier => tier.startsWith('- **Private Actor-Skill**'));
+        const sharedTier = tiers.find(tier => tier.startsWith('- **Shared Actor-Skill**'));
+        const workspaceTier = tiers.find(tier => tier.startsWith('- **Workspace-wide Copilot skill**'));
+
+        for (const invariant of [
+            '<actor>/skills/<name>/SKILL.md', '`## Actor-Skills`',
+            "owning Actor's `context.md`", 'discovered only through that index',
+        ]) {
+            expect(privateTier, invariant).toContain(invariant);
+        }
+        for (const invariant of [
+            '<actors-folder>/skills/<name>/SKILL.md', '`## Actor-Skills`',
+            "each using Actor", '`context.md`', 'discovered only through that index',
+            'not auto-discovered', '<available_skills>',
+            '../skills/<name>/SKILL.md', '../../skills/<name>/SKILL.md',
+        ]) {
+            expect(sharedTier, invariant).toContain(invariant);
+        }
+        for (const invariant of [
+            '.github/skills/<name>/SKILL.md', 'no `context.md` index is required',
+            'auto-discovers', '<available_skills>', 'every chat in the workspace',
+        ]) {
+            expect(workspaceTier, invariant).toContain(invariant);
+        }
+
+        const walkthrough = skill.slice(walkthroughStart, writingStart).replace(/\s+/g, ' ');
+        expect(walkthrough).toMatch(
+            /Agree with the User which of the three tiers to target before creating or editing `SKILL\.md`/,
+        );
+        const writing = skill.slice(writingStart, coldTestStart).replace(/\s+/g, ' ');
+        expect(writing).toContain('For a private or shared Actor-Skill,');
+        expect(writing).toContain('A workspace-wide skill does not require a `context.md` index entry.');
+        expect(skill.replace(/\s+/g, ' ')).toContain('when entering or leaving a `context.md`-indexed tier');
     });
 });

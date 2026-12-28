@@ -1016,10 +1016,14 @@ Actor Requirements
        modify files outside its own directory (including shared skills under
        ``<actors-folder>/skills/``) except under an active Contract or on
        explicit User instruction.
-   * AC-2 (Walkthrough-first authoring): Before writing a new ``SKILL.md``
-     procedure (private or shared), the Actor SHALL walk through the real task
-     step by step with the user. The procedure SHALL record only actually
-     observed prerequisites, inputs and outputs, URLs, sign-in path, UI labels,
+   * AC-2 (Walkthrough-first authoring and meta-skill target-tier agreement):
+     Before writing a new ``SKILL.md`` procedure (private or shared), the Actor
+     SHALL walk through the real task step by step with the user. When
+     authoring via the bundled ``jarvis-actor-building-actor-skills``
+     meta-skill, the Actor SHALL explicitly agree the target tier (private
+     Actor-Skill, shared Actor-Skill, or workspace-wide Copilot skill) with the
+     user before writing. The procedure SHALL record only actually observed
+     prerequisites, inputs and outputs, URLs, sign-in path, UI labels,
      commands, output locations, observed failure cases and fallbacks, and an
      observable success criterion.
    * AC-3 (Safety and honesty guardrails): The Actor SHALL NOT guess missing
@@ -1038,16 +1042,22 @@ Actor Requirements
      subagent gets stuck, the Actor verifies the missing detail, updates the
      skill, and retests with a fresh subagent within the agreed scope.
    * AC-5 (Three-tier boundary, migration, and commit hygiene): Role-specific
-     procedures belong in ``<actor>/skills/<name>/SKILL.md``; procedures shared
-     across Actors in the Actors collection (discovered via each Actor's
-     ``context.md``) belong in ``<actors-folder>/skills/<name>/SKILL.md``;
-     repository-wide Copilot skills auto-discovered for every chat belong in
-     ``.github/skills/<name>/SKILL.md``. Because all three locations use the
-     same ``<name>/SKILL.md`` + YAML frontmatter shape, migrating a skill
-     between any of them SHALL require only moving or copying the skill folder
-     and updating the matching ``## Actor-Skills`` index line(s) in
-     ``context.md``. When an Actor's directory is tracked in Git, changes for a
-     new or updated Actor-Skill SHALL be committed together.
+     procedures belong in ``<actor>/skills/<name>/SKILL.md`` (indexed in the
+     owning Actor's ``context.md``); procedures shared across Actors in the
+     Actors collection belong in ``<actors-folder>/skills/<name>/SKILL.md``
+     (discovered via each Actor's ``context.md``, not auto-discovered);
+     workspace-wide Copilot skills auto-discovered into ``<available_skills>``
+     for every chat belong in ``.github/skills/<name>/SKILL.md`` (no
+     ``context.md`` index required). The bundled meta-skill SHALL present all
+     three tiers up front with their path, indexing, and discovery behaviour
+     and SHALL NOT introduce new cross-tier governance or process rules beyond
+     the write-boundary rule in AC-1. Because all three locations use the same
+     ``<name>/SKILL.md`` + YAML frontmatter shape, migrating a skill between
+     any of them SHALL require only moving or copying the skill folder and
+     updating the matching ``## Actor-Skills`` index line(s) in ``context.md``
+     when entering or leaving a ``context.md``-indexed tier. When an Actor's
+     directory is tracked in Git, changes for a new or updated Actor-Skill
+     SHALL be committed together.
    * AC-6 (Delivery, provisioning, and user documentation):
 
      * ``packages/core`` SHALL bundle ``assets/skills/jarvis-actor-building-actor-skills/SKILL.md``

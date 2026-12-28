@@ -1889,27 +1889,50 @@ Actor Design Specifications
    * YAML frontmatter: ``name: jarvis-actor-building-actor-skills`` (strictly
      ``[a-z0-9-]+`` matching its parent directory name per VS Code Agent Skills
      rules) and a clear ``description`` stating when to invoke it (creating,
-     refining, or cold-testing a private skill under
-     ``<actor>/skills/<name>/SKILL.md`` or a shared skill under
-     ``<actors-folder>/skills/<name>/SKILL.md``).
-   * Body encodes the complete ``building-actor-skills`` workflow for both
-     private (``<actor>/skills/<name>/SKILL.md``) and shared
-     (``<actors-folder>/skills/<name>/SKILL.md``) Actor-Skills and
-     ``## Actor-Skills`` in ``context.md``: walkthrough-first with the user,
-     observed details only, no guessing or secrets/tokens/personalized sign-in
-     URLs, explicit untested branch markers, frontmatter-mirrored
-     ``context.md`` index entry as the single source (relative links
-     recommended, resolved against the linking file; duplicate names resolved
-     by the link in ``context.md``), write-boundary rule (own directory only;
-     shared skills or external files only under a Contract or on explicit User
-     instruction), optional cold test requiring explicit user agreement to both
-     test and real example task (fresh subagent given only ``SKILL.md`` and the
-     agreed task without walkthrough notes or conversation history; outcomes
-     ``skipped`` / ``blocked`` / ``failed`` / ``passed`` with ``passed`` only
-     without coaching and missing tools/permissions reported as ``blocked``;
-     retest with a fresh subagent after fixing gaps), tracked-memory commit
-     hygiene, and separation/migration across ``<actor>/skills/``,
-     ``<actors-folder>/skills/``, and ``.github/skills/``.
+     refining, or cold-testing a skill across all three tiers: private
+     ``<actor>/skills/<name>/SKILL.md``, shared
+     ``<actors-folder>/skills/<name>/SKILL.md``, or workspace-wide
+     ``.github/skills/<name>/SKILL.md``).
+   * Body explains **all three skill tiers up front** (before the walkthrough
+     and writing steps), stating for each tier its path, indexing behaviour,
+     and discovery behaviour:
+
+     1. **Private Actor-Skill** — ``<actor>/skills/<name>/SKILL.md``; indexed
+        in the owning Actor's ``context.md`` under ``## Actor-Skills``
+        (``skills/<name>/SKILL.md``); discovered solely via that Actor's
+        ``context.md`` index.
+     2. **Shared Actor-Skill** — ``<actors-folder>/skills/<name>/SKILL.md``;
+        indexed in each using Actor's ``context.md`` under ``## Actor-Skills``
+        (``../skills/<name>/SKILL.md`` from a root Actor or
+        ``../../skills/<name>/SKILL.md`` from a worktree Actor); discovered
+        solely via each Actor's ``context.md`` index (not auto-discovered into
+        ``<available_skills>``).
+     3. **Workspace-wide Copilot skill** — ``.github/skills/<name>/SKILL.md``;
+        no ``context.md`` index required; auto-discovered by Copilot into
+        ``<available_skills>`` for every chat in the workspace.
+   * Body includes an explicit **target-tier confirmation step with the User
+     before writing** (the Actor agrees with the User which of the three tiers
+     to target before creating or editing ``SKILL.md``) and adds **no new
+     governance or process rule** for writing across tiers — the existing
+     write-boundary note stays (own directory only; shared skills or other
+     files outside it only under a Contract or on explicit User instruction).
+   * Body preserves the complete ``building-actor-skills`` workflow:
+     walkthrough-first with the user, observed details only, no guessing or
+     secrets/tokens/personalized sign-in URLs, explicit untested branch
+     markers, standard ``<name>/SKILL.md`` + YAML frontmatter + optional
+     sibling folders across all three tiers, frontmatter-mirrored
+     ``context.md`` ``## Actor-Skills`` index entry as the single source for
+     private and shared Actor-Skills (relative links recommended, resolved
+     against the linking file; duplicate names resolved by the link in
+     ``context.md``; workspace-wide skills auto-discovered without a
+     ``context.md`` index entry), optional cold test requiring explicit user
+     agreement to both test and real example task (fresh subagent given only
+     ``SKILL.md`` and the agreed task without walkthrough notes or
+     conversation history; outcomes ``skipped`` / ``blocked`` / ``failed`` /
+     ``passed`` with ``passed`` only without coaching and missing
+     tools/permissions reported as ``blocked``; retest with a fresh subagent
+     after fixing gaps), tracked-memory commit hygiene, and straightforward
+     folder + index migration across all three tiers.
    * Provisioned to ``.github/skills/jarvis-actor-building-actor-skills/SKILL.md``
      (workspace root and existing/activated worktrees) via
      ``DES_MOD_ACTORRULES`` under ``jarvis.actor.autoProvision`` and
@@ -1940,9 +1963,10 @@ Actor Design Specifications
      resolution, external relative links and the write-boundary rule, the
      reserved Actor name ``skills``, easy migration across ``<actor>/skills/``,
      ``<actors-folder>/skills/``, and ``.github/skills/``, the bundled
-     ``jarvis-actor-building-actor-skills`` meta-skill, walkthrough-first
-     authoring and safety guardrails, optional cold-test protocol, and commit
-     hygiene.
+     ``jarvis-actor-building-actor-skills`` meta-skill (including its up-front
+     three-tier overview and explicit User tier-confirmation step before
+     writing), walkthrough-first authoring and safety guardrails, optional
+     cold-test protocol, and commit hygiene.
    * ``packages/core/README.md``: update the concise summary to reflect both
      private and shared Actor-Skills and the bundled
      ``jarvis-actor-building-actor-skills`` meta-skill.
@@ -1964,11 +1988,16 @@ Actor Design Specifications
 
    * AC-1: ``packages/core/assets/skills/jarvis-actor-building-actor-skills/SKILL.md``
      exists with valid ``name`` (``[a-z0-9-]+``, matching folder name) and
-     ``description`` frontmatter and complete walkthrough-first, safety/honesty,
-     two-level (``<actor>/skills/<name>/SKILL.md`` and
-     ``<actors-folder>/skills/<name>/SKILL.md``) single-source
-     ``## Actor-Skills`` index and duplicate-name link resolution, write
-     boundary, optional cold-test, and three-tier migration guidance, and is
+     ``description`` frontmatter, explains all three skill tiers up front
+     (private ``<actor>/skills/<name>/SKILL.md``, shared
+     ``<actors-folder>/skills/<name>/SKILL.md``, and workspace-wide
+     ``.github/skills/<name>/SKILL.md``, with path, indexing, and discovery
+     behaviour for each), includes an explicit target-tier confirmation step
+     with the User before writing, retains the existing write-boundary note
+     without adding new cross-tier governance or process rules, preserves
+     complete walkthrough-first, safety/honesty, two-level single-source
+     ``## Actor-Skills`` index and duplicate-name link resolution, optional
+     cold-test, and three-tier migration guidance, and is
      provisioned/de-provisioned via ``DES_MOD_ACTORRULES`` without
      overwriting or removing unowned user files.
    * AC-2: ``packages/core/assets/instructions/jarvis-actor.memory.instructions.md``
