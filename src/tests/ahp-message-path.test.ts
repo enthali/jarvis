@@ -34,11 +34,13 @@ interface FakeSession {
     queuedMessages: { id: string; kind: string; message: { text: string } }[];
     turns?: { message: { text: string } }[];
     activeTurn?: { message: { text: string } };
+    draft?: FakeAction['draft'];
 }
 
 interface FakeAction {
     type: string;
     title: string;
+    draft?: { text?: string; origin?: { kind: string }; model?: { id: string }; agent?: { uri: string } };
     activeClient: { clientId: string; tools: { name: string; handler?: unknown }[] };
     isArchived: boolean;
     id: string;
@@ -76,6 +78,8 @@ class RichHost {
     agents: { name: string; uri: string }[] = [];
     /** Action types the host rejects. */
     reject = new Set<string>();
+    /** Drafts another client publishes, one before the host takes each of our next drafts. */
+    editsDuringSync: NonNullable<FakeSession['draft']>[] = [];
     /** Optional per-action rejection predicate. */
     rejectWhen?: (action: Record<string, unknown>) => string | undefined;
     /** Action types the host does not echo at all. */
@@ -155,6 +159,9 @@ class RichHost {
             if (chatSession && action.type === 'chat/pendingMessageRemoved') {
                 chatSession.queuedMessages = chatSession.queuedMessages.filter(message => message.id !== action.id);
             }
+            const edit = chatSession && action.type === 'chat/draftChanged' ? this.editsDuringSync.shift() : undefined;
+            if (edit) { this.push(channel, { type: 'chat/draftChanged', draft: edit }, { origin: { clientId: 'editor', clientSeq: 1 } }); }
+            if (chatSession && action.type === 'chat/draftChanged' && !this.reject.has(action.type)) { chatSession.draft = action.draft; }
             if (this.silent.has(action.type)) { return; }
             const customRejection = this.rejectWhen?.(action);
             const rejection = customRejection
@@ -192,7 +199,7 @@ class RichHost {
             result = s
                 ? { snapshot: { resource: p.channel, state: { title: s.title, chats: [{ resource: s.chat }], defaultChat: s.chat, customizations: this.customizations(), ...(s.config ? { config: s.config } : {}) } } }
                 : chatSession
-                    ? { snapshot: { resource: p.channel, state: { queuedMessages: chatSession.queuedMessages, turns: chatSession.turns ?? [], activeTurn: chatSession.activeTurn } } }
+                    ? { snapshot: { resource: p.channel, state: { queuedMessages: chatSession.queuedMessages, turns: chatSession.turns ?? [], activeTurn: chatSession.activeTurn, draft: chatSession.draft } } }
                     : { snapshot: { resource: p.channel, state: { turns: [] } } };
             if (this.subscribeDelayMs) {
                 const prev = this.pendingSubs.get(p.channel);
@@ -621,6 +628,76 @@ describe('DES_COM_BINDING: chats of Actors in worktrees (REQ_ACTOR_WORKTREE)', (
     });
 });
 
+describe('DES_COM_INJECT: the agent picker follows the Actor (K196, chat/draftChanged)', () => {
+    const uri = AGENT_URI('Developer');
+    async function existingChat(draft?: FakeSession['draft']) {
+        const host = await new RichHost().start();
+        host.agents = [{ name: 'Developer', uri }];
+        const session = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        session.draft = draft;
+        return { host, session, ...await connected(host) };
+    }
+    const drafts = (host: RichHost) => host.ofType('chat/draftChanged');
+
+    it('sets the Actor agent on an existing chat and keeps the other draft fields', async () => {
+        const draft = { text: 'half typed', origin: { kind: 'user' }, model: { id: 'm' } };
+        const { host, session, client } = await existingChat(draft);
+
+        await client.ensureActorChat(REQ('Developer'));
+
+        expect(drafts(host).map(d => [d.channel, d.action.draft])).toEqual([[session.chat, { ...draft, agent: { uri } }]]);
+    });
+
+    it('gives a chat without a draft an empty User draft', async () => {
+        const { host, client } = await existingChat();
+
+        await client.ensureActorChat(REQ('Developer'));
+
+        expect(drafts(host)[0].action.draft).toEqual({ text: '', origin: { kind: 'user' }, agent: { uri } });
+    });
+
+    it('sends nothing while the draft has the agent, and syncs again on a tree open after it drifted', async () => {
+        const { host, session, client } = await existingChat({ text: '', origin: { kind: 'user' }, agent: { uri } });
+        await client.ensureActorChat(REQ('Developer'));
+        expect(drafts(host)).toHaveLength(0);
+
+        session.draft = { text: '', origin: { kind: 'user' } };
+        await client.publishTools(session.uri);
+
+        expect(drafts(host)).toHaveLength(1);
+    });
+
+    it('keeps what the User typed between the snapshot and the sync', async () => {
+        const origin = { kind: 'user' };
+        const { host, session, client } = await existingChat({ text: 'hel', origin });
+        host.editsDuringSync = [{ text: 'hello', origin }];
+
+        await client.ensureActorChat(REQ('Developer'));
+
+        expect(session.draft).toEqual({ text: 'hello', origin, agent: { uri } });
+    });
+
+    it('writes back at most three times while the other client keeps editing', async () => {
+        const { host, session, client } = await existingChat();
+        host.editsDuringSync = ['a', 'ab', 'abc', 'abcd', 'abcde'].map(text => ({ text, origin: { kind: 'user' } }));
+
+        await client.ensureActorChat(REQ('Developer'));
+
+        expect(drafts(host)).toHaveLength(4);
+        expect(session.draft?.text).toBe('abc');
+    });
+
+    it('logs a warning and still delivers when the host refuses the draft', async () => {
+        const { host, client, lines } = await existingChat();
+        host.reject.add('chat/draftChanged');
+
+        await client.deliverAnnouncement(REQ('Developer'), 1);
+
+        expect(host.ofType('chat/pendingMessageSet')).toHaveLength(1);
+        expect(lines.some(line => line.startsWith('warn') && line.includes('agent picker'))).toBe(true);
+    });
+});
+
 describe('DES_COM_BINDING: creating the chat (REQ_COM_CHATNAME AC-1, REQ_COM_NOTIFY AC-5)', () => {
     it('creates the session with the folder, isolation and the tools, then the start-up instruction, then the name', async () => {
         const host = await new RichHost().start();
@@ -638,7 +715,7 @@ describe('DES_COM_BINDING: creating the chat (REQ_COM_CHATNAME AC-1, REQ_COM_NOT
         expect(p.activeClient.tools[0].handler).toBeUndefined();
 
         const order = host.dispatched.map(d => d.action.type).filter(t => t !== 'session/activeClientSet');
-        expect(order).toEqual(['chat/pendingMessageSet', 'session/titleChanged']);
+        expect(order).toEqual(['chat/pendingMessageSet', 'session/titleChanged', 'chat/draftChanged']);
         const startup = host.ofType('chat/pendingMessageSet')[0];
         expect(startup.action.kind).toBe('queued');
         expect(startup.action.message.text).toBe('You are the Actor "Developer". Read your memory.');
@@ -1116,7 +1193,7 @@ describe('DES_COM_INBOX / DES_COM_INJECT: the announcement (REQ_COM_NOTIFY)', ()
         const chat = await client.deliverAnnouncement(REQ('Developer'), 1);
         expect(chat.created).toBe(true);
         const order = host.dispatched.map(d => d.action.type === 'chat/pendingMessageSet' ? `queued:${d.action.message.text.slice(0, 12)}` : d.action.type).filter(t => t !== 'session/activeClientSet');
-        expect(order).toEqual(['queued:You are the ', 'session/titleChanged', 'queued:[Jarvis Mess']);
+        expect(order).toEqual(['queued:You are the ', 'session/titleChanged', 'chat/draftChanged', 'queued:[Jarvis Mess']);
     });
 
     it('the announcement text is fixed and carries no count or sender text', () => {

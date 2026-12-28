@@ -155,6 +155,7 @@ interface HostAction {
     toolInput?: unknown;
     confirmed?: boolean;
     message?: { origin?: { kind?: string }; text?: unknown };
+    draft?: ChatDraft;
     startedAt?: unknown;
     request?: {
         kind: string; clientId: string; chat: string; turnId?: string;
@@ -162,6 +163,10 @@ interface HostAction {
     };
 }
 interface Envelope { channel?: string; action?: HostAction; origin?: { clientId?: string; clientSeq?: number }; rejectionReason?: string }
+/** The unsent input of a chat: text, origin, model and agent. */
+type ChatDraft = { agent?: { uri?: string } } & Record<string, unknown>;
+interface DraftSync { edit?: { draft?: ChatDraft } }
+const MAX_DRAFT_REPAIRS = 3;
 
 function isTurnError(turn: unknown): boolean {
     return Boolean(turn && typeof turn === 'object' && (turn as { state?: unknown }).state === 'error');
@@ -203,6 +208,8 @@ export class MessagePath {
     private readonly creating = new Map<string, Promise<unknown>>();
     private readonly subscribes = new Map<string, Promise<unknown>>();
     private readonly publishing = new Map<string, Promise<void>>();
+    /** Running picker syncs by chat, with the last draft another client wrote meanwhile. */
+    private readonly draftSyncs = new Map<string, DraftSync>();
     private readonly announcedIds = new Map<string, Set<string>>();
     private readonly jarvisQueuedIds = new Set<string>();
     private readonly mismatchWarned = new Set<string>();
@@ -400,11 +407,13 @@ export class MessagePath {
         this.need();
         const existing = await this.findActorChat(req.name, req.workingFolder);
         if (existing) {
-            await this.ensurePublished(existing);
+            await this.publishToSession(existing);
             await this.applySessionConfig(existing, req.name);
             return { session: existing, created: false };
         }
-        return { session: await this.createChat(req), created: true };
+        const session = await this.createChat(req);
+        await this.syncDraftAgent(session);
+        return { session, created: true };
     }
 
     /** DES_COM_SESSIONCONFIG: maps the two opt-in settings to their AHP configuration keys. */
@@ -844,6 +853,38 @@ export class MessagePath {
         }
     }
 
+    /**
+     * The picker shows the agent of the chat draft, and a turn the User types without it drops the agent of the chat
+     * (K196). Sets the draft to the Actor's agent when it differs; a failure never fails the caller.
+     */
+    private async syncDraftAgent(session: string): Promise<void> {
+        try {
+            const chat = await this.defaultChat(session);
+            const actorName = this.tracked.get(session)?.title;
+            const uri = actorName ? await this.findAgent(session, actorName, 0) : undefined;
+            if (!uri || this.draftSyncs.has(chat)) { return; }
+            const sync: DraftSync = {};
+            this.draftSyncs.set(chat, sync);
+            try {
+                let draft = (await this.snapshot(chat)).draft as ChatDraft | undefined;
+                if (draft?.agent?.uri === uri) { return; }
+                // A draft has no version: an edit that ours replaced arrives before our echo, so it is written back.
+                for (let repair = 0; ; repair++) {
+                    // The fallback is the host's own: the editor restores its input from `draft.text`.
+                    await this.send(chat, { type: 'chat/draftChanged', draft: { ...(draft ?? { text: '', origin: { kind: 'user' } }), agent: { uri } } });
+                    const edit = sync.edit;
+                    if (!edit || repair === MAX_DRAFT_REPAIRS) { return; }
+                    sync.edit = undefined;
+                    draft = edit.draft;
+                }
+            } finally {
+                this.draftSyncs.delete(chat);
+            }
+        } catch (err) {
+            this.log('warn', `cannot sync the agent picker of ${session}: ${err instanceof Error ? err.message : err}`);
+        }
+    }
+
     // ---- publishing the tools (DES_COM_TOOLS) ----
 
     private activeClient(): object {
@@ -880,9 +921,9 @@ export class MessagePath {
         }
     }
 
-    /** Publishes the tools to one existing chat session of an Actor; once per connection. */
+    /** Publishes the tools to one existing chat session of an Actor (once per connection) and syncs its agent picker. */
     publishToSession(session: string): Promise<void> {
-        return this.ensurePublished(session);
+        return this.published.has(session) ? this.syncDraftAgent(session) : this.ensurePublished(session);
     }
 
     private ensurePublished(session: string): Promise<void> {
@@ -893,6 +934,7 @@ export class MessagePath {
             await this.track(session);
             await this.send(session, { type: 'session/activeClientSet', activeClient: this.activeClient() });
             this.published.add(session);
+            await this.syncDraftAgent(session);
         })();
         this.publishing.set(session, run);
         const clear = (): void => { if (this.publishing.get(session) === run) { this.publishing.delete(session); } };
@@ -1022,6 +1064,12 @@ export class MessagePath {
                     }
                 }
                 this.captureUserPrompt(channel, a);
+                break;
+            }
+            case 'chat/draftChanged': {
+                // Another client's draft during a sync: ours may have replaced it (K196).
+                const sync = env.origin?.clientId !== link.clientId ? this.draftSyncs.get(channel) : undefined;
+                if (sync) { sync.edit = { draft: a.draft }; }
                 break;
             }
             case 'session/titleChanged': {

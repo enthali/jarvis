@@ -345,7 +345,9 @@ confirm** are assumptions that no run has checked yet.
    ``vscode.window.tabGroups.onDidChangeTabs``, on Actor scans, and once a
    minute, publishing at most once per connection. Idle, closed Actor sessions
    receive neither ``subscribe`` nor ``session/activeClientSet`` on cold start
-   or Agent Host restart.
+   or Agent Host restart. When ``ensurePublished`` runs for an in-use Actor
+   chat, it also runs the best-effort check-then-set ``chat/draftChanged``
+   picker sync of ``DES_COM_INJECT`` (never on unloaded idle sessions).
 
    **Mismatched ``clientId`` diagnostics (K164):** When ``chat/toolCallStart``
    arrives for a Jarvis tool name whose ``contributor.clientId`` differs from
@@ -768,6 +770,33 @@ confirm** are assumptions that no run has checked yet.
    is a third path that does not go through ``queue()``; it attaches the same
    address in ``DES_COM_AUTOMATIONS`` (``REQ_COM_INJECT`` AC-3).
 
+   **Picker sync (K196, ``chat/draftChanged``):** In VS Code 1.150,
+   ``_sendTurnMessage`` guards ``model`` but calls ``changeAgent(chat, a.agent)``
+   unconditionally — any turn without ``message.agent`` (UI typing while the
+   picker reads ``Agent``, ``/compact``, or a host-run automation without an
+   agent) wipes ``chats_v2.provider_data.agent`` — and the picker UI reads
+   ``chat.draft.agent.uri`` (``_reconcileDraftAgent``), not
+   ``provider_data.agent``. To keep the picker aligned without touching idle
+   unloaded chats, ``MessagePath`` keeps the sync private inside
+   ``messagePath.ts`` as a best-effort check-then-set ``syncDraftAgent(session)``
+   (reading the Actor name from the tracked session title) and calls it in
+   ``findOrCreate`` (chat creation, ``ensure``, deliveries, and announcements),
+   ``ensurePublished`` (first publish of an in-use chat), and
+   ``publishToSession`` (tree open of an existing chat). ``syncDraftAgent``
+   snapshots the default chat channel, resolves the Actor's agent URI (no-op if
+   absent), compares ``state.draft?.agent?.uri`` against it (no-op if equal),
+   and otherwise sends ``chat/draftChanged`` with
+   ``{ ...(state.draft ?? { text: '', origin: { kind: 'user' } }), agent: { uri } }``
+   so existing draft fields (``text``, ``origin``, ``model``) are preserved and
+   chats without a draft match VS Code 1.150's own fallback (avoiding
+   ``inputText: undefined``). Because ``chat/draftChanged`` has no version/CAS,
+   if a foreign ``chat/draftChanged`` arrives for that chat between the
+   snapshot and our echo, ``syncDraftAgent`` records that draft and re-sends it
+   merged with ``agent: { uri }`` (bounded to at most 3 rounds) so concurrent
+   User edits are not lost in the host copy. Failures log a ``warn`` and
+   never fail chat creation, opening, delivery, or tool publishing. Never
+   dispatch ``chat/draftChanged`` eagerly on unloaded idle sessions.
+
    **Description of the agent file:** It is the summary of the Actor, and the
    Actor name when the summary is empty, because the host lists only agent
    files with a non-empty description (``REQ_COM_CHATNAME`` AC-5,
@@ -1126,7 +1155,9 @@ confirm** are assumptions that no run has checked yet.
       is and where its memory is, and asks it to read the memory
       (``DES_ACTOR_INITPROMPT``).
    3. The title: the name of the Actor, set by ``session/titleChanged`` right
-      after the first item has been queued.
+      after the first item has been queued. Then ``findOrCreate`` syncs the
+      chat picker via check-then-set ``chat/draftChanged``
+      (``DES_COM_INJECT``), reading the Actor name from the tracked title.
    4. Only then may the announcement of ``DES_COM_INBOX`` be queued. The
       Agent Host takes the queued items one after the other.
 
