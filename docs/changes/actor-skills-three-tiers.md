@@ -1,9 +1,9 @@
 # Change Contract: actor-skills-three-tiers
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-28<br>
 **Assigned crew:** Crew1<br>
@@ -28,6 +28,7 @@
 | 2026-12-28T13:30Z | Quality@Crew1 | Architect@Crew1 | Quality round 1: targeted tests, lint, strict docs, and the Needs gate passed. Reopened `Architecture & Specification` for Q1; the auxiliary Impact query reports 72 IDs without dispositions. Next: correct the Impact evidence and return to Quality. |
 | 2026-12-28T13:32Z | Architect@Crew1 | Quality@Crew1 | Resolved Q1: replaced the broad auxiliary Impact query with `US_ACTOR_SKILLS --direction in --depth 1 --no-build --flat` (verified 2 IDs: `AC_ACTOR_SKILLS_CONVENTION`, `REQ_ACTOR_SKILLS`), so all 13 unique IDs across both recorded queries plus root `DES_ACTOR_SKILLS` have explicit dispositions in `### Impact`. Re-set `Architecture & Specification` to `done @ 08239f34`. Next: Quality re-check. |
 | 2026-12-28T13:34Z | Quality@Crew1 | Project Manager | Quality round 2: `proceed`. Q1 is resolved; every returned Need has a disposition, the after-validation Needs gate passed, and the correction changed only this Contract. All active Quality-checked Goals are checked; User Validation remains waived. Next: Integration & Closure. |
+| 2026-12-28T13:36Z | Project Manager | — | `Integration & Closure` complete: `merge-tree` clean, squash-merged `feature/actor-skills-three-tiers` into `development` (`5edc829f`, branch retained, 9 files), statistics recorded, pushed, `Crew1` detached, locks released. |
 
 ## Resources
 
@@ -53,7 +54,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ 569d7d3a |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 569d7d3a |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 5edc829f |
 
 ## Records
 
