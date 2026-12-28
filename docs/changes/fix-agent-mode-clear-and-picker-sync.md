@@ -1,9 +1,9 @@
 # Change Contract: fix-agent-mode-clear-and-picker-sync
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-28<br>
 **Assigned crew:** Crew1<br>
@@ -30,13 +30,14 @@
 | 2026-12-28T22:12Z | Quality@Crew1 | Tester@Crew1 | Quality round 2 cleared the implementation finding with focused/static gates and live VS Code 1.150 EDH evidence. The initial sync plus at most 3 repair write-backs matches the bounded design. Next: rerun independent Acceptance Testing against the post-fix implementation (`8a010ba4`) and return to Quality. |
 | 2026-12-28T22:23Z | Tester@Crew1 | Quality@Crew1 | `Acceptance Testing` `done @ cdf7662c` (post-fix implementation `8a010ba4`, spec sync `604ed6db`). Compile, webview build, lint, type-check, strict Sphinx, `syspilot.needs-check`, and bounded-repair walkthrough passed. Full Vitest: 135/136 (`2309 passed, 3 skipped, 1 failed`); lone failure was known Windows `EPERM` flake in `kanban-write-handlers.test.ts` T-9b (passed solo 27/27, 1 skipped). Next: final Quality approval. |
 | 2026-12-28T22:24Z | Quality@Crew1 | Project Manager | Quality round 3: all Quality-owned active Goals checked at `3f5a5da5`; deterministic and live evidence clear the picker-sync and draft-race findings; final judgment `proceed`. Next: integration and closure. |
+| 2026-12-28T22:25Z | Project Manager | — | `Integration & Closure` complete: `merge-tree` clean, squash-merged `feature/fix-agent-mode-clear-and-picker-sync` (`ddb96742`) into `development` (`febb8fc6`, branch retained, 4 files `+322/−9`, zero stray `testdata/` files), generated `.syspilot/stats/fix-agent-mode-clear-and-picker-sync-stat.md`, pushed `development`, detached `Crew1` onto `development`, and released `development` and `Crew1`. (`Research@Lab` invited to compare against prototype.) |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew1` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew1` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -56,7 +57,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | n/a (swept README, CONTRIBUTING, user guides, packages/core README for agent mode, picker, custom agent, draftChanged: only unrelated pickers and getting-started agent description; no guide describes agent-mode retention) |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 3f5a5da5 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ febb8fc6 |
 
 ## Records
 
