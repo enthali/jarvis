@@ -1,6 +1,6 @@
 // Executable headless Calendar webview interaction harness (Q3-4 / REQ_PIM_CALENDARVIEW / DES_PIM_CALENDARVIEW).
 // Bundles packages/pim/webview/calendar.ts with esbuild and executes it in a stubbed DOM inside node:vm.
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import * as vm from 'vm';
 import { buildSync } from 'esbuild';
@@ -345,6 +345,16 @@ function mountCalendar(date?: string) {
         findDetailPane,
     };
 }
+
+beforeAll(() => {
+    // Fixture events are dated 2026-12-23; pin Date so the rendered week stays stable.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-23T12:00:00'));
+});
+
+afterAll(() => {
+    vi.useRealTimers();
+});
 
 describe('Every panel button end to end: webview and host together (REQ_PIM_CALENDARVIEW)', () => {
     // A Monday far enough ahead that nothing counts as past
