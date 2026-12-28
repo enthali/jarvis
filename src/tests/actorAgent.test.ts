@@ -69,6 +69,43 @@ describe('ensureActorAgent: create path (no matching agent discovered)', () => {
     }, 10_000);
 });
 
+describe('ensureActorAgent: multi-root workspace (K191)', () => {
+    const foreign = '---\nname: "Project Manager"\n---\nBody of the other folder.\n';
+
+    function twoFolders(): { root: string; other: string; otherFile: string } {
+        const root = makeRoot();
+        const other = makeRoot();
+        Object.assign(vscodeMock.workspace, { workspaceFolders: [{ uri: { fsPath: root } }, { uri: { fsPath: other } }] });
+        fs.mkdirSync(agentsDir(other), { recursive: true });
+        const otherFile = path.join(agentsDir(other), 'Project Manager.agent.md');
+        fs.writeFileSync(otherFile, foreign, 'utf8');
+        return { root, other, otherFile };
+    }
+
+    it('creates the agent of a root Actor in the first folder when only a later folder has that agent', async () => {
+        const { root, otherFile } = twoFolders();
+
+        const result = await ensureActorAgent({ name: 'Project Manager', folder: path.join(root, 'Project Manager') });
+
+        expect(result).toEqual({ status: 'ready', mode: 'Project Manager' });
+        expect(fs.readFileSync(path.join(agentsDir(root), 'Project Manager.agent.md'), 'utf8')).toContain('You act as Actor Project Manager');
+        expect(fs.readFileSync(otherFile, 'utf8')).toBe(foreign);
+    });
+
+    it('updates the agent of the first folder when a later folder has one of the same name', async () => {
+        const { root, otherFile } = twoFolders();
+        fs.mkdirSync(agentsDir(root), { recursive: true });
+        const ownFile = path.join(agentsDir(root), 'Project Manager.agent.md');
+        fs.writeFileSync(ownFile, '---\nname: "Project Manager"\n---\nOwn body.\n', 'utf8');
+
+        const result = await ensureActorAgent({ name: 'Project Manager', folder: path.join(root, 'Project Manager') });
+
+        expect(result).toEqual({ status: 'ready', mode: 'Project Manager' });
+        expect(fs.readFileSync(ownFile, 'utf8')).toContain('You act as Actor Project Manager');
+        expect(fs.readFileSync(otherFile, 'utf8')).toBe(foreign);
+    });
+});
+
 describe('ensureActorAgent: restore path (exactly one agent discovered by identity)', () => {
     it('inserts the two lines after existing front matter, preserving the rest of the file', async () => {
         const root = makeRoot();

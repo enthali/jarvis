@@ -15,10 +15,9 @@ import { discoverAgentModes } from '../../packages/core/src/engine/sessions/agen
 const roots: string[] = [];
 
 async function find(name: string): Promise<string | undefined> {
-    const match = (await discoverAgentModes()).find(agent => agent.name === name);
-    if (!match) { return undefined; }
     const root = vscodeMock.workspace.workspaceFolders![0].uri.fsPath;
-    return path.isAbsolute(match.filePath) ? match.filePath : path.join(root, match.filePath);
+    const match = (await discoverAgentModes(root)).find(agent => agent.name === name);
+    return match ? path.join(root, match.filePath) : undefined;
 }
 
 afterEach(() => {

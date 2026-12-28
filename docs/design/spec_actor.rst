@@ -1402,9 +1402,12 @@ Actor Design Specifications
       ``.github/agents/`` of it. No workspace folder → ``skipped``
       (``noWorkspace``). A working folder that is no directory → ``skipped``
       (``noWorkingFolder``), and nothing is created, not even the folder.
-   3. ``discoverAgentModes()`` for a root Actor, ``discoverAgentModes(<working
-      folder>)`` for a worktree Actor (``DES_ACTOR_AGENT_DISCOVERY``); the
-      candidates are the entries whose identity equals the Actor name.
+   3. ``discoverAgentModes(<working folder>)`` for every Actor (root and
+      worktree alike; ``DES_ACTOR_AGENT_DISCOVERY``); the candidates are the
+      entries whose identity equals the Actor name. Passing ``workingFolder``
+      scopes discovery to the Actor's own folder in multi-root workspaces, so
+      agents in later workspace folders neither fail with ``ENOENT``
+      (``writeFailed``) nor collide as ``duplicateAgent``.
 
       * More than one → no file is touched; one warning notification
         naming the files; ``skipped`` (``duplicateAgent``).
@@ -1554,8 +1557,8 @@ Actor Design Specifications
    :links: DES_ACTOR_WHOAMI
 
    **Description:**
-   ``engine/sessions/agentDiscovery.ts`` finds the agents of the workspace, or
-   of one working folder, so that an Actor's agent can be found by its name
+   ``engine/sessions/agentDiscovery.ts`` finds the agents of one working
+   folder, so that an Actor's agent can be found by its name
    (``DES_ACTOR_WHOAMI``).
 
    .. code-block:: typescript
@@ -1564,19 +1567,17 @@ Actor Design Specifications
           name: string;      // identity
           filePath: string;  // relative to the scanned folder, e.g. ".github/agents/syspilot.cm.agent.md"
       }
-      /** `workingFolder` given → scan only that folder; omitted → every workspace folder. */
-      export async function discoverAgentModes(workingFolder?: string): Promise<AgentModeEntry[]>;
+      /** Scans only `workingFolder/.github/agents/`. */
+      export async function discoverAgentModes(workingFolder: string): Promise<AgentModeEntry[]>;
 
-   **Discovery:** ``readdir`` ``<folder>/.github/agents/`` of each
-   scanned folder (the working folder when given, else each
-   workspace folder); take every file ending in ``.agent.md``
-   (case-insensitive); skip files whose frontmatter contains
-   ``user-invocable: false`` (default include, explicit opt-out). Identity
-   is the trimmed frontmatter ``name`` when non-empty, else the file name
-   without ``.agent.md``. An absent or unreadable directory contributes
-   nothing. The result is sorted by identity. Frontmatter is read with line
-   regexes; no YAML parser is involved. There is no cache: each call reads
-   the directory (``REQ_ACTOR_AGENT_DISCOVERY`` AC-6).
+   **Discovery:** ``readdir`` ``<workingFolder>/.github/agents/``; take every
+   file ending in ``.agent.md`` (case-insensitive); skip files whose
+   frontmatter contains ``user-invocable: false`` (default include, explicit
+   opt-out). Identity is the trimmed frontmatter ``name`` when non-empty, else
+   the file name without ``.agent.md``. An absent or unreadable directory
+   contributes nothing. The result is sorted by identity. Frontmatter is read
+   with line regexes; no YAML parser is involved. There is no cache: each call
+   reads the directory (``REQ_ACTOR_AGENT_DISCOVERY`` AC-6).
 
    **Acceptance Criteria:**
 
@@ -1586,8 +1587,9 @@ Actor Design Specifications
    * AC-2: The identity rule is frontmatter ``name`` or file stem.
    * AC-3: No discovery result is cached across calls.
    * AC-4: The module offers no picker; ``pickAgentMode`` does not exist.
-   * AC-5: With ``workingFolder`` only that folder's ``.github/agents/`` is read;
-     the agents of the workspace do not appear in the result of a worktree.
+   * AC-5: ``workingFolder`` is required, and only that folder's
+     ``.github/agents/`` is read; agents of other workspace folders do not
+     appear in the result.
 
 
 .. design:: Actor Worktrees
