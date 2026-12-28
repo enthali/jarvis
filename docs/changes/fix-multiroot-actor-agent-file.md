@@ -1,9 +1,9 @@
 # Change Contract: fix-multiroot-actor-agent-file
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-27<br>
 **Assigned crew:** Crew1<br>
@@ -26,13 +26,14 @@
 | 2026-12-28T09:22Z | Quality@Crew1 | Architect@Crew1 | Quality round 1 found one minor design-text contradiction: `DES_ACTOR_AGENT_DISCOVERY` still says the module finds agents “of the workspace, or of one working folder,” although the accepted design and implementation removed the optional all-workspace mode. Next: correct that sentence, then return to Quality. |
 | 2026-12-28T09:23Z | Architect@Crew1 | Quality@Crew1 | Updated `DES_ACTOR_AGENT_DISCOVERY` description (`99627e83`) to say it finds the agents of one working folder. Strict Sphinx (`-W`) passed. Next: Quality re-check. |
 | 2026-12-28T09:25Z | Quality@Crew1 | Project Manager | Quality round 2: correction verified; exact-revision after-validation Needs gate and strict Sphinx pass. All Quality-owned active Goals are checked; final decision `proceed`. Next: `Integration & Closure`. |
+| 2026-12-28T09:26Z | Project Manager | — | `Integration & Closure` complete: `merge-tree` clean, squash-merged `feature/fix-multiroot-actor-agent-file` (`1feeec68`) into `development` (`c08d31eb`, branch retained, 6 files `+223/−55`, preserving `d408a0ae` test-only `Date` pin for `pim-calendar-webview-harness.test.ts`), generated `.syspilot/stats/fix-multiroot-actor-agent-file-stat.md`, pushed `development`, detached `Crew1` onto `development`, and released `development` and `Crew1`. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew1` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew1` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -52,7 +53,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | n/a (swept README, CONTRIBUTING, user guides, packages/core README for agent.md, .github/agents, multi-root: bug fix restores documented per-working-folder agent file; no guide describes the multi-root lookup) |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 09a161b9 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ c08d31eb |
 
 ## Records
 
