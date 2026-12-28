@@ -1,4 +1,4 @@
-// Implementation: SPEC_OLK_TASKPROVIDER
+// Implementation: DES_OLK_TASKPROVIDER
 // Requirements: REQ_OLK_TASKPROVIDER
 
 import type { Task, TaskFacet, TaskListInfo, TaskPriority, TaskQuery, TaskStatus } from 'jarvis-pim';

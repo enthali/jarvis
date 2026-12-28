@@ -1,5 +1,5 @@
 /**
- * Unit tests for the Actor context menu (SPEC_ACTOR_CONTEXTMENU), superseding
+ * Unit tests for the Actor context menu (DES_ACTOR_CONTEXTMENU), superseding
  * the retired Session/Project/Event entity context-menu shape
  * (entity-tree-context-menu, ui-improvements CRs).
  *
@@ -20,7 +20,7 @@ const corePackageJson = JSON.parse(
     fs.readFileSync(path.resolve(__dirname, '..', '..', 'packages', 'core', 'package.json'), 'utf-8')
 );
 
-describe('SPEC_ENT_OPENCONTEXT_CMD / SPEC_ENT_OPENYAML_CMD: fully retired', () => {
+describe('DES_ENT_OPENCONTEXT_CMD / DES_ENT_OPENYAML_CMD: fully retired', () => {
     it('extension.ts no longer registers jarvis.openContext', () => {
         expect(extensionSrc).not.toContain("'jarvis.openContext'");
     });
@@ -36,7 +36,7 @@ describe('SPEC_ENT_OPENCONTEXT_CMD / SPEC_ENT_OPENYAML_CMD: fully retired', () =
     });
 });
 
-describe('SPEC_ACTOR_CONTEXTMENU: resolveCopyPaths() + commands registered', () => {
+describe('DES_ACTOR_CONTEXTMENU: resolveCopyPaths() + commands registered', () => {
     it('resolveCopyPaths is defined and handles actorFile, actorFileFolder and the Actor root', () => {
         expect(extensionSrc).toContain('function resolveCopyPaths(node: CopyPathNode)');
         expect(extensionSrc).toContain("node.kind === 'actorFile'");
@@ -58,7 +58,7 @@ describe('SPEC_ACTOR_CONTEXTMENU: resolveCopyPaths() + commands registered', () 
     });
 });
 
-describe('SPEC_ACTOR_CONTEXTMENU: resolveCopyPaths() behavior', () => {
+describe('DES_ACTOR_CONTEXTMENU: resolveCopyPaths() behavior', () => {
     type ActorNode = { kind: 'actor'; id: string };
     type ActorFileNode = { kind: 'actorFile'; filePath: string; label: string };
     type ActorFileFolderNode = { kind: 'actorFileFolder'; folderPath: string; label: string };
@@ -92,7 +92,7 @@ describe('SPEC_ACTOR_CONTEXTMENU: resolveCopyPaths() behavior', () => {
     });
 });
 
-describe('SPEC_ACTOR_CONTEXTMENU: package.json menu bindings (core)', () => {
+describe('DES_ACTOR_CONTEXTMENU: package.json menu bindings (core)', () => {
     const items: { command: string; when?: string; group?: string }[] =
         corePackageJson.contributes.menus['view/item/context'];
 

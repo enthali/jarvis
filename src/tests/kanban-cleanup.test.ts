@@ -16,7 +16,7 @@ const need = (file: string, id: string): string => {
 };
 const skill = read('packages/kanban/assets/skills/jarvis-kanban.board/SKILL.md');
 
-describe('REQ_KAN_SKILLCONTENT AC-12 / SPEC_KAN_SKILLCONTENT AC-11: the skill teaches the archive board', () => {
+describe('REQ_KAN_SKILLCONTENT AC-12 / DES_KAN_SKILLCONTENT AC-11: the skill teaches the archive board', () => {
     const section = skill.slice(skill.indexOf('Archiving a large board'));
 
     it('names the archive board, the existing tools and the add-before-delete order', () => {
@@ -37,7 +37,7 @@ describe('REQ_KAN_SKILLCONTENT AC-12 / SPEC_KAN_SKILLCONTENT AC-11: the skill te
 
     it('the Needs are implemented and the requirement names the archive board', () => {
         expect(need('docs/requirements/req_kan.rst', 'REQ_KAN_SKILLCONTENT')).toMatch(/:status: implemented/);
-        expect(need('docs/design/spec_kan.rst', 'SPEC_KAN_SKILLCONTENT')).toMatch(/:status: implemented/);
+        expect(need('docs/design/spec_kan.rst', 'DES_KAN_SKILLCONTENT')).toMatch(/:status: implemented/);
         expect(need('docs/requirements/req_kan.rst', 'REQ_KAN_SKILLCONTENT')).toMatch(/archive/);
     });
 });
@@ -58,12 +58,12 @@ describe('REQ_KAN_RENDERER AC-4 (K78): a plain-text, case-insensitive filter wit
     });
 });
 
-describe('REQ_KAN_LIST AC-15 / SPEC_KAN_LIST (K78, K63): pinned in the specification', () => {
+describe('REQ_KAN_LIST AC-15 / DES_KAN_LIST (K78, K63): pinned in the specification', () => {
     it('fields {} is stated as no filter; non-string labels are stated as dropped', () => {
         const req = need('docs/requirements/req_kan.rst', 'REQ_KAN_LIST');
         expect(req).toMatch(/AC-15[\s\S]*``\{\}``[\s\S]*SHALL behave/);
         expect(req).toMatch(/AC-11[\s\S]*not strings SHALL be omitted/);
-        const spec = need('docs/design/spec_kan.rst', 'SPEC_KAN_LIST');
+        const spec = need('docs/design/spec_kan.rst', 'DES_KAN_LIST');
         expect(spec).toMatch(/AC-16/);
         expect(spec).toMatch(/AC-12[\s\S]*non-string/);
     });

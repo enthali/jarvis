@@ -4,7 +4,7 @@ Automation User Stories
 .. story:: Recurring Actor Heartbeats
    :id: US_AUT_HEARTBEAT
    :status: implemented
-   :tracked_by: MOD_AUTOMATION
+   :tracked_by: AREA_AUTOMATION
    :priority: optional
    :links: US_CFG_HEARTBEAT
 
@@ -40,7 +40,7 @@ Automation User Stories
 .. story:: Discover Available Language Models
    :id: US_AUT_AGENTMODEL
    :status: implemented
-   :tracked_by: MOD_AUTOMATION
+   :tracked_by: AREA_AUTOMATION
    :priority: optional
 
    **As a** Jarvis User,
@@ -60,7 +60,7 @@ Automation User Stories
 .. story:: Heartbeat Target Actor Validation
    :id: US_AUT_HEARTBEAT_VALIDATION
    :status: implemented
-   :tracked_by: MOD_AUTOMATION
+   :tracked_by: AREA_AUTOMATION
    :priority: optional
    :links: US_AUT_HEARTBEAT
 
@@ -81,7 +81,7 @@ Automation User Stories
 .. story:: Heartbeats in the Jarvis Explorer
    :id: US_AUT_HEARTBEATTREE
    :status: implemented
-   :tracked_by: MOD_AUTOMATION
+   :tracked_by: AREA_AUTOMATION
    :priority: optional
    :links: US_EXP_SIDEBAR; US_AUT_HEARTBEAT; US_CFG_FEATURETOGGLES
 

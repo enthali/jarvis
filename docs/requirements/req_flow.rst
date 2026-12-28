@@ -412,7 +412,7 @@ Message Flow Visualization Requirements
      (``--vscode-editor-background``, ``--vscode-editor-foreground``,
      ``--vscode-font-family``, etc.) for background/foreground/font, the
      same approach already used by the chord-diagram webview
-     (``SPEC_FLOW_WEBVIEW``) — no hardcoded colors, so the panel matches
+     (``DES_FLOW_WEBVIEW``) — no hardcoded colors, so the panel matches
      the user's active VS Code theme automatically, light or dark.
    * AC-11: While the Message Log panel is open, it SHALL subscribe to VS Code
      workspace-folder changes and reload immediately for the newly resolved

@@ -6,7 +6,7 @@ User-facing documentation for Jarvis. Start with [Getting Started](getting-start
 |---|---|
 | [Getting Started](getting-started.md) | Installation and first actor |
 | [Core](core.md) | Actors, messaging, reminders, heartbeat |
-| [PIM](pim.md) | Categories, tasks, mail, and read-only calendar (plus Outlook COM provider) |
+| [PIM](pim.md) | Categories, tasks, mail, and calendar (plus Outlook COM provider) |
 | [Recorder](recorder.md) | Meeting recording and transcripts |
 | [MCP](mcp.md) | Jarvis tools for external MCP clients |
 | [Message Flow](flow.md) | Message traffic visualization |

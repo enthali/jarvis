@@ -8,9 +8,6 @@ const path = require('path');
 /** @type {import('esbuild').BuildOptions} */
 const baseOptions = {
     bundle: true,
-    format: 'iife',
-    platform: 'browser',
-    target: 'es2020',
     sourcemap: true,
     minify: process.argv.includes('--minify'),
     logLevel: 'info',
@@ -19,8 +16,16 @@ const baseOptions = {
 const builds = [
     {
         ...baseOptions,
+        format: 'iife',
+        platform: 'browser',
+        target: 'es2020',
         entryPoints: [path.join(__dirname, 'webview', 'kanban.ts')],
         outfile: path.join(__dirname, 'out', 'webview', 'kanban.js'),
+    },
+    {
+        ...baseOptions,
+        entryPoints: [path.join(__dirname, 'webview', 'kanban.css')],
+        outfile: path.join(__dirname, 'out', 'webview', 'kanban.css'),
     },
 ];
 

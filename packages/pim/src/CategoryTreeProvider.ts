@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_CATVIEW
+// Implementation: DES_PIM_CATVIEW
 // Requirements: REQ_PIM_CATVIEW
 
 import * as vscode from 'vscode';

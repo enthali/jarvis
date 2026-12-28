@@ -54,7 +54,7 @@ describe('REQ_AUT_HEARTBEAT_RESOLVER_REUSE AC-3: Actor-only destination validati
     });
 });
 
-describe('SPEC_ACTOR_CREATETOOL: createActorHandler', () => {
+describe('DES_ACTOR_CREATETOOL: createActorHandler', () => {
     function makeDeps(root: string, overrides: Partial<Parameters<typeof createActorHandler>[0]> = {}) {
         const actorScanner = new ActorScanner(() => root, () => {});
         return {
@@ -179,7 +179,7 @@ describe('SPEC_ACTOR_CREATETOOL: createActorHandler', () => {
         expect(deps.openActorSession).not.toHaveBeenCalled();
     }, 10_000);
 
-    it('an agent input is ignored: it is neither validated nor written (SPEC_ACTOR_CREATETOOL AC-5)', async () => {
+    it('an agent input is ignored: it is neither validated nor written (DES_ACTOR_CREATETOOL AC-5)', async () => {
         const root = makeRoot();
         Object.assign(vscodeMock.workspace, { workspaceFolders: [{ uri: { fsPath: root } }] });
         const { deps } = makeDeps(root);

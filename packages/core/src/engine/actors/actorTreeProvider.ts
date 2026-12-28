@@ -1,4 +1,4 @@
-// Implementation: SPEC_ACTOR_TREE, SPEC_ACTOR_FILES, SPEC_COM_STATE, SPEC_ENG_ACTORMARK, SPEC_ENG_ACTORINDICATOR
+// Implementation: DES_ACTOR_TREE, DES_ACTOR_FILES, DES_COM_STATE, DES_ENG_ACTORMARK, DES_ENG_ACTORINDICATOR
 // Requirements: REQ_ACTOR_TREE, REQ_ACTOR_FILES_TREE, REQ_COM_STATE, REQ_ENG_ACTORMARK, REQ_ENG_ACTORINDICATOR
 
 import * as fs from 'fs';
@@ -7,7 +7,7 @@ import { ActorScanner, ActorEntry } from './actorScanner';
 import { listFolder, ActorFileNode, ActorFileFolderNode } from './actorFiles';
 import type { ActorActivityState } from './actorActivity';
 import {
-    buildFileTree, extractRecentFileTouches, groupRecentFilesByDay,
+    buildFileTree, extractRecentFileTouches, groupOlderDays, groupRecentFilesByDay,
     type RecentFileEntry, type RecentFileLeaf, type RecentFolderNode,
 } from '../ahp/recentFiles';
 import type { ActorChildItem, ActorChildProvider, JarvisActor } from '../core/types';
@@ -39,9 +39,23 @@ export interface ActorRecentDayNode {
     count: number;
 }
 
+export interface ActorRecentMonthNode {
+    kind: 'actorRecentMonth';
+    monthKey: string;
+    children: ActorRecentDayNode[];
+    count: number;
+}
+
+export interface ActorRecentYearNode {
+    kind: 'actorRecentYear';
+    yearKey: string;
+    children: ActorRecentMonthNode[];
+    count: number;
+}
+
 export interface ActorRecentOlderNode {
     kind: 'actorRecentOlder';
-    children: ActorRecentDayNode[];
+    children: (ActorRecentDayNode | ActorRecentMonthNode | ActorRecentYearNode)[];
     count: number;
 }
 
@@ -96,6 +110,8 @@ export type ActorTreeNode =
     | ActorFileNode
     | ActorFileFolderNode
     | ActorRecentDayNode
+    | ActorRecentMonthNode
+    | ActorRecentYearNode
     | ActorRecentOlderNode
     | ActorRecentContentNode
     | ActorAutomationsNode
@@ -127,13 +143,13 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
     private readonly _onDidChangeTreeData = new vscode.EventEmitter<ActorTreeNode | undefined>();
     readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
 
-    /** Icon marks per Actor id, oldest first; the last one still set is shown (SPEC_ENG_ACTORMARK). */
+    /** Icon marks per Actor id, oldest first; the last one still set is shown (DES_ENG_ACTORMARK). */
     private readonly _marks = new Map<string, { icon: vscode.ThemeIcon; priority: number }[]>();
-    /** Add-on indicators per Actor id, oldest first; weakest tier (SPEC_ENG_ACTORINDICATOR). */
+    /** Add-on indicators per Actor id, oldest first; weakest tier (DES_ENG_ACTORINDICATOR). */
     private readonly _indicators = new Map<string, { icon: vscode.ThemeIcon; priority: number }[]>();
-    /** Add-on child-folder providers (SPEC_ENG_ACTORCHILDREN). */
+    /** Add-on child-folder providers (DES_ENG_ACTORCHILDREN). */
     private readonly _childProviders: { provider: ActorChildProvider; sub?: vscode.Disposable }[] = [];
-    /** Add-on context-value sub-tags per Actor id (SPEC_ENG_ACTORCONTEXTTAG). */
+    /** Add-on context-value sub-tags per Actor id (DES_ENG_ACTORCONTEXTTAG). */
     private readonly _contextTags = new Map<string, string[]>();
     private _sortMode: ActorSortMode = 'alphabetical';
     private readonly _expandedActors = new Set<string>();
@@ -168,13 +184,13 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
 
     /**
      * Icon mark of an add-on on one Actor node. Marks on the same id stack; the node
-     * shows the most recent one still set (SPEC_ENG_ACTORMARK AC-1, AC-2, AC-3).
+     * shows the most recent one still set (DES_ENG_ACTORMARK AC-1, AC-2, AC-3).
      */
     mark(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable {
         return this._stack(this._marks, actorId, icon, priority);
     }
 
-    /** Add a colon-delimited sub-tag to an Actor node's `contextValue` (SPEC_ENG_ACTORCONTEXTTAG). */
+    /** Add a colon-delimited sub-tag to an Actor node's `contextValue` (DES_ENG_ACTORCONTEXTTAG). */
     tagContext(actorId: string, tag: string): vscode.Disposable {
         if (typeof tag !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(tag)) {
             throw new Error(`Invalid Actor context tag: ${String(tag)}`);
@@ -199,12 +215,12 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
         });
     }
 
-    /** Status indicator of an add-on; shown only below activity and marks (SPEC_ENG_ACTORINDICATOR). */
+    /** Status indicator of an add-on; shown only below activity and marks (DES_ENG_ACTORINDICATOR). */
     indicate(actorId: string, icon: vscode.ThemeIcon, priority?: number): vscode.Disposable {
         return this._stack(this._indicators, actorId, icon, priority);
     }
 
-    /** Highest-priority indicator still set for `actorId`, breaking ties by most recently added (SPEC_ENG_ACTORINDICATOR AC-2). */
+    /** Highest-priority indicator still set for `actorId`, breaking ties by most recently added (DES_ENG_ACTORINDICATOR AC-2). */
     private _topIndicator(actorId: string): { icon: vscode.ThemeIcon; priority: number } | undefined {
         const list = this._indicators.get(actorId);
         if (!list || list.length === 0) { return undefined; }
@@ -215,7 +231,7 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
         return best;
     }
 
-    /** Register a collapsible subfolder provider under each Actor node (SPEC_ENG_ACTORCHILDREN). */
+    /** Register a collapsible subfolder provider under each Actor node (DES_ENG_ACTORCHILDREN). */
     registerChildrenProvider(provider: ActorChildProvider): vscode.Disposable {
         const entry: { provider: ActorChildProvider; sub?: vscode.Disposable } = { provider };
         if (provider.onDidChange) {
@@ -292,7 +308,7 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
 
     async getChildren(element?: ActorTreeNode): Promise<ActorTreeNode[]> {
         if (!element) {
-            // Root Actors first, then one group per worktree that has an Actor, in scanner order (SPEC_ACTOR_TREE).
+            // Root Actors first, then one group per worktree that has an Actor, in scanner order (DES_ACTOR_TREE).
             const actors = this._scanner.actors;
             const groups = [...new Set(actors.filter(a => a.worktree !== undefined).map(a => a.worktree!))];
             const rootNodes = this._orderedActors(actors.filter(a => a.worktree === undefined))
@@ -329,6 +345,8 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
             return listFolder(element.folderPath);
         }
         if (element.kind === 'actorRecentDay'
+            || element.kind === 'actorRecentMonth'
+            || element.kind === 'actorRecentYear'
             || element.kind === 'actorRecentOlder'
             || element.kind === 'actorRecentFolder') {
             return element.children;
@@ -430,22 +448,45 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
         await Promise.all([...new Set(touches.map(touch => touch.filePath))].map(async filePath => {
             try { await fs.promises.access(filePath); existingPaths.add(filePath); } catch { /* missing */ }
         }));
+        const nowMs = this._recent.now();
         const options = {
-            nowMs: this._recent.now(),
+            nowMs,
             existingPaths,
             platform: process.platform,
         };
-        const days = groupRecentFilesByDay(touches, options).map(day => ({
-            kind: 'actorRecentDay' as const,
+        const groupedDays = groupRecentFilesByDay(touches, options);
+        const toDayNode = (day: typeof groupedDays[number]): ActorRecentDayNode => ({
+            kind: 'actorRecentDay',
             dayKey: day.dayKey,
             isToday: day.isToday,
             count: day.files.length,
             children: this._recentTree(day.files, workingFolder),
-        }));
-        const result: ActorTreeNode[] = days.filter(day => day.isToday);
-        const older = days.filter(day => !day.isToday);
+        });
+        const result: ActorTreeNode[] = groupedDays.filter(day => day.isToday).map(toDayNode);
+        const older = groupedDays.filter(day => !day.isToday);
         if (older.length > 0) {
-            result.push({ kind: 'actorRecentOlder', count: older.length, children: older });
+            const hierarchy = groupOlderDays(older, nowMs);
+            const olderChildren: (ActorRecentDayNode | ActorRecentMonthNode | ActorRecentYearNode)[] = [
+                ...hierarchy.currentMonthDays.map(toDayNode),
+                ...hierarchy.earlierMonths.map(month => ({
+                    kind: 'actorRecentMonth' as const,
+                    monthKey: month.monthKey,
+                    count: month.days.length,
+                    children: month.days.map(toDayNode),
+                })),
+                ...hierarchy.earlierYears.map(year => ({
+                    kind: 'actorRecentYear' as const,
+                    yearKey: year.yearKey,
+                    count: year.months.length,
+                    children: year.months.map(month => ({
+                        kind: 'actorRecentMonth' as const,
+                        monthKey: month.monthKey,
+                        count: month.days.length,
+                        children: month.days.map(toDayNode),
+                    })),
+                })),
+            ];
+            result.push({ kind: 'actorRecentOlder', count: older.length, children: olderChildren });
         }
         return result;
     }
@@ -504,18 +545,33 @@ export class ActorTreeProvider implements vscode.TreeDataProvider<ActorTreeNode>
         }
         if (element.kind === 'actorRecentDay') {
             const item = new vscode.TreeItem(
-                element.dayKey,
+                element.isToday ? 'Today' : element.dayKey,
                 vscode.TreeItemCollapsibleState.Collapsed,
             );
-            item.description = `${element.isToday ? 'Today · ' : ''}${element.count} ${element.count === 1 ? 'file' : 'files'}`;
-            item.iconPath = new vscode.ThemeIcon('calendar');
+            item.description = `${element.count} ${element.count === 1 ? 'file' : 'files'}`;
+            if (element.isToday) { item.tooltip = element.dayKey; }
+            item.iconPath = new vscode.ThemeIcon(element.isToday ? 'folder-library' : 'calendar');
             item.contextValue = 'jarvisActorRecentDay';
+            return item;
+        }
+        if (element.kind === 'actorRecentMonth') {
+            const item = new vscode.TreeItem(element.monthKey, vscode.TreeItemCollapsibleState.Collapsed);
+            item.description = `${element.count} ${element.count === 1 ? 'day' : 'days'}`;
+            item.iconPath = new vscode.ThemeIcon('calendar');
+            item.contextValue = 'jarvisActorRecentMonth';
+            return item;
+        }
+        if (element.kind === 'actorRecentYear') {
+            const item = new vscode.TreeItem(element.yearKey, vscode.TreeItemCollapsibleState.Collapsed);
+            item.description = `${element.count} ${element.count === 1 ? 'month' : 'months'}`;
+            item.iconPath = new vscode.ThemeIcon('calendar');
+            item.contextValue = 'jarvisActorRecentYear';
             return item;
         }
         if (element.kind === 'actorRecentOlder') {
             const item = new vscode.TreeItem('Older', vscode.TreeItemCollapsibleState.Collapsed);
             item.description = `${element.count} ${element.count === 1 ? 'day' : 'days'}`;
-            item.iconPath = new vscode.ThemeIcon('calendar');
+            item.iconPath = new vscode.ThemeIcon('folder-library');
             item.contextValue = 'jarvisActorRecentOlder';
             return item;
         }

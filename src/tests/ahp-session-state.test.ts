@@ -1,4 +1,4 @@
-// REQ_COM_STATE AC-1..AC-8, SPEC_COM_STATE
+// REQ_COM_STATE AC-1..AC-8, DES_COM_STATE
 import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as http from 'http';
@@ -18,7 +18,7 @@ afterEach(async () => {
     for (const c of cleanups.splice(0).reverse()) { await c(); }
 });
 
-describe('SPEC_COM_STATE session summaries', () => {
+describe('DES_COM_STATE session summaries', () => {
     it('replays events received while the initial listing is in flight', () => {
         const state = new SessionState();
         const changes: unknown[][] = [];
@@ -40,7 +40,7 @@ describe('SPEC_COM_STATE session summaries', () => {
     });
 });
 
-describe('SPEC_COM_STATE Actor activity', () => {
+describe('DES_COM_STATE Actor activity', () => {
     it('decodes status bits, ignoring read and archived flags', () => {
         expect([1, 8, 24, 2, 32 + 64 + 24, 2 + 8].map(activityForStatus))
             .toEqual(['idle', 'working', 'waiting', 'error', 'waiting', 'working']);
@@ -91,6 +91,35 @@ describe('SPEC_COM_STATE Actor activity', () => {
         ]);
         expect(activity.lastActiveAt('dev')).toBe(Date.parse('2026-12-11T11:00:00Z'));
         expect(changes).toBe(2);
+    });
+
+    it('promotes an Idle session to error when its last turn failed and clears it on recovery (REQ_COM_STATE AC-9, K190)', () => {
+        const actors = [{ id: 'dev', name: 'Dev', workingFolder: '/workspace' }];
+        let changes = 0;
+        const activity = new ActorActivity(() => actors, () => { changes++; });
+        activity.update([{ resource: 's1', title: 'Dev', status: 1, workingDirectories: ['/workspace'] }]);
+        expect(activity.state('dev')).toBe('idle');
+
+        activity.setSessionFailed('s1', true);
+        expect(activity.state('dev')).toBe('error');
+        expect(changes).toBe(1);
+
+        // Redundant call does not trigger an extra refresh.
+        activity.setSessionFailed('s1', true);
+        expect(changes).toBe(1);
+
+        // A running or waiting turn ends the error of the last one, so no chat has to be read again (K192).
+        for (const running of [8, 24]) {
+            activity.setSessionFailed('s1', true);
+            activity.update([{ resource: 's1', title: 'Dev', status: running, workingDirectories: ['/workspace'] }]);
+            expect(activity.state('dev')).toBe(running === 8 ? 'working' : 'waiting');
+            activity.update([{ resource: 's1', title: 'Dev', status: 1, workingDirectories: ['/workspace'] }]);
+            expect(activity.state('dev')).toBe('idle');
+        }
+
+        activity.setSessionFailed('s1', true);
+        activity.setSessionFailed('s1', false);
+        expect(activity.state('dev')).toBe('idle');
     });
 });
 

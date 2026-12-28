@@ -1,4 +1,4 @@
-// Verifies: REQ_ENG_ACTORCONTEXTTAG, SPEC_ENG_ACTORCONTEXTTAG, REQ_ACTOR_MAIL AC-21, SPEC_ACTOR_MAIL (K161)
+// Verifies: REQ_ENG_ACTORCONTEXTTAG, DES_ENG_ACTORCONTEXTTAG, REQ_ACTOR_MAIL AC-21, DES_ACTOR_MAIL (K161)
 import { describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -10,7 +10,7 @@ import {
 
 const root = path.resolve(__dirname, '../..');
 
-describe('SPEC_ENG_ACTORCONTEXTTAG: tagActorContext and base-rule regex migration', () => {
+describe('DES_ENG_ACTORCONTEXTTAG: tagActorContext and base-rule regex migration', () => {
     it('keeps untagged Actors as jarvisActor, sorts/dedups sub-tags, validates tags, and disposes idempotently', () => {
         const actor = { id: 'a1', name: 'Dev', summary: 'Developer', folder: 'C:/actors/Dev' };
         const scanner = { actors: [actor], getActor: (id: string) => id === 'a1' ? actor : undefined };
@@ -54,7 +54,7 @@ describe('SPEC_ENG_ACTORCONTEXTTAG: tagActorContext and base-rule regex migratio
     });
 });
 
-describe('SPEC_ACTOR_MAIL AC-21: ActorMailQuickSend and focusAndSendActorMail', () => {
+describe('DES_ACTOR_MAIL AC-21: ActorMailQuickSend and focusAndSendActorMail', () => {
     it('syncs mailFlagged / mailUnread tags and disposes when state clears', () => {
         const disposed: string[] = [];
         const tagActorContext = vi.fn((actorId: string, tag: string) => ({

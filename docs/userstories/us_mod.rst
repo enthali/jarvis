@@ -4,7 +4,7 @@ Modular Delivery User Stories
 .. story:: Install Only the Capabilities I Need
    :id: US_MOD_INSTALL
    :status: implemented
-   :tracked_by: MOD_DISTRIBUTION
+   :tracked_by: AREA_DISTRIBUTION
    :priority: required
 
    **As a** Jarvis User,
@@ -45,7 +45,7 @@ Modular Delivery User Stories
 .. story:: Module Copilot Asset Self-Provisioning
    :id: US_MOD_SKILL_PROVISION
    :status: implemented
-   :tracked_by: MOD_DISTRIBUTION
+   :tracked_by: AREA_DISTRIBUTION
    :priority: required
    :links: US_MOD_INSTALL
 
@@ -103,7 +103,7 @@ Modular Delivery User Stories
 .. story:: Actor Behavioural Rules Delivered With the Product
    :id: US_MOD_ACTORRULES
    :status: implemented
-   :tracked_by: MOD_DISTRIBUTION
+   :tracked_by: AREA_DISTRIBUTION
    :priority: required
    :links: US_MOD_SKILL_PROVISION; US_ACTOR_ACTORS
 
@@ -148,7 +148,7 @@ Modular Delivery User Stories
 .. story:: Know the Readiness of Jarvis Extensions
   :id: US_MOD_READINESS
   :status: implemented
-  :tracked_by: MOD_DISTRIBUTION
+  :tracked_by: AREA_DISTRIBUTION
   :priority: required
   :links: US_MOD_INSTALL; US_REL_MARKETPLACE
 
@@ -178,7 +178,7 @@ Modular Delivery User Stories
 .. story:: Tell Jarvis Tools Apart From Other Tools
    :id: US_MOD_TOOLREF
    :status: implemented
-   :tracked_by: MOD_DISTRIBUTION
+   :tracked_by: AREA_DISTRIBUTION
    :priority: required
    :links: US_MOD_INSTALL
 
@@ -208,3 +208,32 @@ Modular Delivery User Stories
      tool and recognise it changes.
    * AC-4: A prompt that still uses a former reference no longer finds its
      tool. Maintained documentation and shipped assets name the new references.
+
+
+.. story:: Actors Find Deferred Jarvis Tools
+   :id: US_MOD_TOOLSEARCH
+   :status: implemented
+   :tracked_by: AREA_DISTRIBUTION
+   :priority: required
+   :links: US_MOD_ACTORRULES; US_MOD_TOOLREF
+
+   **As an** Actor,
+   **I want** to search for a Jarvis tool that is not loaded before I treat it
+   as missing,
+   **so that** mail, Kanban and messaging work does not stall because a tool
+   was only deferred.
+
+   **Context:**
+   The host can defer tools until they are searched for. A tool that is not in
+   the loaded list is then not necessarily absent, and an Actor that reports it
+   as unavailable stops work that would have succeeded.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The guidance an Actor receives tells it to search for a Jarvis tool
+     that is not currently loaded before relying on it being missing.
+   * AC-2: That guidance tells the Actor to report a Jarvis tool as unavailable
+     only after the search did not find it.
+   * AC-3: The advice reaches every workspace with the Jarvis assets that
+     already guide the Actor for messaging, mail and Kanban boards, and costs
+     no extra setup.

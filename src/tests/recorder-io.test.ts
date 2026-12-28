@@ -1,6 +1,6 @@
 /**
- * SPEC_REC_CAPTURE (parent side), SPEC_REC_ENGINE (parent side), SPEC_REC_BUTTON / SPEC_REC_SETTINGS
- * (manifest), SPEC_REC_LIVEVIEW (page), SPEC_MOD_REC_PKG.
+ * DES_REC_CAPTURE (parent side), DES_REC_ENGINE (parent side), DES_REC_BUTTON / DES_REC_SETTINGS
+ * (manifest), DES_REC_LIVEVIEW (page), DES_MOD_REC_PKG.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'events';
@@ -75,7 +75,7 @@ function makeCapture() {
     return { child, cap };
 }
 
-describe('PowerShellCapture (SPEC_REC_CAPTURE)', () => {
+describe('PowerShellCapture (DES_REC_CAPTURE)', () => {
     it('both sources ready: start resolves, chunks are relayed', async () => {
         const { child, cap } = makeCapture();
         const got: number[] = [];
@@ -198,7 +198,7 @@ function makeEngine() {
     return { child, engine, opts: () => forkOpts };
 }
 
-describe('WorkerEngine (SPEC_REC_ENGINE)', () => {
+describe('WorkerEngine (DES_REC_ENGINE)', () => {
     it('starts the worker as a child with the documented environment and sends init with language auto', async () => {
         const { child, engine, opts } = makeEngine();
         const started = engine.start();
@@ -234,7 +234,7 @@ describe('WorkerEngine (SPEC_REC_ENGINE)', () => {
         await expect(fin).resolves.toBeUndefined();
     });
 
-    it('SPEC_REC_ENGINE AC-5 / D-56: dispose() is an expected end (no failure) and resolves a pending finish()', async () => {
+    it('DES_REC_ENGINE AC-5 / D-56: dispose() is an expected end (no failure) and resolves a pending finish()', async () => {
         const { child, engine } = makeEngine();
         const fails: string[] = [];
         engine.onFailure(r => fails.push(r));
@@ -309,10 +309,10 @@ describe('WorkerEngine (SPEC_REC_ENGINE)', () => {
     });
 });
 
-describe('manifest (SPEC_REC_SETTINGS, SPEC_REC_BUTTON, SPEC_MOD_REC_PKG)', () => {
+describe('manifest (DES_REC_SETTINGS, DES_REC_BUTTON, DES_MOD_REC_PKG)', () => {
     const pkg = JSON.parse(read('package.json'));
 
-    it('SPEC_REC_SETTINGS AC-1/AC-2: automatic and deferred settings and nothing named after the retired pipeline', () => {
+    it('DES_REC_SETTINGS AC-1/AC-2: automatic and deferred settings and nothing named after the retired pipeline', () => {
         const groups = pkg.contributes.configuration;
         expect(groups).toHaveLength(1);
         expect(groups[0].title).toBe('Jarvis Recorder');
@@ -325,7 +325,7 @@ describe('manifest (SPEC_REC_SETTINGS, SPEC_REC_BUTTON, SPEC_MOD_REC_PKG)', () =
         }
     });
 
-    it('SPEC_REC_BUTTON AC-1: start, show and Notify Actor commands, no stop command', () => {
+    it('DES_REC_BUTTON AC-1: start, show and Notify Actor commands, no stop command', () => {
         expect(pkg.contributes.commands.map((c: { command: string }) => c.command)).toEqual([
             'jarvis.startRecording', 'jarvis.showRecording', 'jarvis.notifyPendingRecording', 'jarvis.openTranscriptInRecorder',
         ]);
@@ -334,7 +334,7 @@ describe('manifest (SPEC_REC_SETTINGS, SPEC_REC_BUTTON, SPEC_MOD_REC_PKG)', () =
         ]);
     });
 
-    it('SPEC_REC_BUTTON AC-2/AC-3: inline actions on jarvisActor nodes, show without a setting condition', () => {
+    it('DES_REC_BUTTON AC-2/AC-3: inline actions on jarvisActor nodes, show without a setting condition', () => {
         const inline = pkg.contributes.menus['view/item/context'] as { command: string; when: string; group: string }[];
         const start = inline.find(i => i.command === 'jarvis.startRecording')!;
         const show = inline.find(i => i.command === 'jarvis.showRecording')!;
@@ -347,7 +347,7 @@ describe('manifest (SPEC_REC_SETTINGS, SPEC_REC_BUTTON, SPEC_MOD_REC_PKG)', () =
         expect(show.group).toBe('inline');
     });
 
-    it('SPEC_REC_BUTTON AC-4: the palette offers start when enabled; show is hidden', () => {
+    it('DES_REC_BUTTON AC-4: the palette offers start when enabled; show is hidden', () => {
         const palette = pkg.contributes.menus.commandPalette as { command: string; when: string }[];
         expect(palette.find(p => p.command === 'jarvis.startRecording')?.when).toBe('config.jarvis.recording.enabled == true');
         expect(palette.find(p => p.command === 'jarvis.showRecording')?.when).toBe('false');
@@ -372,7 +372,7 @@ describe('manifest (SPEC_REC_SETTINGS, SPEC_REC_BUTTON, SPEC_MOD_REC_PKG)', () =
     });
 });
 
-describe('extension wiring (SPEC_REC_SETTINGS, SPEC_REC_COMPONENTS)', () => {
+describe('extension wiring (DES_REC_SETTINGS, DES_REC_COMPONENTS)', () => {
     const src = read('src/extension.ts');
 
     it('unregisters the legacy heartbeat job on activation', () => {
@@ -472,7 +472,7 @@ describe('extension wiring (SPEC_REC_SETTINGS, SPEC_REC_COMPONENTS)', () => {
     });
 });
 
-describe('transcript view (SPEC_REC_LIVEVIEW)', () => {
+describe('transcript view (DES_REC_LIVEVIEW)', () => {
     it('placement: the last existing column, at least the second', () => {
         expect(secondaryColumn(1)).toBe(2);
         expect(secondaryColumn(2)).toBe(2);
@@ -774,7 +774,7 @@ describe('transcript view (SPEC_REC_LIVEVIEW)', () => {
     });
 });
 
-describe('capture helper contract (SPEC_REC_CAPTURE)', () => {
+describe('capture helper contract (DES_REC_CAPTURE)', () => {
     const ps = read('resources/capture.ps1');
     it('streams 16 kHz mono PCM16 in blocks of 4096 samples and writes JSON events to stderr', () => {
         expect(ps).toContain('const int BlockSamples = 4096;');

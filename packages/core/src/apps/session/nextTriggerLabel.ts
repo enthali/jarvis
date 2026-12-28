@@ -1,4 +1,4 @@
-// Implementation: SPEC_UI_NEXTTRIGGER
+// Implementation: DES_UI_NEXTTRIGGER
 // Requirements: REQ_AUT_HEARTBEATVIEW, REQ_MSG_REMINDERS_VIEW
 
 function pad2(n: number): string {

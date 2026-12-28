@@ -1,4 +1,4 @@
-// Implementation: SPEC_AUT_HEARTBEAT_RESOLVER_REUSE, SPEC_ACTOR_SCANNER
+// Implementation: DES_AUT_HEARTBEAT_RESOLVER_REUSE, DES_ACTOR_SCANNER
 // Requirements: REQ_AUT_HEARTBEAT_RESOLVER_REUSE, REQ_ACTOR_SCHEMA, REQ_ACTOR_ADDRESS
 
 type AddressedActor = { address?: string; worktree?: string };

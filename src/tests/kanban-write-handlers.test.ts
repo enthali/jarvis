@@ -148,7 +148,7 @@ describe('REQ_KAN_ADD and REQ_KAN_WRITEVALID: jarvis_addKanbanItem (T-1..T-6)', 
         expect(yaml.parse(readBoard())).toBeTruthy();
     });
 
-    describe('REQ_KAN_CREATE / SPEC_KAN_ATOMICWRITE AC-2: dangling file symlink rejection', () => {
+    describe('REQ_KAN_CREATE / DES_KAN_ATOMICWRITE AC-2: dangling file symlink rejection', () => {
         it('returns an error and preserves the unresolved board link', async context => {
             const link = path.join(cmDir, 'dangling.kanban.yaml');
             const missingTarget = path.join(cmDir, 'missing-board.yaml');

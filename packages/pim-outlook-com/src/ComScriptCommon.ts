@@ -1,9 +1,9 @@
-// Implementation: SPEC_OLK_MAILREAD, SPEC_OLK_CALENDAR
+// Implementation: DES_OLK_MAILREAD, DES_OLK_CALENDAR
 // Requirements: REQ_OLK_MAILREAD, REQ_OLK_CALENDAR
 
 /**
  * PowerShell helpers shared by the mail and calendar scripts: the Outlook namespace, ISO formatting, address
- * resolution and the account handle. The worker (SPEC_OLK_WORKER) provides the input as `$in` and the session as `$ol`.
+ * resolution and the account handle. The worker (DES_OLK_WORKER) provides the input as `$in` and the session as `$ol`.
  */
 export const COMMON_SCRIPT = `
 $ErrorActionPreference = 'Stop'
@@ -33,7 +33,7 @@ function RecipientSmtp($r) {
     try { $p = [string]$r.PropertyAccessor.GetProperty('http://schemas.microsoft.com/mapi/proptag/0x39FE001E'); if ($p) { return $p } } catch { }
     Smtp $r.AddressEntry $r.Address
 }
-# The account handle (SPEC_OLK_MAILREAD): the same derivation as Handles.ts; a full StoreID issued earlier still matches
+# The account handle (DES_OLK_MAILREAD): the same derivation as Handles.ts; a full StoreID issued earlier still matches
 function AcctHandle($storeId) {
     $sha = [Security.Cryptography.SHA256]::Create()
     $bytes = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes([string]$storeId))

@@ -1,4 +1,4 @@
-// fix-github-pages-docs-workflow CR, written from REQ_REL_DOCSWORKFLOW AC-1..AC-9 and SPEC_REL_DOCSWORKFLOW.
+// fix-github-pages-docs-workflow CR, written from REQ_REL_DOCSWORKFLOW AC-1..AC-9 and DES_REL_DOCSWORKFLOW.
 // Static check of the workflow file and the Release Contract; the live Pages run happens on the next push to main.
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
@@ -77,9 +77,9 @@ describe('REQ_REL_DOCSWORKFLOW AC-8: current action majors', () => {
         ]);
     });
 
-    it('SPEC_REL_DOCSWORKFLOW names the same majors', () => {
+    it('DES_REL_DOCSWORKFLOW names the same majors', () => {
         const spec = read('docs/design/spec_rel.rst');
-        const block = spec.slice(spec.indexOf(':id: SPEC_REL_DOCSWORKFLOW'));
+        const block = spec.slice(spec.indexOf(':id: DES_REL_DOCSWORKFLOW'));
         for (const a of ['checkout@v7', 'setup-python@v7', 'upload-pages-artifact@v5', 'deploy-pages@v5']) {
             expect(block, a).toContain(a);
         }

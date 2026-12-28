@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_CALENDAR
+// Implementation: DES_PIM_CALENDAR
 // Requirements: REQ_PIM_CALENDAR
 
 import type { CallOptions, ItemRef } from './api';
@@ -24,6 +24,9 @@ export interface CalendarEventsQuery {
     to: string;
 }
 
+export type CalendarMeetingStatus = 'nonMeeting' | 'meeting' | 'received' | 'canceled' | 'receivedAndCanceled';
+export type CalendarWaitingKind = 'newMeeting' | 'updateMeeting' | 'cancelMeeting';
+
 export interface CalendarEvent {
     ref: ItemRef;
     calendar: string;
@@ -42,6 +45,82 @@ export interface CalendarEvent {
     onlineMeeting?: boolean; // provider recognises an online meeting
     hasAttachments?: boolean;
     attendees?: string[];   // at most 10 display names (required and optional); [] when none
+    reminderMinutes?: number | null;   // integer minutes >= 0 or null (disabled)
+    meetingStatus?: CalendarMeetingStatus;
+    hasParticipants?: boolean;
+    lastModified?: string;  // ISO-8601 modification timestamp for optimistic concurrency
+    startTimeZone?: string; // Windows Time Zone ID (omitted for all-day; K185)
+    endTimeZone?: string;   // Windows Time Zone ID (omitted for all-day; K185)
+    startInStartTimeZone?: string; // wall clock in startTimeZone, no offset (K185)
+    endInEndTimeZone?: string;     // wall clock in endTimeZone, no offset (K185)
+    seriesRef?: ItemRef;    // handle to recurring master when recurring is true (K186 Slice C)
+    waiting?: boolean;      // true when overlaid from CalendarWaitingStore
+    waitingId?: string;
+    waitingKind?: CalendarWaitingKind;
+    previousStart?: string; // waiting change: the times the calendar and the participants still have
+    previousEnd?: string;
+}
+
+/** Durable identity of an event across extension reloads (`ItemRef` handles live in memory only). */
+export interface CalendarDurableKey {
+    provider: string;
+    account: string;
+    nativeId: string;
+    occurrenceStart?: string;
+}
+
+export interface CalendarTimeZoneInfo {
+    id: string;             // Windows Time Zone ID (e.g. 'W. Europe Standard Time', 'UTC')
+    name: string;           // Display name from provider
+    biasMinutes: number;    // Standard bias minutes (UTC = Local + bias)
+}
+
+export interface CalendarParticipantResolution {
+    input: string;
+    resolved: boolean;      // false for unknown bare names; a valid SMTP address counts as resolved
+    name: string;
+    address: string;
+}
+
+export interface CalendarParticipantInput {
+    name?: string;
+    address: string;
+    role: 'required' | 'optional' | 'resource';
+}
+
+export interface CalendarWaitingItem {
+    id: string;
+    kind: CalendarWaitingKind;
+    provider: string;
+    account: string;
+    calendar: string;
+    targetKey?: CalendarDurableKey; // resolved before targetRef
+    targetRef?: ItemRef;            // in-memory only; never relied upon after a reload
+    expectedModified?: string;
+    scope?: string | null;
+    subject: string;
+    start: string;
+    end: string;
+    allDay?: boolean;
+    location?: string;
+    body?: string;
+    busyStatus?: CalendarEvent['busyStatus'];
+    sensitivity?: CalendarEvent['sensitivity'];
+    reminderMinutes?: number | null;
+    categories?: string[];
+    startTimeZone?: string;
+    endTimeZone?: string;
+    startInStartTimeZone?: string;
+    endInEndTimeZone?: string;
+    previousStart?: string;
+    previousEnd?: string;
+    patch?: CalendarEventUpdatePatch; // only changed fields
+    participants: CalendarParticipantInput[];
+    teamsMeeting?: boolean;
+    seriesScope?: 'occurrence' | 'series';
+    createdAt: string;
+    updatedAt: string;
+    source: 'actor' | 'user';
 }
 
 export interface CalendarAttendee {
@@ -60,10 +139,60 @@ export interface CalendarEventDetail extends Omit<CalendarEvent, 'attendees'> {
 
 export interface CalendarEventList { items: CalendarEvent[]; truncated: boolean }
 
-/** Read-only by design: no member writes, answers or sends. */
+export interface CalendarWriteOptions extends CallOptions {
+    /** Optimistic concurrency guard: must match the live item's `lastModified`. */
+    expectedModified?: string;
+    /** Target scope for recurring items (K186 Slice C). */
+    seriesScope?: 'occurrence' | 'series';
+}
+
+export interface CalendarEventCreateInput {
+    account?: string;
+    calendar?: string;
+    subject: string;
+    start: string;
+    end: string;
+    allDay?: boolean;
+    location?: string;
+    body?: string;
+    busyStatus?: CalendarEvent['busyStatus'];
+    sensitivity?: CalendarEvent['sensitivity'];
+    reminderMinutes?: number | null;
+    categories?: string[];
+    scope?: string | null;
+    startTimeZone?: string;
+    endTimeZone?: string;
+}
+
+export interface CalendarEventUpdatePatch {
+    subject?: string;
+    start?: string;
+    end?: string;
+    allDay?: boolean;
+    location?: string;
+    body?: string;
+    busyStatus?: CalendarEvent['busyStatus'];
+    sensitivity?: CalendarEvent['sensitivity'];
+    reminderMinutes?: number | null;
+    categories?: string[];
+    scope?: string | null;
+    startTimeZone?: string;
+    endTimeZone?: string;
+    seriesScope?: 'occurrence' | 'series';
+    expectedModified?: string;
+}
+
+/** Calendar facet: read operations, time-zone/participant lookup, plus optional non-sending writes (no send/invite/respond). */
 export interface CalendarFacet {
     listCalendars(account: string | undefined, options?: CallOptions): Promise<CalendarInfo[]>;
     listEvents(query: CalendarEventsQuery, options?: CallOptions): Promise<CalendarEventList>;
     getEvent(ref: ItemRef, options?: CallOptions): Promise<CalendarEventDetail>;
     revealEvent(ref: ItemRef, options?: CallOptions): Promise<void>;
+    listTimeZones?(options?: CallOptions): Promise<CalendarTimeZoneInfo[]>;
+    resolveParticipants?(queries: string[], options?: CallOptions): Promise<CalendarParticipantResolution[]>;
+    createEvent?(input: CalendarEventCreateInput, options?: CallOptions): Promise<CalendarEventDetail>;
+    updateEvent?(ref: ItemRef, patch: CalendarEventUpdatePatch, options?: CalendarWriteOptions): Promise<CalendarEventDetail>;
+    deleteEvent?(ref: ItemRef, options?: CalendarWriteOptions): Promise<void>;
+    setEventScope?(ref: ItemRef, scope: string | null, options?: CalendarWriteOptions): Promise<CalendarEventDetail>;
+    setEventCategories?(ref: ItemRef, categories: string[], options?: CalendarWriteOptions): Promise<CalendarEventDetail>;
 }

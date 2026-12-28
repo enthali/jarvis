@@ -1,6 +1,6 @@
 /**
  * JarvisCoreApi.listActors() is a read-only view of the scanner cache.
- * REQ_ENG_ACTORLIST AC-3 (no filesystem scan of its own), SPEC_ENG_ACTORLIST AC-2 (no file-system access),
+ * REQ_ENG_ACTORLIST AC-3 (no filesystem scan of its own), DES_ENG_ACTORLIST AC-2 (no file-system access),
  * AC-3 ([] when no Actor exists or the actors folder is not resolvable).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,7 +41,7 @@ function cache(scanner: ActorScanner, actors: { name: string; summary: string; f
     scanner['_actors'] = actors;
 }
 
-describe('SPEC_ENG_ACTORLIST AC-3 / REQ_ENG_ACTORLIST: [] when no Actor exists or the folder is not resolvable', () => {
+describe('DES_ENG_ACTORLIST AC-3 / REQ_ENG_ACTORLIST: [] when no Actor exists or the folder is not resolvable', () => {
     it('a scanner with an empty cache returns []', () => {
         const engine = new JarvisEngine(new ActorScanner(() => '/anywhere', () => {}));
         expect(engine.listActors()).toEqual([]);
@@ -73,7 +73,7 @@ describe('SPEC_ENG_ACTORLIST AC-3 / REQ_ENG_ACTORLIST: [] when no Actor exists o
     });
 });
 
-describe('REQ_ENG_ACTORLIST AC-3 / SPEC_ENG_ACTORLIST AC-2: listActors never scans and touches no file system', () => {
+describe('REQ_ENG_ACTORLIST AC-3 / DES_ENG_ACTORLIST AC-2: listActors never scans and touches no file system', () => {
     let scanner: ActorScanner;
     let engine: JarvisEngine;
 

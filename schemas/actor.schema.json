@@ -14,7 +14,7 @@
     },
     "agent": {
       "type": "string",
-      "description": "Deprecated and ignored. An Actor's agent is identified by the Actor name (SPEC_ACTOR_WHOAMI)."
+      "description": "Deprecated and ignored. An Actor's agent is identified by the Actor name (DES_ACTOR_WHOAMI)."
     }
   }
 }

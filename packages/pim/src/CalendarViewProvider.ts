@@ -1,16 +1,25 @@
-// Implementation: SPEC_PIM_CALENDARVIEW
+// Implementation: DES_PIM_CALENDARVIEW
 // Requirements: REQ_PIM_CALENDARVIEW
 
 import * as vscode from 'vscode';
 import { randomBytes } from 'crypto';
 import { PimError, type ItemRef, type PimProvider } from './api';
-import type { CalendarEvent, CalendarEventDetail, CalendarInfo } from './CalendarFacet';
+import type {
+    CalendarEvent, CalendarEventCreateInput, CalendarEventDetail, CalendarEventUpdatePatch, CalendarInfo,
+    CalendarParticipantInput, CalendarParticipantResolution, CalendarTimeZoneInfo, CalendarWaitingItem,
+} from './CalendarFacet';
 import {
     CALENDAR_VISIBLE_SETTING, formatVisibleCalendarKey, isCalendarVisible, parseVisibleCalendarKey,
 } from './CalendarService';
 import { compareEvents, toLocalIso } from './CalendarTool';
+import { CalendarWaitingStore, waitingItemToCalendarEvent } from './CalendarWaitingStore';
+import { CalendarMeetings, waitingIdOf } from './CalendarMeetings';
+import { handleWriteMessage, isWriteMessage } from './CalendarViewWrites';
+import { INTERNAL_CALENDAR_SEND_BRIDGE_KEY, type CalendarSendBridge } from './CalendarBridge';
 import type { CategoryService } from './CategoryService';
 import type { PimProviderRegistry } from './PimProviderRegistry';
+
+export { INTERNAL_CALENDAR_SEND_BRIDGE_KEY, type CalendarSendBridge };
 
 export const CALENDAR_VIEW_TYPE = 'jarvis.pim.calendar';
 export const OPEN_CALENDAR_COMMAND = 'jarvis.openCalendar';
@@ -47,6 +56,8 @@ export interface CalendarHostDeps {
     sendMessage?: (destination: string, sender: string, text: string) => void;
     getVisibleCalendars?: () => readonly string[] | undefined;
     setVisibleCalendars?: (keys: string[]) => Promise<void>;
+    waitingStore?: CalendarWaitingStore;
+    getSendBridge?: (providerId: string) => CalendarSendBridge | undefined;
 }
 
 export interface CalendarHostState {
@@ -58,6 +69,8 @@ export interface CalendarHostState {
     lastErrors: CalendarHostError[];
     lastTruncated: boolean;
     lastCalendars: CalendarVisibleInfo[];
+    /** Events the panel opened or wrote; they stay editable when the grid moves to another window. */
+    opened: Map<string, CalendarEvent>;
 }
 
 export function createCalendarHostState(): CalendarHostState {
@@ -69,6 +82,7 @@ export function createCalendarHostState(): CalendarHostState {
         lastErrors: [],
         lastTruncated: false,
         lastCalendars: [],
+        opened: new Map(),
     };
 }
 
@@ -79,7 +93,21 @@ export type WebviewToHostMessage =
     | { type: 'reveal'; ref: ItemRef }
     | { type: 'openActor'; ref: ItemRef }
     | { type: 'ask'; ref: ItemRef }
-    | { type: 'setCalendars'; keys: string[] };
+    | { type: 'setCalendars'; keys: string[] }
+    | { type: 'createEvent'; requestId: number; input: CalendarEventCreateInput & { provider?: string }; participants?: CalendarParticipantInput[]; teamsMeeting?: boolean }
+    | { type: 'updateEvent'; requestId: number; ref: ItemRef; patch: CalendarEventUpdatePatch; participants?: CalendarParticipantInput[]; teamsMeeting?: boolean; seriesScope?: 'occurrence' | 'series'; expectedModified?: string }
+    | { type: 'deleteEvent'; requestId: number; ref: ItemRef; expectedModified?: string; seriesScope?: 'occurrence' | 'series' }
+    | { type: 'setEventScope'; requestId: number; ref: ItemRef; scope: string | null; expectedModified?: string }
+    | { type: 'setEventCategories'; requestId: number; ref: ItemRef; categories: string[]; expectedModified?: string }
+    | { type: 'setEventMetadata'; requestId: number; ref: ItemRef; scope: string | null; categories: string[]; expectedModified?: string }
+    | { type: 'loadTimeZones'; requestId: number; provider?: string }
+    | { type: 'resolveParticipants'; requestId: number; provider?: string; queries: string[] }
+    | { type: 'setAutoSend'; provider: string; enabled: boolean }
+    | { type: 'discardWaiting'; requestId: number; waitingId: string }
+    | { type: 'sendWaiting'; requestId: number; waitingId: string }
+    | { type: 'paneClosed'; waitingId: string }
+    | { type: 'cancelMeeting'; requestId: number; ref: ItemRef; expectedModified?: string; seriesScope?: 'occurrence' | 'series' }
+    | { type: 'respondInvitation'; requestId: number; ref: ItemRef; response: 'accept' | 'tentative' | 'decline'; seriesScope?: 'occurrence' | 'series' };
 
 export type HostToWebviewMessage =
     | {
@@ -92,6 +120,8 @@ export type HostToWebviewMessage =
         categories: CalendarCategoryInfo[];
         actors: string[];
         calendars: CalendarVisibleInfo[];
+        waitingItems?: CalendarWaitingItem[];
+        autoSend?: Record<string, boolean>;
     }
     | {
         type: 'silentUpdate';
@@ -101,10 +131,25 @@ export type HostToWebviewMessage =
         truncated: boolean;
         errors: CalendarHostError[];
         calendars: CalendarVisibleInfo[];
+        waitingItems?: CalendarWaitingItem[];
+        autoSend?: Record<string, boolean>;
     }
     | { type: 'detail'; requestId: number; event: CalendarEventDetail }
     | { type: 'detail'; requestId: number; error: { code: string; message: string } }
-    | { type: 'actionResult'; action: 'reveal' | 'openActor' | 'ask'; ok: boolean; message: string }
+    | { type: 'actionResult'; action: 'reveal' | 'openActor' | 'ask' | 'send'; ok: boolean; message: string }
+    | {
+        type: 'writeResult';
+        requestId: number;
+        action: 'create' | 'update' | 'delete' | 'setScope' | 'setCategories' | 'sendWaiting' | 'discardWaiting' | 'respondInvitation';
+        ok: boolean;
+        event?: CalendarEventDetail;
+        waitingItem?: CalendarWaitingItem;
+        error?: { code: string; message: string };
+    }
+    | { type: 'timeZones'; requestId: number; zones: CalendarTimeZoneInfo[]; localZoneId: string }
+    | { type: 'participantsResolved'; requestId: number; results: CalendarParticipantResolution[] }
+    | { type: 'focusEvent'; ref: ItemRef }
+    | { type: 'focusWaiting'; actor?: string; waitingId?: string }
     | { type: 'visible' };
 
 function isRealDate(value: unknown): value is string {
@@ -162,7 +207,7 @@ export function formatAskMessage(event: CalendarEvent): string {
     if (event.location) { parts.push(event.location); }
     const names = (event.attendees ?? []).filter(Boolean);
     if (names.length > 0) { parts.push(`with ${names.join(', ')}`); }
-    return `Prepare meeting: ${event.subject || '(No subject)'} (${parts.join(', ')})`;
+    return `This is a note to myself (do not reply via jarvis_sendMessage): I need to prepare this meeting: ${event.subject || '(No subject)'} (${parts.join(', ')})`;
 }
 
 async function readCategoriesSafe(deps: CalendarHostDeps): Promise<CalendarCategoryInfo[]> {
@@ -274,10 +319,18 @@ export async function handleCalendarMessage(
 
     const lookupEvent = (ref: ItemRef): CalendarEvent | undefined => {
         const key = refKey(ref);
-        if (deliveredKeys instanceof Map) { return deliveredKeys.get(key); }
+        const known = state.opened.get(key);
+        const waitingId = waitingIdOf(ref);
+        const item = waitingId ? deps.waitingStore?.get(waitingId) : undefined;
+        if (item) { return waitingItemToCalendarEvent(item); }
+        if (deliveredKeys instanceof Map) { return deliveredKeys.get(key) ?? known; }
         return deliveredKeys.has(key)
             ? { ref, calendar: '', subject: '', start: '', end: '', allDay: false, location: '', organizer: null, recurring: false, busyStatus: 'busy', responseStatus: 'none', sensitivity: 'normal' }
-            : undefined;
+            : known;
+    };
+    const remember = (detail: CalendarEventDetail): void => {
+        state.opened.set(refKey(detail.ref), detailToEvent(detail));
+        recordDelivered(deliveredKeys, detail);
     };
 
     if (msg.type === 'setCalendars') {
@@ -359,6 +412,15 @@ export async function handleCalendarMessage(
             })),
             readCategoriesSafe(deps),
         ]);
+        const waitingItems = deps.waitingStore ? deps.waitingStore.list() : undefined;
+        const autoSend = deps.waitingStore
+            ? Object.fromEntries(providers.map(p => [p.id, deps.waitingStore!.isAutoSendEnabled(p.id)]))
+            : undefined;
+        if (deps.waitingStore) {
+            const merged = new CalendarMeetings(registry, deps.waitingStore, deps.getSendBridge).overlay(items, fromIso, toIso);
+            items.length = 0;
+            items.push(...merged);
+        }
         items.sort(compareEvents);
         const calendars = buildCalendarsList(providers, state, allowlist);
         state.lastCalendars = calendars;
@@ -372,6 +434,8 @@ export async function handleCalendarMessage(
         post({
             type: 'events', requestId, items, truncated, errors, providers: providers.length,
             categories, actors: readActorsSafe(deps), calendars,
+            ...(waitingItems !== undefined ? { waitingItems } : {}),
+            ...(autoSend !== undefined ? { autoSend } : {}),
         });
         return;
     }
@@ -388,7 +452,9 @@ export async function handleCalendarMessage(
             return;
         }
         try {
-            const event = await provider.calendar.getEvent(msg.ref);
+            const meetings = new CalendarMeetings(registry, deps.waitingStore ?? ephemeralStore(), deps.getSendBridge);
+            const event = await meetings.read(msg.ref);
+            remember(event);
             post({ type: 'detail', requestId, event });
         } catch (err) {
             post({ type: 'detail', requestId, error: toError(err) });
@@ -441,7 +507,7 @@ export async function handleCalendarMessage(
                     post({ type: 'actionResult', action, ok: false, message: 'Messaging is not available.' });
                     return;
                 }
-                deps.sendMessage(scope, 'Calendar', formatAskMessage(event));
+                deps.sendMessage(scope, 'Calendar Tool', formatAskMessage(event));
                 post({ type: 'actionResult', action, ok: true, message: `Sent meeting context to ${scope}.` });
             } else {
                 post({ type: 'actionResult', action, ok: true, message: `Opened chat for ${scope}.` });
@@ -449,6 +515,46 @@ export async function handleCalendarMessage(
         } catch (err) {
             post({ type: 'actionResult', action, ok: false, message: err instanceof Error ? err.message : 'Action failed.' });
         }
+        return;
+    }
+
+    if (isWriteMessage(msg.type)) {
+        const store = deps.waitingStore ?? ephemeralStore();
+        const bridgeOf = (providerId: string): CalendarSendBridge | undefined => deps.getSendBridge?.(providerId);
+        await handleWriteMessage(msg, {
+            registry,
+            store,
+            bridgeOf,
+            meetings: new CalendarMeetings(registry, store, bridgeOf),
+            post: m => post(m as HostToWebviewMessage),
+            isDelivered: ref => lookupEvent(ref) !== undefined,
+            delivered: remember,
+        });
+    }
+}
+
+/** Used by callers without a persisted store (tests); nothing is sent without a bridge anyway. */
+function ephemeralStore(): CalendarWaitingStore {
+    const data = new Map<string, unknown>();
+    return new CalendarWaitingStore({
+        get: <T>(key: string) => data.get(key) as T | undefined,
+        update: async (key: string, value: unknown) => { data.set(key, value); },
+    });
+}
+
+function detailToEvent(detail: CalendarEventDetail): CalendarEvent {
+    return {
+        ...detail,
+        attendees: detail.attendees.map(a => a.name || a.address).filter(Boolean).slice(0, 10),
+    };
+}
+
+function recordDelivered(deliveredKeys: Set<string> | Map<string, CalendarEvent>, detail: CalendarEventDetail): void {
+    const key = refKey(detail.ref);
+    if (deliveredKeys instanceof Map) {
+        deliveredKeys.set(key, detailToEvent(detail));
+    } else {
+        deliveredKeys.add(key);
     }
 }
 
@@ -494,6 +600,8 @@ export function buildSilentUpdate(
     deliveredKeys: Map<string, CalendarEvent>,
     state: CalendarHostState,
     allowlist: readonly string[] | undefined,
+    waitingStore?: CalendarWaitingStore,
+    bridgeOf?: (providerId: string) => CalendarSendBridge | undefined,
 ): Extract<HostToWebviewMessage, { type: 'silentUpdate' }> | undefined {
     const active = state.activeRange;
     if (!active) { return undefined; }
@@ -516,6 +624,15 @@ export function buildSilentUpdate(
             }
         }
     }
+    const waitingItems = waitingStore ? waitingStore.list() : undefined;
+    const autoSend = waitingStore
+        ? Object.fromEntries(providers.map(p => [p.id, waitingStore.isAutoSendEnabled(p.id)]))
+        : undefined;
+    if (waitingStore) {
+        const merged = new CalendarMeetings(registry, waitingStore, bridgeOf).overlay(items, active.fromIso, active.toIso);
+        items.length = 0;
+        items.push(...merged);
+    }
     items.sort(compareEvents);
     deliveredKeys.clear();
     for (const item of items) { deliveredKeys.set(refKey(item.ref), item); }
@@ -530,18 +647,31 @@ export function buildSilentUpdate(
         truncated,
         errors: state.lastErrors,
         calendars,
+        ...(waitingItems !== undefined ? { waitingItems } : {}),
+        ...(autoSend !== undefined ? { autoSend } : {}),
     };
 }
 
 let currentPanel: vscode.WebviewPanel | undefined;
+
+export interface CalendarFocus { actor?: string; waitingId?: string; ref?: ItemRef }
+
+export interface CalendarViewHandle {
+    openCalendar(focus?: CalendarFocus): void;
+}
 
 export function registerCalendarView(
     context: vscode.ExtensionContext,
     registry: PimProviderRegistry,
     log: vscode.LogOutputChannel,
     categoryService?: CategoryService,
-    coreDeps?: { listActors?: () => string[]; sendMessage?: (destination: string, sender: string, text: string) => void },
-): void {
+    coreDeps?: {
+        listActors?: () => string[];
+        sendMessage?: (destination: string, sender: string, text: string) => void;
+        waitingStore?: CalendarWaitingStore;
+        getSendBridge?: (providerId: string) => CalendarSendBridge | undefined;
+    },
+): CalendarViewHandle {
     const getWebviewRoot = (): vscode.Uri => vscode.Uri.joinPath(context.extensionUri, 'out', 'webview');
     const deps: CalendarHostDeps = {
         getCategories: categoryService
@@ -554,6 +684,8 @@ export function registerCalendarView(
         sendMessage: coreDeps?.sendMessage,
         getVisibleCalendars: readVisibleCalendarsConfig,
         setVisibleCalendars: writeVisibleCalendarsConfig,
+        waitingStore: coreDeps?.waitingStore,
+        getSendBridge: coreDeps?.getSendBridge,
     };
 
     const wirePanel = (panel: vscode.WebviewPanel): void => {
@@ -608,6 +740,18 @@ export function registerCalendarView(
         });
         const updateDisp = registry.calendar.onDidUpdate(ev => {
             if (!panel.visible || !hostState.activeRange) { return; }
+            if (ev.from === '' && ev.to === '') {
+                const active = hostState.activeRange;
+                void handleCalendarMessage(
+                    registry,
+                    deliveredKeys,
+                    { type: 'load', requestId: hostState.lastRequestId, from: active.from, to: active.to, force: false },
+                    post,
+                    deps,
+                    hostState,
+                );
+                return;
+            }
             if (ev.from !== hostState.activeRange.fromIso || ev.to !== hostState.activeRange.toIso) { return; }
             const allowlist = deps.getVisibleCalendars?.();
             if (ev.account !== null && ev.calendar !== null) {
@@ -616,7 +760,7 @@ export function registerCalendarView(
                 const isDefault = info?.isDefault ?? (ev.calendar === '@Default');
                 if (!isCalendarVisible(allowlist, ev.provider, ev.account, ev.calendar, isDefault)) { return; }
             }
-            const silent = buildSilentUpdate(registry, deliveredKeys, hostState, allowlist);
+            const silent = buildSilentUpdate(registry, deliveredKeys, hostState, allowlist, deps.waitingStore, deps.getSendBridge);
             if (silent) { post(silent); }
         });
         const cfgDisp = vscode.workspace.onDidChangeConfiguration(event => {
@@ -640,35 +784,56 @@ export function registerCalendarView(
                 stopPolling();
             }
         });
+        const waitingDisp = deps.waitingStore?.onDidChange(() => {
+            if (!panel.visible || !hostState.activeRange) { return; }
+            const silent = buildSilentUpdate(registry, deliveredKeys, hostState, deps.getVisibleCalendars?.(), deps.waitingStore, deps.getSendBridge);
+            if (silent) { post(silent); }
+        });
         panel.onDidDispose(() => {
             stopPolling();
             msgDisp.dispose();
             updateDisp.dispose();
             cfgDisp.dispose();
             visDisp.dispose();
+            waitingDisp?.dispose();
             deliveredKeys.clear();
             if (currentPanel === panel) { currentPanel = undefined; }
         });
         log.debug('[PIM] calendar webview panel wired');
     };
 
+    const openCalendar = (focus?: CalendarFocus): void => {
+        const message = (): HostToWebviewMessage | undefined => (focus?.ref
+            ? { type: 'focusEvent', ref: focus.ref }
+            : focus?.actor || focus?.waitingId ? { type: 'focusWaiting', actor: focus.actor, waitingId: focus.waitingId } : undefined);
+        const msg = message();
+        if (currentPanel) {
+            // Showing an event never takes keyboard focus from the chat
+            currentPanel.reveal(vscode.ViewColumn.Active, focus?.ref !== undefined);
+            if (msg) { void currentPanel.webview.postMessage(msg); }
+            return;
+        }
+        const panel = vscode.window.createWebviewPanel(
+            CALENDAR_VIEW_TYPE,
+            'Calendar',
+            { viewColumn: vscode.ViewColumn.Active, preserveFocus: focus?.ref !== undefined },
+            {
+                enableScripts: true,
+                retainContextWhenHidden: false,
+                localResourceRoots: [getWebviewRoot()],
+            },
+        );
+        wirePanel(panel);
+        if (msg) {
+            setTimeout(() => {
+                if (currentPanel === panel) { void panel.webview.postMessage(msg); }
+            }, 350);
+        }
+    };
+
     context.subscriptions.push(
         vscode.commands.registerCommand('jarvis.openCalendar', () => {
-            if (currentPanel) {
-                currentPanel.reveal(vscode.ViewColumn.Active);
-                return;
-            }
-            const panel = vscode.window.createWebviewPanel(
-                CALENDAR_VIEW_TYPE,
-                'Calendar',
-                vscode.ViewColumn.Active,
-                {
-                    enableScripts: true,
-                    retainContextWhenHidden: false,
-                    localResourceRoots: [getWebviewRoot()],
-                },
-            );
-            wirePanel(panel);
+            openCalendar();
         }),
         vscode.window.registerWebviewPanelSerializer(CALENDAR_VIEW_TYPE, {
             async deserializeWebviewPanel(panel: vscode.WebviewPanel): Promise<void> {
@@ -681,4 +846,6 @@ export function registerCalendarView(
             },
         }),
     );
+
+    return { openCalendar };
 }

@@ -1,5 +1,5 @@
 /**
- * REQ_CFG_HOOKCLEANUP / SPEC_CFG_HOOKCLEANUP: hook files of earlier versions are removed, and no hook
+ * REQ_CFG_HOOKCLEANUP / DES_CFG_HOOKCLEANUP: hook files of earlier versions are removed, and no hook
  * functionality is left in the core package (AC-5).
  */
 import { afterEach, describe, expect, it } from 'vitest';
@@ -36,7 +36,7 @@ function recorder() {
     return { lines, log: { info: (m: string) => lines.push(`info ${m}`), warn: (m: string) => lines.push(`warn ${m}`) } };
 }
 
-describe('SPEC_CFG_HOOKCLEANUP: removeLegacyHookFiles', () => {
+describe('DES_CFG_HOOKCLEANUP: removeLegacyHookFiles', () => {
     it('the closed list names exactly the five files of earlier versions', () => {
         expect([...LEGACY_HOOK_FILES]).toEqual(FIVE.map(f => `.github/hooks/${f}`));
     });
@@ -90,7 +90,7 @@ describe('SPEC_CFG_HOOKCLEANUP: removeLegacyHookFiles', () => {
     });
 });
 
-describe('REQ_CFG_HOOKCLEANUP AC-6 / SPEC_CFG_HOOKCLEANUP AC-5: no hook functionality in core', () => {
+describe('REQ_CFG_HOOKCLEANUP AC-6 / DES_CFG_HOOKCLEANUP AC-5: no hook functionality in core', () => {
     it('the manifest has no hook setting and no touched-files setting, command or menu', () => {
         const raw = JSON.stringify(corePackageJson.contributes);
         expect(raw).not.toContain('jarvis.hooks');
@@ -131,7 +131,7 @@ describe('REQ_CFG_HOOKCLEANUP AC-6 / SPEC_CFG_HOOKCLEANUP AC-5: no hook function
         expect(hits).toEqual([]);
     });
 
-    it('SPEC_CFG_HOOKCLEANUP (Left on disk) / SPEC_ACTOR_TREE: leftover .jarvis/state/touched-files/ stays on disk and ActorTreeProvider never shows a touched category', async () => {
+    it('DES_CFG_HOOKCLEANUP (Left on disk) / DES_ACTOR_TREE: leftover .jarvis/state/touched-files/ stays on disk and ActorTreeProvider never shows a touched category', async () => {
         const { dir } = workspace(FIVE);
         const stateFile = path.join(dir, '.jarvis', 'state', 'touched-files', 'Solo.json');
         fs.mkdirSync(path.dirname(stateFile), { recursive: true });

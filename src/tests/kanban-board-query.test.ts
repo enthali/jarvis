@@ -1,6 +1,6 @@
 /**
  * kanban-list-details CR (D-12): the query logic is a pure module; these tests call it.
- * SPEC_KAN_LIST AC-1..AC-10, SPEC_KAN_FILTERVALUES AC-1..AC-10, REQ_KAN_LIST AC-9, REQ_KAN_FILTERVALUES AC-3/AC-8.
+ * DES_KAN_LIST AC-1..AC-10, DES_KAN_FILTERVALUES AC-1..AC-10, REQ_KAN_LIST AC-9, REQ_KAN_FILTERVALUES AC-3/AC-8.
  */
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
@@ -26,7 +26,7 @@ function board(): BoardData {
 const ids = (r: { items: Array<Record<string, unknown>> } | { error: string }): number[] =>
     ('items' in r ? r.items.map(i => i.id as number) : []);
 
-describe('SPEC_KAN_LIST: selectItems (steps 4 to 6)', () => {
+describe('DES_KAN_LIST: selectItems (steps 4 to 6)', () => {
     it('AC-1: no filter returns every item, projected', () => {
         const r = selectItems(board(), {});
         expect(ids(r)).toEqual([1, 2, 3, 4]);
@@ -118,7 +118,7 @@ describe('SPEC_KAN_LIST: selectItems (steps 4 to 6)', () => {
     });
 });
 
-describe('SPEC_KAN_LIST step 1 / AC-9: detailsError', () => {
+describe('DES_KAN_LIST step 1 / AC-9: detailsError', () => {
     it('absent, true and false are accepted', () => {
         expect(detailsError(undefined)).toBeUndefined();
         expect(detailsError(true)).toBeUndefined();
@@ -132,7 +132,7 @@ describe('SPEC_KAN_LIST step 1 / AC-9: detailsError', () => {
     });
 });
 
-describe('SPEC_KAN_FILTERVALUES: filterValues', () => {
+describe('DES_KAN_FILTERVALUES: filterValues', () => {
     it('AC-3: every declared status option in declared order with its card count; empty columns carry 0', () => {
         const r = filterValues(board());
         expect(r).toMatchObject({
@@ -337,7 +337,7 @@ describe('module boundary (D-12) and wiring of the two tools', () => {
         expect(moduleSrc).not.toMatch(/from 'vscode'|require\('vscode'\)|from 'fs'|from 'path'/);
     });
 
-    it('SPEC_KAN_LIST step 1: the handler refuses an invalid details before it resolves the owner or reads the board', () => {
+    it('DES_KAN_LIST step 1: the handler refuses an invalid details before it resolves the owner or reads the board', () => {
         const start = ext.indexOf("'jarvis_listKanbanItems'");
         const block = ext.slice(start, ext.indexOf("'jarvis_listKanbanFilterValues'", start));
         expect(block.indexOf('detailsError(input.details)')).toBeGreaterThan(-1);
@@ -346,7 +346,7 @@ describe('module boundary (D-12) and wiring of the two tools', () => {
         expect(block).toContain('count: selected.items.length');
     });
 
-    it('SPEC_KAN_LIST AC-11: registerTool description and languageModelTools entry', () => {
+    it('DES_KAN_LIST AC-11: registerTool description and languageModelTools entry', () => {
         expect(ext).toContain("'Lists kanban board items, optionally filtered by status, labels or declared field values. Returns a compact projection (id, name, status, labels) per item; details: true returns the full items.'");
         const t = tool('jarvis_listKanbanItems');
         expect(t.modelDescription).toBe('jarvis_kanban: Lists kanban board items with optional status, labels and/or fields filter. Returns a compact projection (id, name, status, labels) per item; details: true returns the full items, notes included. ownerName is required.');
@@ -357,7 +357,7 @@ describe('module boundary (D-12) and wiring of the two tools', () => {
         expect(t.toolReferenceName).toBe('jarvis_kanban_listKanbanItems');
     });
 
-    it('SPEC_KAN_FILTERVALUES AC-10: registered, declared with ownerName required, description and icon as specified', () => {
+    it('DES_KAN_FILTERVALUES AC-10: registered, declared with ownerName required, description and icon as specified', () => {
         expect(ext).toContain("'jarvis_listKanbanFilterValues'");
         expect(ext).toContain("'Lists the status values (columns, empty ones included), the options of the other single-select fields and the labels of a kanban board with the number of cards for each, to build list filters.'");
         const t = tool('jarvis_listKanbanFilterValues');
@@ -368,14 +368,14 @@ describe('module boundary (D-12) and wiring of the two tools', () => {
         expect(Object.keys(t.inputSchema.properties).sort()).toEqual(['boardName', 'ownerName']);
     });
 
-    it('SPEC_KAN_FILTERVALUES AC-9 / SPEC_KAN_LIST AC-6: the read-only tools write no file and refresh no panel', () => {
+    it('DES_KAN_FILTERVALUES AC-9 / DES_KAN_LIST AC-6: the read-only tools write no file and refresh no panel', () => {
         const start = ext.indexOf('async function loadBoardForQuery');
         const block = ext.slice(start, ext.indexOf("// Tool: jarvis_updateKanbanFields"));
         expect(block).not.toMatch(/writeFileSync|refreshKanbanPanel|openKanbanPanel/);
     });
 });
 
-describe('skill asset and README (SPEC_KAN_SKILLCONTENT AC-7, AC-8; REQ_KAN_SKILLCONTENT AC-10)', () => {
+describe('skill asset and README (DES_KAN_SKILLCONTENT AC-7, AC-8; REQ_KAN_SKILLCONTENT AC-10)', () => {
     const read = (rel: string): string => fs.readFileSync(path.resolve(__dirname, '..', '..', rel), 'utf8');
     const skill = read('packages/kanban/assets/skills/jarvis-kanban.board/SKILL.md');
     const ext = read('packages/kanban/src/extension.ts');

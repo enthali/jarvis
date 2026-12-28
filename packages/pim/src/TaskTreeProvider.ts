@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_TASKEDITOR
+// Implementation: DES_PIM_TASKEDITOR
 // Requirements: REQ_PIM_TASKEDITOR
 // Sidebar tree provider for `jarvisTasks`: lists personal/unassigned tasks (!task.scope), no fake Actor.
 

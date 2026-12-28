@@ -1,8 +1,8 @@
 Release Design Specifications
 ==============================
 
-.. spec:: Version in package.json
-   :id: SPEC_REL_SEMVER
+.. design:: Version in package.json
+   :id: DES_REL_SEMVER
    :status: implemented
    :details: REQ_REL_SEMVER
 
@@ -12,8 +12,8 @@ Release Design Specifications
    No other file duplicates or shadows this version.
 
 
-.. spec:: Extension Packaging Setup
-   :id: SPEC_REL_VSCEPKG
+.. design:: Extension Packaging Setup
+   :id: DES_REL_VSCEPKG
    :status: implemented
    :details: REQ_REL_VSCEPKG
 
@@ -103,8 +103,8 @@ Release Design Specifications
      no ``sql.js`` dependency
 
 
-.. spec:: Docs GitHub Actions Workflow
-   :id: SPEC_REL_DOCSWORKFLOW
+.. design:: Docs GitHub Actions Workflow
+   :id: DES_REL_DOCSWORKFLOW
    :status: implemented
    :details: REQ_REL_DOCSWORKFLOW; REQ_REL_SPHINXCOMPAT
 
@@ -183,17 +183,17 @@ Release Design Specifications
    Note: GitHub Pages must be configured in repo Settings → Pages → Source: GitHub Actions.
 
 
-.. spec:: Release GitHub Actions Workflow
-   :id: SPEC_REL_RELEASEACTION
+.. design:: Release GitHub Actions Workflow
+   :id: DES_REL_RELEASEACTION
    :status: implemented
    :details: REQ_REL_RELEASEACTION; REQ_REL_CHANNEL
-   :links: SPEC_REL_MKTPUBLISH; SPEC_REL_CHANNEL
+   :links: DES_REL_MKTPUBLISH; DES_REL_CHANNEL
 
    **Description:**
    ``.github/workflows/release.yml`` publishes only the committed, User-approved
    release notes as the initial public GitHub Release on both channels
    (``REQ_REL_RELEASEACTION`` AC-4, AC-6, AC-7). Marketplace OIDC publishing
-   (``SPEC_REL_MKTPUBLISH``) and channel flags (``SPEC_REL_CHANNEL``) stay
+   (``DES_REL_MKTPUBLISH``) and channel flags (``DES_REL_CHANNEL``) stay
    unchanged and run only after the verified GitHub Release is published.
 
    **Extraction and validation helper (``scripts/release-notes-publication.mjs``):**
@@ -230,8 +230,8 @@ Release Design Specifications
       and ``github.ref_name``, writing the validated body to
       ``$RUNNER_TEMP/release-body.md``. Any extraction or validation error stops
       the job before packaging or publication.
-   2. **Build & package all seven VSIXs** (``SPEC_REL_CHANNEL``,
-      ``SPEC_MOD_MONOREPO``): ``enthali.jarvis-core``, PIM, PIM Outlook COM,
+   2. **Build & package all seven VSIXs** (``DES_REL_CHANNEL``,
+      ``DES_MOD_MONOREPO``): ``enthali.jarvis-core``, PIM, PIM Outlook COM,
       Recorder, MCP, Flow, and Kanban.
    3. **Create draft GitHub Release** (``id: create_release``):
       ``softprops/action-gh-release@v3`` with ``name: ${{ github.ref_name }}``,
@@ -249,8 +249,10 @@ Release Design Specifications
    5. **Publish verified draft:** ``PATCH /repos/{owner}/{repo}/releases/{id}``
       with ``{ "draft": false }`` using ``GITHUB_TOKEN``. The verified title and
       body are the first content ever made public for this release.
-   6. **Marketplace publish:** the seven sequential ``vsce publish --oidc`` steps
-      (``SPEC_REL_MKTPUBLISH``).
+   6. **Marketplace publish:** the seven sequential Marketplace publish steps
+      (``DES_REL_MKTPUBLISH``). A re-run of the same tag reuses an already
+      public Release instead of recreating it (``DES_REL_MKTPUBLISH``, same-tag
+      recovery).
 
    **Release Contract (``docs/Jarvis Contracts/release.md``):**
    The User's check of the Contract's release-notes goal is the approval of the
@@ -277,8 +279,8 @@ Release Design Specifications
      public GitHub Release title and body a prerequisite of the tag push.
 
 
-.. spec:: Branch Naming in copilot-instructions
-   :id: SPEC_REL_BRANCHNAMING
+.. design:: Branch Naming in copilot-instructions
+   :id: DES_REL_BRANCHNAMING
    :status: implemented
    :details: REQ_REL_BRANCHNAMING
 
@@ -288,8 +290,8 @@ Release Design Specifications
    and no-direct-commits policy.
 
 
-.. spec:: Release Agent Merge Policy Documentation
-   :id: SPEC_REL_AGENTPOLICY
+.. design:: Release Agent Merge Policy Documentation
+   :id: DES_REL_AGENTPOLICY
    :status: implemented
    :details: REQ_REL_AGENTPOLICY
 
@@ -301,8 +303,8 @@ Release Design Specifications
       feature branches must NOT be pushed to origin after merging.
 
 
-.. spec:: Marketplace Metadata in package.json
-   :id: SPEC_REL_MKTMETA
+.. design:: Marketplace Metadata in package.json
+   :id: DES_REL_MKTMETA
    :status: implemented
    :details: REQ_REL_MKTMETA
 
@@ -342,15 +344,15 @@ Release Design Specifications
    * AC-4: ``vsce package --no-dependencies`` still succeeds after these additions
 
 
-.. spec:: CI Marketplace Publish Step
-   :id: SPEC_REL_MKTPUBLISH
+.. design:: CI Marketplace Publish Step
+   :id: DES_REL_MKTPUBLISH
    :status: implemented
    :details: REQ_REL_MKTPUBLISH
 
    **Description:**
    ``.github/workflows/release.yml`` runs on every ``v*`` tag. After the GitHub
    Release step it publishes the already-packaged VSIX of ``enthali.jarvis-core`` and
-   of each supported add-on listed in ``SPEC_MOD_MONOREPO`` (PIM,
+   of each supported add-on listed in ``DES_MOD_MONOREPO`` (PIM,
    PIM Outlook COM, Recorder, MCP, Flow, and Kanban) to the Marketplace, one
    step per extension.
 
@@ -370,9 +372,11 @@ Release Design Specifications
         id-token: write
 
       - name: Publish enthali.jarvis-core to Marketplace
-        run: npx vsce publish --oidc --packagePath packages/core/jarvis-core-*.vsix --no-dependencies
+        if: ${{ !cancelled() && steps.verify_release.conclusion == 'success' && steps.publish_release.conclusion != 'failure' }}
+        run: node scripts/marketplace-publish.mjs --extension enthali.jarvis-core --package-path packages/core/jarvis-core-*.vsix $CHANNEL_FLAG
 
-   * Uses ``--packagePath`` to publish the already-built VSIX — no double-bundle.
+   * The helper publishes the already-built VSIX with ``vsce publish --oidc
+     --packagePath`` — no double-bundle (see Idempotent publish).
    * No ``env`` block and no ``secrets.*`` reference: the identity is the run itself.
    * The add-on steps use the same shape with ``packages/<name>/jarvis-<name>-*.vsix``.
    * ``@vscode/vsce`` in the root ``package.json`` is ``^4.1.1``; ``--oidc`` is not in
@@ -382,7 +386,7 @@ Release Design Specifications
      stays ``'22'``, which is the toolchain for the build and satisfies the ``vsce``
      4.x engine range ``>= 22``; the action majors concern the runtime of the
      actions themselves, not that toolchain.
-   * Channel flags are added to these steps by ``SPEC_REL_CHANNEL``; the shape above
+   * Channel flags are added to these steps by ``DES_REL_CHANNEL``; the shape above
      is the release channel.
    * The Marketplace side is a Trusted Publishing policy on publisher ``enthali``
      bound to repository ``enthali/jarvis`` and workflow file ``release.yml`` with no
@@ -396,16 +400,73 @@ Release Design Specifications
      its package directory before the Release step; core is bundled first with
      ``node packages/core/build.js --minify``.
 
+   **Idempotent publish.** Each ``Publish … to Marketplace`` step runs
+   ``node scripts/marketplace-publish.mjs --extension <publisher.name>
+   --package-path <glob> [$CHANNEL_FLAG]`` instead of calling ``vsce publish``
+   directly. The script is the one place that decides skip, retry and failure:
+
+   #. It reads the version from the ``.vsix`` file name
+      (``jarvis-<name>-MAJOR.MINOR.PATCH.vsix``); there is no second source.
+   #. It runs ``vsce show <extension> --json`` and, when that version is among the
+      listed versions, prints that it is already published and exits 0. A
+      Marketplace version is unique per extension, so the check ignores the
+      channel: a stable release cannot be published over a pre-release of the
+      same number either. When ``vsce show`` itself fails, the answer is unknown
+      and the script goes on to publish; publishing is the authority.
+   #. It runs ``vsce publish --oidc --packagePath <vsix> --no-dependencies
+      [--pre-release]`` with the flag it received, so every attempt keeps the
+      channel of the first.
+   #. When the publish exits non-zero it waits (15 s, then 45 s), runs the
+      ``vsce show`` check again and, when the version is now listed, exits 0,
+      because a timeout can happen after the Marketplace accepted the upload.
+      Otherwise it retries, three attempts in total, and exits 1 after the last.
+   #. The publish steps run under the gate of Same-tag recovery, not only when
+      every earlier publish step succeeded. One persistent failure therefore
+      fails the job at the end but does not strand the extensions after it.
+
+   The script exposes its decision functions (version from file name, is the
+   version listed, retry loop with injectable ``show``, ``publish`` and ``sleep``)
+   so tests run it without network, as ``scripts/release-notes-publication.mjs``
+   does. Because every publish step logs which of skip, published or retried
+   happened, a re-run is reviewable from the log. A re-run is started from the
+   workflow run (re-run failed jobs) for the same tag; no tag, version or secret
+   changes.
+
+   **Same-tag recovery.** Re-running the job executes every step again, including
+   the GitHub Release steps. ``softprops/action-gh-release`` would then upload the
+   seven VSIXs over the assets of an already public Release, which can disturb the
+   public download path and is rejected by immutable releases. The workflow
+   therefore decides before the Release steps:
+
+   #. A step ``find_release`` reads ``GET /repos/{owner}/{repo}/releases/tags/{tag}``
+      with ``GITHUB_TOKEN``. The endpoint answers 404 for a draft, so a published
+      Release is the one it finds; it reports ``published`` and the release id.
+   #. ``Create draft GitHub Release`` and ``Publish verified GitHub Release`` run
+      only when no published Release exists, so a public Release is never
+      uploaded over or edited.
+   #. ``verify_release`` runs in both cases, on the id of the draft just created
+      or of the published Release found. Beside the title and body it requires the
+      seven VSIX assets by name, each uploaded and of nonzero size; a missing
+      or incomplete asset or a body mismatch fails the job with a diagnostic
+      naming the asset, and is never accepted silently. The job never repairs or
+      replaces a public asset by itself.
+   #. The Marketplace steps need ``verify_release`` to have succeeded and
+      ``publish_release`` not to have failed (it is skipped on a recovery run).
+
+   A first run is unchanged: no published Release exists, so the draft is created,
+   verified and published as before. Draft handling is untouched: a draft left by
+   a failed verification is updated in place by the next run.
+
    **Acceptance Criteria (testable)**
 
    * AC-1: ``.github/workflows/release.yml`` contains a ``Publish … to Marketplace``
      step for ``enthali.jarvis-core`` and for each supported add-on defined in
-     ``SPEC_MOD_MONOREPO`` (PIM, PIM Outlook COM, Recorder, MCP, Flow, Kanban),
+     ``DES_MOD_MONOREPO`` (PIM, PIM Outlook COM, Recorder, MCP, Flow, Kanban),
      with no legacy ``enthali.jarvis`` or retired Suite step
-   * AC-2: Each step uses ``--packagePath`` pointing to
+   * AC-2: Each step passes ``--package-path`` pointing to
      ``packages/<name>/jarvis-<name>-*.vsix`` (``packages/core/jarvis-core-*.vsix``
-     for core)
-   * AC-3: Every publish step runs ``vsce publish --oidc`` and ``release.yml``
+     for core) to ``scripts/marketplace-publish.mjs``
+   * AC-3: The helper publishes with ``vsce publish --oidc`` and ``release.yml``
      contains neither ``VSCE_PAT`` nor ``secrets.VSCE_PAT``
    * AC-4: The Create GitHub Release step ``files`` pattern covers all seven
      VSIX locations and precedes every publish step
@@ -415,10 +476,32 @@ Release Design Specifications
      and ``package-lock.json`` resolves it to ``4.1.1`` or newer
    * AC-7: ``release.yml`` uses ``actions/checkout@v7``, ``actions/setup-node@v7`` and
      ``softprops/action-gh-release@v3``, and no action pinned to a Node-20 major
+   * AC-8: Every ``Publish … to Marketplace`` step runs
+     ``scripts/marketplace-publish.mjs`` with ``--extension``, ``--package-path``
+     of its own package and ``$CHANNEL_FLAG``, carries no ``env`` block, and has
+     an ``if`` that does not require the previous publish step to have succeeded
+   * AC-9: The script skips and exits 0 when the version from the ``.vsix`` file
+     name is in the ``vsce show --json`` version list, and calls no publish
+   * AC-10: The script publishes when the version is not listed or ``vsce show``
+     fails, always passing ``--oidc``, ``--packagePath`` and the received channel flag
+   * AC-11: After a failed publish the script retries up to three attempts in
+     total, pausing before each retry and checking the version list again; a
+     version found listed ends the run with exit 0, and exhausted attempts end it
+     with exit 1
+   * AC-12: ``release.yml`` has a ``find_release`` step before the Release steps;
+     ``Create draft GitHub Release`` and ``Publish verified GitHub Release`` are
+     skipped when it reports a published Release, and ``verify_release`` runs
+     either way on the draft or published release id
+   * AC-13: ``verify_release`` fails, naming the asset, when the Release lacks
+     any of the seven VSIX asset names or lists one that is not uploaded or has
+     size zero, and when its body differs from the approved release notes
+   * AC-14: Every Marketplace step requires ``verify_release`` to have succeeded
+     and ``publish_release`` not to have failed, so a recovery run reaches the
+     Marketplace steps with the original channel flag
 
 
-.. spec:: Release Channels in release.yml
-   :id: SPEC_REL_CHANNEL
+.. design:: Release Channels in release.yml
+   :id: DES_REL_CHANNEL
    :status: implemented
    :details: REQ_REL_CHANNEL
 
@@ -438,7 +521,7 @@ Release Design Specifications
       - name: Package enthali.jarvis-core
         run: cd packages/core && npx vsce package --no-dependencies $CHANNEL_FLAG
 
-      - name: Create GitHub Release (draft; verified and published in SPEC_REL_RELEASEACTION)
+      - name: Create GitHub Release (draft; verified and published in DES_REL_RELEASEACTION)
         uses: softprops/action-gh-release@v3
         with:
           name: ${{ github.ref_name }}
@@ -470,7 +553,7 @@ Release Design Specifications
      versions"). The channel lives in the tag and the flag; ``package.json`` stays
      ``MAJOR.MINOR.PATCH``.
 
-   * **Why the update check needs no change.** ``SPEC_REL_UPDATECHECK`` reads
+   * **Why the update check needs no change.** ``DES_REL_UPDATECHECK`` reads
      ``/releases/latest``, which GitHub defines to exclude pre-releases, so
      marking the GitHub Release as a pre-release is what keeps it out of the
      check. The check is not edited and must not be changed to list releases. The
@@ -505,8 +588,8 @@ Release Design Specifications
      Pre-Release Version* and *Switch to Release Version*
 
 
-.. spec:: No-Push Constraint in Release Agent
-   :id: SPEC_REL_BRANCHRETENTION
+.. design:: No-Push Constraint in Release Agent
+   :id: DES_REL_BRANCHRETENTION
    :status: implemented
    :details: REQ_REL_BRANCHRETENTION
 
@@ -514,12 +597,12 @@ Release Design Specifications
    The Release Agent `Constraints` block SHALL include the instruction:
    "Do NOT push feature branches to origin after merging."
 
-   <!-- Implementation: SPEC_REL_BRANCHRETENTION -->
+   <!-- Implementation: DES_REL_BRANCHRETENTION -->
    <!-- Requirements: REQ_REL_BRANCHRETENTION -->
 
 
-.. spec:: No Direct Commits Policy in copilot-instructions
-   :id: SPEC_REL_NOHOTFIX
+.. design:: No Direct Commits Policy in copilot-instructions
+   :id: DES_REL_NOHOTFIX
    :status: implemented
    :details: REQ_REL_NOHOTFIX
 
@@ -529,8 +612,8 @@ Release Design Specifications
    commits to `main`.
 
 
-.. spec:: Sphinx Configuration Migration to needs_fields + requirements.txt
-   :id: SPEC_REL_SPHINXCOMPAT
+.. design:: Sphinx Configuration Migration to needs_fields + requirements.txt
+   :id: DES_REL_SPHINXCOMPAT
    :status: implemented
    :details: REQ_REL_SPHINXCOMPAT
 
@@ -545,17 +628,17 @@ Release Design Specifications
 
    3. Update `docs/conf.py`: remove `needs_extra_options`, `needs_statuses`,
       `html_static_path`; add `needs_fields` dict with `priority`, `rationale`,
-      `acceptance_criteria` (plain string fields) and `status` with enum constraint.
+      `realized_by` (plain string fields) and `status` with enum constraint.
 
-   <!-- Implementation: SPEC_REL_SPHINXCOMPAT -->
+   <!-- Implementation: DES_REL_SPHINXCOMPAT -->
    <!-- Requirements: REQ_REL_SPHINXCOMPAT -->
 
 
-.. spec:: GitHub API Fetch and Version Compare
-   :id: SPEC_REL_UPDATECHECK
+.. design:: GitHub API Fetch and Version Compare
+   :id: DES_REL_UPDATECHECK
    :status: implemented
    :details: REQ_REL_UPDATECHECK
-   :links: SPEC_DEV_LOGCHANNEL
+   :links: DES_DEV_LOGCHANNEL
 
    **Description:**
    Create a new module ``src/updateCheck.ts`` with the core update-check logic.
@@ -610,13 +693,13 @@ Release Design Specifications
 
    * Calls ``fetchLatestRelease()``
    * Compares ``tag_name`` with ``context.extension.packageJSON.version``
-   * If newer → calls notification flow (SPEC_REL_UPDATENOTIFY)
+   * If newer → calls notification flow (DES_REL_UPDATENOTIFY)
    * If equal/older and ``silent === false`` → shows "up to date" message
    * On error and ``silent === true`` → swallow silently
 
 
-.. spec:: Update Notification UX
-   :id: SPEC_REL_UPDATENOTIFY
+.. design:: Update Notification UX
+   :id: DES_REL_UPDATENOTIFY
    :status: implemented
    :details: REQ_REL_UPDATENOTIFY; REQ_REL_UPDATEINSTALL
 
@@ -691,11 +774,11 @@ Release Design Specifications
          }
 
 
-.. spec:: Command Registration and Activation Hook
-   :id: SPEC_REL_UPDATECOMMAND
+.. design:: Command Registration and Activation Hook
+   :id: DES_REL_UPDATECOMMAND
    :status: implemented
    :details: REQ_REL_UPDATECOMMAND
-   :links: SPEC_DEV_LOGCHANNEL
+   :links: DES_DEV_LOGCHANNEL
 
    **Description:**
    Register the manual command and wire the automatic check into the activation flow.
@@ -731,11 +814,11 @@ Release Design Specifications
       );
 
 
-.. spec:: Release Notes on Update
-   :id: SPEC_REL_RELEASENOTES
+.. design:: Release Notes on Update
+   :id: DES_REL_RELEASENOTES
    :status: implemented
    :details: REQ_REL_NOTESTARGET; REQ_REL_NOTESMARKER; REQ_REL_NOTESONCE; REQ_REL_NOTESCOMMAND; REQ_REL_NOTESSETTING; REQ_CFG_FIXEDPATHS; REQ_CFG_PATHSINGLESOURCE; REQ_CFG_IGNOREPATTERNS
-   :links: SPEC_CFG_PATHRESOLVER; SPEC_DEV_LOGCHANNEL
+   :links: DES_CFG_PATHRESOLVER; DES_DEV_LOGCHANNEL
 
    **Description:**
    New module ``packages/core/src/engine/core/releaseNotes.ts`` shows the GitHub
@@ -767,7 +850,7 @@ Release Design Specifications
       }
 
    No new settings group is introduced, so ``REQ_CFG_GROUPS`` is neither
-   extended nor contradicted here. That requirement and ``SPEC_CFG_MANIFEST``
+   extended nor contradicted here. That requirement and ``DES_CFG_MANIFEST``
    are both stale and were escalated by GH #60; this element defines its own
    contributions rather than amending that snapshot.
 
@@ -995,7 +1078,7 @@ Release Design Specifications
      activate in the same workspace, so nine of them would write the same
      marker file and race to announce the same update, and each would
      contribute its own palette entry. Same single-writer constraint, and the
-     same premise, as ``SPEC_CFG_IGNOREMANAGER`` (``US_CFG_RUNTIMELAYOUT``
+     same premise, as ``DES_CFG_IGNOREMANAGER`` (``US_CFG_RUNTIMELAYOUT``
      AC-5: no activation order is guaranteed).
 
    * **Why the module now asks GitHub, and only inside** ``open()``. The channel
@@ -1075,8 +1158,8 @@ Release Design Specifications
      AC-17 and AC-18
 
 
-.. spec:: Extension Package Contract
-   :id: SPEC_REL_PKGCONTRACT
+.. design:: Extension Package Contract
+   :id: DES_REL_PKGCONTRACT
    :status: implemented
    :details: REQ_REL_PKGCONTRACT
 
@@ -1149,8 +1232,8 @@ Release Design Specifications
    resolved by the VS Code extension host.
 
 
-.. spec:: Icon Generation and Alignment
-   :id: SPEC_REL_ICONALIGN
+.. design:: Icon Generation and Alignment
+   :id: DES_REL_ICONALIGN
    :status: implemented
    :details: REQ_REL_ICONALIGN; REQ_REL_PKGCONTRACT
 
@@ -1201,60 +1284,50 @@ Release Design Specifications
      is required.
 
 
-.. spec:: Contract Needs Check Script
-   :id: SPEC_REL_NEEDSCHECK
+.. design:: Contract Needs Check Script
+   :id: DES_REL_NEEDSCHECK
    :status: implemented
    :details: REQ_REL_NEEDSCHECK
 
    **Description:**
-   A Python script ``scripts/check_contract_needs.py`` implements the check. It builds the
-   documentation of two commits, reads their ``needs.json`` output, and evaluates the
-   Contract.
+   Jarvis delegates the Needs check to the shared ``syspilot.needs-check`` skill script
+   at ``<jarvis-actors-folder>/skills/syspilot.needs-check/scripts/check_contract_needs.py``
+   (standard library only, seeded from Syspilot ``v0.14.0``). Rule semantics and CLI
+   details are maintained in ``syspilot.needs-check/SKILL.md``; release QA for the
+   script lives in Syspilot's repository test suite. The duplicated repo-local script
+   ``scripts/check_contract_needs.py`` and its coupled unit tests
+   (``scripts/test_check_contract_needs.py``,
+   ``scripts/test_check_contract_needs_adversarial.py``) are retired.
 
-   Procedure:
+   Gate invocation (run by Project Manager before squash integration into
+   ``development``):
 
-   1. Resolve the base ref (default ``development``) and the merge base with the branch head.
-      Resolve the Contract path from the branch name ``feature/<name>`` when none is given.
-   2. Build the documentation at the merge base in a temporary git worktree and at the
-      head, each with ``sphinx-build -b needs``, and load both ``needs.json`` files.
-   3. A Need is changed when its ID is missing from the base data or its ``status`` or
-      ``content`` differs; links are not compared.
-   4. Parse the Contract. Without a ``## Goals`` table the check stops with exit 2.
-      From the ``### Verification`` table collect every ``US_*`` and ``AC_*`` ID of each
-      row, and separately those of rows whose ``Owner`` cell is ``User`` and whose
-      ``Outcome`` cell opens with ``accepted``. Read the status cell of the ``User
-      Validation`` row of the Goals table; it is satisfied when it matches
-      ``checked @ <sha>`` with a hexadecimal SHA, so ``checked-later`` does not count. It
-      is waived when the whole cell, trimmed and case-insensitive, matches ``n/a`` or
-      ``n/a (<text>)``; text such as ``n/a-ish``, ``n/a later`` or ``open / n/a`` does not.
-   5. For each changed Need apply the status rule of its type. A ``story`` must be named in
-      an accepted User-owned row. An ``ac`` must be ``verified`` when named in any row and
-      ``approved`` otherwise. When a User-owned row names a changed ``story`` or ``ac``,
-      the status of the ``User Validation`` goal must be satisfied. When the goal is waived,
-      the User-owned-row rule for a ``story`` and the accepted-row and goal-status rule are
-      skipped; the status rules of step 5 and step 6 still apply.
-   6. Collect from the ``### Impact`` section the upper-case tokens of the form
-      ``PREFIX_NAME`` that do not end in ``*``. The accepted prefixes are the ``prefix``
-      values of the ``[[needs.types]]`` of the head's ontology file, not the prefixes found
-      in the data, so a type without Needs is covered. A token with no accepted prefix, or
-      an ID missing from the base and head data, is a violation.
-   7. Print one line per violation as ``<ID>: <rule>``; exit 1 if any exist, else 0.
+   .. code-block:: powershell
 
-   The script is run by the Project Manager as the last gate before the squash integration
-   into ``development``; whether CI also runs it is decided with Admin when the workflow is
-   changed. The statuses it requires are defined in the Jarvis Ontology.
+      # Precondition: working tree is clean (the shared script reads HEAD docs and
+      # the Contract from the working tree, not from a detached HEAD worktree).
+      if (git status --porcelain) { throw "Working tree must be clean before running Needs check." }
+      $base = git merge-base development HEAD
+      $skill = "<jarvis-actors-folder>/skills/syspilot.needs-check"
+      python "$skill/scripts/check_contract_needs.py" --base $base --mode after-validation
+
+   Accepted delta from the retired repo-local script:
+
+   * Bare ``n/a`` is no longer accepted as a ``User Validation`` waiver; a non-empty
+     reason in parentheses (``n/a (<reason>)``) is required.
+   * Because the shared script builds head from the working tree and checks out
+     ``--base`` directly (no internal ``merge-base``), the gate invocation above
+     enforces a clean tree and passes ``git merge-base development HEAD`` explicitly.
+
+   Whether CI also runs the check is decided with Admin when the workflow is changed.
 
    **Acceptance Criteria:**
 
-   * AC-1: ``--contract`` and ``--base`` override the two defaults of REQ_REL_NEEDSCHECK AC-1.
-   * AC-2: Both builds use the same ontology file of the head, so a status vocabulary change
-     is not itself reported as a content change.
-   * AC-3: The script contains no network call and changes no file of the repository; the
-     worktree and build output live in a temporary directory that is removed on exit.
-   * AC-4: A unit test per rule of REQ_REL_NEEDSCHECK AC-3 to AC-11 feeds the script two
-     small ``needs.json`` fixtures and a Contract fixture and asserts the exit code and the
-     named IDs, including AC-11.
-   * AC-5: A waived ``User Validation`` goal (REQ_REL_NEEDSCHECK AC-11) exits 0 for a changed
-     ``story`` without a User-owned row; ``open``, ``rejected``, ``checked-later``, an empty
-     cell, a missing row and ``n/a``-prefixed text such as ``n/a later`` still exit 1 for it;
-     the waiver does not suppress the AC-3, AC-5 or AC-9 violations.
+   * AC-1: No duplicate ``scripts/check_contract_needs.py`` or repo-local
+     ``test_check_contract_needs*.py`` remains in Jarvis.
+   * AC-2: The gate invocation checks a clean working tree against
+     ``git merge-base development HEAD`` using ``syspilot.needs-check`` with no network
+     call or repository modification.
+   * AC-3: Accepted deltas from the retired script (required ``n/a (<reason>)`` waiver;
+     explicit clean-tree and ``--base`` preconditions) are documented here without
+     duplicating the rule catalog from ``syspilot.needs-check/SKILL.md``.

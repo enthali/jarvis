@@ -15,6 +15,7 @@ applyTo: "**"
 - **RECEIVE:** incoming messages are delivered directly into the chat; preserve each sender.
 - **RESPOND:** send the result back to the originating actor with `jarvis_sendMessage`.
 - Never change another actor's state directly; request that actor to act.
+- When a required `jarvis_*` tool is not loaded, search for it with `tool_search_tool` before reporting it unavailable.
 
 ## 3. Escalation
 

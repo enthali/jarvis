@@ -1,4 +1,4 @@
-// Removes the output folder so that output of removed sources never ships (SPEC_MOD_REC_PKG AC-6).
+// Removes the output folder so that output of removed sources never ships (DES_MOD_REC_PKG AC-6).
 const fs = require('fs');
 const path = require('path');
 

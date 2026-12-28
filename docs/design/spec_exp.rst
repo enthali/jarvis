@@ -1,11 +1,11 @@
 Explorer Design Specifications
 ===============================
 
-.. spec:: Extension Manifest & Activation
-   :id: SPEC_EXP_EXTENSION
+.. design:: Extension Manifest & Activation
+   :id: DES_EXP_EXTENSION
    :status: implemented
    :details: REQ_EXP_ACTIVITYBAR; REQ_EXP_TREEVIEW; REQ_CFG_FOLDERPATHS; REQ_CFG_TOGGLES
-   :links: SPEC_ACTOR_TREE; SPEC_ACTOR_SCANNER
+   :links: DES_ACTOR_TREE; DES_ACTOR_SCANNER
 
    **Description:**
    The core extension contributes the Jarvis activity-bar container and its
@@ -35,11 +35,11 @@ Explorer Design Specifications
         ]
 
      The PIM add-on contributes ``jarvisCategories`` to the same container
-     (``SPEC_PIM_CATVIEW``). The ACTORS view has no ``when`` clause and no
+     (``DES_PIM_CATVIEW``). The ACTORS view has no ``when`` clause and no
      feature toggle (``REQ_CFG_TOGGLES``).
 
    **Activation:** the boot order is specified once, in
-   ``SPEC_DEV_ACTIVATION``.
+   ``DES_DEV_ACTIVATION``.
 
    **Acceptance Criteria:**
 
@@ -49,11 +49,11 @@ Explorer Design Specifications
    * AC-2: No setting is written at activation.
 
 
-.. spec:: Collapse All Title-Bar Button (All Tree Views)
-   :id: SPEC_EXP_COLLAPSEALL
+.. design:: Collapse All Title-Bar Button (All Tree Views)
+   :id: DES_EXP_COLLAPSEALL
    :status: approved
    :details: REQ_EXP_TREEVIEW
-   :links: SPEC_ACTOR_TREE
+   :links: DES_ACTOR_TREE
 
    **Description:**
    Every ``vscode.window.createTreeView()`` call passes
@@ -86,14 +86,14 @@ Explorer Design Specifications
    * AC-2: A tree view added later also sets ``showCollapseAll: true``.
 
 
-.. spec:: Tree View Manual Refresh Buttons and Invariant Guard
-   :id: SPEC_EXP_TREEREFRESH
+.. design:: Tree View Manual Refresh Buttons and Invariant Guard
+   :id: DES_EXP_TREEREFRESH
    :status: implemented
    :details: REQ_EXP_TREEREFRESH
-   :links: SPEC_EXP_COLLAPSEALL; SPEC_ACTOR_TREE; SPEC_AUT_HEARTBEATPROVIDER; SPEC_PIM_CATVIEW; SPEC_MSG_REMINDERSVIEW
+   :links: DES_EXP_COLLAPSEALL; DES_ACTOR_TREE; DES_AUT_HEARTBEATPROVIDER; DES_PIM_CATVIEW; DES_MSG_REMINDERSVIEW
 
    **Description:**
-   Mirrors ``SPEC_EXP_COLLAPSEALL`` as the single cross-package convention for
+   Mirrors ``DES_EXP_COLLAPSEALL`` as the single cross-package convention for
    manual refresh buttons in Jarvis tree views.
 
    .. list-table::
@@ -143,11 +143,11 @@ Explorer Design Specifications
      menu entry.
 
 
-.. spec:: Open Actor Chat on Heartbeat Click
-   :id: SPEC_EXP_HEARTBEAT_OPENFILE
+.. design:: Open Actor Chat on Heartbeat Click
+   :id: DES_EXP_HEARTBEAT_OPENFILE
    :status: implemented
    :details: REQ_EXP_HEARTBEAT_OPENFILE
-   :links: SPEC_EXP_EXTENSION; SPEC_COM_AUTOMATIONS
+   :links: DES_EXP_EXTENSION; DES_COM_AUTOMATIONS
 
    **Description:**
    ``HeartbeatJobNode`` in ``HeartbeatTreeProvider`` (and heartbeat items in
@@ -157,18 +157,18 @@ Explorer Design Specifications
    retired.
 
 
-.. spec:: Open Message File Command
-   :id: SPEC_EXP_MESSAGE_OPENFILE
+.. design:: Open Message File Command
+   :id: DES_EXP_MESSAGE_OPENFILE
    :status: implemented
    :details: REQ_EXP_MESSAGE_OPENFILE
-   :links: SPEC_EXP_EXTENSION; SPEC_CFG_PATHRESOLVER; SPEC_MSG_QUEUESTORE
+   :links: DES_EXP_EXTENSION; DES_CFG_PATHRESOLVER; DES_MSG_QUEUESTORE
 
    **Description:**
    Register ``jarvis.openMessageFile`` in ``extension.ts``. Set as
    ``TreeItem.command`` on every ``MessageLeafNode`` in ``MessageTreeProvider``.
    Opens the individual message file ``<messagesDir>/inbox/<node.id>`` directly
    in the standard editor. The messages directory comes from
-   ``resolveMessagesPath()`` (``SPEC_CFG_PATHRESOLVER``).
+   ``resolveMessagesPath()`` (``DES_CFG_PATHRESOLVER``).
 
    **Handler:**
 
@@ -233,11 +233,11 @@ Explorer Design Specifications
    * Disposable pushed to ``context.subscriptions``
 
 
-.. spec:: Open Actor Chat on Reminder Click
-   :id: SPEC_EXP_REMINDER_OPENFILE
+.. design:: Open Actor Chat on Reminder Click
+   :id: DES_EXP_REMINDER_OPENFILE
    :status: implemented
    :details: REQ_EXP_REMINDER_OPENFILE
-   :links: SPEC_MSG_REMINDERSVIEW; SPEC_COM_AUTOMATIONS
+   :links: DES_MSG_REMINDERSVIEW; DES_COM_AUTOMATIONS
 
    **Description:**
    ``ReminderNode`` in ``RemindersTreeProvider`` (and reminder items in
@@ -247,11 +247,11 @@ Explorer Design Specifications
    retired.
 
 
-.. spec:: Next Trigger Time Label Helper
-   :id: SPEC_UI_NEXTTRIGGER
+.. design:: Next Trigger Time Label Helper
+   :id: DES_UI_NEXTTRIGGER
    :status: implemented
    :details: REQ_AUT_HEARTBEATVIEW; REQ_MSG_REMINDERS_VIEW
-   :links: SPEC_AUT_HEARTBEATPROVIDER; SPEC_MSG_REMINDERSVIEW
+   :links: DES_AUT_HEARTBEATPROVIDER; DES_MSG_REMINDERSVIEW
 
    **Description:**
    ``packages/core/src/apps/session/nextTriggerLabel.ts`` exports two pure

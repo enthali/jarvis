@@ -1,9 +1,8 @@
-// Implementation: SPEC_ACTOR_AGENT_DISCOVERY, SPEC_ACTOR_FILES
+// Implementation: DES_ACTOR_AGENT_DISCOVERY, DES_ACTOR_FILES
 // Requirements: REQ_ACTOR_AGENT_DISCOVERY
 
 import * as fs from 'fs';
 import * as path from 'path';
-import * as vscode from 'vscode';
 
 export interface AgentModeEntry {
     name: string;
@@ -39,42 +38,38 @@ function getAgentIdentity(content: string, filename: string): string {
         : filename;
 }
 
-/** workingFolder given: only that folder is scanned; omitted: every workspace folder (SPEC_ACTOR_AGENT_DISCOVERY AC-5). */
-export async function discoverAgentModes(workingFolder?: string): Promise<AgentModeEntry[]> {
-    const folders = workingFolder ? [workingFolder] : (vscode.workspace.workspaceFolders ?? []).map(f => f.uri.fsPath);
-    const agents: AgentModeEntry[] = [];
+/** Only `workingFolder/.github/agents/` is read (DES_ACTOR_AGENT_DISCOVERY AC-5). */
+export async function discoverAgentModes(workingFolder: string): Promise<AgentModeEntry[]> {
+    const agentsDir = path.join(workingFolder, '.github', 'agents');
+    let entries: fs.Dirent[];
+    try {
+        entries = await fs.promises.readdir(agentsDir, { withFileTypes: true });
+    } catch {
+        return [];
+    }
 
-    for (const folder of folders) {
-        const agentsDir = path.join(folder, '.github', 'agents');
-        let entries: fs.Dirent[];
+    const agents: AgentModeEntry[] = [];
+    for (const entry of entries) {
+        if (!entry.isFile()) { continue; }
+        const lower = entry.name.toLowerCase();
+        if (!lower.endsWith('.agent.md')) { continue; }
+
+        const agentPath = path.join(agentsDir, entry.name);
+        let content: string;
         try {
-            entries = await fs.promises.readdir(agentsDir, { withFileTypes: true });
+            content = await fs.promises.readFile(agentPath, 'utf8');
         } catch {
             continue;
         }
-
-        for (const entry of entries) {
-            if (!entry.isFile()) { continue; }
-            const lower = entry.name.toLowerCase();
-            if (!lower.endsWith('.agent.md')) { continue; }
-
-            const agentPath = path.join(agentsDir, entry.name);
-            let content: string;
-            try {
-                content = await fs.promises.readFile(agentPath, 'utf8');
-            } catch {
-                continue;
-            }
-            if (isExplicitlyExcluded(content, 'user-invocable')) {
-                continue;
-            }
-
-            const agentName = getAgentIdentity(content, entry.name);
-            agents.push({
-                name: agentName,
-                filePath: path.relative(folder, agentPath),
-            });
+        if (isExplicitlyExcluded(content, 'user-invocable')) {
+            continue;
         }
+
+        const agentName = getAgentIdentity(content, entry.name);
+        agents.push({
+            name: agentName,
+            filePath: path.relative(workingFolder, agentPath),
+        });
     }
 
     return agents.sort((a, b) => a.name.localeCompare(b.name));

@@ -1,4 +1,4 @@
-// Implementation: SPEC_REC_LIVEVIEW
+// Implementation: DES_REC_LIVEVIEW
 // Requirements: REQ_REC_LIVEVIEW, REQ_REC_BUTTON, REQ_REC_STATUSBAR
 
 import * as crypto from 'crypto';

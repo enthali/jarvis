@@ -83,7 +83,7 @@ beforeEach(() => {
     };
 });
 
-describe('SPEC_AUT_JOBREG / list tools', () => {
+describe('DES_AUT_JOBREG / list tools', () => {
     it('registers, replaces, lists and removes an Actor Heartbeat', async () => {
         const register = createRegisterJobHandler(options());
         const listed = createListJobsHandler(options());
@@ -448,7 +448,7 @@ describe('SPEC_AUT_JOBREG / list tools', () => {
     });
 });
 
-describe('SPEC_AUT_SCHEDULERLOOP: self-rearm and controls', () => {
+describe('DES_AUT_SCHEDULERLOOP: self-rearm and controls', () => {
     it('re-arms a completed enabled heartbeat three times on the same chat', async () => {
         const controller = new HeartbeatController(options());
         let current = heartbeat('stable-id', 'Check', '2026-12-10T05:01:00.000Z', true, {
@@ -608,7 +608,7 @@ describe('schedule and model catalog helpers', () => {
     });
 });
 
-describe('SPEC_AUT_HEARTBEATPROVIDER', () => {
+describe('DES_AUT_HEARTBEATPROVIDER', () => {
     it('shows active and paused automations with Actor chat click targets', () => {
         entries.push(
             heartbeat('active', 'Active', '2030-01-01T05:00:00.000Z', true, {}),

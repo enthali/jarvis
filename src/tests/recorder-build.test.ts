@@ -1,6 +1,6 @@
 /**
- * QM F-3 (SPEC_REC_ENGINE AC-10): the EMITTED worker loads an ESM-only SDK in every supported build path.
- * QM F-4 (SPEC_MOD_REC_PKG AC-6): the package holds no output of removed sources.
+ * QM F-3 (DES_REC_ENGINE AC-10): the EMITTED worker loads an ESM-only SDK in every supported build path.
+ * QM F-4 (DES_MOD_REC_PKG AC-6): the package holds no output of removed sources.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync, execSync, fork } from 'child_process';
@@ -53,7 +53,7 @@ function runWorker(workerFile: string, sdkDir: string): Promise<{ messages: { t:
     });
 }
 
-describe('QM F-3: the emitted worker loads an ESM package and reaches ready (SPEC_REC_ENGINE AC-10)', () => {
+describe('QM F-3: the emitted worker loads an ESM package and reaches ready (DES_REC_ENGINE AC-10)', () => {
     const sdkDir = path.join(work, 'sdk', '1.0.0');
     const tscOut = path.join(work, 'tsc');
     const bundleOut = path.join(work, 'bundle');
@@ -94,7 +94,7 @@ describe('QM F-3: the emitted worker loads an ESM package and reaches ready (SPE
     }, 40000);
 });
 
-describe('QM F-4: package content (SPEC_MOD_REC_PKG AC-6)', () => {
+describe('QM F-4: package content (DES_MOD_REC_PKG AC-6)', () => {
     function packageFiles(): string[] {
         const out = execSync('npx --no-install vsce ls --no-dependencies', { cwd: pkgDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
         return out.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('npm '));

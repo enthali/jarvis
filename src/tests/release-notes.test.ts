@@ -1,4 +1,4 @@
-// SPEC_REL_RELEASENOTES AC-2..AC-11
+// DES_REL_RELEASENOTES AC-2..AC-11
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -72,7 +72,7 @@ afterEach(() => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-describe('SPEC_REL_RELEASENOTES: announceIfNewVersion', () => {
+describe('DES_REL_RELEASENOTES: announceIfNewVersion', () => {
     // AC-2: no workspace → warn, no write, no open
     it('no workspace folder → logs warning, does nothing', async () => {
         // Override to simulate no workspace
@@ -213,7 +213,7 @@ describe('SPEC_REL_RELEASENOTES: announceIfNewVersion', () => {
     });
 });
 
-describe('SPEC_REL_RELEASENOTES: showReleaseNotes (manual command)', () => {
+describe('DES_REL_RELEASENOTES: showReleaseNotes (manual command)', () => {
     // AC-11: opens installed version regardless of marker/setting, marker unchanged
     it('opens current version and does not touch marker', async () => {
         writeMarker('1.0.0');

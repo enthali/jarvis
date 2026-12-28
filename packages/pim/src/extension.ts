@@ -1,4 +1,4 @@
-// Implementation: SPEC_MOD_PIM_PKG — PIM extension activation
+// Implementation: DES_MOD_PIM_PKG — PIM extension activation
 // Requirements: REQ_MOD_ADDONS
 
 import * as vscode from 'vscode';
@@ -16,6 +16,11 @@ import {
     type MailQuickSendKind,
 } from './ActorMailQuickSend';
 import { ActorTaskStatus, type TaskStateKind } from './ActorTaskStatus';
+import { ActorCalendarStatus } from './ActorCalendarStatus';
+import { ActorMailReplyStatus } from './ActorMailReplyStatus';
+import { MailReplyPanel } from './MailReplyPanel';
+import { MailReplyStore } from './MailReplyStore';
+import { CalendarWaitingStore } from './CalendarWaitingStore';
 import {
     ActorTaskQuickSend, DEFAULT_QUICK_SEND_TASK_SOON_TEXT, DEFAULT_QUICK_SEND_TASK_URGENT_TEXT,
     focusAndSendActorTask, QUICK_SEND_TASK_SOON_SETTING, QUICK_SEND_TASK_URGENT_SETTING,
@@ -24,7 +29,8 @@ import { PimProviderRegistry } from './PimProviderRegistry';
 import { runMailTool } from './MailTool';
 import { runCalendarTool } from './CalendarTool';
 import {
-    readVisibleCalendarsConfig, registerCalendarView, writeVisibleCalendarsConfig,
+    INTERNAL_CALENDAR_SEND_BRIDGE_KEY, readVisibleCalendarsConfig, registerCalendarView, writeVisibleCalendarsConfig,
+    type CalendarSendBridge,
 } from './CalendarViewProvider';
 import {
     readVisibleTaskListsConfig, registerTaskView, writeVisibleTaskListsConfig,
@@ -58,6 +64,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
 
     await vscode.commands.executeCommand('setContext', 'jarvis.pim.hasCategoryProviders', false);
     await vscode.commands.executeCommand('setContext', 'jarvis.pim.hasTaskProviders', false);
+    await vscode.commands.executeCommand('setContext', 'jarvis.pim.hasCalendarProviders', false);
 
     // --- Categories & Tasks tree views (PIM-owned, NOT engine-driven) ---
     context.subscriptions.push(
@@ -75,10 +82,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         )
     );
 
+    // --- Calendar waiting store & internal view-only send bridge (ADR-1, ADR-2) ---
+    const calendarWaitingStore = new CalendarWaitingStore(context.globalState);
+    const calendarSendBridges = new Map<string, CalendarSendBridge>();
+    context.subscriptions.push(calendarWaitingStore);
+
     // --- Calendar webview ---
-    registerCalendarView(context, registry, log, categoryService, {
+    const calendarView = registerCalendarView(context, registry, log, categoryService, {
         listActors: () => api.listActors().map(actor => actor.name),
         sendMessage: (destination, sender, text) => api.sendMessage(destination, sender, text),
+        waitingStore: calendarWaitingStore,
+        getSendBridge: providerId => calendarSendBridges.get(providerId),
     });
 
     // --- Task webview (K128) ---
@@ -280,6 +294,26 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         }
     ));
 
+    // --- Mail reply proposals (DES_PIM_MAILREPLY): held in globalState until the User opens or discards them ---
+    const mailReplyStore = new MailReplyStore(context.globalState);
+    const mailReplyPanel = new MailReplyPanel(context.extensionUri, {
+        store: mailReplyStore,
+        registry,
+        copy: text => vscode.env.clipboard.writeText(text),
+        warn: message => { void vscode.window.showWarningMessage(message); },
+    });
+    context.subscriptions.push(
+        mailReplyStore,
+        mailReplyPanel,
+        new ActorMailReplyStatus(api, mailReplyStore, log),
+        vscode.commands.registerCommand('jarvis.openMailReply', async (node?: { id?: string; label?: string }) => {
+            const actorName = typeof node?.label === 'string' && node.label
+                ? node.label
+                : api.listActors().find(a => a.id === node?.id)?.name;
+            if (actorName) { await mailReplyPanel.openForActor(actorName); }
+        }),
+    );
+
     // Tool: jarvis_pim_mail (read and draft-only write actions)
     context.subscriptions.push(api.registerTool(
         'jarvis_pim_mail',
@@ -287,7 +321,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         async (options, _token) => {
             void _token;
                     const workspaceFolders = (vscode.workspace.workspaceFolders ?? []).map(folder => folder.uri.fsPath);
-                    const result = await runMailTool(registry, options.input, { workspaceFolders });
+                    const result = await runMailTool(registry, options.input, {
+                        workspaceFolders,
+                        replies: {
+                            store: mailReplyStore,
+                            listActorNames: () => api.listActors().map(actor => actor.name),
+                            getDefaultActor: () => vscode.workspace.getConfiguration().get<string>(DEFAULT_ACTOR_SETTING, ''),
+                            flush: () => mailReplyPanel.flush(),
+                            show: id => mailReplyPanel.showBeside(id).catch(err => {
+                                log.warn(`[PIM] Mail Reply panel could not be shown: ${err instanceof Error ? err.message : err}`);
+                            }),
+                        },
+                    });
             return new vscode.LanguageModelToolResult([
                 new vscode.LanguageModelTextPart(typeof result === 'string' ? result : JSON.stringify(result))
             ]);
@@ -303,7 +348,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
             const result = await runCalendarTool(registry, options.input, new Date(), {
                 getVisibleCalendars: readVisibleCalendarsConfig,
                 setVisibleCalendars: writeVisibleCalendarsConfig,
-                openCalendar: async () => { await vscode.commands.executeCommand('jarvis.openCalendar'); },
+                openCalendar: async ref => {
+                    if (ref) { calendarView.openCalendar({ ref }); }
+                    else { await vscode.commands.executeCommand('jarvis.openCalendar'); }
+                },
+                waitingStore: calendarWaitingStore,
+                getSendBridge: providerId => calendarSendBridges.get(providerId),
             });
             return new vscode.LanguageModelToolResult([
                 new vscode.LanguageModelTextPart(typeof result === 'string' ? result : JSON.stringify(result))
@@ -311,11 +361,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         }
     ));
 
-    // --- Actor mail indicators (SPEC_ACTOR_MAIL) & inline quick-send ---
+    // --- Actor mail indicators (DES_ACTOR_MAIL) & inline quick-send ---
     const actorMailQuickSend = new ActorMailQuickSend(api, log);
     const actorMail = new ActorMailStatus(api, log, true, desired => actorMailQuickSend.update(desired));
     const actorTaskQuickSend = new ActorTaskQuickSend(api, log);
     const actorTasks = new ActorTaskStatus(api, taskService, log, () => new Date(), states => actorTaskQuickSend.update(states));
+    const actorCalendarStatus = new ActorCalendarStatus(api, calendarWaitingStore, log);
     const quickSendDeps = {
         api,
         getText: (k: MailQuickSendKind) => {
@@ -349,6 +400,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         actorMailQuickSend,
         actorTasks,
         actorTaskQuickSend,
+        actorCalendarStatus,
+        vscode.commands.registerCommand('jarvis.openCalendarWaiting', (node?: { id?: string; label?: string }) => {
+            const actorName = typeof node?.label === 'string' && node.label
+                ? node.label
+                : api.listActors().find(a => a.id === node?.id)?.name;
+            calendarView.openCalendar(actorName ? { actor: actorName } : undefined);
+        }),
         vscode.commands.registerCommand('jarvis.sendActorMailUnread', async (node?: { id?: string }) => {
             await focusAndSendActorMail('mail', node, quickSendDeps);
         }),
@@ -363,7 +421,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         }),
     );
 
-    // --- Actor tree "Tasks" subfolder (SPEC_ENG_ACTORCHILDREN, SPEC_PIM_TASKEDITOR) ---
+    // --- Actor tree "Tasks" subfolder (DES_ENG_ACTORCHILDREN, DES_PIM_TASKEDITOR) ---
     if (typeof api.registerActorChildren === 'function') {
         const tasksChanged = new vscode.EventEmitter<void>();
         const tasksSub = taskService.onDidUpdate(() => tasksChanged.fire());
@@ -396,13 +454,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
         );
     }
 
-    // --- Bundled skills (SPEC_PIM_MAILSKILL) ---
+    // --- Bundled skills (DES_PIM_MAILSKILL) ---
     void api.provisionModuleAssets(context, {
         namespace: 'jarvis-pim',
         skillsSourceDir: context.asAbsolutePath('skills'),
     }).catch(err => log.warn(`[PIM] Asset provisioning failed: ${err instanceof Error ? err.message : err}`));
 
-    // --- Default Actor provisioning (SPEC_PIM_DEFAULTACTOR) ---
+    // --- Default Actor provisioning (DES_PIM_DEFAULTACTOR) ---
     const getDefaultActorSetting = (): string => vscode.workspace.getConfiguration().get<string>(DEFAULT_ACTOR_SETTING, '');
     const getActorsFolderSetting = (): string => vscode.workspace.getConfiguration().get<string>('jarvis.actors.folder', DEFAULT_ACTORS_FOLDER);
     const runDefaultActorCheck = (): void => {
@@ -435,6 +493,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
 
     log.info('[PIM] activated — categories + tasks + mail + calendar (4 tools) registered');
     const registerProvider: JarvisPimApi['registerProvider'] = provider => {
+        const sendBridge = (provider as unknown as Record<symbol, unknown>)[INTERNAL_CALENDAR_SEND_BRIDGE_KEY] as CalendarSendBridge | undefined;
+        if (sendBridge && typeof sendBridge.sendMeeting === 'function') {
+            calendarSendBridges.set(provider.id, sendBridge);
+        }
         const guarded = registry.add(provider);
         const categories = guarded.categories && { source: guarded.id, ...guarded.categories };
         const tasks = guarded.tasks && { source: guarded.id, ...guarded.tasks };
@@ -449,13 +511,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<Jarvis
             void vscode.commands.executeCommand('setContext', 'jarvis.pim.hasTaskProviders', taskService.hasProviders());
             taskTreeProvider.refresh();
         };
+        const syncCalendars = (): void => {
+            void vscode.commands.executeCommand('setContext', 'jarvis.pim.hasCalendarProviders', registry.calendarProviders().length > 0);
+        };
         if (categories) { syncCategories(); }
         if (tasks) { syncTasks(); }
+        if (guarded.calendar) { syncCalendars(); }
         let disposed = false;
         return new vscode.Disposable(() => {
             if (disposed) { return; }
             disposed = true;
+            calendarSendBridges.delete(guarded.id);
             registry.remove(guarded);
+            if (guarded.calendar) { syncCalendars(); }
             if (tasks) {
                 taskService.removeProvider(tasks);
                 syncTasks();

@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_CALENDARLAYOUT
+// Implementation: DES_PIM_CALENDARLAYOUT
 // Requirements: REQ_PIM_CALENDARVIEW
 // Pure layout helpers without DOM or vscode imports so Vitest can test them directly.
 
@@ -146,6 +146,18 @@ export interface LayoutEvent {
     onlineMeeting?: boolean;
     hasAttachments?: boolean;
     attendees?: string[];
+    reminderMinutes?: number | null;
+    meetingStatus?: 'nonMeeting' | 'meeting' | 'received' | 'canceled' | 'receivedAndCanceled';
+    hasParticipants?: boolean;
+    lastModified?: string;
+    startTimeZone?: string;
+    endTimeZone?: string;
+    /** Wall-clock time in the item's own zone, without offset. */
+    startInStartTimeZone?: string;
+    endInEndTimeZone?: string;
+    waiting?: boolean;
+    waitingId?: string;
+    waitingKind?: 'newMeeting' | 'updateMeeting' | 'cancelMeeting';
 }
 
 export interface AllDayBar<E extends LayoutEvent = LayoutEvent> {

@@ -1,4 +1,4 @@
-# Implementation: SPEC_REL_DOCSWORKFLOW
+# Implementation: DES_REL_DOCSWORKFLOW
 # Requirements: REQ_REL_DOCSWORKFLOW
 
 name: Deploy Docs to GitHub Pages

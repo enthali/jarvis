@@ -1,4 +1,4 @@
-// Implementation: SPEC_RES_TOOLS
+// Implementation: DES_RES_TOOLS
 // Requirements: REQ_RES_TOOLS, REQ_RES_WAKEUP
 
 import type { AhpToolSpec, ToolCallContext, ToolResult } from '../ahp';

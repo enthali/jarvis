@@ -1,4 +1,4 @@
-// Implementation: SPEC_OLK_MAILREAD, SPEC_OLK_CALENDAR
+// Implementation: DES_OLK_MAILREAD, DES_OLK_CALENDAR
 // Requirements: REQ_OLK_MAILREAD, REQ_OLK_CALENDAR
 
 import { createHash } from 'crypto';
@@ -19,7 +19,7 @@ export function accountHandle(storeId: string): string {
 }
 
 /**
- * Handles of calendar occurrences (SPEC_OLK_CALENDAR): occurrences of one series can share the EntryID of the master,
+ * Handles of calendar occurrences (DES_OLK_CALENDAR): occurrences of one series can share the EntryID of the master,
  * so the handle hashes EntryID and occurrence start. It resolves through a bounded in-memory map, separate from the
  * mail handles; after an extension reload or eviction it is unknown (`staleRef`).
  */

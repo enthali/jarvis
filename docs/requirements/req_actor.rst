@@ -118,7 +118,7 @@ Actor Requirements
      function SHALL delete, change, migrate or rename the ``actor.yaml`` or the
      ``context.md`` of an existing Actor. ``context.md`` is written only by the
      Actor itself; Jarvis writes the initial files only when it creates a new
-     Actor (``SPEC_ACTOR_CREATE`` AC-1).
+     Actor (``DES_ACTOR_CREATE`` AC-1).
    * AC-2: A replacement session SHALL be able to bind to the same Actor
      without changing its on-disk identity or memory.
    * AC-3: Once bound, the replacement session SHALL know that Actor
@@ -342,7 +342,7 @@ Actor Requirements
    * AC-12: The Actor kernel instructions delivered by Jarvis SHALL NOT contain
      an Identity section, because the Actor's agent already carries its name
      and the location of its ``context.md`` (AC-3). The section's removal is
-     what ``SPEC_ACTOR_WHOAMI`` AC-10 pins; a mention of the word "identity"
+     what ``DES_ACTOR_WHOAMI`` AC-10 pins; a mention of the word "identity"
      elsewhere in the text is not such a section.
    * AC-13: The front matter of an agent file that Jarvis creates SHALL hold a
      ``description`` and, only when the creation names a model (AC-14), a
@@ -492,7 +492,7 @@ Actor Requirements
    * AC-1: A setting ``jarvis.agentSession.initPromptTemplate`` (string,
      scope ``window``, Prompt Templates settings group) SHALL hold the prompt
      template. Its default is the built-in prompt of
-     ``SPEC_ACTOR_INITPROMPT``.
+     ``DES_ACTOR_INITPROMPT``.
    * AC-2: The placeholders ``${name}`` (Actor name) and ``${contextPath}``
      (absolute path of the Actor's ``context.md``) SHALL be substituted at
      send time. Any other placeholder, including a former ``${kind}``, SHALL
@@ -681,7 +681,7 @@ Actor Requirements
      its location. Its destination SHALL be resolved by AC-3 and stored in the
      canonical form. A destination that names no Actor SHALL be handled as that
      sender handles it today (``REQ_AUT_HEARTBEAT_INVALID_STEP_BEHAVIOR``,
-     ``SPEC_ENG_API`` AC-8).
+     ``DES_ENG_API`` AC-8).
    * AC-6: Jarvis SHALL return an address to an Actor in a form usable
      unchanged by that caller: any worktree Actor ALWAYS as ``name@worktree``
      (regardless of caller), a root Actor seen by a worktree Actor as
@@ -800,7 +800,7 @@ Actor Requirements
    * AC-2: An Actor node's children SHALL be, in order: a "Context" category
      node (always), an optional "Automations" category node
      (``REQ_ACTOR_AUTOMATIONS``), the folders contributed by installed
-     add-ons (for example Tasks, unchanged), an optional date node for today,
+     add-ons (for example Tasks, unchanged), an optional ``Today`` node,
      and an optional collapsed "Older" node for all earlier active days
      (``REQ_ACTOR_RECENTFILES``). "Context" and "Automations" SHALL be
      ``Collapsed`` and independently expandable.
@@ -849,7 +849,7 @@ Actor Requirements
    Expanding an Actor node in the ACTORS tree SHALL lazily read the Actor's
    AHP session history and append at most two recent-file nodes after all
    other children of the Actor node ("Context", "Automations" when present,
-   and add-on contributed folders) — a node for today's date and one "Older" node holding every
+   and add-on contributed folders) — a "Today" node and one "Older" node holding every
    earlier active day, both collapsed — displaying existing files touched by
    structured file tools. The nodes are always on: no setting SHALL switch
    them off, narrow the range of days, or hide files of the Actor's own
@@ -871,21 +871,34 @@ Actor Requirements
    * AC-3: The nodes SHALL use the same data source for the whole chat
      history, with no day limit, and SHALL be:
 
-     a. A date node for today's local calendar day, labelled ``YYYY-MM-DD``,
-        with the description ``Today · N file(s)``, the ``calendar`` codicon,
-        and ``collapsibleState = Collapsed``. It SHALL be omitted when no
+     a. A node for today's local calendar day, labelled ``Today``, with the
+        description ``N file(s)``, a tooltip showing the full ``YYYY-MM-DD``
+        date, the ``folder-library`` codicon, and
+        ``collapsibleState = Collapsed``. It SHALL be omitted when no
         existing file was touched today.
      b. A single ``Older`` node after today's node (or in its place
         when today's node is omitted), with the
-        ``calendar`` codicon, ``collapsibleState = Collapsed``, and a
-        description showing the count of earlier active days (``N day`` /
-        ``N days``). It SHALL contain one node per earlier local calendar day
-        that has at least one existing touched file, newest first, each
-        labelled ``YYYY-MM-DD`` with the description ``N file(s)``, the
-        ``calendar`` codicon, and ``collapsibleState = Collapsed``. It SHALL
-        be omitted when no earlier active day exists. The number of days is
-        not capped. Days dated after today SHALL NOT be shown anywhere
-        (the stored history is not changed).
+        ``folder-library`` codicon, ``collapsibleState = Collapsed``, and a
+        description showing the total count of earlier active days (``N day`` /
+        ``N days``). It SHALL contain every earlier local calendar day that
+        has at least one existing touched file, newest first, with each day
+        labelled ``YYYY-MM-DD`` (description ``N file(s)``, ``calendar``
+        codicon, ``collapsibleState = Collapsed``), grouped as follows relative
+        to the local calendar date of today:
+
+        - Earlier days in the current month appear directly under ``Older``.
+        - Earlier days in earlier months of the current year are grouped under
+          collapsible ``YYYY-MM`` month nodes (``calendar`` codicon, description
+          ``N day`` / ``N days``), ordered newest month first.
+        - Earlier days in earlier years are grouped under collapsible ``YYYY``
+          year nodes (``calendar`` codicon, description ``N month`` /
+          ``N months``) containing their ``YYYY-MM`` month nodes, ordered newest
+          year and newest month first.
+
+        All month and year nodes start collapsed. ``Older`` SHALL be omitted
+        when no earlier active day exists. The number of days is not capped.
+        Days dated after today SHALL NOT be shown anywhere (the stored history
+        is not changed).
      c. No flat ``Touched`` node and no other date node SHALL appear directly
         under the Actor node, and no setting SHALL control these nodes.
 
@@ -1003,10 +1016,14 @@ Actor Requirements
        modify files outside its own directory (including shared skills under
        ``<actors-folder>/skills/``) except under an active Contract or on
        explicit User instruction.
-   * AC-2 (Walkthrough-first authoring): Before writing a new ``SKILL.md``
-     procedure (private or shared), the Actor SHALL walk through the real task
-     step by step with the user. The procedure SHALL record only actually
-     observed prerequisites, inputs and outputs, URLs, sign-in path, UI labels,
+   * AC-2 (Walkthrough-first authoring and meta-skill target-tier agreement):
+     Before writing a new ``SKILL.md`` procedure (private or shared), the Actor
+     SHALL walk through the real task step by step with the user. When
+     authoring via the bundled ``jarvis-actor-building-actor-skills``
+     meta-skill, the Actor SHALL explicitly agree the target tier (private
+     Actor-Skill, shared Actor-Skill, or workspace-wide Copilot skill) with the
+     user before writing. The procedure SHALL record only actually observed
+     prerequisites, inputs and outputs, URLs, sign-in path, UI labels,
      commands, output locations, observed failure cases and fallbacks, and an
      observable success criterion.
    * AC-3 (Safety and honesty guardrails): The Actor SHALL NOT guess missing
@@ -1025,16 +1042,22 @@ Actor Requirements
      subagent gets stuck, the Actor verifies the missing detail, updates the
      skill, and retests with a fresh subagent within the agreed scope.
    * AC-5 (Three-tier boundary, migration, and commit hygiene): Role-specific
-     procedures belong in ``<actor>/skills/<name>/SKILL.md``; procedures shared
-     across Actors in the Actors collection (discovered via each Actor's
-     ``context.md``) belong in ``<actors-folder>/skills/<name>/SKILL.md``;
-     repository-wide Copilot skills auto-discovered for every chat belong in
-     ``.github/skills/<name>/SKILL.md``. Because all three locations use the
-     same ``<name>/SKILL.md`` + YAML frontmatter shape, migrating a skill
-     between any of them SHALL require only moving or copying the skill folder
-     and updating the matching ``## Actor-Skills`` index line(s) in
-     ``context.md``. When an Actor's directory is tracked in Git, changes for a
-     new or updated Actor-Skill SHALL be committed together.
+     procedures belong in ``<actor>/skills/<name>/SKILL.md`` (indexed in the
+     owning Actor's ``context.md``); procedures shared across Actors in the
+     Actors collection belong in ``<actors-folder>/skills/<name>/SKILL.md``
+     (discovered via each Actor's ``context.md``, not auto-discovered);
+     workspace-wide Copilot skills auto-discovered into ``<available_skills>``
+     for every chat belong in ``.github/skills/<name>/SKILL.md`` (no
+     ``context.md`` index required). The bundled meta-skill SHALL present all
+     three tiers up front with their path, indexing, and discovery behaviour
+     and SHALL NOT introduce new cross-tier governance or process rules beyond
+     the write-boundary rule in AC-1. Because all three locations use the same
+     ``<name>/SKILL.md`` + YAML frontmatter shape, migrating a skill between
+     any of them SHALL require only moving or copying the skill folder and
+     updating the matching ``## Actor-Skills`` index line(s) in ``context.md``
+     when entering or leaving a ``context.md``-indexed tier. When an Actor's
+     directory is tracked in Git, changes for a new or updated Actor-Skill
+     SHALL be committed together.
    * AC-6 (Delivery, provisioning, and user documentation):
 
      * ``packages/core`` SHALL bundle ``assets/skills/jarvis-actor-building-actor-skills/SKILL.md``
@@ -1082,7 +1105,7 @@ Actor Requirements
      improve future decisions, not descriptions of what went wrong) and the
      consolidation rule (when new learning supersedes or generalizes existing
      knowledge, consolidate the affected entries into the simplest actionable
-     guidance), worded as in ``SPEC_ACTOR_MEMORYLEARNING``.
+     guidance), worded as in ``DES_ACTOR_MEMORYLEARNING``.
    * AC-2: The eight existing bullets and the ``applyTo: "**"`` frontmatter SHALL
      remain unchanged, and ``jarvis-actor.kernel.instructions.md`` and
      ``jarvis-actor.authoring.instructions.md`` SHALL NOT change.

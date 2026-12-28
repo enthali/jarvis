@@ -1,4 +1,4 @@
-// Verifies: REQ_COM_AGENTHOST AC-7/AC-8, SPEC_COM_AHPDISCOVERY, SPEC_COM_TOOLS (K164)
+// Verifies: REQ_COM_AGENTHOST AC-7/AC-8, DES_COM_AHPDISCOVERY, DES_COM_TOOLS (K164)
 import { describe, expect, it } from 'vitest';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { AddressInfo } from 'net';
@@ -8,7 +8,6 @@ import * as path from 'path';
 import { AhpConnection } from '../../packages/core/src/engine/ahp/connection';
 import { AhpClient } from '../../packages/core/src/engine/ahp/client';
 import { MessagePath } from '../../packages/core/src/engine/ahp/messagePath';
-import { sessionListFingerprint } from '../../packages/core/src/engine/ahp/sessionState';
 import { registryEntriesDir, type AgentHostEntry } from '../../packages/core/src/engine/ahp/registry';
 
 interface StartedServer {
@@ -111,7 +110,7 @@ describe('K164: AHP keepalive, reverse ping, dead-transport timeout', () => {
     });
 });
 
-describe('K164: distinct multi-window clientIds, rate-limited mismatch warn, publishTools fingerprint', () => {
+describe('K164: distinct multi-window clientIds and rate-limited mismatch warn', () => {
     it('gives two AhpClient instances distinct clientIds', async () => {
         const clientIds: string[] = [];
         const srv = await startMockServer((ws, msg) => {
@@ -187,22 +186,5 @@ describe('K164: distinct multi-window clientIds, rate-limited mismatch warn, pub
         mp.attach(link);
         mp.handleNotification('action', foreignStart);
         expect(warns).toHaveLength(3);
-    });
-
-    it('sessionListFingerprint ignores unrelated fields and order but changes on URI or workingDirectory', () => {
-        const base = [
-            { resource: 's1', title: 'A', workingDirectory: 'C:/ws1', summary: 'x' },
-            { resource: 's2', title: 'B', workingDirectory: 'C:/ws2', summary: 'y' },
-        ];
-        const reorderedChangedTitle = [
-            { resource: 's2', title: 'B-new', workingDirectory: 'C:/ws2', summary: 'z' },
-            { resource: 's1', title: 'A-new', workingDirectory: 'C:/ws1', summary: 'w' },
-        ];
-        const changedDir = [
-            { resource: 's1', title: 'A', workingDirectory: 'C:/ws1-other', summary: 'x' },
-            { resource: 's2', title: 'B', workingDirectory: 'C:/ws2', summary: 'y' },
-        ];
-        expect(sessionListFingerprint(base)).toBe(sessionListFingerprint(reorderedChangedTitle));
-        expect(sessionListFingerprint(base)).not.toBe(sessionListFingerprint(changedDir));
     });
 });

@@ -13,6 +13,6 @@ Design to Requirements
 ----------------------
 
 .. needtable::
-   :types: spec
+   :types: design
    :style: table
    :columns: id;title;status;links_back

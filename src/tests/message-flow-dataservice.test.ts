@@ -1,6 +1,6 @@
 /**
  * message-flow-diagram CR
- * REQ_FLOW_DATASOURCE (SPEC_FLOW_DATASERVICE): 30-entry cap, tolerant
+ * REQ_FLOW_DATASOURCE (DES_FLOW_DATASERVICE): 30-entry cap, tolerant
  * missing/unparsable log handling, and (sender, destination) aggregation.
  */
 import { describe, it, expect, vi } from 'vitest';
@@ -28,7 +28,7 @@ function archiveFromFixture(fixture: string): string {
     return writeArchive(tmpLogPath(), JSON.parse(fs.readFileSync(fixture, 'utf8')));
 }
 
-describe('SPEC_FLOW_DATASERVICE: ArchiveCache', () => {
+describe('DES_FLOW_DATASERVICE: ArchiveCache', () => {
     const stamp = (i: number) => `2026-01-01T00-00-${('0' + i).slice(-2)}.000Z`;
     const iso = (i: number) => `2026-01-01T00:00:${('0' + i).slice(-2)}.000Z`;
     function writePrefixed(dir: string, count: number): void {
@@ -87,7 +87,7 @@ describe('SPEC_FLOW_DATASERVICE: ArchiveCache', () => {
     });
 });
 
-describe('SPEC_FLOW_ARCHIVEWATCH: LoadGate', () => {
+describe('DES_FLOW_ARCHIVEWATCH: LoadGate', () => {
     const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
     it('AC-5: runs one load at a time and exactly one further load for requests made meanwhile', async () => {
@@ -138,7 +138,7 @@ describe('SPEC_FLOW_ARCHIVEWATCH: LoadGate', () => {
     });
 });
 
-describe('SPEC_FLOW_DATASERVICE: loadFlowData', () => {
+describe('DES_FLOW_DATASERVICE: loadFlowData', () => {
     it('AC-1: missing archive directory -> empty { nodes: [], edges: [], entries: [] }, no throw', async () => {
         const logPath = path.join(os.tmpdir(), 'jarvis-flow-does-not-exist', 'archive');
         const result = await loadFlowData(logPath);

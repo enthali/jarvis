@@ -40,7 +40,10 @@ describe('REQ_PIM_API: activated provider lifecycle', () => {
         vi.spyOn(vscode.extensions, 'getExtension').mockReturnValue({ exports: core } as vscode.Extension<unknown>);
         const contexts = vi.spyOn(vscode.commands, 'executeCommand');
         const subscriptions: vscode.Disposable[] = [];
-        const api = await activate({ subscriptions, asAbsolutePath: (p: string) => p } as unknown as vscode.ExtensionContext);
+        const api = await activate({
+            subscriptions, asAbsolutePath: (p: string) => p,
+            globalState: { get: () => undefined, update: async () => {} },
+        } as unknown as vscode.ExtensionContext);
         expect(api?.version).toBe(2);
         if (!api) { throw new Error('PIM did not activate'); }
 

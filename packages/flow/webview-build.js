@@ -1,10 +1,10 @@
 // Bundles the Jarvis Flow webview-side scripts (packages/flow/webview/*.ts)
 // each into their own single out/webview/*.js. D3 is a devDependency bundled
 // directly into chord.js (esbuild `bundle: true`, no `external`) — this is
-// the "vendored locally" requirement (SPEC_FLOW_CHORDRENDER): the webview's
+// the "vendored locally" requirement (DES_FLOW_CHORDRENDER): the webview's
 // CSP only allows scripts from its own resource root, never a CDN, and this
 // self-contained IIFE bundling satisfies that without a manual
-// webview/vendor/d3.min.js copy. logviewer.ts (SPEC_FLOW_LOGVIEWER) has no
+// webview/vendor/d3.min.js copy. logviewer.ts (DES_FLOW_LOGVIEWER) has no
 // third-party dependency but follows the same bundling pattern for
 // consistency and CSP compliance.
 

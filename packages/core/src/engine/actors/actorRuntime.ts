@@ -1,4 +1,4 @@
-// Implementation: SPEC_ACTOR_CREATETOOL
+// Implementation: DES_ACTOR_CREATETOOL
 // Requirements: REQ_ACTOR_CREATETOOL
 
 import * as fs from 'fs';
@@ -28,12 +28,12 @@ export interface CreateActorHandlerDependencies {
     openActorSession(actorAddress: string): Promise<void>;
     /** Whether jarvis.actors.openSessionOnCreate is enabled. */
     openSessionOnCreate(): boolean;
-    /** The language models available now (SPEC_AUT_LISTMODELS); called only when a model is given. */
+    /** The language models available now (DES_AUT_LISTMODELS); called only when a model is given. */
     listModels(): Promise<ModelChoice[]>;
     log: Pick<vscode.LogOutputChannel, 'info' | 'warn'>;
 }
 
-/** SPEC_ACTOR_CREATETOOL: shared with `jarvis.newActor` via actorCreation.ts. */
+/** DES_ACTOR_CREATETOOL: shared with `jarvis.newActor` via actorCreation.ts. */
 export function createActorHandler(
     deps: CreateActorHandlerDependencies,
 ): (options: vscode.LanguageModelToolInvocationOptions<unknown>, token: vscode.CancellationToken) => Promise<vscode.LanguageModelToolResult> {

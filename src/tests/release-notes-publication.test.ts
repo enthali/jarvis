@@ -1,5 +1,5 @@
 /**
- * SPEC_REL_RELEASEACTION AC-1, AC-2, AC-4: the extraction and draft verification helper, without a network or a real release.
+ * DES_REL_RELEASEACTION AC-1, AC-2, AC-4: the extraction and draft verification helper, without a network or a real release.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';

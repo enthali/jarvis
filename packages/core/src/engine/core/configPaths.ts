@@ -1,4 +1,4 @@
-// Implementation: SPEC_CFG_PATHRESOLVER
+// Implementation: DES_CFG_PATHRESOLVER
 // Requirements: REQ_CFG_FIXEDPATHS
 
 import * as vscode from 'vscode';
@@ -116,7 +116,7 @@ export function getAutoDeliveryPath(): string | undefined {
 }
 
 /** (GH #59) Superseded flat paths, read-only, for migration — see
- *  SPEC_CFG_STATEMIGRATION. Exposed so that no consumer reconstructs
+ *  DES_CFG_STATEMIGRATION. Exposed so that no consumer reconstructs
  *  them by hand (REQ_CFG_PATHSINGLESOURCE AC-2). */
 export function getLegacyMessagesPath(): string | undefined {
     const dir = getJarvisDir();
@@ -135,7 +135,7 @@ export function getLegacyAutoDeliveryPath(): string | undefined {
  * Returns the configured Actors folder (`jarvis.actors.folder`, default
  * `.jarvis/actors`), resolved against the workspace root — absolute or
  * workspace-relative — or undefined when no workspace is open or the
- * setting is blank (SPEC_CFG_PATHRESOLVER).
+ * setting is blank (DES_CFG_PATHRESOLVER).
  */
 export function getActorsDir(): string | undefined {
     const root = getWorkspaceRoot();
@@ -175,7 +175,7 @@ export function getReleaseNotesStatePath(): string | undefined {
     return dir ? path.join(dir, 'release-notes.json') : undefined;
 }
 
-// --- WORKSPACE_PATHS (GH #60, SPEC_CFG_PATHRESOLVER) ---
+// --- WORKSPACE_PATHS (GH #60, DES_CFG_PATHRESOLVER) ---
 
 type Durability = 'transient' | 'durable';
 

@@ -15,7 +15,7 @@ vi.mock('../../packages/core/src/engine/sessions/messageQueue', () => ({
 
 import { MessageTreeProvider, type MessageNode, type SessionGroupNode } from '../../packages/core/src/apps/session/messageTreeProvider';
 
-describe('SPEC_MSG_AUTODELIVER_TREE: flat opt-out Messages view', () => {
+describe('DES_MSG_AUTODELIVER_TREE: flat opt-out Messages view', () => {
     it('shows every Actor, including zero-message Actors, followed by non-Actor pending destinations', () => {
         state.messages = [
             { id: 'one.json', destination: 'External', sender: 'Sender', text: 'one', timestamp: 't1' },
@@ -103,7 +103,7 @@ describe('SPEC_MSG_AUTODELIVER_TREE: flat opt-out Messages view', () => {
     });
 });
 
-describe('SPEC_MSG_TREEPROVIDER: pending-messages toolbar filter', () => {
+describe('DES_MSG_TREEPROVIDER: pending-messages toolbar filter', () => {
     const root = path.resolve(__dirname, '../..');
     const manifest = JSON.parse(fs.readFileSync(path.join(root, 'packages/core/package.json'), 'utf8'));
     const extension = fs.readFileSync(path.join(root, 'packages/core/src/extension.ts'), 'utf8');
@@ -148,7 +148,7 @@ describe('SPEC_MSG_TREEPROVIDER: pending-messages toolbar filter', () => {
     });
 });
 
-describe('SPEC_MSG_TREEPROVIDER: message sender presentation', () => {
+describe('DES_MSG_TREEPROVIDER: message sender presentation', () => {
     it('puts the trimmed sender in the label, preview in description, and full text in a plain tooltip', () => {
         state.messages = [{
             id: 'one.json',

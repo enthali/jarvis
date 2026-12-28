@@ -9,6 +9,7 @@ import { OutlookMailFacet } from '../../packages/pim-outlook-com/src/OutlookMail
 import { accountHandle } from '../../packages/pim-outlook-com/src/Handles';
 import { createOutlookProvider } from '../../packages/pim-outlook-com/src/OutlookProvider';
 import { runIntoLimit } from './fakeComWorker';
+import { replies } from './mailReplyIntake';
 
 const { execFile } = vi.hoisted(() => ({ execFile: vi.fn() }));
 vi.mock('child_process', async importOriginal => ({
@@ -39,7 +40,7 @@ function provider(id: string, mails: MailSummary[], extra: Partial<PimProvider> 
     };
 }
 
-describe('SPEC_PIM_API: provider registry guard', () => {
+describe('DES_PIM_API: provider registry guard', () => {
     it('rejects an operation outside the capabilities without calling the provider', async () => {
         const registry = new PimProviderRegistry();
         const raw = provider('p', []);
@@ -70,7 +71,7 @@ describe('SPEC_PIM_API: provider registry guard', () => {
     });
 });
 
-describe('SPEC_PIM_MAILTOOL: runMailTool', () => {
+describe('DES_PIM_MAILTOOL: runMailTool', () => {
     it('answers informationally without a mail provider and rejects unknown input', async () => {
         const registry = new PimProviderRegistry();
         expect(await runMailTool(registry, { action: 'list' })).toBe(NO_MAIL_PROVIDERS);
@@ -116,7 +117,7 @@ describe('SPEC_PIM_MAILTOOL: runMailTool', () => {
     });
 });
 
-describe('SPEC_OLK_MAILREAD: Outlook mail facet process calls', () => {
+describe('DES_OLK_MAILREAD: Outlook mail facet process calls', () => {
     function answer(stdout: string, error?: Record<string, unknown>) {
         execFile.mockImplementation((file: string, _a: string[], _o: unknown, cb: (...x: unknown[]) => void) => {
             if (file === 'tasklist') { cb(null, 'OUTLOOK.EXE', ''); return; }
@@ -199,7 +200,7 @@ describe('SPEC_OLK_MAILREAD: Outlook mail facet process calls', () => {
     });
 });
 
-describe('SPEC_PIM_MAILWRITE: write actions of runMailTool', () => {
+describe('DES_PIM_MAILWRITE: write actions of runMailTool', () => {
     const ref = { provider: 'p', account: 'acc', id: 'm:1' };
     // The registry guard appends the options argument, which is undefined here.
     const firstArgs = (fn: unknown, call = 0): unknown[] => (fn as ReturnType<typeof vi.fn>).mock.calls[call].filter(arg => arg !== undefined);
@@ -280,8 +281,10 @@ describe('SPEC_PIM_MAILWRITE: write actions of runMailTool', () => {
         const forwarded = await runMailTool(registry, { action: 'createForwardDraft', ref, to: ['a@b.de'], cc: ['c@d.de'], body: 'FYI' }) as { item: MailSummary };
         expect(forwarded.item).toBeDefined();
         expect(firstArgs(raw.mail!.createForwardDraft)).toEqual([ref, { to: ['a@b.de'], cc: ['c@d.de'], body: 'FYI' }]);
-        await runMailTool(registry, { action: 'createReplyDraft', ref, body: 'x', cc: ['c@d.de'] });
-        expect(firstArgs(raw.mail!.createReplyDraft)).toEqual([ref, expect.objectContaining({ cc: ['c@d.de'] })]);
+        const intake = replies();
+        await runMailTool(registry, { action: 'createReplyDraft', ref, body: 'x', cc: ['c@d.de'] }, { replies: intake });
+        expect(intake.store.list()[0]).toMatchObject({ cc: ['c@d.de'], draftText: 'x' });
+        expect(raw.mail!.createReplyDraft).not.toHaveBeenCalled();
     });
 
     it('routes by ref.provider and returns item, ensureScope fields and revealed', async () => {
@@ -297,8 +300,10 @@ describe('SPEC_PIM_MAILWRITE: write actions of runMailTool', () => {
         expect(firstArgs(raw.mail!.setRead)).toEqual([ref, false]);
         const moved = await runMailTool(registry, { action: 'assignScope', ref, scope: 'Proj' }) as { item: MailSummary };
         expect(moved.item.ref.id).toBe('e:new');
-        await runMailTool(registry, { action: 'createReplyDraft', ref, body: 'Thanks', replyAll: true });
-        expect(firstArgs(raw.mail!.createReplyDraft)).toEqual([ref, { body: 'Thanks', replyAll: true }]);
+        const intake = replies();
+        await runMailTool(registry, { action: 'createReplyDraft', ref, body: 'Thanks', replyAll: true }, { replies: intake });
+        expect(intake.store.list()[0]).toMatchObject({ draftText: 'Thanks', replyAll: true });
+        expect(raw.mail!.createReplyDraft).not.toHaveBeenCalled();
         expect(await runMailTool(registry, { action: 'reveal', ref })).toEqual({ revealed: true });
         expect(await runMailTool(registry, { action: 'ensureScope', scope: 'Proj', dryRun: true }))
             .toEqual({ account: 'acc', scope: 'Proj', exists: false, created: true });
@@ -334,7 +339,7 @@ describe('SPEC_PIM_MAILWRITE: write actions of runMailTool', () => {
     });
 });
 
-describe('SPEC_OLK_MAILWRITE: Outlook mail facet write calls', () => {
+describe('DES_OLK_MAILWRITE: Outlook mail facet write calls', () => {
     const ref = { provider: 'outlook', account: 'S1', id: 'm:1' };
     const raw = { account: 'S1', accountName: 'Mail', id: 'm:1', subject: 's', received: '2026-01-01T10:00:00+01:00', unread: false, flag: 'open', dueDate: '2026-05-01', status: 'ok', preview: '', body: '', from: null, to: [], cc: [] };
     function answer(stdout: string, error?: Record<string, unknown>) {
@@ -464,13 +469,17 @@ describe('SPEC_OLK_MAILWRITE: Outlook mail facet write calls', () => {
         for (const dir of ['packages/pim-outlook-com/src', 'packages/pim/src']) {
             for (const file of fs.readdirSync(path.join(root, dir)).filter(name => name.endsWith('.ts'))) {
                 const text = fs.readFileSync(path.join(root, dir, file), 'utf8');
-                if (file === 'TaskService.ts' || file.startsWith('Outlook') && file.includes('Task') || file.includes('Categor') || file === 'ITaskProvider.ts') { continue; }
-                expect(text, file).not.toMatch(/\.Send\s*\(|\.Delete\s*\(|\.Remove\s*\(|deleteMessage|sendMail/);
+                // .Send() and sendMail remain forbidden in every file except OutlookCalendarFacet.ts (internal view-only bridge, ADR-1).
+                if (file !== 'OutlookCalendarFacet.ts') {
+                    expect(text, file).not.toMatch(/\.Send\s*\(|sendMail/);
+                }
+                if (file === 'TaskService.ts' || (file.startsWith('Outlook') && file.includes('Task')) || file.includes('Categor') || file === 'ITaskProvider.ts' || file === 'OutlookCalendarFacet.ts') { continue; }
+                expect(text, file).not.toMatch(/\.Delete\s*\(|\.Remove\s*\(|deleteMessage/);
             }
         }
     });
 });
-describe('SPEC_PIM_MAILSKILL: bundled skill', () => {
+describe('DES_PIM_MAILSKILL: bundled skill', () => {
     const skill = fs.readFileSync(path.join(root, 'packages/pim/skills/jarvis-pim-mail/SKILL.md'), 'utf8');
 
     it('has frontmatter whose name equals its folder', () => {

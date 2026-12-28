@@ -1,5 +1,5 @@
 /**
- * REQ_KAN_CREATE AC-3..AC-5 / SPEC_KAN_CREATE AC-5 (and the pointing Kanban tool specs): `ownerName` is
+ * REQ_KAN_CREATE AC-3..AC-5 / DES_KAN_CREATE AC-5 (and the pointing Kanban tool specs): `ownerName` is
  * always required, and it resolves only when exactly one Actor carries the name.
  *
  * The nine registered tool handlers of packages/kanban/src/extension.ts are driven with a fake core API;
@@ -104,7 +104,7 @@ describe('REQ_KAN_CREATE AC-3..AC-5: every real tool handler resolves ownerName 
     });
 });
 
-describe('SPEC_KAN_CREATE AC-5: ownerName is required in every tool inputSchema', () => {
+describe('DES_KAN_CREATE AC-5: ownerName is required in every tool inputSchema', () => {
     const entries: { name: string; inputSchema: { required?: string[] } }[] =
         kanbanPackageJson.contributes.languageModelTools;
 

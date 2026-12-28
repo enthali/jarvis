@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_IFACE
+// Implementation: DES_PIM_IFACE
 // Requirements: REQ_PIM_PROVIDER
 
 export interface Category {

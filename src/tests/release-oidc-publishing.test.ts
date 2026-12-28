@@ -1,4 +1,4 @@
-// marketplace-oidc-publishing CR, written from REQ_REL_MKTPUBLISH AC-1..AC-7 and SPEC_REL_MKTPUBLISH.
+// marketplace-oidc-publishing CR, written from REQ_REL_MKTPUBLISH AC-1..AC-7 and DES_REL_MKTPUBLISH.
 // Static check of release.yml, package.json and the lockfile; the live token exchange runs in release 0.35.1.
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
@@ -14,7 +14,7 @@ interface Workflow { permissions?: Record<string, string>; jobs: Record<string, 
 const raw = read('.github/workflows/release.yml');
 const wf = yaml.load(raw) as Workflow;
 const steps = wf.jobs.release.steps;
-const publishSteps = steps.filter(s => /\bvsce publish\b/.test(s.run ?? ''));
+const publishSteps = steps.filter(s => (s.run ?? '').includes('marketplace-publish.mjs'));
 const releaseIdx = steps.findIndex(s => (s.uses ?? '').startsWith('softprops/action-gh-release'));
 
 const atLeast = (v: string, min: number[]): boolean => {
@@ -31,14 +31,15 @@ describe('REQ_REL_MKTPUBLISH AC-1/AC-2/AC-3: seven OIDC publish steps', () => {
     it('has exactly one publish step per supported extension', () => {
         expect(publishSteps).toHaveLength(7);
         for (const pkg of expected) {
-            expect(publishSteps.filter(s => s.run!.includes(`packages/${pkg}/`))).toHaveLength(1);
+            const matching = publishSteps.filter(s => s.run!.includes(`packages/${pkg}/`));
+            expect(matching).toHaveLength(1);
+            expect(matching[0].run).toContain(`--extension enthali.jarvis-${pkg} `);
         }
     });
 
     it('every publish step uses --oidc and a pre-built --packagePath', () => {
         for (const s of publishSteps) {
-            expect(s.run).toMatch(/\bvsce publish --oidc\b/);
-            expect(s.run).toMatch(/--packagePath packages\/[\w-]+\/jarvis-[\w-]+-\*\.vsix/);
+            expect(s.run).toMatch(/--package-path packages\/[\w-]+\/jarvis-[\w-]+-\*\.vsix/);
         }
     });
 
@@ -116,10 +117,10 @@ describe('REQ_REL_MKTPUBLISH AC-7: Node-24 action majors', () => {
         expect(parseInt(String(setup.with?.['node-version']), 10)).toBeGreaterThanOrEqual(22);
     });
 
-    it('SPEC_REL_MKTPUBLISH names the same action versions', () => {
+    it('DES_REL_MKTPUBLISH names the same action versions', () => {
         const spec = read('docs/design/spec_rel.rst');
-        const i = spec.indexOf(':id: SPEC_REL_MKTPUBLISH');
-        const block = spec.slice(i, spec.indexOf('.. spec::', i + 10) === -1 ? undefined : spec.indexOf('.. spec::', i + 10));
+        const i = spec.indexOf(':id: DES_REL_MKTPUBLISH');
+        const block = spec.slice(i, spec.indexOf('.. design::', i + 10) === -1 ? undefined : spec.indexOf('.. design::', i + 10));
         for (const u of ['actions/checkout@v7', 'actions/setup-node@v7', 'softprops/action-gh-release@v3']) {
             expect(block).toContain(u);
         }

@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_TASKEDITOR
+// Implementation: DES_PIM_TASKEDITOR
 // Requirements: REQ_PIM_TASKEDITOR
 // Pure DOM-free helpers for the Task View webview (urgency, filtering, grouping, scope/category separation).
 

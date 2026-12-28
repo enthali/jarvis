@@ -1,5 +1,5 @@
 /**
- * Unit tests for ensureActorAgent (SPEC_ACTOR_WHOAMI, actor-identity-via-agent-file).
+ * Unit tests for ensureActorAgent (DES_ACTOR_WHOAMI, actor-identity-via-agent-file).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
@@ -67,6 +67,43 @@ describe('ensureActorAgent: create path (no matching agent discovered)', () => {
         const written = fs.readFileSync(path.join(agentsDir(root), 'Racer.agent.md'), 'utf8');
         expect(written.match(/You act as Actor Racer/g)?.length).toBe(1);
     }, 10_000);
+});
+
+describe('ensureActorAgent: multi-root workspace (K191)', () => {
+    const foreign = '---\nname: "Project Manager"\n---\nBody of the other folder.\n';
+
+    function twoFolders(): { root: string; other: string; otherFile: string } {
+        const root = makeRoot();
+        const other = makeRoot();
+        Object.assign(vscodeMock.workspace, { workspaceFolders: [{ uri: { fsPath: root } }, { uri: { fsPath: other } }] });
+        fs.mkdirSync(agentsDir(other), { recursive: true });
+        const otherFile = path.join(agentsDir(other), 'Project Manager.agent.md');
+        fs.writeFileSync(otherFile, foreign, 'utf8');
+        return { root, other, otherFile };
+    }
+
+    it('creates the agent of a root Actor in the first folder when only a later folder has that agent', async () => {
+        const { root, otherFile } = twoFolders();
+
+        const result = await ensureActorAgent({ name: 'Project Manager', folder: path.join(root, 'Project Manager') });
+
+        expect(result).toEqual({ status: 'ready', mode: 'Project Manager' });
+        expect(fs.readFileSync(path.join(agentsDir(root), 'Project Manager.agent.md'), 'utf8')).toContain('You act as Actor Project Manager');
+        expect(fs.readFileSync(otherFile, 'utf8')).toBe(foreign);
+    });
+
+    it('updates the agent of the first folder when a later folder has one of the same name', async () => {
+        const { root, otherFile } = twoFolders();
+        fs.mkdirSync(agentsDir(root), { recursive: true });
+        const ownFile = path.join(agentsDir(root), 'Project Manager.agent.md');
+        fs.writeFileSync(ownFile, '---\nname: "Project Manager"\n---\nOwn body.\n', 'utf8');
+
+        const result = await ensureActorAgent({ name: 'Project Manager', folder: path.join(root, 'Project Manager') });
+
+        expect(result).toEqual({ status: 'ready', mode: 'Project Manager' });
+        expect(fs.readFileSync(ownFile, 'utf8')).toContain('You act as Actor Project Manager');
+        expect(fs.readFileSync(otherFile, 'utf8')).toBe(foreign);
+    });
 });
 
 describe('ensureActorAgent: restore path (exactly one agent discovered by identity)', () => {
@@ -288,7 +325,7 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
         expect(kernelAsset).not.toContain('jarvis_whoAmI');
     });
 
-    it('SPEC_ACTOR_WHOAMI AC-10: no identity section; sections 1 to 4 keep their numbers', () => {
+    it('DES_ACTOR_WHOAMI AC-10: no identity section; sections 1 to 4 keep their numbers', () => {
         const kernelAsset = fs.readFileSync(path.resolve(
             __dirname, '..', '..', 'packages', 'core', 'assets', 'instructions', 'jarvis-actor.kernel.instructions.md'
         ), 'utf8');
@@ -316,9 +353,15 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
             "Never change another actor's state directly",
             'involve the user', 'No blame', 'Respect collaborators', 'Reflect before responding',
             'potentially stale context', 'constructive dissent', 'reasoning and evidence', 'even without certainty',
+            'jarvis_*', 'tool_search_tool',
         ]) {
             expect(kernel, invariant).toContain(invariant);
         }
+        const messagingSection = kernel.slice(kernel.indexOf('## 2. Messaging'), kernel.indexOf('## 3. Escalation'));
+        const toolSearchBullets = messagingSection.split(/\r?\n/).filter(line => line.startsWith('- ') && line.includes('tool_search_tool') && line.includes('jarvis_*'));
+        expect(toolSearchBullets).toHaveLength(1);
+        expect(toolSearchBullets[0].indexOf('tool_search_tool')).toBeLessThan(toolSearchBullets[0].indexOf('unavailable'));
+        expect(kernel.split('tool_search_tool')).toHaveLength(2);
         for (const invariant of [
             'Memory first', 'add a qualifying answer that is missing', 'at least two weeks',
             'watch items', 'lessons/patterns that change future work', 'one concise line', 'replace outdated entries',
@@ -345,7 +388,7 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
         }
     });
 
-    it('ships the shared and private Actor-Skills meta-skill', () => {
+    it('ships the Actor-Skills meta-skill with three-tier guidance', () => {
         const file = path.resolve(
             __dirname, '..', '..', 'packages', 'core', 'assets', 'skills',
             'jarvis-actor-building-actor-skills', 'SKILL.md',
@@ -380,5 +423,60 @@ describe('REQ_ACTOR_WHOAMI AC-10/AC-11: jarvis_whoAmI fully removed', () => {
         ]) {
             expect(skill, invariant).toContain(invariant);
         }
+
+        const description = skill.match(/^description:\s*(.+)$/m)?.[1];
+        for (const tierPath of [
+            '<actor>/skills/<name>/SKILL.md',
+            '<actors-folder>/skills/<name>/SKILL.md',
+            '.github/skills/<name>/SKILL.md',
+        ]) {
+            expect(description, tierPath).toContain(tierPath);
+        }
+
+        const tiersStart = skill.indexOf('## Skill tiers');
+        const walkthroughStart = skill.indexOf('## Walk through the work first');
+        const writingStart = skill.indexOf('## Write the skill and index Actor-Skills');
+        const coldTestStart = skill.indexOf('## Optional cold test');
+        expect(tiersStart).toBeGreaterThanOrEqual(0);
+        expect(walkthroughStart).toBeGreaterThan(tiersStart);
+        expect(writingStart).toBeGreaterThan(walkthroughStart);
+        expect(coldTestStart).toBeGreaterThan(writingStart);
+
+        const tiers = skill.slice(tiersStart, walkthroughStart)
+            .split(/(?=^- \*\*)/m)
+            .map(tier => tier.replace(/\s+/g, ' '));
+        const privateTier = tiers.find(tier => tier.startsWith('- **Private Actor-Skill**'));
+        const sharedTier = tiers.find(tier => tier.startsWith('- **Shared Actor-Skill**'));
+        const workspaceTier = tiers.find(tier => tier.startsWith('- **Workspace-wide Copilot skill**'));
+
+        for (const invariant of [
+            '<actor>/skills/<name>/SKILL.md', '`## Actor-Skills`',
+            "owning Actor's `context.md`", 'discovered only through that index',
+        ]) {
+            expect(privateTier, invariant).toContain(invariant);
+        }
+        for (const invariant of [
+            '<actors-folder>/skills/<name>/SKILL.md', '`## Actor-Skills`',
+            "each using Actor", '`context.md`', 'discovered only through that index',
+            'not auto-discovered', '<available_skills>',
+            '../skills/<name>/SKILL.md', '../../skills/<name>/SKILL.md',
+        ]) {
+            expect(sharedTier, invariant).toContain(invariant);
+        }
+        for (const invariant of [
+            '.github/skills/<name>/SKILL.md', 'no `context.md` index is required',
+            'auto-discovers', '<available_skills>', 'every chat in the workspace',
+        ]) {
+            expect(workspaceTier, invariant).toContain(invariant);
+        }
+
+        const walkthrough = skill.slice(walkthroughStart, writingStart).replace(/\s+/g, ' ');
+        expect(walkthrough).toMatch(
+            /Agree with the User which of the three tiers to target before creating or editing `SKILL\.md`/,
+        );
+        const writing = skill.slice(writingStart, coldTestStart).replace(/\s+/g, ' ');
+        expect(writing).toContain('For a private or shared Actor-Skill,');
+        expect(writing).toContain('A workspace-wide skill does not require a `context.md` index entry.');
+        expect(skill.replace(/\s+/g, ' ')).toContain('when entering or leaving a `context.md`-indexed tier');
     });
 });

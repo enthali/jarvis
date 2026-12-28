@@ -1,6 +1,6 @@
 /**
- * K118 kanban-tool-validation: SPEC_KAN_INPUTVALID (validateToolInput, manifest examples)
- * and SPEC_KAN_SCHEMAGUARD (pre-write board guard in the mutating handlers).
+ * K118 kanban-tool-validation: DES_KAN_INPUTVALID (validateToolInput, manifest examples)
+ * and DES_KAN_SCHEMAGUARD (pre-write board guard in the mutating handlers).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
@@ -22,7 +22,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'packages', 'kan
     contributes: { languageModelTools: Array<{ name: string; modelDescription: string }> };
 };
 
-describe('validateToolInput (SPEC_KAN_INPUTVALID)', () => {
+describe('validateToolInput (DES_KAN_INPUTVALID)', () => {
     const update = 'jarvis_updateKanbanItem';
     const fieldsTool = 'jarvis_updateKanbanFields';
 
@@ -67,7 +67,7 @@ describe('validateToolInput (SPEC_KAN_INPUTVALID)', () => {
     });
 });
 
-describe('guarded write (SPEC_KAN_SCHEMAGUARD)', () => {
+describe('guarded write (DES_KAN_SCHEMAGUARD)', () => {
     type Handler = (options: { input: unknown }, token: unknown) => Promise<{ content: Array<{ value: string }> }>;
     const OWNER = 'Guard Owner';
     const handlers = new Map<string, Handler>();

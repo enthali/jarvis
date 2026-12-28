@@ -1,6 +1,6 @@
 // settle-draft-specifications CR: Flow webview behaviour, written from the specification.
-// SPEC_FLOW_CHORDRENDER AC-5 / REQ_FLOW_CHORDVIEW AC-4 (node tooltip carries a message sample),
-// SPEC_FLOW_TIMELENS AC-6 / AC-7 / REQ_FLOW_TIMELENS AC-2 (lens never inverts; keyboard commits).
+// DES_FLOW_CHORDRENDER AC-5 / REQ_FLOW_CHORDVIEW AC-4 (node tooltip carries a message sample),
+// DES_FLOW_TIMELENS AC-6 / AC-7 / REQ_FLOW_TIMELENS AC-2 (lens never inverts; keyboard commits).
 // chord.ts is a browser script with no exports, so it runs here against a fake DOM and a recording d3.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -110,14 +110,14 @@ async function load(
 beforeEach(() => { recorded.on.length = 0; recorded.text.length = 0; recorded.select = 0; });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-describe('SPEC_FLOW_WEBVIEW AC-10: ready handshake', () => {
+describe('DES_FLOW_WEBVIEW AC-10: ready handshake', () => {
     it('posts ready exactly once, after the message listener is attached', async () => {
         await load([entry(1)]);
         expect(posted.filter(p => p.type === 'ready')).toEqual([{ type: 'ready', listenerAttached: true }]);
     });
 });
 
-describe('SPEC_FLOW_CHORDRENDER AC-5: node tooltip shows a message sample', () => {
+describe('DES_FLOW_CHORDRENDER AC-5: node tooltip shows a message sample', () => {
     const long = 'x'.repeat(200);
     const mousemoves = () => recorded.on.filter(o => o.ev === 'mousemove').map(o => o.fn);
 
@@ -131,7 +131,7 @@ describe('SPEC_FLOW_CHORDRENDER AC-5: node tooltip shows a message sample', () =
         expect(els['flow-tooltip'].innerHTML).not.toContain('old');
     });
 
-    describe('SPEC_FLOW_CHORDRENDER AC-6 / AC-7: radial label layout', () => {
+    describe('DES_FLOW_CHORDRENDER AC-6 / AC-7: radial label layout', () => {
         it('renders the layout label text and keeps the full actor name in the arc tooltip', async () => {
             const fullName = 'Project Manager:syspilot';
             await load([
@@ -184,7 +184,7 @@ describe('SPEC_FLOW_CHORDRENDER AC-5: node tooltip shows a message sample', () =
     });
 });
 
-describe('SPEC_FLOW_TIMELENS AC-6 / AC-7: lens handles', () => {
+describe('DES_FLOW_TIMELENS AC-6 / AC-7: lens handles', () => {
     const five = () => [1, 2, 3, 4, 5].map(i => entry(i));
 
     it('dragging the start handle past the end handle moves the end handle along (window never inverts)', async () => {

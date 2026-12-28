@@ -6,7 +6,7 @@ import { ThemeIcon } from 'vscode';
 import { ResourceStore } from '../../packages/core/src/engine/resources/resourceStore';
 import { ResourceTreeProvider, type ResourceTreeNode } from '../../packages/core/src/apps/session/resourceTreeProvider';
 
-describe('SPEC_RES_VIEW: Resources sidebar tree', () => {
+describe('DES_RES_VIEW: Resources sidebar tree', () => {
     it('renders empty, free, held, holder and ordered waiter nodes', () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-res-tree-'));
         try {

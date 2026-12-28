@@ -3,7 +3,7 @@ import { computeChordLayout, MIN_RADIUS } from '../../packages/flow/webview/chor
 
 const onePixelPerCharacter = (text: string): number => text.length;
 
-describe('SPEC_FLOW_CHORDRENDER AC-6: dynamic chord layout', () => {
+describe('DES_FLOW_CHORDRENDER AC-6: dynamic chord layout', () => {
     it('shrinks outerRadius from measured radial label width while preserving the full label', () => {
         const layout = computeChordLayout({
             width: 400,

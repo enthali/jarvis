@@ -1,4 +1,4 @@
-// Implementation: SPEC_REC_TRANSCRIPTFILE — transcript file of one recording
+// Implementation: DES_REC_TRANSCRIPTFILE — transcript file of one recording
 // Requirements: REQ_REC_TRANSCRIPTFILE
 
 import * as fs from 'fs';
@@ -26,7 +26,7 @@ export class TranscriptFile {
 
     private constructor(readonly path: string, private fd: number) {}
 
-    /** Creates the folder and the file; a file that exists is never overwritten (SPEC_REC_TRANSCRIPTFILE AC-2). */
+    /** Creates the folder and the file; a file that exists is never overwritten (DES_REC_TRANSCRIPTFILE AC-2). */
     static create(actorFolder: string, startedAt: Date): TranscriptFile {
         const dir = path.join(actorFolder, 'transcripts');
         fs.mkdirSync(dir, { recursive: true });

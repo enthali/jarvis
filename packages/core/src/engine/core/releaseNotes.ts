@@ -1,4 +1,4 @@
-// Implementation: SPEC_REL_RELEASENOTES
+// Implementation: DES_REL_RELEASENOTES
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import { getJarvisDir, ensureStateDir, getReleaseNotesStatePath } from './configPaths';

@@ -15,10 +15,9 @@ import { discoverAgentModes } from '../../packages/core/src/engine/sessions/agen
 const roots: string[] = [];
 
 async function find(name: string): Promise<string | undefined> {
-    const match = (await discoverAgentModes()).find(agent => agent.name === name);
-    if (!match) { return undefined; }
     const root = vscodeMock.workspace.workspaceFolders![0].uri.fsPath;
-    return path.isAbsolute(match.filePath) ? match.filePath : path.join(root, match.filePath);
+    const match = (await discoverAgentModes(root)).find(agent => agent.name === name);
+    return match ? path.join(root, match.filePath) : undefined;
 }
 
 afterEach(() => {
@@ -27,7 +26,7 @@ afterEach(() => {
     }
 });
 
-describe('REQ_ACTOR_AGENT_DISCOVERY AC-6 / SPEC_ACTOR_AGENT_DISCOVERY: no persistent cache', () => {
+describe('REQ_ACTOR_AGENT_DISCOVERY AC-6 / DES_ACTOR_AGENT_DISCOVERY: no persistent cache', () => {
     it('a newly added agent file is resolved on the very next call, no restart needed', async () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-agentdiscovery-'));
         roots.push(root);

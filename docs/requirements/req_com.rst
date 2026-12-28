@@ -109,7 +109,7 @@ Actor Communication Requirements
 
    **Decided:**
    The ability reaches the chat as tools that the Jarvis AHP client publishes to
-   the Actor chats (User, 2026-10-28; ``SPEC_COM_TOOLS``). ``jarvis_receiveMessage``
+   the Actor chats (User, 2026-10-28; ``DES_COM_TOOLS``). ``jarvis_receiveMessage``
    was removed in K171 (2026-12-22); direct framed delivery is the sole
    delivery path.
 
@@ -129,7 +129,7 @@ Actor Communication Requirements
      (``US_COM_DELIVERY``).
    * AC-5: The sender of a message is the Actor whose chat sent it. A tool call
      never takes the sender, or the inbox it reads, from its own input
-     (``US_COM_SENDER`` AC-1, ``SPEC_COM_TOOLS`` Caller).
+     (``US_COM_SENDER`` AC-1, ``DES_COM_TOOLS`` Caller).
    * AC-6: The tools name Actors by address (``REQ_ACTOR_ADDRESS``): a recipient
      is resolved in the location of the calling Actor, and the sender returned
      by receiving and the Actors returned by listing are in the form relative to
@@ -182,6 +182,14 @@ Actor Communication Requirements
      ``workspace``, each with an error naming the parameter and before reading
      any workspace or file; a call with ``workspace`` and without ``includeYaml``
      (or with ``false``) SHALL return name and summary only, as before.
+   * AC-14: A local ``jarvis_listActors`` call (when ``workspace`` is omitted)
+     SHALL run one on-demand Actor rescan before reading the local Actor list,
+     after argument validation passes (matching the remote ``workspace`` path).
+   * AC-15: When a local Actor lookup returns ``unknown``, ``jarvis_sendMessage``
+     and ``jarvis_createActorSession`` SHALL run at most one on-demand Actor
+     rescan per call and retry the lookup once; genuine unknown Actors SHALL
+     NOT trigger a second retry, and ``ambiguous`` or invalid-address results
+     SHALL NOT trigger a rescan.
 
 .. req:: Direct Batch Message Delivery
    :id: REQ_COM_NOTIFY
@@ -258,6 +266,41 @@ Actor Communication Requirements
      is the sole delivery path, and Pause/Play stays strictly under human
      control in the Messages view (``jarvis.pauseDelivery`` /
      ``jarvis.resumeDelivery``).
+   * AC-9: A delivered message whose batch the Agent Host does not start SHALL
+     be recovered, never left waiting silently. A batch counts as stalled when
+     its waiting entry sits in ``state.queuedMessages`` while the chat has no
+     active turn, and as orphaned when it is absent from
+     ``state.queuedMessages`` and from the started turn history. Automatic
+     delivery (startup, reconnect, inbox changes) and manual delivery SHALL
+     redeliver the messages of a stalled or orphaned batch (a batch that this
+     process dispatched only after a grace period has passed; manual delivery
+     needs no grace period). On an idle chat,
+     recovery SHALL remove a stale waiting entry and deliver the recovered and
+     newly eligible messages as one ``steering`` delivery with a fresh ``id``,
+     whatever the configured delivery mode; on a busy chat the recovered
+     messages SHALL join a waiting batch in every delivery mode, never steer
+     the active turn, and are archived when it starts (AC-7). Messages that are already started, or wait in a live batch of a busy chat,
+     SHALL NOT be redelivered, and a message of an orphaned batch that is still
+     within the grace period SHALL NOT be added to a waiting batch by a
+     newly arrived message. Recovery SHALL be logged at
+     ``warn`` level with Actor, count and class only (never message text), and a
+     rejected or unacknowledged recovery SHALL leave the inbox records intact
+     (AC-7). Removal of the stale waiting entry SHALL be confirmed by the host
+     before the recovered messages are delivered, and an acknowledged removal
+     that leaves the entry in place is no confirmation; without confirmation the
+     records stay pending for the next sweep. The guarantee is retry of
+     unstarted messages and no knowing replay of a confirmed start; it is not
+     exactly-once action, because a start that the host has not yet reported
+     when recovery runs can be repeated. AC-10 takes precedence on a held chat.
+   * AC-10: When the Agent Host holds the queue of an idle chat because its last
+     turn ended with a resumable error (it starts nothing until the User
+     retries), Jarvis SHALL NOT recover, replace, re-stamp or re-send the
+     waiting messages of that chat, and SHALL NOT report them as delivered.
+     Messages not yet sent are sent once, as one waiting batch in every delivery
+     mode; each sweep logs at ``warn`` level, with Actor and count only, that
+     the messages are held until the User retries the failed request. They start
+     and are archived when the User retries (AC-7). Jarvis does not retry the
+     failed request itself (User decision, K190).
 
 .. req:: Only Jarvis Writes Into an Actor Chat
    :id: REQ_COM_INJECT
@@ -396,7 +439,7 @@ Actor Communication Requirements
    **Acceptance Criteria:**
 
    * AC-1: The state of a chat is the status that the Agent Host reports for
-     its session. No mapping through session ids is used.
+     its session, completed by AC-9. No mapping through session ids is used.
    * AC-2: The client learns the state of all sessions when it connects, and each
      change afterwards without asking again. A change shows in the tree within
      two seconds.
@@ -420,11 +463,17 @@ Actor Communication Requirements
    * AC-8: Every failed request shows as Error, whatever the cause (rate limit,
      quota, sign-in, model not available). The kind of error is not
      distinguished (User, 2026-10-28).
+   * AC-9: A chat whose last turn ended with a resumable error is in Error until
+     its next turn runs, also when the status that the Agent Host reports for its
+     session does not carry Error (K190). Jarvis SHALL learn this state only
+     from chat snapshots already fetched when a message is delivered or stuck in
+     the host (``DES_COM_STATE``), never by eagerly subscribing to idle sessions
+     on startup or reconnect (K192).
 
    **Note:**
-   The Agent Host leaves messages that are queued behind a failed or cancelled
-   request waiting until a new message is queued (``FI-2026-10-28``). The Error
-   state is the visible sign of it.
+   The Agent Host starts no message that is queued behind a failed request that
+   it marks as resumable until the User retries the request in the chat
+   (VS Code 1.150). The Error state is the visible sign of it.
 
 .. req:: Opening an Actor Chat
    :id: REQ_COM_OPEN

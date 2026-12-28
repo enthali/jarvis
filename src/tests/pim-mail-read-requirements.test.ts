@@ -234,7 +234,7 @@ describe('REQ_PIM_MAILTOOL AC-10 / REQ_PIM_API AC-1: manifest and API shape', ()
         ]);
         expect(tool.inputSchema.required).toContain('action');
         expect(Object.keys(tool.inputSchema.properties).sort()).toEqual([
-            'account', 'action', 'attachmentId', 'body', 'cc', 'conversationId', 'directory', 'dryRun', 'dueDate', 'flag', 'limit', 'openFlag', 'provider', 'query', 'read', 'ref', 'refs', 'replyAll', 'scope', 'sender', 'since', 'subject', 'to', 'unlock', 'unread', 'until',
+            'account', 'action', 'attachmentId', 'body', 'cc', 'conversationId', 'directory', 'dryRun', 'dueDate', 'expectedVersion', 'flag', 'limit', 'openFlag', 'provider', 'query', 'read', 'ref', 'refs', 'replyAll', 'scope', 'sender', 'show', 'since', 'subject', 'to', 'unlock', 'unread', 'until',
         ]);
         expect(tool.inputSchema.properties.limit).toMatchObject({ minimum: 1, maximum: 200 });
     });

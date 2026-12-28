@@ -1,4 +1,4 @@
-// Implementation: SPEC_CFG_HOOKCLEANUP
+// Implementation: DES_CFG_HOOKCLEANUP
 // Requirements: REQ_CFG_HOOKCLEANUP
 
 import * as fs from 'fs';

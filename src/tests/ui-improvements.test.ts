@@ -40,7 +40,7 @@ describe('Item 1: jarvis.copyCategoryName is fully retired (Actor consolidation)
     });
 });
 
-describe('Item 2: jarvis.copyFileName (SPEC_ACTOR_CONTEXTMENU AC-10)', () => {
+describe('Item 2: jarvis.copyFileName (DES_ACTOR_CONTEXTMENU AC-10)', () => {
     it('extension.ts registers jarvis.copyFileName using path.basename', () => {
         expect(extensionSrc).toContain("'jarvis.copyFileName'");
         const idx = extensionSrc.indexOf("'jarvis.copyFileName'");
@@ -60,7 +60,7 @@ describe('Item 2: jarvis.copyFileName (SPEC_ACTOR_CONTEXTMENU AC-10)', () => {
     });
 });
 
-describe('Item 3: .md rendered preview (SPEC_ACTOR_FILES — actor-owned-files-tree CR)', () => {
+describe('Item 3: .md rendered preview (DES_ACTOR_FILES — actor-owned-files-tree CR)', () => {
     it('jarvis.openActorFile branches on .md EXTENSION to markdown.showPreview with explicit DOCS_COLUMN', () => {
         const idx = extensionSrc.indexOf("'jarvis.openActorFile'");
         expect(idx).toBeGreaterThan(-1);
@@ -94,7 +94,7 @@ describe('Item 4: Collapse All — showCollapseAll: true at all createTreeView()
     });
 });
 
-describe('Item 5: Messages tree group-node click-to-open (SPEC_COM_OPEN)', () => {
+describe('Item 5: Messages tree group-node click-to-open (DES_COM_OPEN)', () => {
     it('messageTreeProvider.ts sets item.command on SessionGroupNode to jarvis.openMessageActorChat', () => {
         const getTreeItemIdx = messageTreeProviderSrc.indexOf('getTreeItem(element');
         expect(getTreeItemIdx).toBeGreaterThan(-1);

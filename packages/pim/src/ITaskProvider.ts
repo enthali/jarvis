@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_ITASKPROVIDER
+// Implementation: DES_PIM_ITASKPROVIDER
 // Requirements: REQ_PIM_TASKPROVIDER
 
 export type TaskStatus =

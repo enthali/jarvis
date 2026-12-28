@@ -1,4 +1,4 @@
-// Implementation: SPEC_ACTOR_SESSIONRESET. Requirements: REQ_ACTOR_SESSIONRESET.
+// Implementation: DES_ACTOR_SESSIONRESET. Requirements: REQ_ACTOR_SESSIONRESET.
 // No `vscode` import: the extension supplies the editor, the dialog and the client through the port.
 import { editorResource } from './openActorChat';
 

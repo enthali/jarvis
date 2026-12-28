@@ -1,4 +1,4 @@
-// Implementation: SPEC_KAN_INPUTVALID
+// Implementation: DES_KAN_INPUTVALID
 // Requirements: REQ_KAN_INPUTVALID
 
 type ParamType = 'string' | 'integer' | 'array' | 'object';
@@ -6,7 +6,7 @@ type ParamType = 'string' | 'integer' | 'array' | 'object';
 interface ToolTable {
     required: Record<string, ParamType>;
     optional: Record<string, ParamType>;
-    /** Unknown keys are left to the handler, whose message names the board's declared fields (SPEC_KAN_WRITEVALID rule 6). */
+    /** Unknown keys are left to the handler, whose message names the board's declared fields (DES_KAN_WRITEVALID rule 6). */
     unknownByHandler?: boolean;
 }
 

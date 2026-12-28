@@ -1,5 +1,5 @@
 /**
- * SPEC_MOD_SKILL_PROVISION AC-8..AC-10, SPEC_MOD_SKILL_MANIFEST (per-target manifest):
+ * DES_MOD_SKILL_PROVISION AC-8..AC-10, DES_MOD_SKILL_MANIFEST (per-target manifest):
  * assets reach worktree folders at the first scan and before a session, and one target never touches another.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

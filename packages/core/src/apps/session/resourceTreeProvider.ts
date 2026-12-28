@@ -1,4 +1,4 @@
-// Implementation: SPEC_RES_VIEW
+// Implementation: DES_RES_VIEW
 // Requirements: REQ_RES_VIEW
 
 import * as vscode from 'vscode';

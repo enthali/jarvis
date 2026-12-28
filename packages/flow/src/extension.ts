@@ -1,4 +1,4 @@
-// Implementation: SPEC_MOD_FLOW_PKG, SPEC_FLOW_WEBVIEW, SPEC_FLOW_ARCHIVEWATCH, SPEC_FLOW_ACTORCLICK, SPEC_FLOW_LOGVIEWER, SPEC_FLOW_REQUEUE
+// Implementation: DES_MOD_FLOW_PKG, DES_FLOW_WEBVIEW, DES_FLOW_ARCHIVEWATCH, DES_FLOW_ACTORCLICK, DES_FLOW_LOGVIEWER, DES_FLOW_REQUEUE
 // Requirements: REQ_FLOW_PACKAGE, REQ_FLOW_WEBVIEWPANEL, REQ_FLOW_ACTORCLICK, REQ_FLOW_LOGVIEWER, REQ_FLOW_REQUEUE
 
 import * as vscode from 'vscode';
@@ -12,10 +12,10 @@ import type { JarvisCoreApi } from 'jarvis-core';
 
 const FLOW_VIEWTYPE = 'jarvisMessageFlow';
 const LOGVIEWER_VIEWTYPE = 'jarvisMessageLog';
-const DOCS_COLUMN = vscode.ViewColumn.Two; // aka "Content" column (SPEC_MSG_EDITORPLACEMENT)
+const DOCS_COLUMN = vscode.ViewColumn.Two; // aka "Content" column (DES_MSG_EDITORPLACEMENT)
 const EMPTY_FLOW: FlowData = { nodes: [], edges: [], entries: [] };
 
-/** <workspaceRoot>/.jarvis/messages/archive — the audit trail the diagram and the log viewer read (SPEC_FLOW_DATASERVICE). */
+/** <workspaceRoot>/.jarvis/messages/archive — the audit trail the diagram and the log viewer read (DES_FLOW_DATASERVICE). */
 let coreApi: Pick<JarvisCoreApi, 'resolveWorkspaceRoot'> | undefined;
 
 function resolveWorkspaceRoot(): string | undefined {
@@ -29,7 +29,7 @@ function onDidChangeWorkspaceFolders(listener: () => void): vscode.Disposable {
         : new vscode.Disposable(() => {});
 }
 
-/** <workspaceRoot>/.jarvis/messages/inbox — where a requeued message goes (SPEC_FLOW_REQUEUE). */
+/** <workspaceRoot>/.jarvis/messages/inbox — where a requeued message goes (DES_FLOW_REQUEUE). */
 function resolveInboxDir(): string | undefined {
     const root = resolveWorkspaceRoot();
     return root ? path.join(root, '.jarvis', 'messages', 'inbox') : undefined;
@@ -68,8 +68,8 @@ async function handleRequeue(
 }
 
 /**
- * Actor-node click bridge (SPEC_FLOW_ACTORCLICK): the Messages-group click command of core
- * (SPEC_COM_OPEN) shows the Actor's chat and does nothing when there is none.
+ * Actor-node click bridge (DES_FLOW_ACTORCLICK): the Messages-group click command of core
+ * (DES_COM_OPEN) shows the Actor's chat and does nothing when there is none.
  */
 async function handleActorClick(name: string): Promise<void> {
     await vscode.commands.executeCommand('jarvis.openMessageActorChat', { destination: name });
@@ -101,7 +101,7 @@ function renderHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
 /**
  * Creates (or reveals, if already open) the single Message Flow Webview
  * Panel at the fixed Content column — never via resolveSecondaryColumn()
- * (SPEC_FLOW_WEBVIEW AC-1, SPEC_MSG_EDITORPLACEMENT).
+ * (DES_FLOW_WEBVIEW AC-1, DES_MSG_EDITORPLACEMENT).
  */
 function makeOpenMessageFlow(
     context: vscode.ExtensionContext,
@@ -110,7 +110,7 @@ function makeOpenMessageFlow(
     let panel: vscode.WebviewPanel | undefined;
     let feed: ArchiveFeed | undefined;
     let gate: LoadGate | undefined;
-    let currentCap = DEFAULT_CAP; // SPEC_FLOW_LOADMORE, SPEC_FLOW_WEBVIEW
+    let currentCap = DEFAULT_CAP; // DES_FLOW_LOADMORE, DES_FLOW_WEBVIEW
     let pendingReset = false;
 
     async function postData(isCurrent: () => boolean): Promise<void> {
@@ -155,7 +155,7 @@ function makeOpenMessageFlow(
             } else if (msg?.type === 'actorClick' && typeof msg.name === 'string') {
                 handleActorClick(msg.name).catch(e => log.warn(`[Flow] actorClick failed: ${e}`));
             } else if (msg?.type === 'increaseCap') {
-                // SPEC_FLOW_LOADMORE AC-1: increase cap by 30, immediate reload + push
+                // DES_FLOW_LOADMORE AC-1: increase cap by 30, immediate reload + push
                 currentCap += 30;
                 log.info(`[Flow] cap increased to ${currentCap}`);
                 activeGate.request();
@@ -233,9 +233,9 @@ function renderLogViewerHtml(webview: vscode.Webview, extensionUri: vscode.Uri):
 /**
  * Creates (or reveals, if already open) the single Message Log Webview
  * Panel at the fixed Docs column, mirroring makeOpenMessageFlow's structure
- * (SPEC_FLOW_LOGVIEWER AC-1/AC-2). Auto-refresh start/stop is driven by
+ * (DES_FLOW_LOGVIEWER AC-1/AC-2). Auto-refresh start/stop is driven by
  * webview-posted atTop/scrolledDown messages, not host-side scroll
- * awareness (SPEC_FLOW_LOGVIEWER design note).
+ * awareness (DES_FLOW_LOGVIEWER design note).
  */
 function makeOpenMessageLog(
     context: vscode.ExtensionContext,

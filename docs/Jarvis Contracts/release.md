@@ -29,7 +29,8 @@ It governs publication of a prepared integration state.
   `main`; both are watched to completion. A verification failure of the draft
   GitHub Release leaves it unpublished, blocks Marketplace publication, and is a
   finding. A failed `deploy` job of `docs.yml` is re-run alone; a failed `build`
-  job is a finding.
+  job is a finding. After a partial Marketplace publish failure, re-run the
+  failed `release.yml` job on the same tag; never move, delete, or re-push the tag.
 - **Execution:** immediately after Release start, `Admin@<crew>` prepares and
   executes two-branch publication in the crew; root Admin handles only a single
   shared branch, with a dirty checkout as a blocker rather than stashing.
@@ -63,9 +64,8 @@ It governs publication of a prepared integration state.
 
 ## Intent
 
-**Release outcome:** {what this version makes available}.<br>
-**Included scope:** {closed Changes and publication target}.<br>
-**Known limitations:** {remaining constraints}.
+**Intent:** {what this version makes available}.<br>
+**Oracle:** {verified release candidate, publication target, and post-tag evidence}.
 
 ## Goals
 
@@ -94,6 +94,9 @@ evidence later under `### Publication` and `### Closure`; those fields are
 post-R evidence, not preflight-protected version inputs.
 
 ### Change Inventory
+
+**Included Changes and publication target:** {closed Changes and publication target}.<br>
+**Known limitations:** {remaining constraints}.
 
 | Change | Integrated commit | Closed or User decision | Release notes classification | Example Sync |
 |---|---|---|---|---|

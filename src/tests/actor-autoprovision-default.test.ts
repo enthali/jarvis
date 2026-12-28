@@ -1,5 +1,5 @@
 /**
- * REQ_MOD_ACTORRULES AC-3 / SPEC_MOD_ACTORRULES AC-1..AC-3: jarvis.actor.autoProvision defaults to true
+ * REQ_MOD_ACTORRULES AC-3 / DES_MOD_ACTORRULES AC-1..AC-3: jarvis.actor.autoProvision defaults to true
  * in the runtime fallback; unset provisions the bundled files, explicit false removes them.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';

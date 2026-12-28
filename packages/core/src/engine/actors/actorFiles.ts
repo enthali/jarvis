@@ -1,4 +1,4 @@
-// Implementation: SPEC_ACTOR_FILES
+// Implementation: DES_ACTOR_FILES
 // Requirements: REQ_ACTOR_FILES_TREE
 
 import * as fs from 'fs';
@@ -19,7 +19,7 @@ export interface ActorFileFolderNode {
 /**
  * Alphabetical listing (files and folders sorted together, dotfiles
  * included) of one folder. Fail-open: an unreadable folder yields an empty
- * listing, never an error (SPEC_ACTOR_FILES).
+ * listing, never an error (DES_ACTOR_FILES).
  */
 export async function listFolder(folder: string): Promise<(ActorFileNode | ActorFileFolderNode)[]> {
     let entries: fs.Dirent[];

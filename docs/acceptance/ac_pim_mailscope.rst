@@ -2,7 +2,7 @@ Mail Scope Acceptance Criteria
 ==============================
 
 These criteria validate that Outlook mail can belong to an Actor by folder, by
-category or by both, against a real Outlook (``MOD_PIM``).
+category or by both, against a real Outlook (``AREA_PIM``).
 
 **Setup:** As for ``AC_PIM_MAILREAD_JOURNEY``: a disposable Extension
 Development Host with ``packages/core``, ``packages/pim`` and

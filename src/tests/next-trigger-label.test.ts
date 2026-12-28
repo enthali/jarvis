@@ -1,8 +1,8 @@
-// Verifies: SPEC_UI_NEXTTRIGGER
+// Verifies: DES_UI_NEXTTRIGGER
 import { describe, expect, it } from 'vitest';
 import { formatFullTimestamp, nextTriggerPrefix } from '../../packages/core/src/apps/session/nextTriggerLabel';
 
-describe('SPEC_UI_NEXTTRIGGER: nextTriggerPrefix and formatFullTimestamp', () => {
+describe('DES_UI_NEXTTRIGGER: nextTriggerPrefix and formatFullTimestamp', () => {
     it('prefixes same-day times with HH:MM · and no date', () => {
         const now = new Date(2026, 11, 20, 10, 0, 0);
         const sameDayFuture = new Date(2026, 11, 20, 14, 30, 0);

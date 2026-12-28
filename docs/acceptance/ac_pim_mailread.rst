@@ -3,7 +3,7 @@ Read-Only Mail Access Acceptance Criteria
 
 These criteria validate that an Actor finds, lists, and reads mail through the
 ``jarvis_pim_mail`` tool and the bundled mail skill against a real Outlook,
-without the mailbox changing (``MOD_PIM``).
+without the mailbox changing (``AREA_PIM``).
 
 **Setup:** Use a disposable Extension Development Host (EDH) on the testdata
 workspace (``testdata/test.code-workspace``) with ``packages/core``,

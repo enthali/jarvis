@@ -1,4 +1,4 @@
-// Implementation: SPEC_FLOW_CHORDRENDER, SPEC_FLOW_TIMELENS, SPEC_FLOW_LOADMORE
+// Implementation: DES_FLOW_CHORDRENDER, DES_FLOW_TIMELENS, DES_FLOW_LOADMORE
 // Requirements: REQ_FLOW_CHORDVIEW, REQ_FLOW_TIMELENS, REQ_FLOW_LOADMORE
 // Bundled (esbuild, IIFE, D3 vendored via bundling — see ../webview-build.js)
 // into out/webview/chord.js and loaded by extension.ts's renderHtml().
@@ -11,7 +11,7 @@ declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
 
 const vscodeApi = acquireVsCodeApi();
 
-// SPEC_FLOW_TIMELENS: Message identity for anchoring
+// DES_FLOW_TIMELENS: Message identity for anchoring
 interface MessageIdentity { timestamp: string; sender: string; destination: string; }
 
 type LensHandle =
@@ -23,8 +23,8 @@ interface LensState {
     end: Extract<LensHandle, { mode: 'anchored' }>; // end is always anchored — never live
 }
 
-const FADE_FLOOR = 0.05; // SPEC_FLOW_CHORDRENDER AC-4, was 0.15
-const SAMPLE_MAX = 80;   // SPEC_FLOW_CHORDRENDER AC-5
+const FADE_FLOOR = 0.05; // DES_FLOW_CHORDRENDER AC-4, was 0.15
+const SAMPLE_MAX = 80;   // DES_FLOW_CHORDRENDER AC-5
 const root = document.getElementById('flow-root')!;
 root.innerHTML = `
   <div id="flow-empty" style="display:none;padding:16px;">
@@ -104,7 +104,7 @@ const loadMoreBtn = document.getElementById('load-more-btn') as HTMLButtonElemen
 let currentData: FlowData = { nodes: [], edges: [], entries: [] };
 let lensState: LensState = { start: { mode: 'live' }, end: { mode: 'anchored', id: { timestamp: '', sender: '', destination: '' } } };
 
-// SPEC_FLOW_TIMELENS: Rank 1 = last element of entries (most recent); rank grows toward index 0
+// DES_FLOW_TIMELENS: Rank 1 = last element of entries (most recent); rank grows toward index 0
 function rankOf(entries: FlowMessageEntry[], index: number): number {
     return entries.length - index;
 }
@@ -124,11 +124,11 @@ function currentWindow(entries: FlowMessageEntry[], lens: LensState): { startIdx
         startIdx = total - 1; // rank 1 = last element
     } else {
         startIdx = indexForIdentity(entries, lens.start.id);
-        if (startIdx === -1) { startIdx = total - 1; } // fallback (SPEC_FLOW_TIMELENS AC-4)
+        if (startIdx === -1) { startIdx = total - 1; } // fallback (DES_FLOW_TIMELENS AC-4)
     }
 
     endIdx = indexForIdentity(entries, lens.end.id);
-    if (endIdx === -1) { endIdx = 0; } // fallback to far edge (SPEC_FLOW_TIMELENS AC-4)
+    if (endIdx === -1) { endIdx = 0; } // fallback to far edge (DES_FLOW_TIMELENS AC-4)
 
     return {
         startIdx,
@@ -138,7 +138,7 @@ function currentWindow(entries: FlowMessageEntry[], lens: LensState): { startIdx
     };
 }
 
-// SPEC_FLOW_TIMELENS: Client-side re-aggregation of windowed subset
+// DES_FLOW_TIMELENS: Client-side re-aggregation of windowed subset
 function aggregateWindow(entries: FlowMessageEntry[], startIdx: number, endIdx: number): { nodes: string[]; edges: FlowEdge[] } {
     const nodeSet = new Set<string>();
     const groups = new Map<string, FlowEdge & { lastTime: number }>();
@@ -179,7 +179,7 @@ function aggregateWindow(entries: FlowMessageEntry[], startIdx: number, endIdx: 
     return { nodes: Array.from(nodeSet), edges };
 }
 
-// SPEC_FLOW_CHORDRENDER: rank-based opacity, floor 0.05
+// DES_FLOW_CHORDRENDER: rank-based opacity, floor 0.05
 function opacityFor(rank: number, startRank: number, endRank: number): number {
     if (endRank === startRank) { return 1; }
     const t = (rank - startRank) / (endRank - startRank); // 0 at near edge, 1 at far edge
@@ -390,7 +390,7 @@ function render(): void {
         .style('font-size', '11px');
 }
 
-// Lens handle interactions (SPEC_FLOW_TIMELENS)
+// Lens handle interactions (DES_FLOW_TIMELENS)
 function commitHandles(): void {
     const entries = currentData.entries;
     const identityAt = (rank: number): MessageIdentity | undefined => {
@@ -411,7 +411,7 @@ function setupLensHandle(slider: HTMLInputElement, other: HTMLInputElement, isSt
 
     slider.addEventListener('input', () => {
         const rank = Number(slider.value);
-        // The window never inverts: the other handle follows (SPEC_FLOW_TIMELENS AC-6)
+        // The window never inverts: the other handle follows (DES_FLOW_TIMELENS AC-6)
         if (isStartHandle ? rank > Number(other.value) : rank < Number(other.value)) {
             other.value = slider.value;
         }
@@ -437,14 +437,14 @@ function setupLensHandle(slider: HTMLInputElement, other: HTMLInputElement, isSt
     slider.addEventListener('mousedown', () => { isDragging = true; });
     slider.addEventListener('mouseup', onEnd);
     slider.addEventListener('mouseleave', () => { if (isDragging) { onEnd(); } });
-    // Keyboard moves end with a change event and no mouse release (SPEC_FLOW_TIMELENS AC-7)
+    // Keyboard moves end with a change event and no mouse release (DES_FLOW_TIMELENS AC-7)
     slider.addEventListener('change', () => { if (!isDragging) { commitHandles(); } });
 }
 
 setupLensHandle(lensStartSlider, lensEndSlider, true);
 setupLensHandle(lensEndSlider, lensStartSlider, false);
 
-// SPEC_FLOW_LOADMORE: "+30" button
+// DES_FLOW_LOADMORE: "+30" button
 loadMoreBtn.addEventListener('click', () => {
     vscodeApi.postMessage({ type: 'increaseCap' });
 });
@@ -459,7 +459,7 @@ window.addEventListener('message', (event: MessageEvent) => {
             };
         }
         currentData = msg.payload as FlowData;
-        // SPEC_FLOW_TIMELENS AC-5: Default lens state on first data (or re-initialize if entries were empty before)
+        // DES_FLOW_TIMELENS AC-5: Default lens state on first data (or re-initialize if entries were empty before)
         if (currentData.entries.length > 0 && lensState.end.id.timestamp === '') {
             const defaultEndIdx = Math.max(0, currentData.entries.length - 30);
             const endEntry = currentData.entries[defaultEndIdx];
@@ -476,5 +476,5 @@ window.addEventListener('resize', () => {
     if (currentData.entries.length > 0) { render(); }
 });
 
-// SPEC_FLOW_WEBVIEW AC-10: the host sends no data before this, so no message can precede the listener above.
+// DES_FLOW_WEBVIEW AC-10: the host sends no data before this, so no message can precede the listener above.
 vscodeApi.postMessage({ type: 'ready' });

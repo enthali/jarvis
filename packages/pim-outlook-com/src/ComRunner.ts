@@ -1,4 +1,4 @@
-// Implementation: SPEC_OLK_MAILREAD, SPEC_OLK_WORKER
+// Implementation: DES_OLK_MAILREAD, DES_OLK_WORKER
 // Requirements: REQ_OLK_MAILREAD, REQ_OLK_WORKER
 
 import * as childProcess from 'child_process';
@@ -108,7 +108,7 @@ interface Pending {
 }
 
 /**
- * One long-lived PowerShell worker for the mail operations (SPEC_OLK_WORKER). Requests run one at a time in
+ * One long-lived PowerShell worker for the mail operations (DES_OLK_WORKER). Requests run one at a time in
  * arrival order; any fault kills the process and the next request starts a new one.
  */
 export class ComWorker {

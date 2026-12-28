@@ -267,7 +267,7 @@ describe('Documents: Needs, journeys and guides', () => {
     }
 
     it.each(['US_ACTOR_CREATE', 'US_ACTOR_CREATETOOL', 'REQ_ACTOR_CREATE', 'REQ_ACTOR_CREATETOOL', 'REQ_ACTOR_WHOAMI',
-        'REQ_COM_CHATNAME', 'SPEC_ACTOR_CREATE', 'SPEC_ACTOR_CREATETOOL', 'SPEC_ACTOR_WHOAMI', 'SPEC_COM_INJECT'])(
+        'REQ_COM_CHATNAME', 'DES_ACTOR_CREATE', 'DES_ACTOR_CREATETOOL', 'DES_ACTOR_WHOAMI', 'DES_COM_INJECT'])(
         '%s is implemented', (id) => { expect(status(id)).toBe('implemented'); });
 
     it('the create journeys are approved and validate the two User stories', () => {

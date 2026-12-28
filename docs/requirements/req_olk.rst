@@ -410,7 +410,7 @@ Outlook Requirements
      ``unavailable`` otherwise, never starting it; any other request SHALL start
      Outlook when it is not running. A session that Outlook closed or restarted
      SHALL be re-established under the same rule before the request runs.
-   * AC-4: The time limits of ``REQ_OLK_MAILREAD`` AC-4 and ``SPEC_OLK_MAILREAD``
+   * AC-4: The time limits of ``REQ_OLK_MAILREAD`` AC-4 and ``DES_OLK_MAILREAD``
      (30 s attach, 60 s start, 60 s background) SHALL apply from the moment a
      request is sent to the worker; waiting behind another request SHALL NOT
      count. A request that exceeds its limit SHALL fail with ``timeout``.
@@ -483,10 +483,14 @@ Outlook Requirements
      existing folder with that name (matched as Outlook matches folder names)
      SHALL be left untouched.
    * AC-7: ``createReplyDraft`` SHALL create the reply with Outlook's reply or
-     reply-all of the freshly opened original, put the text above the quoted
-     original as plain text, and save it into the drafts folder. The provider
-     SHALL contain no call that sends a mail and no call that deletes a mail or
-     folder.
+     reply-all of the freshly opened original, insert the reply text above the
+     signature and quoted original while preserving HTML signature and
+     quoted-original formatting when the draft is HTML (falling back to plain
+     text prepend otherwise), and save it into the drafts folder before
+     returning. The provider SHALL contain no call that sends a mail and no
+     call that deletes a mail or folder. Live classic Outlook verification of
+     signature and quote formatting preservation is required during
+     Implementation / User Validation.
    * AC-8: ``reveal`` SHALL open the mail or draft in an Outlook window, starting
      Outlook as in ``REQ_OLK_MAILREAD`` AC-4. For a certificate-protected mail that
      no window shows it SHALL fail with ``needsUserInteraction`` without opening it,
@@ -511,7 +515,7 @@ Outlook Requirements
      way. The provider SHALL still contain no call that sends a mail.
 
 
-.. req:: Outlook COM Calendar Read
+.. req:: Outlook COM Calendar Read, Write, Time Zones, and View-Only Send
    :id: REQ_OLK_CALENDAR
    :status: implemented
    :priority: required
@@ -522,14 +526,22 @@ Outlook Requirements
    While ``jarvis.outlook.enabled`` is ``true``, the Outlook COM provider
    SHALL offer the ``calendar`` facet of ``REQ_PIM_CALENDAR`` over the Outlook
    calendars of every store, through the persistent worker of
-   ``REQ_OLK_WORKER``. It SHALL only read: no appointment is created, changed,
-   answered, moved, deleted or sent, and no meeting is accepted or declined.
+   ``REQ_OLK_WORKER``, supporting reading, time-zone listing (K185), participant
+   resolution (K186 Slice B), immediate writes for appointments without
+   participants, and recurring occurrence/series handling. Public
+   ``CalendarFacet`` exposes no send/cancel/respond method; an internal
+   view-only bridge executes ``Send to participants`` (with optional Teams link
+   via ``Display()``), cancellation send, and ``Accept`` / ``Tentative`` /
+   ``Decline`` solely when invoked by the Calendar view on User click (or
+   view-configured auto-send).
 
    **Acceptance Criteria:**
 
-   * AC-1: The provider SHALL list ``calendars``, ``list``, ``get`` and
-     ``reveal`` in ``capabilities.calendar`` and SHALL offer no other calendar
-     operation. The facet SHALL appear and disappear with the provider
+   * AC-1: The provider SHALL list ``calendars``, ``list``, ``get``, ``reveal``,
+     ``timeZones``, ``resolveParticipants``, ``create``, ``update``, ``delete``,
+     ``setScope``, and ``setCategories`` in ``capabilities.calendar`` and SHALL
+     offer no send, invite, or respond operation on the public ``CalendarFacet``.
+     The facet SHALL appear and disappear with the provider
      (``REQ_OLK_ENABLE``) and SHALL have no setting of its own.
    * AC-2: A store SHALL offer ``@Default`` (its default calendar folder) and
      each direct child folder of it that holds appointments, by folder name; a
@@ -544,7 +556,7 @@ Outlook Requirements
    * AC-5: ``scope`` of an event SHALL be the Actor name ``X`` of the first
      Outlook category starting with the short Actor-scope prefix
      (candidate ``'* '``, or the verified safe short fallback recorded in
-     ``SPEC_OLK_SCOPEMODE``) of the appointment, and absent when it has
+     ``DES_OLK_SCOPEMODE``) of the appointment, and absent when it has
      none; the provider SHALL NOT create, change or remove a category, and
      SHALL NOT use a folder for it.
    * AC-6: ``ItemRef`` ``id`` and ``account`` SHALL be short handles that keep
@@ -554,9 +566,16 @@ Outlook Requirements
    * AC-7: ``background: true`` with no running Outlook, and a non-Windows
      platform, SHALL fail with ``unavailable``; a ``listEvents`` that exceeds
      60 s SHALL fail with ``timeout``.
-   * AC-8: The operations SHALL leave every appointment, its categories, the
+   * AC-8: Read operations SHALL leave every appointment, its categories, the
      calendar folders and the Master Category List as they were, and no
-     input value SHALL appear in a script text or a log line.
+     input value SHALL appear in a script text or a log line. Write operations
+     (immediate) SHALL call ``Save()`` (never ``Send()`` or ``Display()``),
+     require ``expectedModified`` and check ``LastModificationTime`` against it
+     (``REQ_PIM_API`` AC-11: missing token rejected explicitly, mismatch fails
+     with ``staleRef`` — no time-window read heuristic), reject
+     ``update``/``delete`` when the item has participants
+     (``needsUserInteraction``), re-read the item after save before returning,
+     and pass all input strictly via JSON ``$in``.
    * AC-9: An event SHALL carry the names of all its Outlook categories
      (``categories``), whether it has attachments (``hasAttachments``), whether
      it is an online meeting (``onlineMeeting``) and up to 10 display names of its
@@ -592,7 +611,7 @@ Outlook Requirements
    * AC-4: The category of the scope ``X`` SHALL be named ``<prefix>X``, where
      ``<prefix>`` is the short grouping prefix (candidate ``'* '``, e.g.
      ``* GenAI``; if live verification on ``hw-outlook-com`` finds ``'* '``
-     unsuitable, the shortest safe fallback recorded in ``SPEC_OLK_SCOPEMODE``).
+     unsuitable, the shortest safe fallback recorded in ``DES_OLK_SCOPEMODE``).
      A category whose name does not start with ``<prefix>`` (including legacy
      ``'Jarvis: '`` categories, which are left alone) is not Jarvis's: the
      provider SHALL NOT create, rename, recolour or delete it, and SHALL NOT

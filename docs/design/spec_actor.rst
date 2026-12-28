@@ -7,11 +7,11 @@ Actor Design Specifications
   registry, no generic tree factory and no decorator API: the ACTORS view is
   one provider that renders Actor nodes and all of their children.
 
-.. spec:: Actor Scanner
-   :id: SPEC_ACTOR_SCANNER
+.. design:: Actor Scanner
+   :id: DES_ACTOR_SCANNER
    :status: implemented
    :details: REQ_ACTOR_SCHEMA; REQ_ACTOR_ACTIVATION; REQ_ACTOR_TREE; REQ_ACTOR_WORKTREE; REQ_ACTOR_ADDRESS; REQ_EXP_REACTIVECACHE; REQ_CFG_SCANINTERVAL
-   :links: SPEC_ACTOR_WORKTREE; SPEC_ACTOR_ADDRESS; SPEC_CFG_PATHRESOLVER; SPEC_AUT_HEARTBEAT_RESOLVER_REUSE; SPEC_AUT_JOBREG; SPEC_ENG_ACTORINDICATOR
+   :links: DES_ACTOR_WORKTREE; DES_ACTOR_ADDRESS; DES_CFG_PATHRESOLVER; DES_AUT_HEARTBEAT_RESOLVER_REUSE; DES_AUT_JOBREG; DES_ENG_ACTORINDICATOR
 
    **Description:**
    ``ActorScanner`` (``engine/actors/actorScanner.ts``) is the single source
@@ -31,8 +31,8 @@ Actor Design Specifications
           localName: string; // bare name within the location (without "@<worktree>"); matches folder name on fallback
           summary: string;   // "" when absent
           folder: string;    // absolute path of the Actor folder
-          worktree?: string; // name of the worktree group folder; absent for a root Actor (SPEC_ACTOR_WORKTREE)
-          address?: string;  // canonical address (SPEC_ACTOR_ADDRESS); absent when the entry violates REQ_ACTOR_WORKTREE AC-9
+          worktree?: string; // name of the worktree group folder; absent for a root Actor (DES_ACTOR_WORKTREE)
+          address?: string;  // canonical address (DES_ACTOR_ADDRESS); absent when the entry violates REQ_ACTOR_WORKTREE AC-9
       }
 
       export type ActorLookup =
@@ -45,9 +45,9 @@ Actor Design Specifications
           get actors(): ActorEntry[];          // sorted like the tree
           getActor(id: string): ActorEntry | undefined;
           resolveName(name: string, worktree?: string): ActorLookup;  // the unique-name rule, per location
-          resolveAddress(input: string, from?: string): ActorLookup;  // SPEC_ACTOR_ADDRESS; `from` = worktree of the sender
+          resolveAddress(input: string, from?: string): ActorLookup;  // DES_ACTOR_ADDRESS; `from` = worktree of the sender
           rescan(): Promise<void>;
-          readonly onDidScan: vscode.Event<void>;   // after every completed rescan (SPEC_ENG_ACTORINDICATOR)
+          readonly onDidScan: vscode.Event<void>;   // after every completed rescan (DES_ENG_ACTORINDICATOR)
       }
 
       export function ambiguousActorMessage(name: string, matches: ActorEntry[]): string;
@@ -56,7 +56,7 @@ Actor Design Specifications
    **Discovery algorithm (``rescan``):**
 
    1. Resolve the root via ``resolveRoot()`` — ``jarvis.actors.folder``
-      relative to the first workspace folder (``SPEC_CFG_PATHRESOLVER``).
+      relative to the first workspace folder (``DES_CFG_PATHRESOLVER``).
       An empty or unreadable root yields an empty result, not an error
       (``REQ_ACTOR_TREE`` AC-12).
    2. ``readdir`` the root once; for every **directory** entry, skip the
@@ -95,36 +95,71 @@ Actor Design Specifications
       AC-3).
    6. Compare with the previous cache; call ``onDidChange()`` only when the
       result differs, so a periodic rescan of an unchanged folder does not
-      refresh the view.
+      refresh the view. Core listeners that depend only on Actor-list changes
+      (``messageProvider.reload()`` and ``ahpClient?.publishToolsInUse()``) run
+      in the ``onDidChange`` callback in ``extension.ts``, not on ``onDidScan``,
+      so unchanged rescans avoid redundant downstream refreshes.
+      ``activity.refresh()`` and ``syncResourceCatalog()`` stay on
+      ``onDidScan``: both are already diff-gated (no notification or write when
+      unchanged), and keeping ``syncResourceCatalog()`` on ``onDidScan``
+      preserves ``REQ_RES_INSTRUCTIONS`` AC-3 when the Actor list is empty on
+      activation or a worktree catalog file is recreated.
 
    **Scan completion** (``REQ_ACTOR_MAIL`` AC-5, ``REQ_ENG_ACTORLIST`` AC-6): ``rescan()`` fires
    ``onDidScan`` once after every completed rescan, whether or not the result changed. A call that
    returns the in-flight promise fires nothing extra. The core publishes the event as
-   ``JarvisCoreApi.onDidScanActors`` (``SPEC_ENG_ACTORINDICATOR``); the mail indicators of PIM
-   (``SPEC_ACTOR_MAIL``) read Outlook on it. The core has no other subscriber of its own for mail.
+   ``JarvisCoreApi.onDidScanActors`` (``DES_ENG_ACTORINDICATOR``); the mail indicators of PIM
+   (``DES_ACTOR_MAIL``) read Outlook on it. The core has no other subscriber of its own for mail.
 
-   **Rescan triggers** (``REQ_ACTOR_TREE`` AC-5 to AC-7):
+   **Rescan triggers** (``REQ_ACTOR_TREE`` AC-5 to AC-7, ``REQ_COM_CAPABILITY`` AC-14/AC-15):
 
    * once at activation;
    * ``jarvis.rescan`` (the view's ``$(refresh)`` button);
-   * the background timer (below);
+   * the background fallback timer (below);
    * ``onDidChangeConfiguration`` for ``jarvis.actors.folder``;
-   * explicitly after a create (``SPEC_ACTOR_CREATE``).
+   * explicitly after a create (``DES_ACTOR_CREATE``);
+   * local ``jarvis_listActors`` (before reading the list) and one retry on
+     ``unknown`` local lookup in ``jarvis_sendMessage`` /
+     ``jarvis_createActorSession`` (``DES_COM_TOOLS``).
 
    ``jarvis.rescan`` calls ``actorScanner.rescan()`` only; there is no other
    scanner.
 
    **Background timer** (``REQ_CFG_SCANINTERVAL``, ``REQ_EXP_REACTIVECACHE``):
-   ``ActorScanner`` owns the periodic rescan. It is a plain ``setInterval``,
-   not a heartbeat job, so it is invisible in the Heartbeat view and runs
-   whether or not ``jarvis.heartbeat.enabled`` is on.
+   ``ActorScanner`` owns the periodic fallback rescan. It is a plain
+   ``setInterval``, not a heartbeat job, so it is invisible in the Heartbeat
+   view and runs whether or not ``jarvis.heartbeat.enabled`` is on. A single
+   boolean flag ``_fallbackScanDue`` (initially ``true``) turns the interval
+   into a fallback: every event/on-demand ``rescan()`` clears it to ``false``,
+   while each timer tick scans only when it is ``true``, skips when ``false``,
+   and **always** sets it back to ``true`` (leaving the flag unaffected if an
+   on-demand ``rescan()`` clears it while a timer scan is in flight).
 
    .. code-block:: typescript
 
+      private _fallbackScanDue = true;
+
+      rescan(): Promise<void> {
+          this._fallbackScanDue = false;
+          return this._startRescan();
+      }
+      private _startRescan(): Promise<void> {
+          if (this._rescanPromise) { return this._rescanPromise; }
+          const promise = this._doRescan().finally(() => {
+              if (this._rescanPromise === promise) { this._rescanPromise = undefined; }
+          });
+          this._rescanPromise = promise;
+          return promise;
+      }
+      private _timerTick(): void {
+          const shouldScan = this._fallbackScanDue;
+          this._fallbackScanDue = true;
+          if (shouldScan) { void this._startRescan(); }
+      }
       startTimer(minutes: number): void {
           this.stopTimer();
           if (minutes > 0) {
-              this._timer = setInterval(() => { void this.rescan(); }, minutes * 60_000);
+              this._timer = setInterval(() => { this._timerTick(); }, minutes * 60_000);
           }
       }
       stopTimer(): void { if (this._timer) { clearInterval(this._timer); this._timer = undefined; } }
@@ -137,12 +172,6 @@ Actor Design Specifications
    running when the next tick fires is not started twice: ``rescan()``
    returns the in-flight promise.
 
-   **Leftover heartbeat job:** earlier versions registered ``"Jarvis:
-   Rescan"`` in ``heartbeat.yaml``. When the heartbeat feature activates,
-   ``extension.ts`` calls ``scheduler.unregisterJob('Jarvis: Rescan')``
-   once (``SPEC_AUT_JOBREG``; a no-op when absent). ``syncRescanJob()`` is
-   removed.
-
    **Unique-name resolution** (``REQ_ACTOR_SCHEMA`` AC-7): ``resolveName``
    is the one place that turns a local name into an Actor of one location (the
    root when ``worktree`` is omitted). It returns ``found``
@@ -151,38 +180,38 @@ Actor Design Specifications
    ``unknown`` for none and ``ambiguous`` with every match for more than one;
    it never picks one of several. The duplicate entries stay in ``actors``
    so the view shows both folders, but no name-based function acts on them.
-   An address is resolved by ``resolveAddress`` (``SPEC_ACTOR_ADDRESS``), which
+   An address is resolved by ``resolveAddress`` (``DES_ACTOR_ADDRESS``), which
    chooses the location and then calls ``resolveName``. Every core consumer
    resolves names through them: the client path of the
-   chat (``resolveActorForChat``, ``SPEC_COM_BINDING``), the
-   Actor state (``SPEC_COM_STATE``), ``jarvis_sendMessage``
-   (``SPEC_COM_TOOLS``), ``JarvisCoreApi.sendMessage``
-   (``SPEC_ENG_API``), the creation check (``SPEC_ACTOR_CREATE``: any
+   chat (``resolveActorForChat``, ``DES_COM_BINDING``), the
+   Actor state (``DES_COM_STATE``), ``jarvis_sendMessage``
+   (``DES_COM_TOOLS``), ``JarvisCoreApi.sendMessage``
+   (``DES_ENG_API``), the creation check (``DES_ACTOR_CREATE``: any
    result other than ``unknown`` blocks creation) and
    ``getValidDestinations()``. Among the ambiguous-name refusals, only a
    refused message send shows the user an error notification naming the
    name and its folders; activity, prompt
    injection, agent file maintenance and Kanban owner resolution refuse
    silently (``REQ_ACTOR_SCHEMA`` AC-7). Agent file maintenance
-   (``SPEC_ACTOR_WHOAMI``) refuses by precondition: its callers
+   (``DES_ACTOR_WHOAMI``) refuses by precondition: its callers
    (``injectPrompt`` and the creation paths) have established exactly one
    Actor before they call it. Creation's own "already exists" notification
-   (``SPEC_ACTOR_CREATE`` step 3) is a separate case, not part of this list:
+   (``DES_ACTOR_CREATE`` step 3) is a separate case, not part of this list:
    it fires on any blocking result, ``found`` or ``ambiguous`` alike,
    because attempting to create a name that already exists is itself the
    error being reported, independent of how many Actors currently carry it.
    Add-ons see
    only ``listActors()`` and apply the same exactly-one rule to it
-   (``SPEC_KAN_CREATE``).
+   (``DES_KAN_CREATE``).
 
    **Destination source:** ``getValidDestinations()``
    (``engine/sessions/sessionLookup.ts``,
-   ``SPEC_AUT_HEARTBEAT_RESOLVER_REUSE``) returns the names of
+   ``DES_AUT_HEARTBEAT_RESOLVER_REUSE``) returns the names of
    ``actorScanner.actors`` for which ``resolveAddress(address)`` is ``found``
    — an ambiguous address is not in the set — and nothing else. It holds the
    canonical address of each such Actor and, for a root Actor, also the
    spelling ``name@``, so that a membership test accepts every input that
-   resolves from the root (``SPEC_ACTOR_ADDRESS`` Non-Actor senders); chat session titles
+   resolves from the root (``DES_ACTOR_ADDRESS`` Non-Actor senders); chat session titles
    are not valid destinations or senders (``REQ_AUT_HEARTBEAT_RESOLVER_REUSE``
    AC-3). Validators that only test membership (heartbeat load-time,
    fire-time and ``jarvis_registerJob``) therefore refuse an ambiguous name
@@ -209,8 +238,7 @@ Actor Design Specifications
    * AC-6: Heartbeat and message destination validation read Actor names from
      this scanner and from no other enumeration.
    * AC-7: The periodic rescan is a ``setInterval`` owned by the scanner; no
-     heartbeat job is created for it, and a leftover ``"Jarvis: Rescan"``
-     job is removed when the heartbeat feature starts.
+     heartbeat job is created for it.
    * AC-8: ``getValidDestinations()`` excludes every address that resolves to
      ``ambiguous`` and every Actor without ``address``.
    * AC-10: Actors of the same name in different locations are separate entries
@@ -219,8 +247,8 @@ Actor Design Specifications
      ``actor.yaml`` has no effect on any entry.
 
 
-.. spec:: Actor Schema
-   :id: SPEC_ACTOR_SCHEMA
+.. design:: Actor Schema
+   :id: DES_ACTOR_SCHEMA
    :status: implemented
    :details: REQ_ACTOR_SCHEMA
 
@@ -243,7 +271,7 @@ Actor Design Specifications
         "properties": {
           "name":    { "type": "string", "minLength": 1 },
           "summary": { "type": "string" },
-          "agent":   { "type": "string", "description": "Deprecated and ignored. An Actor's agent is identified by the Actor name (SPEC_ACTOR_WHOAMI)." }
+          "agent":   { "type": "string", "description": "Deprecated and ignored. An Actor's agent is identified by the Actor name (DES_ACTOR_WHOAMI)." }
         }
       }
 
@@ -261,24 +289,24 @@ Actor Design Specifications
      basename.
 
 
-.. spec:: ACTORS Tree Provider
-   :id: SPEC_ACTOR_TREE
+.. design:: ACTORS Tree Provider
+   :id: DES_ACTOR_TREE
    :status: implemented
    :details: REQ_ACTOR_TREE; REQ_ACTOR_WORKTREE; REQ_EXP_TREEVIEW
-   :links: SPEC_ACTOR_SCANNER; SPEC_ACTOR_FILES; SPEC_COM_STATE; SPEC_COM_OPEN; SPEC_ENG_ACTORMARK; SPEC_ENG_ACTORINDICATOR
+   :links: DES_ACTOR_SCANNER; DES_ACTOR_FILES; DES_COM_STATE; DES_COM_OPEN; DES_ENG_ACTORMARK; DES_ENG_ACTORINDICATOR
 
    **Description:**
    ``ActorTreeProvider`` (``engine/actors/actorTreeProvider.ts``) is the
    ``TreeDataProvider`` of the ``jarvisActors`` view. It renders Actor nodes
    from ``ActorScanner`` and delegates their children to the file-children
-   logic (``SPEC_ACTOR_FILES``). It sets the activity icon itself
-   (``SPEC_COM_STATE``) and holds the icon marks of add-ons
-   (``SPEC_ENG_ACTORMARK``) and the indicators of add-ons (``SPEC_ENG_ACTORINDICATOR``), which
+   logic (``DES_ACTOR_FILES``). It sets the activity icon itself
+   (``DES_COM_STATE``) and holds the icon marks of add-ons
+   (``DES_ENG_ACTORMARK``) and the indicators of add-ons (``DES_ENG_ACTORINDICATOR``), which
    show only while the Actor is Idle. It draws an indicator, such as the mail icon of PIM
-   (``SPEC_ACTOR_MAIL``), below the marks; it reads no Outlook state itself.
+   (``DES_ACTOR_MAIL``), below the marks; it reads no Outlook state itself.
 
    **Node union** (provider-local; the variants below are defined in
-   ``SPEC_ACTOR_FILES``):
+   ``DES_ACTOR_FILES``):
 
    .. code-block:: typescript
 
@@ -322,7 +350,7 @@ Actor Design Specifications
         identical to Mode 2.
      2. **Secondary key — most recent session activity (descending):**
         ``this._activity.lastActiveAt(actorId)`` (epoch ms derived from
-        ``SessionSummary.modifiedAt`` in ``ActorActivity``, ``SPEC_COM_STATE``;
+        ``SessionSummary.modifiedAt`` in ``ActorActivity``, ``DES_COM_STATE``;
         ``0`` when no matching session or timestamp exists).
      3. **Tertiary key — alphabetical (ascending):**
         ``a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })`` for
@@ -356,11 +384,11 @@ Actor Design Specifications
       item.tooltip = actor?.summary ?? '';
       item.contextValue = 'jarvisActor';
       item.command = { command: 'jarvis.openActorSession', title: 'Open', arguments: [node] };
-      const state = states.get(node.id) ?? 'idle';    // passed by the extension, SPEC_COM_STATE
-      const mark = marks.get(node.id)?.at(-1);         // SPEC_ENG_ACTORMARK: most recent mark still set
-      const indicator = indicators.get(node.id)?.at(-1);   // SPEC_ENG_ACTORINDICATOR: most recent still set
+      const state = states.get(node.id) ?? 'idle';    // passed by the extension, DES_COM_STATE
+      const mark = marks.get(node.id)?.at(-1);         // DES_ENG_ACTORMARK: most recent mark still set
+      const indicator = indicators.get(node.id)?.at(-1);   // DES_ENG_ACTORINDICATOR: most recent still set
       if (state !== 'idle') {
-          item.iconPath = stateIcon(state);            // SPEC_COM_STATE Tree
+          item.iconPath = stateIcon(state);            // DES_COM_STATE Tree
       } else if (mark) {
           item.iconPath = mark.icon;
       } else if (indicator) {
@@ -380,8 +408,8 @@ Actor Design Specifications
 
    **Refresh API:** ``refresh()`` fires ``onDidChangeTreeData(undefined)``.
    It is called by the scanner's ``onDidChange``, by the state listener when the
-   state of an Actor changes (``SPEC_COM_STATE``), and when a mark or an indicator is set or
-   disposed (``SPEC_ENG_ACTORMARK``, ``SPEC_ENG_ACTORINDICATOR``). With one view there is nothing to
+   state of an Actor changes (``DES_COM_STATE``), and when a mark or an indicator is set or
+   disposed (``DES_ENG_ACTORMARK``, ``DES_ENG_ACTORINDICATOR``). With one view there is nothing to
    refresh selectively.
 
    **package.json (core):**
@@ -433,8 +461,8 @@ Actor Design Specifications
    * AC-5: The provider is the only ``TreeDataProvider`` for Actors; no
      generic tree factory or decorator registry exists.
    * AC-6: An Actor node shows the first icon that applies, in this order: the activity state
-     other than Idle (``REQ_COM_STATE``), the most recent mark (``SPEC_ENG_ACTORMARK``), the
-     most recent indicator (``SPEC_ENG_ACTORINDICATOR``). Without any of them the node has no
+     other than Idle (``REQ_COM_STATE``), the most recent mark (``DES_ENG_ACTORMARK``), the
+     most recent indicator (``DES_ENG_ACTORINDICATOR``). Without any of them the node has no
      icon (``REQ_ACTOR_MAIL`` AC-6).
    * AC-7: ``setSortMode`` supports ``'alphabetical'`` (scanner A–Z order),
      ``'priority-alpha'`` (``error`` > ``waiting`` > ``working`` > ``mark``
@@ -448,16 +476,16 @@ Actor Design Specifications
      ``false``/unset → ``'alphabetical'``).
 
 
-.. spec:: Actor File Children
-   :id: SPEC_ACTOR_FILES
+.. design:: Actor File Children
+   :id: DES_ACTOR_FILES
    :status: implemented
    :details: REQ_ACTOR_FILES_TREE
-   :links: SPEC_ACTOR_TREE; SPEC_ACTOR_AGENT_DISCOVERY; SPEC_MSG_EDITORPLACEMENT
+   :links: DES_ACTOR_TREE; DES_ACTOR_AGENT_DISCOVERY; DES_MSG_EDITORPLACEMENT
 
    **Description:**
    An Actor node expands into a "Context" category (always) and the other
    children in the order given by AC-1, ending with the recent-file nodes
-   (``SPEC_ACTOR_RECENTFILES``). There is no "Agent" category. All are
+   (``DES_ACTOR_RECENTFILES``). There is no "Agent" category. All are
    computed on each expansion; nothing is cached in the scanner
    (``REQ_ACTOR_FILES_TREE`` AC-10).
 
@@ -488,7 +516,7 @@ Actor Design Specifications
       async function actorChildren(actor: ActorEntry): Promise<ActorTreeNode[]> {
           const nodes: ActorTreeNode[] = [];
           nodes.push({ kind: 'actorFileCategory', category: 'context', actorId: actor.id });
-          // Automations and add-on folders are appended here (SPEC_ACTOR_AUTOMATIONS, SPEC_ENG_ACTORCHILDREN)
+          // Automations and add-on folders are appended here (DES_ACTOR_AUTOMATIONS, DES_ENG_ACTORCHILDREN)
           nodes.push(...await buildRecentNodes(actor));
           return nodes;
       }
@@ -496,7 +524,7 @@ Actor Design Specifications
    The tree does not resolve the Actor's agent file: ``resolveAgentFile`` is
    removed from ``actorFiles.ts`` because the tree was its only production
    caller. Agent discovery itself (``discoverAgentModes``,
-   ``SPEC_ACTOR_AGENT_DISCOVERY``) is unchanged, runs on every call, and keeps
+   ``DES_ACTOR_AGENT_DISCOVERY``) is unchanged, runs on every call, and keeps
    no cache (``REQ_ACTOR_AGENT_DISCOVERY`` AC-6).
 
    **Category and folder expansion:**
@@ -560,14 +588,14 @@ Actor Design Specifications
         });
 
    ``DOCS_COLUMN`` and ``openAtDocs`` are the Docs-column helpers of
-   ``SPEC_MSG_EDITORPLACEMENT`` (``REQ_ACTOR_FILES_TREE`` AC-6).
+   ``DES_MSG_EDITORPLACEMENT`` (``REQ_ACTOR_FILES_TREE`` AC-6).
 
    **Acceptance Criteria:**
 
    * AC-1: An Actor node's children are "Context", the optional
      ``Automations`` node, the add-on contributed folders, then the Actor's
-     recent-file nodes (today's date node, then ``Older``,
-     ``SPEC_ACTOR_RECENTFILES``), in this order; no "Agent" node is ever
+     recent-file nodes (``Today``, then ``Older``,
+     ``DES_ACTOR_RECENTFILES``), in this order; no "Agent" node is ever
      produced.
    * AC-2: "Context" and every subfolder are listed by ``readdir`` on each
      expansion, alphabetically, hidden entries included.
@@ -580,24 +608,24 @@ Actor Design Specifications
      nothing.
 
 
-.. spec:: Actor Recent Files Tree
-   :id: SPEC_ACTOR_RECENTFILES
+.. design:: Actor Recent Files Tree
+   :id: DES_ACTOR_RECENTFILES
    :status: implemented
    :details: REQ_ACTOR_RECENTFILES
-   :links: SPEC_ACTOR_TREE; SPEC_ACTOR_FILES; SPEC_COM_CLIENTMODULE; SPEC_ACTOR_CONTEXTMENU
+   :links: DES_ACTOR_TREE; DES_ACTOR_FILES; DES_COM_CLIENTMODULE; DES_ACTOR_CONTEXTMENU
 
    **Description:**
    Appends at most two recent-file nodes as the last children of an expanded Actor
    node (after ``Context``, ``Automations`` and add-on folders,
-   ``SPEC_ACTOR_FILES``) — a date node for today and
+   ``DES_ACTOR_FILES``) — a ``Today`` node and
    one ``Older`` node holding every earlier active day, both ``Collapsed``
-   with the ``calendar`` icon — by reading the Actor's AHP session history
+   with the ``folder-library`` icon — by reading the Actor's AHP session history
    lazily on Actor expansion and updating live on ``chat/toolCallComplete``.
    The nodes have no settings: the whole history is used, and files of the
    Actor's own context folder are included.
 
    **Pure extraction and tree-building module** (``packages/core/src/engine/ahp/recentFiles.ts``,
-   no ``vscode`` import per ``SPEC_COM_CLIENTMODULE``):
+   no ``vscode`` import per ``DES_COM_CLIENTMODULE``):
 
    .. code-block:: typescript
 
@@ -620,6 +648,24 @@ Actor Design Specifications
           files: RecentFileEntry[];
       }
 
+      export interface RecentMonthGroup {
+          kind: 'month';
+          monthKey: string;       // YYYY-MM in local time
+          days: RecentDayGroup[]; // newest first
+      }
+
+      export interface RecentYearGroup {
+          kind: 'year';
+          yearKey: string;        // YYYY in local time
+          months: RecentMonthGroup[]; // newest first
+      }
+
+      export interface OlderHierarchy {
+          currentMonthDays: RecentDayGroup[]; // newest first
+          earlierMonths: RecentMonthGroup[];  // current year, newest first
+          earlierYears: RecentYearGroup[];    // prior years, newest first
+      }
+
       export interface RecentFolderNode {
           kind: 'folder';
           label: string;          // compacted relative segments (e.g. 'src/engine/actors') or 'External'
@@ -639,6 +685,10 @@ Actor Design Specifications
           touches: readonly RecentFileTouch[],
           options: { nowMs: number; existingPaths: ReadonlySet<string>; platform?: NodeJS.Platform },
       ): RecentDayGroup[];
+      export function groupOlderDays(
+          olderDays: readonly RecentDayGroup[],
+          nowMs: number,
+      ): OlderHierarchy;
       export function buildFileTree(
           files: readonly RecentFileEntry[],
           workingFolder: string,
@@ -671,6 +721,16 @@ Actor Design Specifications
      ascending by ``timestampMs``, sorts days newest first, and drops days
      with no remaining files. ``isToday`` compares the day with the local day
      of ``nowMs``. ``groupRecentFilesFlat`` is removed (no ``Touched`` node).
+   * **Older month/year grouping (``groupOlderDays``):** Computes the local
+     calendar ``currentYear = YYYY`` and ``currentMonth = YYYY-MM`` from
+     ``nowMs`` (even when today itself has no touched files). Partitions the
+     non-today ``olderDays`` (already sorted newest first) into:
+     ``currentMonthDays`` (``dayKey.slice(0, 7) === currentMonth``),
+     ``earlierMonths`` (same year, earlier month, grouped by ``YYYY-MM`` newest
+     first), and ``earlierYears`` (earlier year, grouped by ``YYYY`` newest
+     first, then ``YYYY-MM`` newest first). Days within each month stay sorted
+     newest first. Single-day months and single-month years are still wrapped
+     once a month/year boundary is crossed.
    * **Compact folder tree (``buildFileTree``):** Used under every date node. Partitions files into paths inside ``workingFolder``
      (relative tree) and paths outside ``workingFolder`` (``External``). In
      the relative tree, consecutive single-child folder nodes with no direct
@@ -709,10 +769,16 @@ Actor Design Specifications
         - ``contextValue`` / rendering
       * - ``actorRecentDay``
         - ``Collapsed``
-        - ``jarvisActorRecentDay``; ``label`` = ``YYYY-MM-DD``; ``description`` = ``"Today · N file(s)"`` (today) or ``"N file(s)"`` (inside ``Older``); ``iconPath`` = ``new vscode.ThemeIcon('calendar')``
+        - ``jarvisActorRecentDay``; today: ``label`` = ``"Today"``, ``description`` = ``"N file(s)"``, ``tooltip`` = ``YYYY-MM-DD``, ``iconPath`` = ``new vscode.ThemeIcon('folder-library')``; inside ``Older``: ``label`` = ``YYYY-MM-DD``, ``description`` = ``"N file(s)"``, ``iconPath`` = ``new vscode.ThemeIcon('calendar')``
       * - ``actorRecentOlder``
         - ``Collapsed``
-        - ``jarvisActorRecentOlder``; ``label`` = ``"Older"``; ``description`` = ``"N day"`` / ``"N days"``; ``iconPath`` = ``new vscode.ThemeIcon('calendar')``; children = ``ActorRecentDayNode[]`` (newest day first, each ``Collapsed``)
+        - ``jarvisActorRecentOlder``; ``label`` = ``"Older"``; ``description`` = ``"N day"`` / ``"N days"`` (total older days across nested months/years); ``iconPath`` = ``new vscode.ThemeIcon('folder-library')``; children = ``currentMonthDays``, then ``earlierMonths`` (``ActorRecentMonthNode``), then ``earlierYears`` (``ActorRecentYearNode``), all newest first
+      * - ``actorRecentMonth``
+        - ``Collapsed``
+        - ``jarvisActorRecentMonth``; ``label`` = ``YYYY-MM``; ``description`` = ``"N day"`` / ``"N days"``; ``iconPath`` = ``new vscode.ThemeIcon('calendar')``; children = ``ActorRecentDayNode[]`` (newest first, each ``Collapsed``)
+      * - ``actorRecentYear``
+        - ``Collapsed``
+        - ``jarvisActorRecentYear``; ``label`` = ``YYYY``; ``description`` = ``"N month"`` / ``"N months"``; ``iconPath`` = ``new vscode.ThemeIcon('calendar')``; children = ``ActorRecentMonthNode[]`` (newest first, each ``Collapsed``)
       * - ``actorRecentFolder``
         - ``Collapsed``
         - ``jarvisActorRecentExternal`` (``isExternal``) or ``jarvisActorRecentFolder``; ``label`` = compacted relative path or ``"External"``; folder icon
@@ -725,15 +791,19 @@ Actor Design Specifications
      checks existence of candidate paths with ``fs.promises.access``, and
      groups with ``groupRecentFilesByDay``. The day whose ``isToday`` is true
      becomes one ``actorRecentDay`` node (children built via
-     ``buildFileTree``), appended only when it exists; every other day
-     (day key before today's) becomes an ``actorRecentDay`` child of one ``actorRecentOlder`` node
-     (``{ kind: 'actorRecentOlder', count, children }``, ``count`` = number
-     of older days), appended after today's node only when at least one
-     older day exists. Neither the constant ``RECENT_DAYS_DIRECT_LIMIT`` nor
+     ``buildFileTree``), appended only when it exists; the remaining days
+     (day keys before today's) are partitioned via ``groupOlderDays(older, options.nowMs)``
+     into one ``actorRecentOlder`` node (``{ kind: 'actorRecentOlder', count, children }``,
+     ``count`` = total number of older days across nested months and years)
+     whose children are ``currentMonthDays`` (``actorRecentDay``),
+     ``earlierMonths`` (``actorRecentMonth`` containing ``actorRecentDay``
+     children), and ``earlierYears`` (``actorRecentYear`` containing
+     ``actorRecentMonth`` children), all newest first, appended after today's
+     node only when at least one older day exists. Neither the constant ``RECENT_DAYS_DIRECT_LIMIT`` nor
      the settings ``jarvis.actors.recentFilesDays``,
      ``recentFilesShowTouched``, ``recentFilesShowByDate`` and
      ``recentFilesHideContext`` exist any more
-     (``SPEC_CFG_MANIFEST``). The provider's ``RecentFilesDeps`` keeps only
+     (``DES_CFG_MANIFEST``). The provider's ``RecentFilesDeps`` keeps only
      ``workingFolder``, ``readActorChatHistory`` and ``now``. It also remembers
      the subscribed ``chat`` id and the exact ``ActorNode`` object reference
      returned by ``getChildren()`` so ``ahpClient.onToolCallComplete`` fires
@@ -761,14 +831,20 @@ Actor Design Specifications
      restores an archived chat, and returns ``undefined`` cleanly when
      disconnected or when no chat exists.
    * AC-5: Under an Actor, after the children ordered by
-     ``SPEC_ACTOR_FILES`` AC-1 (``Context``, ``Automations`` when present,
+     ``DES_ACTOR_FILES`` AC-1 (``Context``, ``Automations`` when present,
      add-on folders), at most two recent-file nodes appear, both ``Collapsed`` with
-     codicon ``calendar``: today's ``actorRecentDay`` (label ``YYYY-MM-DD``,
-     description ``Today · N file(s)``, omitted when today has no existing
-     file) followed by ``actorRecentOlder`` (label ``Older``, description
+     codicon ``folder-library``: today's ``actorRecentDay`` (label ``Today``,
+     description ``N file(s)``, tooltip ``YYYY-MM-DD``, omitted when today has
+     no existing file) followed by ``actorRecentOlder`` (label ``Older``, description
      ``N day`` / ``N days``, ``contextValue = jarvisActorRecentOlder``,
-     omitted when no earlier day exists) whose children are every earlier
-     ``actorRecentDay`` newest first, each ``Collapsed`` and uncapped. No
+     omitted when no earlier day exists) whose children follow
+     ``groupOlderDays`` newest first: current-month ``actorRecentDay`` nodes,
+     then earlier current-year ``actorRecentMonth`` nodes (``YYYY-MM``,
+     ``contextValue = jarvisActorRecentMonth``, description
+     ``N day`` / ``N days``), then earlier-year ``actorRecentYear`` nodes
+     (``YYYY``, ``contextValue = jarvisActorRecentYear``, description
+     ``N month`` / ``N months``) containing their ``actorRecentMonth`` nodes,
+     all ``Collapsed`` and uncapped. No
      ``actorRecentTouched`` node exists and no other day node appears
      directly under the Actor. ``actorRecentFile`` nodes set ``resourceUri``,
      open via ``vscode.open``, carry ``contextValue = jarvisActorRecentFile``,
@@ -778,11 +854,11 @@ Actor Design Specifications
      registered ``ActorNode`` object reference returned by ``getChildren()``.
 
 
-.. spec:: Actor Automations Node
-   :id: SPEC_ACTOR_AUTOMATIONS
+.. design:: Actor Automations Node
+   :id: DES_ACTOR_AUTOMATIONS
    :status: implemented
    :details: REQ_ACTOR_AUTOMATIONS
-   :links: SPEC_ACTOR_TREE; SPEC_COM_AUTOMATIONS
+   :links: DES_ACTOR_TREE; DES_COM_AUTOMATIONS
 
    **Description:**
    ``ActorTreeProvider`` (``packages/core/src/engine/actors/actorTreeProvider.ts``)
@@ -861,11 +937,11 @@ Actor Design Specifications
      refresh the tree live without affecting scheduling or delivery.
 
 
-.. spec:: Actor Context Menus
-   :id: SPEC_ACTOR_CONTEXTMENU
+.. design:: Actor Context Menus
+   :id: DES_ACTOR_CONTEXTMENU
    :status: implemented
    :details: REQ_ACTOR_CONTEXTACTIONS; REQ_ACTOR_FILES_TREE; REQ_ACTOR_RECENTFILES
-   :links: SPEC_ACTOR_SESSIONRESET; SPEC_ACTOR_TREE; SPEC_ACTOR_FILES; SPEC_ACTOR_RECENTFILES; SPEC_COM_OPEN
+   :links: DES_ACTOR_SESSIONRESET; DES_ACTOR_TREE; DES_ACTOR_FILES; DES_ACTOR_RECENTFILES; DES_COM_OPEN
 
    **Description:**
    Right-click menus on Actor nodes, Context file children, and Recent Files
@@ -913,7 +989,7 @@ Actor Design Specifications
         - Group ``clipboard@1..3``
       * - ``jarvisActor``
         - ``jarvis.openActorSession``; ``jarvis.revealInExplorer``, ``jarvis.revealInOS``, ``jarvis.openInTerminal``
-        - ``jarvis.copyPath``, ``jarvis.copyFullPath``; group ``session@9`` (after the clipboard group): ``jarvis.resetActorSession`` (``SPEC_ACTOR_SESSIONRESET``)
+        - ``jarvis.copyPath``, ``jarvis.copyFullPath``; group ``session@9`` (after the clipboard group): ``jarvis.resetActorSession`` (``DES_ACTOR_SESSIONRESET``)
       * - ``jarvisActorFile`` / ``jarvisActorFile:transcript`` (``viewItem =~ /^jarvisActorFile(:|$)/``)
         - ``jarvis.openActorFile``
         - ``jarvis.copyPath``, ``jarvis.copyFullPath``, ``jarvis.copyFileName``
@@ -933,17 +1009,17 @@ Actor Design Specifications
    * AC-3: None of these commands appears in the Command Palette.
 
 
-.. spec:: Reset an Actor's Chat
-   :id: SPEC_ACTOR_SESSIONRESET
+.. design:: Reset an Actor's Chat
+   :id: DES_ACTOR_SESSIONRESET
    :status: implemented
    :details: REQ_ACTOR_SESSIONRESET
-   :links: SPEC_ACTOR_CONTEXTMENU; SPEC_ACTOR_TREE; SPEC_COM_BINDING; SPEC_COM_OPEN; SPEC_COM_STATE; SPEC_COM_CLIENTMODULE
+   :links: DES_ACTOR_CONTEXTMENU; DES_ACTOR_TREE; DES_COM_BINDING; DES_COM_OPEN; DES_COM_STATE; DES_COM_CLIENTMODULE
 
    **Description:**
    The command ``jarvis.resetActorSession`` is registered in ``extension.ts``
-   with the other Actor-node commands (``SPEC_ACTOR_CONTEXTMENU``), takes an
+   with the other Actor-node commands (``DES_ACTOR_CONTEXTMENU``), takes an
    ``ActorNode`` and runs the steps below. The AHP calls sit in the client
-   (``SPEC_COM_BINDING`` "Disposing the chat of an Actor"); the command holds no
+   (``DES_COM_BINDING`` "Disposing the chat of an Actor"); the command holds no
    session state of its own and keeps the extension free of RPC details.
 
    **Steps:**
@@ -970,19 +1046,19 @@ Actor Design Specifications
    **Closing tabs:** ``closeTabsOf`` reads ``vscode.window.tabGroups.all`` and
    closes with ``tabGroups.close`` every tab whose ``tab.input.uri.toString()``
    equals the editor address ``agent-host-<provider>:/<id>`` of one of the
-   sessions (the same derivation as ``SPEC_COM_OPEN`` step 2); a tab label is never
+   sessions (the same derivation as ``DES_COM_OPEN`` step 2); a tab label is never
    used. A tab that is not there is no error. The tabs close before the
    sessions are disposed, so no read-only tab of a gone session remains.
 
    **Errors:** ``disposeChatSessions`` disposes every session it is given, also
    after one fails, and throws once at the end with the first reason. The command
    shows that reason as an error notification. The client's own failure is logged
-   by ``SPEC_COM_LOGGING``.
+   by ``DES_COM_LOGGING``.
 
    **Scope:** the command reads the Actor only for its name, working folder and
    state; it writes no file of the Actor and does not touch the Inbox
    (``REQ_ACTOR_SESSIONRESET`` AC-6). After the reset the next ``Open`` runs
-   ``SPEC_COM_OPEN`` step 1 and creates a new chat because the lookup finds none.
+   ``DES_COM_OPEN`` step 1 and creates a new chat because the lookup finds none.
 
    **Residual (USER REVIEW REQUIRED):** every session that matches the name and
    working folder of the Actor is deleted, not only the one the lookup would pick,
@@ -1003,17 +1079,17 @@ Actor Design Specifications
    * AC-5: No file of the Actor and no queued message changes.
 
 
-.. spec:: Actor Creation
-   :id: SPEC_ACTOR_CREATE
+.. design:: Actor Creation
+   :id: DES_ACTOR_CREATE
    :status: implemented
    :details: REQ_ACTOR_CREATE; REQ_ACTOR_CREATETOOL; REQ_ACTOR_WORKTREECREATE; REQ_ACTOR_SCHEMA
-   :links: SPEC_ACTOR_SCANNER; SPEC_ACTOR_WHOAMI; SPEC_COM_OPEN; SPEC_AUT_LISTMODELS
+   :links: DES_ACTOR_SCANNER; DES_ACTOR_WHOAMI; DES_COM_OPEN; DES_AUT_LISTMODELS
 
    **Description:**
    ``engine/actors/actorCreation.ts`` owns everything that touches the file
    system when an Actor is created. Both entry points — the ``+`` command
    ``jarvis.newActor`` and the tool ``jarvis_createActor``
-   (``SPEC_ACTOR_CREATETOOL``) — call it; ``extension.ts`` only wires
+   (``DES_ACTOR_CREATETOOL``) — call it; ``extension.ts`` only wires
    dialogs, the tool registration and session opening.
 
    **Shared module:**
@@ -1041,7 +1117,7 @@ Actor Design Specifications
 
       /**
        * REQ_ACTOR_CREATETOOL AC-11. `listModels` is injected (extension.ts passes
-       * listAvailableModels of SPEC_AUT_LISTMODELS), so the engine does not
+       * listAvailableModels of DES_AUT_LISTMODELS), so the engine does not
        * import the apps layer. No entry with that `model` value, also in an empty
        * list → Error('model not available: "<model>"' + the available entries);
        * listModels rejects → Error('jarvis_createActor: model catalog not available').
@@ -1079,7 +1155,7 @@ Actor Design Specifications
    and ``"`` escaped (``yamlString``). ``context.md`` is ``# <actorName>\n\n``
    followed by ``<summary>\n``. The summary is never blank here, because both
    entry points validate it first; the model is not part of these files, it
-   lives only in the agent file (``SPEC_ACTOR_WHOAMI``). The folder name is the
+   lives only in the agent file (``DES_ACTOR_WHOAMI``). The folder name is the
    verbatim ``name`` (``REQ_ACTOR_SCHEMA`` AC-6); the group folder of a worktree
    Actor is the verbatim ``worktree``. The command passes no ``worktree``
    (``REQ_ACTOR_WORKTREECREATE`` AC-9).
@@ -1097,7 +1173,7 @@ Actor Design Specifications
    3. InputBox for the summary with ``validateInput: actorSummaryProblem``;
       Escape → return, nothing written (AC-4, AC-8).
    4. QuickPick for the model (AC-11). The first item is "No model"; the others
-      come from ``listAvailableModels()`` (``SPEC_AUT_LISTMODELS``), one per
+      come from ``listAvailableModels()`` (``DES_AUT_LISTMODELS``), one per
       entry, with the ``model`` value as label and the vendor as description,
       because that list carries no display name. When ``listAvailableModels()``
       rejects, a warning is logged and only "No model" is offered. Escape →
@@ -1105,7 +1181,7 @@ Actor Design Specifications
       the command does not call ``validateModel``.
    5. ``writeActorFiles(folder, { name, summary })`` (AC-5).
    6. ``ensureActorAgent({ name, folder, summary, model })``
-      (``SPEC_ACTOR_WHOAMI``), with ``model`` omitted for "No model"; no
+      (``DES_ACTOR_WHOAMI``), with ``model`` omitted for "No model"; no
       persona picker is shown, and a ``skipped`` result does not abort the
       creation (AC-6).
    7. ``await actorScanner.rescan()`` (AC-7).
@@ -1116,7 +1192,7 @@ Actor Design Specifications
 
    * ``contributes.commands``: ``jarvis.newActor`` (title "Jarvis: New
      Actor", icon ``$(add)``), hidden from the Command Palette; title-bar
-     placement in ``SPEC_ACTOR_TREE``.
+     placement in ``DES_ACTOR_TREE``.
    * ``contributes.configuration`` (Actors group):
      ``jarvis.actors.openSessionOnCreate`` — ``boolean``, default ``true``,
      description: "Open the new Actor's chat right after creating it. Turn
@@ -1143,19 +1219,19 @@ Actor Design Specifications
      of ``listAvailableModels()``; "No model" writes no ``model`` line.
 
 
-.. spec:: jarvis_createActor Tool
-   :id: SPEC_ACTOR_CREATETOOL
+.. design:: jarvis_createActor Tool
+   :id: DES_ACTOR_CREATETOOL
    :status: implemented
    :details: REQ_ACTOR_CREATETOOL; REQ_ACTOR_WORKTREECREATE; REQ_ENG_TOOLREF
-   :links: SPEC_ACTOR_WORKTREE; SPEC_ACTOR_CREATE; SPEC_ACTOR_WHOAMI; SPEC_COM_OPEN; SPEC_ENG_REGISTER_TOOL; SPEC_MSG_QUEUESTORE; SPEC_AUT_LISTMODELS
+   :links: DES_ACTOR_WORKTREE; DES_ACTOR_CREATE; DES_ACTOR_WHOAMI; DES_COM_OPEN; DES_ENG_REGISTER_TOOL; DES_MSG_QUEUESTORE; DES_AUT_LISTMODELS
 
    **Description:**
    ``jarvis_createActor`` is registered with ``engine.registerTool()``
-   (LM and MCP, ``SPEC_ENG_REGISTER_TOOL``) whenever the actors folder is
+   (LM and MCP, ``DES_ENG_REGISTER_TOOL``) whenever the actors folder is
    resolvable at activation; no feature setting gates it. Handler logic lives in ``actorCreation.ts``
    (``createActorHandler``) so LM and MCP share it. The handler gets the model
    list as the dependency ``listModels``, which ``extension.ts`` wires to
-   ``listAvailableModels()`` (``SPEC_AUT_LISTMODELS``); a call without ``model``
+   ``listAvailableModels()`` (``DES_AUT_LISTMODELS``); a call without ``model``
    never calls it.
 
    **Algorithm:**
@@ -1170,7 +1246,7 @@ Actor Design Specifications
       ``"jarvis_createActor: no workspace open"`` (AC-8). ``worktree`` given →
       ``validateWorktreeName(worktree, actorsFolder)``.
    5. ``worktree`` given → ``worktreeFolder(root, worktree)`` and
-      ``listGitWorktrees(root)`` (``SPEC_ACTOR_WORKTREE``). The worktree exists
+      ``listGitWorktrees(root)`` (``DES_ACTOR_WORKTREE``). The worktree exists
       when the folder is in the list. It does not exist and ``createWorktree`` is
       not ``true`` → throw ``"worktree not found: <folder>"``, unless step 6 ends
       the call.
@@ -1184,17 +1260,17 @@ Actor Design Specifications
       (``REQ_ACTOR_CREATETOOL`` AC-11). It throws before any file or message
       exists. ``model`` not given → nothing is queried.
    8. The worktree does not exist and ``createWorktree`` is ``true`` →
-      ``createGitWorktree(root, folder)`` (``SPEC_ACTOR_WORKTREE``); a failure
+      ``createGitWorktree(root, folder)`` (``DES_ACTOR_WORKTREE``); a failure
       throws ``"worktree creation failed: <reason>"``.
    9. ``writeActorFiles(actorsFolder, { name, summary, worktree })`` (writing
       ``<name>@<worktree>`` as YAML ``name`` and ``context.md`` heading when
       ``worktree`` is set), then
       ``ensureActorAgent({ name: <canonical address>, folder, summary, model, worktree })``
-      (``SPEC_ACTOR_WHOAMI``, ``REQ_ACTOR_CREATETOOL`` AC-6).
+      (``DES_ACTOR_WHOAMI``, ``REQ_ACTOR_CREATETOOL`` AC-6).
    10. ``initialMessage`` →
        ``appendMessage(messagesPath, <canonical address>, 'jarvis_createActor', initialMessage)``
        and reload the Messages view (AC-4). The canonical address is ``name``, or
-       ``name@worktree`` with ``worktree`` (``SPEC_ACTOR_ADDRESS``).
+       ``name@worktree`` with ``worktree`` (``DES_ACTOR_ADDRESS``).
    11. ``await actorScanner.rescan()`` (AC-3).
    12. When ``jarvis.actors.openSessionOnCreate`` is ``true``: execute
        ``jarvis.openActorSession`` with the node of the new Actor; a failure is
@@ -1263,11 +1339,11 @@ Actor Design Specifications
      the root.
 
 
-.. spec:: Actor Identity via Own Agent
-   :id: SPEC_ACTOR_WHOAMI
+.. design:: Actor Identity via Own Agent
+   :id: DES_ACTOR_WHOAMI
    :status: implemented
    :details: REQ_ACTOR_WHOAMI; REQ_ACTOR_WORKTREE; REQ_ACTOR_BINDING
-   :links: SPEC_ACTOR_WORKTREE; SPEC_ACTOR_AGENT_DISCOVERY; SPEC_ACTOR_SCANNER; SPEC_ACTOR_CREATE
+   :links: DES_ACTOR_WORKTREE; DES_ACTOR_AGENT_DISCOVERY; DES_ACTOR_SCANNER; DES_ACTOR_CREATE
 
    **Description:**
    ``engine/actors/actorAgent.ts`` owns the Actor's agent file. Its one
@@ -1291,7 +1367,7 @@ Actor Design Specifications
       /**
        * Precondition: the address of the Actor resolved to exactly one Actor, or
        * the Actor was just created. `worktree` is the ActorEntry.worktree; it
-       * selects the working folder (SPEC_ACTOR_WORKTREE). Never throws; a
+       * selects the working folder (DES_ACTOR_WORKTREE). Never throws; a
        * failure is logged and returned.
        */
       export async function ensureActorAgent(
@@ -1304,31 +1380,34 @@ Actor Design Specifications
 
    **Callers** (``REQ_ACTOR_WHOAMI`` AC-4), and only these:
 
-   * ``resolveActorForChat`` in ``extension.ts`` (``SPEC_COM_BINDING``). It runs
+   * ``resolveActorForChat`` in ``extension.ts`` (``DES_COM_BINDING``). It runs
      before the client creates the chat of an Actor, opens it or delivers into
      it, so one call there covers ``jarvis.openActorSession``,
      ``jarvis.sendMessages`` and the automatic announcement.
-   * ``jarvis.newActor`` (``SPEC_ACTOR_CREATE`` step 6).
+   * ``jarvis.newActor`` (``DES_ACTOR_CREATE`` step 6).
    * ``createActorHandler`` for ``jarvis_createActor``
-     (``SPEC_ACTOR_CREATETOOL`` step 7).
+     (``DES_ACTOR_CREATETOOL`` step 7).
 
    **Algorithm:**
 
    1. Calls for the same Actor are serialized by its canonical address
-      (``SPEC_ACTOR_ADDRESS``; ``name`` for a root Actor), so a second call waits
+      (``DES_ACTOR_ADDRESS``; ``name`` for a root Actor), so a second call waits
       for the first and two deliveries to one Actor never write the file twice
       at the same time, while Actors of the same name in different locations do
       not wait for each other.
    2. The working folder is the first workspace folder for a root Actor, the
       folder the actors folder is resolved against
-      (``SPEC_CFG_PATHRESOLVER``), and ``worktreeFolder(root, worktree)`` for a
-      worktree Actor (``SPEC_ACTOR_WORKTREE``). The target folder is
+      (``DES_CFG_PATHRESOLVER``), and ``worktreeFolder(root, worktree)`` for a
+      worktree Actor (``DES_ACTOR_WORKTREE``). The target folder is
       ``.github/agents/`` of it. No workspace folder → ``skipped``
       (``noWorkspace``). A working folder that is no directory → ``skipped``
       (``noWorkingFolder``), and nothing is created, not even the folder.
-   3. ``discoverAgentModes()`` for a root Actor, ``discoverAgentModes(<working
-      folder>)`` for a worktree Actor (``SPEC_ACTOR_AGENT_DISCOVERY``); the
-      candidates are the entries whose identity equals the Actor name.
+   3. ``discoverAgentModes(<working folder>)`` for every Actor (root and
+      worktree alike; ``DES_ACTOR_AGENT_DISCOVERY``); the candidates are the
+      entries whose identity equals the Actor name. Passing ``workingFolder``
+      scopes discovery to the Actor's own folder in multi-root workspaces, so
+      agents in later workspace folders neither fail with ``ENOENT``
+      (``writeFailed``) nor collide as ``duplicateAgent``.
 
       * More than one → no file is touched; one warning notification
         naming the files; ``skipped`` (``duplicateAgent``).
@@ -1391,7 +1470,7 @@ Actor Design Specifications
    line 1, chat title and ``JarvisActor.name`` with ``<name>@<worktree>`` keeps
    tracked root agents untouched and gives every surface one uniform identity.
    **Model value:** The line holds the ``model`` value of the catalog entry
-   (``SPEC_AUT_LISTMODELS``), the identifier of the language model. Reason: in
+   (``DES_AUT_LISTMODELS``), the identifier of the language model. Reason: in
    the source of VS Code 1.148.0 (read there, not yet observed live in Jarvis)
    the Agent Host matches each entry of the agent's ``model`` against the
    models of the session's harness, first by exact identifier, then by display
@@ -1418,7 +1497,7 @@ Actor Design Specifications
 
    **Removed with ``jarvis_whoAmI``:** the tool registration, its
    ``languageModelTools`` entry (``toolReferenceName`` ``whoAmI``). The delivered
-   ``jarvis-actor.kernel.instructions.md`` (``SPEC_MOD_ACTORRULES``) has no
+   ``jarvis-actor.kernel.instructions.md`` (``DES_MOD_ACTORRULES``) has no
    identity section: the Actor's agent already carries its name and the
    path of its ``context.md``, so section ``## 0. Identity`` is removed.
    Sections ``## 1. Local Memory`` to ``## 4. Culture`` keep their numbers.
@@ -1439,7 +1518,7 @@ Actor Design Specifications
      startup and not in a rescan.
    * AC-5: A caller reaches it only after the Actor address resolved to exactly
      one Actor (``resolveActorForChat``) or after creation checked that no
-     Actor of that name exists in that location (``SPEC_ACTOR_CREATE`` step 2);
+     Actor of that name exists in that location (``DES_ACTOR_CREATE`` step 2);
      an ambiguous address therefore never gets an agent created or changed.
    * AC-6: A file named ``<Actor name>.agent.md`` that is not the Actor's
      agent, or two agents with the Actor's name, leave every file unchanged,
@@ -1471,16 +1550,16 @@ Actor Design Specifications
 
 
 
-.. spec:: Agent Discovery
-   :id: SPEC_ACTOR_AGENT_DISCOVERY
+.. design:: Agent Discovery
+   :id: DES_ACTOR_AGENT_DISCOVERY
    :status: implemented
    :details: REQ_ACTOR_AGENT_DISCOVERY; REQ_ACTOR_WORKTREE; REQ_ACTOR_FILES_TREE
-   :links: SPEC_ACTOR_WHOAMI
+   :links: DES_ACTOR_WHOAMI
 
    **Description:**
-   ``engine/sessions/agentDiscovery.ts`` finds the agents of the workspace, or
-   of one working folder, so that an Actor's agent can be found by its name
-   (``SPEC_ACTOR_WHOAMI``).
+   ``engine/sessions/agentDiscovery.ts`` finds the agents of one working
+   folder, so that an Actor's agent can be found by its name
+   (``DES_ACTOR_WHOAMI``).
 
    .. code-block:: typescript
 
@@ -1488,19 +1567,17 @@ Actor Design Specifications
           name: string;      // identity
           filePath: string;  // relative to the scanned folder, e.g. ".github/agents/syspilot.cm.agent.md"
       }
-      /** `workingFolder` given → scan only that folder; omitted → every workspace folder. */
-      export async function discoverAgentModes(workingFolder?: string): Promise<AgentModeEntry[]>;
+      /** Scans only `workingFolder/.github/agents/`. */
+      export async function discoverAgentModes(workingFolder: string): Promise<AgentModeEntry[]>;
 
-   **Discovery:** ``readdir`` ``<folder>/.github/agents/`` of each
-   scanned folder (the working folder when given, else each
-   workspace folder); take every file ending in ``.agent.md``
-   (case-insensitive); skip files whose frontmatter contains
-   ``user-invocable: false`` (default include, explicit opt-out). Identity
-   is the trimmed frontmatter ``name`` when non-empty, else the file name
-   without ``.agent.md``. An absent or unreadable directory contributes
-   nothing. The result is sorted by identity. Frontmatter is read with line
-   regexes; no YAML parser is involved. There is no cache: each call reads
-   the directory (``REQ_ACTOR_AGENT_DISCOVERY`` AC-6).
+   **Discovery:** ``readdir`` ``<workingFolder>/.github/agents/``; take every
+   file ending in ``.agent.md`` (case-insensitive); skip files whose
+   frontmatter contains ``user-invocable: false`` (default include, explicit
+   opt-out). Identity is the trimmed frontmatter ``name`` when non-empty, else
+   the file name without ``.agent.md``. An absent or unreadable directory
+   contributes nothing. The result is sorted by identity. Frontmatter is read
+   with line regexes; no YAML parser is involved. There is no cache: each call
+   reads the directory (``REQ_ACTOR_AGENT_DISCOVERY`` AC-6).
 
    **Acceptance Criteria:**
 
@@ -1510,21 +1587,22 @@ Actor Design Specifications
    * AC-2: The identity rule is frontmatter ``name`` or file stem.
    * AC-3: No discovery result is cached across calls.
    * AC-4: The module offers no picker; ``pickAgentMode`` does not exist.
-   * AC-5: With ``workingFolder`` only that folder's ``.github/agents/`` is read;
-     the agents of the workspace do not appear in the result of a worktree.
+   * AC-5: ``workingFolder`` is required, and only that folder's
+     ``.github/agents/`` is read; agents of other workspace folders do not
+     appear in the result.
 
 
-.. spec:: Actor Worktrees
-   :id: SPEC_ACTOR_WORKTREE
+.. design:: Actor Worktrees
+   :id: DES_ACTOR_WORKTREE
    :status: implemented
    :details: REQ_ACTOR_WORKTREE; REQ_ACTOR_WORKTREECREATE
-   :links: SPEC_ACTOR_SCANNER; SPEC_ACTOR_CREATE
+   :links: DES_ACTOR_SCANNER; DES_ACTOR_CREATE
 
    **Description:**
    ``engine/actors/actorWorktree.ts`` holds everything that knows where a
    worktree is and how Git is asked about it. It has no other Git use. The
    discovery of the Actors of a worktree is a step of the scanner
-   (``SPEC_ACTOR_SCANNER`` step 2).
+   (``DES_ACTOR_SCANNER`` step 2).
 
    .. code-block:: typescript
 
@@ -1542,7 +1620,7 @@ Actor Design Specifications
 
    **Git calls:** both functions use ``execFile('git', args, { cwd: root })``
    without a shell; the folder is an argument, never part of a command line.
-   Reason: the worktree name is validated (``SPEC_ACTOR_CREATE``
+   Reason: the worktree name is validated (``DES_ACTOR_CREATE``
    ``validateWorktreeName``), but the path of the root is not under that rule,
    and an argument vector needs no quoting. ``git worktree add`` creates the
    parent folder ``<root name>.worktrees`` itself. ``listGitWorktrees`` takes
@@ -1554,8 +1632,8 @@ Actor Design Specifications
    and its message is returned in the error (AC-3).
 
    **Working folder and memory:** an Actor's chat, its agent file
-   (``SPEC_ACTOR_WHOAMI``) and the discovery of its agent
-   (``SPEC_ACTOR_AGENT_DISCOVERY``) use ``actorWorkingFolder``. ``context.md``
+   (``DES_ACTOR_WHOAMI``) and the discovery of its agent
+   (``DES_ACTOR_AGENT_DISCOVERY``) use ``actorWorkingFolder``. ``context.md``
    and ``actor.yaml`` stay in ``ActorEntry.folder``, under the actors folder of
    the root (``REQ_ACTOR_WORKTREE`` AC-5). The folder of a worktree Actor is
    therefore outside its working folder, and the file tools of its chat reach
@@ -1565,7 +1643,7 @@ Actor Design Specifications
    Whoever opens a chat or maintains an agent first tests that the folder is a
    directory; if it is not, the caller shows
    ``Jarvis: The worktree folder of Actor "<address>" does not exist: <folder>``
-   as an error notification and creates nothing (``SPEC_COM_BINDING``). The
+   as an error notification and creates nothing (``DES_COM_BINDING``). The
    scanner does not test it, so the Actor stays in the view and receives messages
    (``REQ_ACTOR_WORKTREE`` AC-6).
 
@@ -1584,11 +1662,11 @@ Actor Design Specifications
      only opening a chat and maintaining an agent do.
 
 
-.. spec:: Actor Addresses
-   :id: SPEC_ACTOR_ADDRESS
+.. design:: Actor Addresses
+   :id: DES_ACTOR_ADDRESS
    :status: implemented
    :details: REQ_ACTOR_ADDRESS; REQ_ACTOR_WORKTREE; REQ_MSG_WSREGISTRY
-   :links: SPEC_ACTOR_SCANNER; SPEC_ACTOR_WORKTREE; SPEC_MSG_WSREGISTRY
+   :links: DES_ACTOR_SCANNER; DES_ACTOR_WORKTREE; DES_MSG_WSREGISTRY
 
    **Description:**
    ``ActorScanner`` (``engine/actors/actorScanner.ts``) owns the address of
@@ -1618,7 +1696,7 @@ Actor Design Specifications
    **Parsing:** ``input`` is split at ``@``. More than one ``@``, an empty name
    or an empty ``input`` → ``unknown``. No ``@`` → location ``from``. ``name@``
    → the root. ``name@worktree`` → that worktree. The lookup is
-   ``resolveName(name, location)`` (``SPEC_ACTOR_SCANNER``). There is no second
+   ``resolveName(name, location)`` (``DES_ACTOR_SCANNER``). There is no second
    attempt in another location (``REQ_ACTOR_ADDRESS`` AC-3).
 
    **Canonical form is a spelling of the same grammar.** A canonical address
@@ -1634,12 +1712,12 @@ Actor Design Specifications
    ``from`` is a worktree and as bare ``name`` when ``from`` is the root. This
    is the form of the direct delivery preamble ``sender``, of the ``name`` of each
    ``jarvis_listActors`` entry, and of the valid-addresses error list
-   (``SPEC_COM_TOOLS``). Local bare-name resolution in ``resolveAddress`` stays
+   (``DES_COM_TOOLS``). Local bare-name resolution in ``resolveAddress`` stays
    in place so a worktree Actor can still address its own team by bare name
    without ever falling back to the root.
 
    **Caller:** ``ToolCallContext`` carries ``workingFolder`` besides
-   ``session``, ``title`` and ``chat`` (``SPEC_COM_TOOLS``). It is read from the
+   ``session``, ``title`` and ``chat`` (``DES_COM_TOOLS``). It is read from the
    session state of the AHP session (its first working directory), never from
    the tool input. The caller is ``actorOfChat(title, workingFolder)``; the
    location ``from`` is its ``worktree``. Folders are compared as normalised
@@ -1647,8 +1725,8 @@ Actor Design Specifications
 
    **Non-Actor senders:** callers that are not an Actor chat call
    ``resolveAddress(input)`` with ``from`` omitted, i.e. the root, and store
-   ``actor.address`` (``SPEC_COM_INBOX``, ``SPEC_ENG_API``,
-   ``SPEC_AUT_HEARTBEAT_RESOLVER_REUSE``).
+   ``actor.address`` (``DES_COM_INBOX``, ``DES_ENG_API``,
+   ``DES_AUT_HEARTBEAT_RESOLVER_REUSE``).
 
    **Acceptance Criteria:**
 
@@ -1679,16 +1757,16 @@ Actor Design Specifications
      routes back to the originating workspace.
 
 
-.. spec:: Actor Session Initialization Prompt
-   :id: SPEC_ACTOR_INITPROMPT
+.. design:: Actor Session Initialization Prompt
+   :id: DES_ACTOR_INITPROMPT
    :status: approved
    :details: REQ_ACTOR_INITPROMPT
-   :links: SPEC_ACTOR_WHOAMI
+   :links: DES_ACTOR_WHOAMI
 
    **Description:**
    The start-up instruction is composed in one place: ``startupTextFor`` in
    ``extension.ts``, which the client calls when it creates the chat of an Actor
-   (``SPEC_COM_BINDING`` Creating the chat). ``DEFAULT_INIT_PROMPT`` lives in
+   (``DES_COM_BINDING`` Creating the chat). ``DEFAULT_INIT_PROMPT`` lives in
    ``engine/sessions/actorStartupPrompt.ts``. No other caller composes or sends
    it.
 
@@ -1723,8 +1801,8 @@ Actor Design Specifications
       - When a topic grows past ~5 bullets, move it to a dedicated file beside `context.md` and leave a one-line summary with a relative link in `context.md`.
 
    **Agent of the chat** (``REQ_ACTOR_INITPROMPT`` AC-6): ``ensureActorAgent``
-   runs first (``SPEC_ACTOR_WHOAMI``); the agent is carried by each text that the
-   client writes into the chat (``SPEC_COM_INJECT``). With a ``skipped`` result
+   runs first (``DES_ACTOR_WHOAMI``); the agent is carried by each text that the
+   client writes into the chat (``DES_COM_INJECT``). With a ``skipped`` result
    no agent is passed.
 
    **package.json (core), Prompt Templates group:**
@@ -1736,14 +1814,14 @@ Actor Design Specifications
    * AC-1: Only ``${name}`` and ``${contextPath}`` are substituted.
    * AC-2: A blank setting falls back to ``DEFAULT_INIT_PROMPT``.
    * AC-3: The prompt is sent only when the client creates the chat of an
-     Actor, once per chat (``SPEC_COM_BINDING``).
+     Actor, once per chat (``DES_COM_BINDING``).
 
 
-.. spec:: Actor-Skills Convention (Shared and Private)
-   :id: SPEC_ACTOR_SKILLS
+.. design:: Actor-Skills Convention (Shared and Private)
+   :id: DES_ACTOR_SKILLS
    :status: implemented
    :details: REQ_ACTOR_SKILLS
-   :links: SPEC_MOD_ACTORRULES
+   :links: DES_MOD_ACTORRULES
 
    **Description:**
    Defines the two-level Actor-Skills layout (shared and private), the
@@ -1753,10 +1831,10 @@ Actor Design Specifications
    user-guide documentation (``REQ_ACTOR_SKILLS``). No Jarvis UI views,
    commands, ``<available_skills>`` auto-discovery, or custom runtime
    skill-execution tools are added; Core runtime changes for this convention
-   are limited to ``provisionModuleAssets`` wiring (``SPEC_MOD_ACTORRULES``,
-   ``SPEC_MOD_SKILL_PROVISION``, ``SPEC_MOD_SKILL_MANIFEST``) and reserving
-   ``skills`` (case-insensitive) in ``validateActorName`` (``SPEC_ACTOR_CREATE``)
-   and ``ActorScanner._scanRoot`` (``SPEC_ACTOR_SCANNER``).
+   are limited to ``provisionModuleAssets`` wiring (``DES_MOD_ACTORRULES``,
+   ``DES_MOD_SKILL_PROVISION``, ``DES_MOD_SKILL_MANIFEST``) and reserving
+   ``skills`` (case-insensitive) in ``validateActorName`` (``DES_ACTOR_CREATE``)
+   and ``ActorScanner._scanRoot`` (``DES_ACTOR_SCANNER``).
 
    **Two-level Actor-Skill layout:**
 
@@ -1811,30 +1889,53 @@ Actor Design Specifications
    * YAML frontmatter: ``name: jarvis-actor-building-actor-skills`` (strictly
      ``[a-z0-9-]+`` matching its parent directory name per VS Code Agent Skills
      rules) and a clear ``description`` stating when to invoke it (creating,
-     refining, or cold-testing a private skill under
-     ``<actor>/skills/<name>/SKILL.md`` or a shared skill under
-     ``<actors-folder>/skills/<name>/SKILL.md``).
-   * Body encodes the complete ``building-actor-skills`` workflow for both
-     private (``<actor>/skills/<name>/SKILL.md``) and shared
-     (``<actors-folder>/skills/<name>/SKILL.md``) Actor-Skills and
-     ``## Actor-Skills`` in ``context.md``: walkthrough-first with the user,
-     observed details only, no guessing or secrets/tokens/personalized sign-in
-     URLs, explicit untested branch markers, frontmatter-mirrored
-     ``context.md`` index entry as the single source (relative links
-     recommended, resolved against the linking file; duplicate names resolved
-     by the link in ``context.md``), write-boundary rule (own directory only;
-     shared skills or external files only under a Contract or on explicit User
-     instruction), optional cold test requiring explicit user agreement to both
-     test and real example task (fresh subagent given only ``SKILL.md`` and the
-     agreed task without walkthrough notes or conversation history; outcomes
-     ``skipped`` / ``blocked`` / ``failed`` / ``passed`` with ``passed`` only
-     without coaching and missing tools/permissions reported as ``blocked``;
-     retest with a fresh subagent after fixing gaps), tracked-memory commit
-     hygiene, and separation/migration across ``<actor>/skills/``,
-     ``<actors-folder>/skills/``, and ``.github/skills/``.
+     refining, or cold-testing a skill across all three tiers: private
+     ``<actor>/skills/<name>/SKILL.md``, shared
+     ``<actors-folder>/skills/<name>/SKILL.md``, or workspace-wide
+     ``.github/skills/<name>/SKILL.md``).
+   * Body explains **all three skill tiers up front** (before the walkthrough
+     and writing steps), stating for each tier its path, indexing behaviour,
+     and discovery behaviour:
+
+     1. **Private Actor-Skill** — ``<actor>/skills/<name>/SKILL.md``; indexed
+        in the owning Actor's ``context.md`` under ``## Actor-Skills``
+        (``skills/<name>/SKILL.md``); discovered solely via that Actor's
+        ``context.md`` index.
+     2. **Shared Actor-Skill** — ``<actors-folder>/skills/<name>/SKILL.md``;
+        indexed in each using Actor's ``context.md`` under ``## Actor-Skills``
+        (``../skills/<name>/SKILL.md`` from a root Actor or
+        ``../../skills/<name>/SKILL.md`` from a worktree Actor); discovered
+        solely via each Actor's ``context.md`` index (not auto-discovered into
+        ``<available_skills>``).
+     3. **Workspace-wide Copilot skill** — ``.github/skills/<name>/SKILL.md``;
+        no ``context.md`` index required; auto-discovered by Copilot into
+        ``<available_skills>`` for every chat in the workspace.
+   * Body includes an explicit **target-tier confirmation step with the User
+     before writing** (the Actor agrees with the User which of the three tiers
+     to target before creating or editing ``SKILL.md``) and adds **no new
+     governance or process rule** for writing across tiers — the existing
+     write-boundary note stays (own directory only; shared skills or other
+     files outside it only under a Contract or on explicit User instruction).
+   * Body preserves the complete ``building-actor-skills`` workflow:
+     walkthrough-first with the user, observed details only, no guessing or
+     secrets/tokens/personalized sign-in URLs, explicit untested branch
+     markers, standard ``<name>/SKILL.md`` + YAML frontmatter + optional
+     sibling folders across all three tiers, frontmatter-mirrored
+     ``context.md`` ``## Actor-Skills`` index entry as the single source for
+     private and shared Actor-Skills (relative links recommended, resolved
+     against the linking file; duplicate names resolved by the link in
+     ``context.md``; workspace-wide skills auto-discovered without a
+     ``context.md`` index entry), optional cold test requiring explicit user
+     agreement to both test and real example task (fresh subagent given only
+     ``SKILL.md`` and the agreed task without walkthrough notes or
+     conversation history; outcomes ``skipped`` / ``blocked`` / ``failed`` /
+     ``passed`` with ``passed`` only without coaching and missing
+     tools/permissions reported as ``blocked``; retest with a fresh subagent
+     after fixing gaps), tracked-memory commit hygiene, and straightforward
+     folder + index migration across all three tiers.
    * Provisioned to ``.github/skills/jarvis-actor-building-actor-skills/SKILL.md``
      (workspace root and existing/activated worktrees) via
-     ``SPEC_MOD_ACTORRULES`` under ``jarvis.actor.autoProvision`` and
+     ``DES_MOD_ACTORRULES`` under ``jarvis.actor.autoProvision`` and
      ``jarvis.actor.provision.buildingActorSkills``, subject to central
      per-asset and per-namespace overrides in ``jarvis.provisioning.assets``
      (``REQ_MOD_SKILL_OPTOUT`` AC-5..AC-9).
@@ -1844,8 +1945,8 @@ Actor Design Specifications
    Update the link, ownership/write-boundary, and Actor-Skills bullets while
    keeping the combined size of
    ``jarvis-actor.{kernel,memory,authoring}.instructions.md`` within the
-   ``<= 5,000``-byte cap (``SPEC_MOD_ACTORRULES`` AC-7, raised from 4,500 for
-   ``SPEC_ACTOR_MEMORYLEARNING``):
+   ``<= 5,000``-byte cap (``DES_MOD_ACTORRULES`` AC-7, raised from 4,500 for
+   ``DES_ACTOR_MEMORYLEARNING``):
 
    .. code-block:: markdown
 
@@ -1862,9 +1963,10 @@ Actor Design Specifications
      resolution, external relative links and the write-boundary rule, the
      reserved Actor name ``skills``, easy migration across ``<actor>/skills/``,
      ``<actors-folder>/skills/``, and ``.github/skills/``, the bundled
-     ``jarvis-actor-building-actor-skills`` meta-skill, walkthrough-first
-     authoring and safety guardrails, optional cold-test protocol, and commit
-     hygiene.
+     ``jarvis-actor-building-actor-skills`` meta-skill (including its up-front
+     three-tier overview and explicit User tier-confirmation step before
+     writing), walkthrough-first authoring and safety guardrails, optional
+     cold-test protocol, and commit hygiene.
    * ``packages/core/README.md``: update the concise summary to reflect both
      private and shared Actor-Skills and the bundled
      ``jarvis-actor-building-actor-skills`` meta-skill.
@@ -1886,12 +1988,17 @@ Actor Design Specifications
 
    * AC-1: ``packages/core/assets/skills/jarvis-actor-building-actor-skills/SKILL.md``
      exists with valid ``name`` (``[a-z0-9-]+``, matching folder name) and
-     ``description`` frontmatter and complete walkthrough-first, safety/honesty,
-     two-level (``<actor>/skills/<name>/SKILL.md`` and
-     ``<actors-folder>/skills/<name>/SKILL.md``) single-source
-     ``## Actor-Skills`` index and duplicate-name link resolution, write
-     boundary, optional cold-test, and three-tier migration guidance, and is
-     provisioned/de-provisioned via ``SPEC_MOD_ACTORRULES`` without
+     ``description`` frontmatter, explains all three skill tiers up front
+     (private ``<actor>/skills/<name>/SKILL.md``, shared
+     ``<actors-folder>/skills/<name>/SKILL.md``, and workspace-wide
+     ``.github/skills/<name>/SKILL.md``, with path, indexing, and discovery
+     behaviour for each), includes an explicit target-tier confirmation step
+     with the User before writing, retains the existing write-boundary note
+     without adding new cross-tier governance or process rules, preserves
+     complete walkthrough-first, safety/honesty, two-level single-source
+     ``## Actor-Skills`` index and duplicate-name link resolution, optional
+     cold-test, and three-tier migration guidance, and is
+     provisioned/de-provisioned via ``DES_MOD_ACTORRULES`` without
      overwriting or removing unowned user files.
    * AC-2: ``packages/core/assets/instructions/jarvis-actor.memory.instructions.md``
      allows links to documents outside the Actor directory (relative links
@@ -1916,11 +2023,11 @@ Actor Design Specifications
      ``<actors-folder>/skills/`` is never discovered as an Actor or worktree
      group.
 
-.. spec:: Actor Memory Outcome Learning And Consolidation
-   :id: SPEC_ACTOR_MEMORYLEARNING
+.. design:: Actor Memory Outcome Learning And Consolidation
+   :id: DES_ACTOR_MEMORYLEARNING
    :status: implemented
    :details: REQ_ACTOR_MEMORYLEARNING
-   :links: SPEC_MOD_ACTORRULES; SPEC_ACTOR_SKILLS
+   :links: DES_MOD_ACTORRULES; DES_ACTOR_SKILLS
 
    **Description:**
    Adds two bullets to the end of the bundled
@@ -1934,12 +2041,12 @@ Actor Design Specifications
 
    The two bullets add about 380 bytes. The combined size of
    ``kernel + memory + authoring`` was 4,391 bytes against a cap of 4,500, so
-   the cap of ``SPEC_MOD_ACTORRULES`` AC-7 and the test that guards it are
+   the cap of ``DES_MOD_ACTORRULES`` AC-7 and the test that guards it are
    raised to 5,000 bytes (the alternative of shortening existing rules is out of
    scope because the eight existing rules stay unchanged). No other file,
    ``assetProvisioning.ts``, setting, runtime code or add-on package changes;
    delivery to workspaces and worktrees is the unchanged ``provisionModuleAssets``
-   path of ``SPEC_MOD_ACTORRULES``.
+   path of ``DES_MOD_ACTORRULES``.
 
    **Checks:**
 
@@ -1957,7 +2064,7 @@ Actor Design Specifications
      after the eight existing bullets, and the eight existing bullets and the
      ``applyTo: "**"`` frontmatter are byte-identical to before.
    * AC-2: ``kernel + memory + authoring`` is ``<= 5,000`` bytes, and
-     ``SPEC_MOD_ACTORRULES`` AC-7 and ``SPEC_ACTOR_SKILLS`` state that cap.
+     ``DES_MOD_ACTORRULES`` AC-7 and ``DES_ACTOR_SKILLS`` state that cap.
    * AC-3: The kernel and authoring instruction files are unchanged, and the
      provisioned ``.github/instructions/jarvis-actor.memory.instructions.md``
      (workspace root and worktrees) equals the bundled file.

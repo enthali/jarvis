@@ -1,4 +1,4 @@
-// REQ_COM_AGENTHOST AC-6, SPEC_COM_AHPDISCOVERY steps 1-4, SPEC_COM_BINDING (folder comparison)
+// REQ_COM_AGENTHOST AC-6, DES_COM_AHPDISCOVERY steps 1-4, DES_COM_BINDING (folder comparison)
 // Black-box, adversarial: a fake VS Code Server host on loopback TCP behind the token check.
 import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
@@ -166,7 +166,7 @@ describe('REQ_COM_AGENTHOST AC-6: VS Code Server discovery', () => {
     });
 });
 
-describe('SPEC_COM_BINDING: folder comparison on every platform', () => {
+describe('DES_COM_BINDING: folder comparison on every platform', () => {
     it('the drive letter ignores case everywhere; a Linux path stays case-sensitive', () => {
         expect(folderKey('c:/Work/x')).toBe(folderKey('C:/Work/x'));
         expect(folderKey('file:///c%3A/Work/x')).toBe(folderKey('C:\\Work\\x'));

@@ -1,4 +1,4 @@
-// Verifies: REQ_ACTOR_MAIL AC-22, SPEC_ACTOR_MAIL (K166)
+// Verifies: REQ_ACTOR_MAIL AC-22, DES_ACTOR_MAIL (K166)
 import { describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -23,7 +23,7 @@ function makeTask(id: string, over: Partial<Task> = {}): Task {
     };
 }
 
-describe('SPEC_ACTOR_MAIL AC-22: ActorTaskQuickSend, coexistence, and completed-task regression', () => {
+describe('DES_ACTOR_MAIL AC-22: ActorTaskQuickSend, coexistence, and completed-task regression', () => {
     it('syncs taskUrgent / taskSoon tags and disposes when state clears', () => {
         const disposed: string[] = [];
         const tagActorContext = vi.fn((actorId: string, tag: string) => ({

@@ -1,4 +1,4 @@
-// Implementation: SPEC_COM_AHPDISCOVERY (finding the Agent Host), SPEC_COM_CLIENTMODULE (userDataDir)
+// Implementation: DES_COM_AHPDISCOVERY (finding the Agent Host), DES_COM_CLIENTMODULE (userDataDir)
 // No `vscode` import: this folder must stay movable into a process of its own.
 
 import * as fs from 'fs';
@@ -55,7 +55,7 @@ function validEndpoint(ep: unknown): boolean {
 }
 
 /**
- * Reads the registry and returns the live entry to use (SPEC_COM_AHPDISCOVERY steps 1-3).
+ * Reads the registry and returns the live entry to use (DES_COM_AHPDISCOVERY steps 1-3).
  * An `editor` host (desktop) is preferred over a `standalone` one (VS Code Server starts one per machine).
  * Entries of ended hosts stay in the folder, so most files are dropped.
  * Never writes: the registry belongs to VS Code.
@@ -112,7 +112,7 @@ export function scanRegistry(userDataDir: string, alive: (pid: number) => boolea
 
 /**
  * Derives the user data folder of the VS Code instance from the extension's global storage folder
- * (SPEC_COM_CLIENTMODULE). The folder is `<userData>/User/globalStorage/<id>` in the default profile and
+ * (DES_COM_CLIENTMODULE). The folder is `<userData>/User/globalStorage/<id>` in the default profile and
  * `<userData>/User/profiles/<profile>/globalStorage/<id>` in any other profile.
  * Returns undefined when the path has neither shape.
  */

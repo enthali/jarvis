@@ -1,4 +1,4 @@
-// Implementation: SPEC_ACTOR_WORKTREE
+// Implementation: DES_ACTOR_WORKTREE
 // Requirements: REQ_ACTOR_WORKTREE, REQ_ACTOR_WORKTREECREATE
 // The only module that knows where a worktree is and how Git is asked about it.
 

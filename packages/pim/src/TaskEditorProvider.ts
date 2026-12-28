@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_TASKEDITOR
+// Implementation: DES_PIM_TASKEDITOR
 // Requirements: REQ_PIM_TASKEDITOR
 
 import * as vscode from 'vscode';

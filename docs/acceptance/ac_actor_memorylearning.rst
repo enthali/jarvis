@@ -3,7 +3,7 @@ Actor Memory Learning Acceptance Criteria
 
 These criteria validate that an Actor keeps the decision-level lesson of an
 outcome and folds older notes into one statement when a new insight covers them
-(``MOD_ACTOR``).
+(``AREA_ACTOR``).
 
 **Setup:** Use a disposable Extension Development Host (EDH) on the testdata
 workspace (``testdata/test.code-workspace``) with ``packages/core`` enabled, a

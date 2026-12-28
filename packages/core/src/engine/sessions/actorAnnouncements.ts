@@ -1,4 +1,4 @@
-// Implementation: SPEC_COM_INBOX (Announcement)
+// Implementation: DES_COM_INBOX (Announcement)
 // Requirements: REQ_COM_NOTIFY, US_COM_DELIVERY
 // No `vscode` import: the extension passes the inbox, the delivery and the log as arguments.
 //
@@ -12,18 +12,23 @@ export interface InboxMessage {
     text: string;
     timestamp: string;
     notified?: boolean;
+    batchId?: string;
+}
+
+export interface AnnounceOptions {
+    manual?: boolean;
 }
 
 export interface AnnouncerDeps {
     readQueue(): InboxMessage[];
-    /** Marks the announced messages one file at a time (SPEC_MSG_QUEUESTORE markNotified). */
+    /** Marks the announced messages one file at a time (DES_MSG_QUEUESTORE markNotified). */
     markNotified(ids: string[], batchId: string): void;
     /** Canonical addresses of the Actors whose automatic delivery is currently active (US_COM_DELIVERY). */
     autoDelivery(): string[];
     /** Re-checks one Actor immediately before automatic delivery; the paused state may change during a sweep. */
     isAutoDeliveryEnabled(actorName: string): boolean;
     /** Delivers the eligible batch and current full pending set to the Actor. */
-    announce(actorName: string, messages: InboxMessage[], allPending: InboxMessage[]): Promise<{ batchId: string; messageIds: string[] }>;
+    announce(actorName: string, messages: InboxMessage[], allPending: InboxMessage[], options?: AnnounceOptions): Promise<{ batchId: string; messageIds: string[] }>;
     changed(): void;
     log(severity: 'debug' | 'info' | 'warn', text: string): void;
 }
@@ -44,10 +49,13 @@ export function createAnnouncer(deps: AnnouncerDeps): Announcer {
     };
 
     async function announce(name: string, onlyNew: boolean): Promise<number> {
-        const pending = deps.readQueue().filter(m => m.destination === name && (!onlyNew || !m.notified));
-        if (pending.length === 0) { return 0; }
         const allPending = deps.readQueue().filter(m => m.destination === name);
-        const delivered = await deps.announce(name, pending, allPending);
+        if (allPending.length === 0) { return 0; }
+        const pending = allPending.filter(m => !onlyNew || !m.notified);
+        const hasStamped = allPending.some(m => Boolean(m.notified && m.batchId));
+        if (onlyNew && pending.length === 0 && !hasStamped) { return 0; }
+        const delivered = await deps.announce(name, pending, allPending, onlyNew ? undefined : { manual: true });
+        if (delivered.messageIds.length === 0 || !delivered.batchId) { return 0; }
         deps.markNotified(delivered.messageIds, delivered.batchId);
         deps.changed();
         return delivered.messageIds.length;

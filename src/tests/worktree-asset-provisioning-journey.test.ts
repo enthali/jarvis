@@ -798,7 +798,7 @@ describe('AC_WORKTREE_ASSET_PROVISION_JOURNEY step 3: opt-out and cleanup per ta
     });
 });
 
-describe('wiring that the unit harness cannot activate (SPEC_MOD_SKILL_PROVISION AC-8)', () => {
+describe('wiring that the unit harness cannot activate (DES_MOD_SKILL_PROVISION AC-8)', () => {
     const ext = read('packages/core/src/extension.ts');
 
     it('prepares the folder of a Worktree Actor, and only that, before the agent file and the chat', () => {

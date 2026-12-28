@@ -1,4 +1,4 @@
-// Implementation: SPEC_MSG_TREEPROVIDER
+// Implementation: DES_MSG_TREEPROVIDER
 // Requirements: REQ_MSG_EXPLORER, REQ_MSG_DELETE, REQ_EXP_TREEVIEW
 
 import * as vscode from 'vscode';
@@ -21,7 +21,7 @@ export interface MessageLeafNode {
     destination: string;
     sender: string;
     text: string;
-    id: string; // filename in inbox/ (SPEC_MSG_QUEUESTORE)
+    id: string; // filename in inbox/ (DES_MSG_QUEUESTORE)
 }
 
 interface EmptyNode {
@@ -130,7 +130,7 @@ export class MessageTreeProvider implements vscode.TreeDataProvider<MessageNode>
             item.description = truncated;
             item.tooltip = `From: ${sender}\n${element.text}`;
             item.contextValue = 'messageItem';
-            // Implementation: SPEC_EXP_MESSAGE_OPENFILE
+            // Implementation: DES_EXP_MESSAGE_OPENFILE
             item.command = {
                 command: 'jarvis.openMessageFile',
                 title: 'Open in messages file',

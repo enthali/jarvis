@@ -5,7 +5,7 @@ These criteria validate that an Actor reads a certificate-protected (S/MIME)
 mail through the ``jarvis_pim_mail`` tool once the User has unlocked it in
 Outlook, that only an explicit ``reveal`` with ``unlock: true`` makes Outlook
 ask for the unlock or PIN, and that background reads never open a dialog
-(``MOD_PIM``).
+(``AREA_PIM``).
 
 **Setup:** Use a disposable Extension Development Host (EDH) on the testdata
 workspace (``testdata/test.code-workspace``) with ``packages/core``,

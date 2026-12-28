@@ -88,6 +88,8 @@ describe('REQ_PIM_MAILSKILL AC-6 to AC-9: skill workflow and overlay', () => {
         expect(hint).toBeGreaterThanOrEqual(0);
         expect(hint).toBeLessThan(ref.indexOf('### Actions'));
         expect(ref).toMatch(/tool search/);
+        expect(ref).toMatch(/tool_search_tool/);
+        expect(ref.indexOf('tool_search_tool')).toBeLessThan(ref.indexOf('before you report it as missing'));
         expect(ref).toMatch(/before you report it as missing/);
     });
 

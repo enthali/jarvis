@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_API
+// Implementation: DES_PIM_API
 // Requirements: REQ_PIM_API
 
 import {
@@ -64,6 +64,13 @@ export function guardProvider(provider: PimProvider, log?: ProviderLog): PimProv
         listEvents: gate(provider, 'calendar', 'list', log, (q, o) => calendar.listEvents(q, o)),
         getEvent: gate(provider, 'calendar', 'get', log, (r, o) => calendar.getEvent(r, o)),
         revealEvent: gate(provider, 'calendar', 'reveal', log, (r, o) => calendar.revealEvent(r, o)),
+        listTimeZones: gate(provider, 'calendar', 'timeZones', log, o => implemented(provider, calendar.listTimeZones?.bind(calendar))(o)),
+        resolveParticipants: gate(provider, 'calendar', 'resolveParticipants', log, (q, o) => implemented(provider, calendar.resolveParticipants?.bind(calendar))(q, o)),
+        createEvent: gate(provider, 'calendar', 'create', log, (i, o) => implemented(provider, calendar.createEvent?.bind(calendar))(i, o)),
+        updateEvent: gate(provider, 'calendar', 'update', log, (r, p, o) => implemented(provider, calendar.updateEvent?.bind(calendar))(r, p, o)),
+        deleteEvent: gate(provider, 'calendar', 'delete', log, (r, o) => implemented(provider, calendar.deleteEvent?.bind(calendar))(r, o)),
+        setEventScope: gate(provider, 'calendar', 'setScope', log, (r, s, o) => implemented(provider, calendar.setEventScope?.bind(calendar))(r, s, o)),
+        setEventCategories: gate(provider, 'calendar', 'setCategories', log, (r, c, o) => implemented(provider, calendar.setEventCategories?.bind(calendar))(r, c, o)),
     };
     const guardedMail: MailFacet | undefined = mail && {
         listMessages: gate(provider, 'mail', 'list', log, (q, o) => mail.listMessages(q, o)),
@@ -115,7 +122,7 @@ export function guardProvider(provider: PimProvider, log?: ProviderLog): PimProv
 /** Registered providers by `id`; entries are the guarded wrappers. */
 export class PimProviderRegistry {
     private readonly _providers = new Map<string, PimProvider>();
-    /** Cache of calendar reads; emptied when a calendar provider registers or is disposed (SPEC_PIM_CALENDAR). */
+    /** Cache of calendar reads; emptied when a calendar provider registers or is disposed (DES_PIM_CALENDAR). */
     readonly calendar = new CalendarService();
 
     constructor(private readonly _log?: ProviderLog) {}
@@ -127,14 +134,14 @@ export class PimProviderRegistry {
         }
         const guarded = guardProvider(provider, this._log);
         this._providers.set(provider.id, guarded);
-        if (guarded.calendar) { this.calendar.invalidate(); }
+        if (guarded.calendar) { this.calendar.invalidateAndNotify({ provider: guarded.id, account: null, calendar: null, from: '', to: '' }); }
         return guarded;
     }
 
     remove(provider: PimProvider): boolean {
         if (this._providers.get(provider.id) !== provider) { return false; }
         const removed = this._providers.delete(provider.id);
-        if (provider.calendar) { this.calendar.invalidate(); }
+        if (provider.calendar) { this.calendar.invalidateAndNotify({ provider: provider.id, account: null, calendar: null, from: '', to: '' }); }
         return removed;
     }
 

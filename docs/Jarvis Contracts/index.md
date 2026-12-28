@@ -7,7 +7,7 @@ This registry contains all process checklists of the Jarvis project. A Syspilot 
 - This process registry is the single source of artifact ownership: each process declares its artifacts and owners, and each instance's artifact table states them once.
 - Every artifact in a process has a guardian. An artifact without a guardian does not belong in the process.
 
-The processes below were seeded from Syspilot `v0.13.0` (`profiles/tool-dev`); `update` was added from `a4d75e65`. The project owns them and tailors the `{...}` values to its own branches, tag form, and publication target.
+The processes below were seeded from Syspilot `v0.13.0` (`profiles/tool-dev`) and updated to `v0.14.0` (`ca1955cddc8a64e65041ffb375b0929e373f3b2f`); `update` was originally added from `a4d75e65`. The project owns them and tailors the `{...}` values to its own branches, tag form, and publication target.
 
 ## Processes
 

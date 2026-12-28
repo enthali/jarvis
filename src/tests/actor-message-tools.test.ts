@@ -1,5 +1,5 @@
-// REQ_COM_CAPABILITY AC-2/AC-3/AC-5, US_COM_SENDER, US_COM_FIND (SPEC_COM_TOOLS), REQ_COM_NOTIFY (SPEC_COM_INBOX)
-import { describe, it, expect } from 'vitest';
+// REQ_COM_CAPABILITY AC-2/AC-3/AC-5, US_COM_SENDER, US_COM_FIND (DES_COM_TOOLS), REQ_COM_NOTIFY (DES_COM_INBOX)
+import { describe, it, expect, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -24,6 +24,7 @@ function scannerOf(specs: string[]): ActorScanner {
         return { id: `${folder}/actor.yaml`, name: worktree ? `${name}@${worktree}` : name, localName: name, summary: `${name} summary`, folder, worktree, address: canonicalAddress(name, worktree) };
     });
     (scanner as unknown as { _actors: unknown[] })._actors = entries;
+    scanner.rescan = async () => undefined; // the entries are set by hand; there is no folder to read
     return scanner;
 }
 
@@ -42,7 +43,7 @@ function harness(actors = ['Architect', 'Developer', 'Twin', 'Twin', 'Twin2']): 
 const ctx = (title: string, workingFolder = ROOT) => ({ session: `copilotcli:/${title}`, title, workingFolder, chat: 'ahp-chat:/x' });
 const toolOf = (h: Harness, name: string) => createActorMessageTools(h.deps).find(t => t.name === name)!;
 
-describe('SPEC_COM_TOOLS: the three tools', () => {
+describe('DES_COM_TOOLS: the three tools', () => {
     it('publishes the three specified names and no deprecated or removed tools', () => {
         const names = createActorMessageTools(harness().deps).map(t => t.name);
         expect(names).toEqual([TOOL_SEND, TOOL_FIND, TOOL_CREATE_SESSION]);
@@ -51,7 +52,7 @@ describe('SPEC_COM_TOOLS: the three tools', () => {
         for (const n of old) { expect(names).not.toContain(n); }
     });
 
-    it('take no sender, recipient or inbox name from their input (US_COM_SENDER, SPEC_COM_TOOLS Caller)', () => {
+    it('take no sender, recipient or inbox name from their input (US_COM_SENDER, DES_COM_TOOLS Caller)', () => {
         const tools = createActorMessageTools(harness().deps);
         const props = (n: string) => Object.keys((tools.find(t => t.name === n)!.inputSchema as { properties: object }).properties);
         expect(props(TOOL_SEND)).toEqual(['session', 'text']);
@@ -62,7 +63,7 @@ describe('SPEC_COM_TOOLS: the three tools', () => {
         }
     });
 
-    it('keeps the send properties and accepts one recipient or a non-empty recipient array (SPEC_COM_TOOLS AC-5)', () => {
+    it('keeps the send properties and accepts one recipient or a non-empty recipient array (DES_COM_TOOLS AC-5)', () => {
         const send = createActorMessageTools(harness().deps).find(t => t.name === TOOL_SEND)!;
         const schema = send.inputSchema as {
             required: string[];
@@ -216,7 +217,7 @@ describe('jarvis_listActors and jarvis_createActorSession', () => {
         expect(JSON.parse(r.text)).toEqual({ actors: [{ name: 'A', summary: 'A summary' }, { name: 'B', summary: 'B summary' }] });
     });
 
-    it('includeYaml adds the current actor.yaml text, yamlError for an unreadable file, and false changes nothing (SPEC_COM_TOOLS AC-11, AC-12)', async () => {
+    it('includeYaml adds the current actor.yaml text, yamlError for an unreadable file, and false changes nothing (DES_COM_TOOLS AC-11, AC-12)', async () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'list-yaml-'));
         try {
             const h = harness(['A', 'B']);
@@ -235,7 +236,7 @@ describe('jarvis_listActors and jarvis_createActorSession', () => {
         } finally { fs.rmSync(dir, { recursive: true, force: true }); }
     });
 
-    it('rejects a non-boolean includeYaml and includeYaml with workspace before any scan (SPEC_COM_TOOLS AC-13)', async () => {
+    it('rejects a non-boolean includeYaml and includeYaml with workspace before any scan (DES_COM_TOOLS AC-13)', async () => {
         const h = harness(['A']);
         let scans = 0;
         h.deps.workspaces = {
@@ -293,7 +294,7 @@ describe('jarvis_listActors and jarvis_createActorSession', () => {
     });
 });
 
-describe('SPEC_ACTOR_ADDRESS in the tools: bare name, name@ and name@worktree', () => {
+describe('DES_ACTOR_ADDRESS in the tools: bare name, name@ and name@worktree', () => {
     const actors = ['Architect', 'Developer', 'Developer@wt', 'Tester@wt'];
     const wtFolder = actorWorkingFolder(ROOT, { worktree: 'wt' });
 
@@ -339,7 +340,64 @@ describe('SPEC_ACTOR_ADDRESS in the tools: bare name, name@ and name@worktree', 
     });
 });
 
-describe('SPEC_COM_INBOX: the announcer', () => {
+describe('REQ_COM_CAPABILITY AC-14/AC-15: an Actor written to disk after the last scan', () => {
+    async function onDisk() {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'on-demand-scan-'));
+        const actors = path.join(root, '.jarvis', 'actors');
+        const write = (folder: string, name = folder) => {
+            fs.mkdirSync(path.join(actors, folder), { recursive: true });
+            fs.writeFileSync(path.join(actors, folder, 'actor.yaml'), `name: ${name}\n`);
+        };
+        write('Developer');
+        const scanner = new ActorScanner(() => actors, () => undefined, () => root);
+        await scanner.rescan();
+        write('Newcomer');
+        const h = harness();
+        h.deps.scanner = scanner;
+        const rescans = vi.spyOn(scanner, 'rescan');
+        const call = (name: string, input: Record<string, unknown>) => toolOf(h, name).handler(ctx('Developer', root), input);
+        const cleanup = () => fs.rmSync(root, { recursive: true, force: true });
+        return { h, call, write, scanner, rescans, cleanup };
+    }
+
+    it('jarvis_listActors returns it', async () => {
+        const t = await onDisk();
+        try {
+            const result = await t.call(TOOL_FIND, {});
+            expect(JSON.parse(result.text).actors.map((a: { name: string }) => a.name)).toEqual(['Developer', 'Newcomer']);
+        } finally { t.cleanup(); }
+    });
+
+    it('jarvis_sendMessage reads the folders once per call, and only when a recipient is unknown', async () => {
+        const t = await onDisk();
+        try {
+            const mixed = await t.call(TOOL_SEND, { session: ['Newcomer', 'Ghost'], text: 'hi' });
+            expect(mixed.text).toContain('Actor "Ghost" does not exist.');
+            expect(t.rescans).toHaveBeenCalledTimes(1);
+
+            expect((await t.call(TOOL_SEND, { session: 'Newcomer', text: 'hi' })).isError).toBeUndefined();
+            expect(t.rescans).toHaveBeenCalledTimes(1);
+            expect(t.h.inbox.map(m => m.destination)).toEqual(['Newcomer']);
+        } finally { t.cleanup(); }
+    });
+
+    it('jarvis_createActorSession finds it, and does not read again for an ambiguous name', async () => {
+        const t = await onDisk();
+        try {
+            expect((await t.call(TOOL_CREATE_SESSION, { actor: 'Newcomer' })).isError).toBeUndefined();
+            expect(t.h.chats).toEqual(['Newcomer']);
+
+            t.write('One', 'Twin');
+            t.write('Two', 'Twin');
+            await t.scanner.rescan();
+            t.rescans.mockClear();
+            expect((await t.call(TOOL_CREATE_SESSION, { actor: 'Twin' })).text).toContain('ambiguous');
+            expect(t.rescans).not.toHaveBeenCalled();
+        } finally { t.cleanup(); }
+    });
+});
+
+describe('DES_COM_INBOX: the announcer', () => {
     function inbox(...msgs: Partial<InboxMessage>[]) {
         const queue: InboxMessage[] = msgs.map((m, i) => ({ destination: 'Dev', sender: 'Arch', text: `m${i}`, timestamp: `t${i}`, id: `f${i}.json`, ...m }));
         const announced: { name: string; count: number }[] = [];
@@ -468,5 +526,34 @@ describe('SPEC_COM_INBOX: the announcer', () => {
         await Promise.all([a, b]);
         expect(started).toEqual([1, 2]);
         expect(t.announced).toHaveLength(2);
+    });
+
+    it('invokes announce for stamped-only pending messages and skips markNotified when nothing is dispatched', async () => {
+        const queue: InboxMessage[] = [
+            { id: 's1.json', destination: 'Dev', sender: 'Arch', text: 'stale', timestamp: 't1', notified: true, batchId: 'jarvis:b1' },
+        ];
+        const calls: Array<{ count: number; allCount: number; manual?: boolean }> = [];
+        let marked = 0;
+        let changed = 0;
+        const announcer = createAnnouncer({
+            readQueue: () => queue.map(m => ({ ...m })),
+            markNotified: () => { marked += 1; },
+            autoDelivery: () => ['Dev'],
+            isAutoDeliveryEnabled: () => true,
+            announce: async (_name, messages, allPending, options) => {
+                calls.push({ count: messages.length, allCount: allPending.length, manual: options?.manual });
+                return { batchId: '', messageIds: [] };
+            },
+            changed: () => { changed += 1; },
+            log: () => undefined,
+        });
+
+        await announcer.runAuto();
+        expect(calls).toEqual([{ count: 0, allCount: 1, manual: undefined }]);
+        expect(marked).toBe(0);
+        expect(changed).toBe(0);
+
+        await announcer.deliver('Dev');
+        expect(calls[1]).toEqual({ count: 1, allCount: 1, manual: true });
     });
 });

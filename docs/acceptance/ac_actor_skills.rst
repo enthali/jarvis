@@ -24,26 +24,31 @@ A result that could not be observed is recorded NOT RUN, not PASS.
       ``.github/skills/jarvis-actor-building-actor-skills/SKILL.md``)
       **Then** it has valid ``name`` (``jarvis-actor-building-actor-skills``,
       matching its folder name and VS Code's ``[a-z0-9-]+`` rule) and
-      ``description`` YAML frontmatter and clearly specifies: (a) two-level
-      storage at ``<actor>/skills/<name>/SKILL.md`` (private) and
-      ``<actors-folder>/skills/<name>/SKILL.md`` (shared) with standard Copilot
-      skill frontmatter and optional sibling folders, indexed under
+      ``description`` YAML frontmatter and clearly specifies: (a) all three
+      skill tiers up front with path, indexing, and discovery behaviour —
+      private ``<actor>/skills/<name>/SKILL.md`` and shared
+      ``<actors-folder>/skills/<name>/SKILL.md`` indexed under
       ``## Actor-Skills`` in ``context.md`` as the single source (mirroring
       ``name`` and ``description``, relative links recommended and resolved
       against the linking file, added only after the file exists, duplicate
-      names resolved by the link in ``context.md``); (b) the write-boundary
-      rule (own directory only; external files including shared skills only
-      under a Contract or on explicit User instruction); (c) walkthrough-first
-      authoring from a real task with only observed details, no guessed steps,
-      no credentials/tokens/personalized sign-in URLs, and explicit marking of
-      untested branches; (d) the optional cold test requiring explicit user
-      agreement, a fresh subagent given only ``SKILL.md`` and the agreed task
-      without walkthrough notes or conversation history, and outcomes
-      ``skipped``, ``blocked``, ``failed``, or ``passed`` (``passed`` only
-      without coaching; missing tools/permissions reported as ``blocked``); and
-      (e) clean separation and straightforward folder+index migration across
-      ``<actor>/skills/``, ``<actors-folder>/skills/``, and
-      ``.github/skills/``.
+      names resolved by the link in ``context.md``), and workspace-wide
+      ``.github/skills/<name>/SKILL.md`` auto-discovered into
+      ``<available_skills>`` without a ``context.md`` index — all using
+      standard Copilot skill frontmatter and optional sibling folders; (b) an
+      explicit target-tier confirmation step with the User before writing,
+      retaining the existing write-boundary rule (own directory only; external
+      files including shared skills only under a Contract or on explicit User
+      instruction) without adding new cross-tier governance or process rules;
+      (c) walkthrough-first authoring from a real task with only observed
+      details, no guessed steps, no credentials/tokens/personalized sign-in
+      URLs, and explicit marking of untested branches; (d) the optional cold
+      test requiring explicit user agreement, a fresh subagent given only
+      ``SKILL.md`` and the agreed task without walkthrough notes or
+      conversation history, and outcomes ``skipped``, ``blocked``, ``failed``,
+      or ``passed`` (``passed`` only without coaching; missing
+      tools/permissions reported as ``blocked``); and (e) clean separation and
+      straightforward folder+index migration across ``<actor>/skills/``,
+      ``<actors-folder>/skills/``, and ``.github/skills/``.
 
    2. **When** the reviewer opens
       ``packages/core/assets/instructions/jarvis-actor.memory.instructions.md``

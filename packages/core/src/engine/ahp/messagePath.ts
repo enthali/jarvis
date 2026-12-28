@@ -1,4 +1,4 @@
-// Implementation: SPEC_COM_TOOLS, SPEC_COM_INJECT, SPEC_COM_BINDING, SPEC_COM_INBOX (announcement)
+// Implementation: DES_COM_TOOLS, DES_COM_INJECT, DES_COM_BINDING, DES_COM_INBOX (announcement)
 // Requirements: REQ_COM_CAPABILITY, REQ_COM_NOTIFY, REQ_COM_INJECT, REQ_COM_CHATNAME
 // No `vscode` import: this folder must stay movable into a process of its own.
 //
@@ -9,7 +9,7 @@
 import { randomUUID } from 'crypto';
 import { fileURLToPath } from 'url';
 import {
-    fileUri, folderKey, listAllSessions, modifiedTime, sessionHasFolder, unwrapSnapshot,
+    fileUri, listAllSessions, modifiedTime, sessionHasFolder, unwrapSnapshot,
     type AhpLog, type HostLink, type SessionSummary,
 } from './protocol';
 import type { JarvisAutomationTarget } from './automations';
@@ -17,7 +17,7 @@ import type { JarvisAutomationTarget } from './automations';
 export interface ToolCallContext {
     /** Address of the session of the calling chat, taken from the envelope of the tool call, never from the tool input. */
     session: string;
-    /** Title of that session; the Actor is the one whose name equals it (SPEC_COM_BINDING). */
+    /** Title of that session; the Actor is the one whose name equals it (DES_COM_BINDING). */
     title: string;
     /** First working directory of that session as a file path, from the session state, never from the tool input; '' when the state has none. */
     workingFolder: string;
@@ -35,7 +35,7 @@ export interface AhpToolSpec {
 }
 
 export interface MessagePathOptions {
-    /** The Actors of the workspace, with the working folder of each; the evaluation of the actor.yaml files (SPEC_COM_BINDING). */
+    /** The Actors of the workspace, with the working folder of each; the evaluation of the actor.yaml files (DES_COM_BINDING). */
     actors: () => { name: string; address?: string; workingFolder: string }[];
     tools: AhpToolSpec[];
     provider?: string;
@@ -45,9 +45,11 @@ export interface MessagePathOptions {
     agentWaitExistingMs?: number;
     /** How long to wait for the host to echo an action before the client logs that it did not. */
     ackTimeoutMs?: number;
+    /** Grace period before a batch dispatched by this process is treated as stalled or orphaned (DES_COM_INJECT step 9). */
+    stallGraceMs?: number;
     /** Read live so a changed workspace setting applies to the next announcement. */
     deliveryMode?: () => 'queued' | 'steering';
-    /** Read live so a setting switched on later applies at the next open or delivery (SPEC_COM_SESSIONCONFIG). */
+    /** Read live so a setting switched on later applies at the next open or delivery (DES_COM_SESSIONCONFIG). */
     sessionConfig?: () => { autoApprove?: boolean; sandboxOff?: boolean };
     /** Formats a sender for the receiving Actor's canonical address. */
     formatSender?: (sender: string, receiverAddress: string) => string;
@@ -57,6 +59,8 @@ export interface MessagePathOptions {
     hasArchivedBatchId?: (batchId: string) => boolean;
     lookupPendingMessages?: (actorName: string, workingFolder: string) => DeliveryMessage[];
     onUserPrompt?: (event: UserPromptEvent) => void;
+    /** Labels of the chat tabs open in this window; the editor exposes no address of a chat tab (K192). */
+    openChatTitles?: () => readonly string[];
 }
 
 export interface UserPromptEvent {
@@ -82,7 +86,7 @@ export interface ActorChatRequest {
     name: string;
     /** Canonical address; keys the lock that serializes calls for one Actor. */
     address: string;
-    /** Working folder of the Actor: the workspace for a root Actor, its worktree otherwise (SPEC_ACTOR_WORKTREE). */
+    /** Working folder of the Actor: the workspace for a root Actor, its worktree otherwise (DES_ACTOR_WORKTREE). */
     workingFolder: string;
     startupText: string;
 }
@@ -91,9 +95,20 @@ export interface ActorChatSummary { session: string; title: string; modifiedAt: 
 
 export interface ActorChat { session: string; created: boolean }
 export interface DeliveredBatch extends ActorChat { batchId: string; messageIds: string[] }
+export interface DeliverMessagesOptions { manual?: boolean }
 
 /** `SessionSummary.status` bit of an archived session. */
 const ARCHIVED = 64;
+/** `SessionSummary.status` bit of a running turn; also set while the turn waits for input. */
+const RUNNING = 8;
+
+/** The Actor a chat tab belongs to: its label is the chat title, which VS Code may cut off with an ellipsis. */
+function actorOfTabTitle(title: string, names: readonly string[]): string | undefined {
+    if (names.includes(title)) { return title; }
+    if (!title.endsWith('…')) { return undefined; }
+    const matches = names.filter(name => name.startsWith(title.slice(0, -1)));
+    return matches.length === 1 ? matches[0] : undefined;
+}
 
 export class NotConnectedError extends Error {
     constructor() { super('Jarvis is not connected to the Agent Host'); }
@@ -140,6 +155,7 @@ interface HostAction {
     toolInput?: unknown;
     confirmed?: boolean;
     message?: { origin?: { kind?: string }; text?: unknown };
+    draft?: ChatDraft;
     startedAt?: unknown;
     request?: {
         kind: string; clientId: string; chat: string; turnId?: string;
@@ -147,6 +163,30 @@ interface HostAction {
     };
 }
 interface Envelope { channel?: string; action?: HostAction; origin?: { clientId?: string; clientSeq?: number }; rejectionReason?: string }
+/** The unsent input of a chat: text, origin, model and agent. */
+type ChatDraft = { agent?: { uri?: string } } & Record<string, unknown>;
+interface DraftSync { edit?: { draft?: ChatDraft } }
+const MAX_DRAFT_REPAIRS = 3;
+
+function isTurnError(turn: unknown): boolean {
+    return Boolean(turn && typeof turn === 'object' && (turn as { state?: unknown }).state === 'error');
+}
+
+/** True when an idle chat's last turn ended in an error marked resumable (REQ_COM_NOTIFY AC-10, K190). */
+function isHeldChat(state: HostSnapshot): boolean {
+    if (state.activeTurn && typeof state.activeTurn === 'object') { return false; }
+    const turns = Array.isArray(state.turns) ? state.turns : [];
+    const last = turns[turns.length - 1];
+    if (!isTurnError(last)) { return false; }
+    const parts = (last as { responseParts?: unknown }).responseParts;
+    if (!Array.isArray(parts) || parts.length === 0) { return false; }
+    const lastPart = parts[parts.length - 1];
+    return Boolean(
+        lastPart && typeof lastPart === 'object'
+        && (lastPart as { kind?: unknown }).kind === 'error'
+        && (lastPart as { resumable?: unknown }).resumable === true,
+    );
+}
 
 const DISPLAY_NAME = 'Jarvis';
 
@@ -157,6 +197,8 @@ export class MessagePath {
     private readonly published = new Set<string>();
     private readonly appliedConfigKeys = new Map<string, Set<string>>();
     private readonly pendingBatches = new Map<string, PendingBatch>();
+    private readonly acceptedAt = new Map<string, number>();
+    private readonly recoveryWarned = new Set<string>();
     private readonly consumedBatchIds = new Set<string>();
     private readonly consumedMessageIds = new Set<string>();
     private readonly calls = new Map<string, ToolCall>();
@@ -166,12 +208,15 @@ export class MessagePath {
     private readonly creating = new Map<string, Promise<unknown>>();
     private readonly subscribes = new Map<string, Promise<unknown>>();
     private readonly publishing = new Map<string, Promise<void>>();
+    /** Running picker syncs by chat, with the last draft another client wrote meanwhile. */
+    private readonly draftSyncs = new Map<string, DraftSync>();
     private readonly announcedIds = new Map<string, Set<string>>();
     private readonly jarvisQueuedIds = new Set<string>();
     private readonly mismatchWarned = new Set<string>();
     private readonly toolsByName: Map<string, AhpToolSpec>;
     private readonly toolCallCompleteListeners = new Set<(chat: string) => void>();
     private readonly userPromptListeners = new Set<(event: UserPromptEvent) => void>();
+    private readonly chatErrorListeners = new Set<(session: string, failed: boolean) => void>();
     private sessionKeysLogged = false;
 
     constructor(private readonly options: MessagePathOptions, private readonly log: AhpLog) {
@@ -184,6 +229,7 @@ export class MessagePath {
     attach(link: HostLink): void {
         this.link = link;
         this.mismatchWarned.clear();
+        this.recoveryWarned.clear();
     }
 
     detach(): void {
@@ -204,7 +250,7 @@ export class MessagePath {
         for (const [seq, resolve] of [...this.echoes]) { this.echoes.delete(seq); resolve('connection lost'); }
     }
 
-    // ---- finding chats (SPEC_COM_BINDING) ----
+    // ---- finding chats (DES_COM_BINDING) ----
 
     /** The sessions of the Agent Host that have the working folder; all sessions when no folder is given. */
     async listActorChatSessions(workingFolder?: string): Promise<ActorChatSummary[]> {
@@ -247,6 +293,17 @@ export class MessagePath {
         return () => this.userPromptListeners.delete(listener);
     }
 
+    onChatErrorState(listener: (session: string, failed: boolean) => void): () => void {
+        this.chatErrorListeners.add(listener);
+        return () => this.chatErrorListeners.delete(listener);
+    }
+
+    private emitChatErrorState(session: string, failed: boolean): void {
+        for (const listener of this.chatErrorListeners) {
+            try { listener(session, failed); } catch { /* one subscriber must not block the rest */ }
+        }
+    }
+
     /** The chat that carries the name of the Actor and its working folder; the one modified last when several do (titles are not unique). An archived chat is used only when no other carries the name, and is restored first. */
     async findActorChat(actorName: string, workingFolder: string): Promise<string | undefined> {
         const matches = (await this.listActorChatSessions(workingFolder))
@@ -269,7 +326,7 @@ export class MessagePath {
         return this.serialized(req.address, () => this.findOrCreate(req));
     }
 
-    /** Runs `work` after the earlier call for the same canonical address, so a disposal and a creation never overlap (SPEC_COM_BINDING AC-4, AC-7). */
+    /** Runs `work` after the earlier call for the same canonical address, so a disposal and a creation never overlap (DES_COM_BINDING AC-4, AC-7). */
     private serialized<T>(address: string, work: () => Promise<T>): Promise<T> {
         const prior: Promise<unknown> = this.creating.get(address) ?? Promise.resolve();
         const run = prior.catch(() => undefined).then(work);
@@ -279,7 +336,7 @@ export class MessagePath {
         return run;
     }
 
-    /** Every session that carries the name and working folder of an Actor, archived ones too (SPEC_COM_BINDING, Disposing the chat of an Actor). */
+    /** Every session that carries the name and working folder of an Actor, archived ones too (DES_COM_BINDING, Disposing the chat of an Actor). */
     async findActorChatSessions(actorName: string, workingFolder: string): Promise<string[]> {
         return (await this.listActorChatSessions(workingFolder))
             .filter(s => s.title === actorName)
@@ -350,14 +407,16 @@ export class MessagePath {
         this.need();
         const existing = await this.findActorChat(req.name, req.workingFolder);
         if (existing) {
-            await this.ensurePublished(existing);
+            await this.publishToSession(existing);
             await this.applySessionConfig(existing, req.name);
             return { session: existing, created: false };
         }
-        return { session: await this.createChat(req), created: true };
+        const session = await this.createChat(req);
+        await this.syncDraftAgent(session);
+        return { session, created: true };
     }
 
-    /** SPEC_COM_SESSIONCONFIG: maps the two opt-in settings to their AHP configuration keys. */
+    /** DES_COM_SESSIONCONFIG: maps the two opt-in settings to their AHP configuration keys. */
     private wantedSessionConfig(): Record<string, string> {
         const settings = this.options.sessionConfig?.();
         const config: Record<string, string> = {};
@@ -366,7 +425,7 @@ export class MessagePath {
         return config;
     }
 
-    /** SPEC_COM_SESSIONCONFIG: sends differing wanted keys once per session and connection; logs and continues on failure. */
+    /** DES_COM_SESSIONCONFIG: sends differing wanted keys once per session and connection; logs and continues on failure. */
     private async applySessionConfig(session: string, actorName: string): Promise<void> {
         const wanted = this.wantedSessionConfig();
         const keys = Object.keys(wanted);
@@ -396,7 +455,7 @@ export class MessagePath {
         }
     }
 
-    /** SPEC_COM_BINDING, Creating the chat: session, start-up instruction, then the name. */
+    /** DES_COM_BINDING, Creating the chat: session, start-up instruction, then the name. */
     private async createChat(req: ActorChatRequest): Promise<string> {
         const link = this.need();
         const session = `${this.options.provider ?? 'copilotcli'}:/${randomUUID()}`;
@@ -421,10 +480,15 @@ export class MessagePath {
         return session;
     }
 
-    // ---- writing into a chat (SPEC_COM_INJECT) ----
+    // ---- writing into a chat (DES_COM_INJECT) ----
 
     /** Delivers inbox messages directly, batching queued entries and consuming on turn start/steering acceptance. */
-    async deliverMessages(req: ActorChatRequest, messages: DeliveryMessage[], allPending: DeliveryMessage[]): Promise<DeliveredBatch> {
+    async deliverMessages(
+        req: ActorChatRequest,
+        messages: DeliveryMessage[],
+        allPending: DeliveryMessage[],
+        options?: DeliverMessagesOptions,
+    ): Promise<DeliveredBatch> {
         const chat = await this.ensureActorChat(req);
         const chatChannel = await this.defaultChat(chat.session);
         const agent = await this.findAgent(chat.session, req.name, this.options.agentWaitExistingMs ?? 3000);
@@ -437,19 +501,170 @@ export class MessagePath {
         );
         const deliverable = messages.filter(message => !this.consumedMessageIds.has(message.id));
         const deliverablePending = allPending.filter(message => !this.consumedMessageIds.has(message.id));
-        const batchMessages = kind === 'queued'
-            ? (deliverablePending.length > 0 ? deliverablePending : deliverable)
-            : deliverable;
-        if (batchMessages.length === 0) { return { ...chat, batchId: '', messageIds: [] }; }
-        const text = formatDeliveryBatch(batchMessages, sender => this.options.formatSender?.(sender, req.address) ?? sender);
-        if (kind === 'steering') {
-            const batchId = `jarvis:${randomUUID()}`;
-            await this.queueMessages(chatChannel, text, agent, req.name, 'steering', batchId, true);
-            this.consumeBatch(batchMessages.map(message => message.id));
-            return { ...chat, batchId, messageIds: batchMessages.map(message => message.id) };
-        }
         const queued = (Array.isArray(state.queuedMessages) ? state.queuedMessages as Record<string, unknown>[] : [])
             .filter(item => typeof item.id !== 'string' || !this.consumedBatchIds.has(item.id));
+        const queuedIds = new Set(queued.flatMap(item => typeof item.id === 'string' ? [item.id] : []));
+        const queuedKindById = new Map<string, 'queued' | 'steering'>();
+        for (const item of queued) {
+            if (typeof item.id === 'string') {
+                queuedKindById.set(item.id, item.kind === 'steering' ? 'steering' : 'queued');
+            }
+        }
+        const isBusy = Boolean(state.activeTurn && typeof state.activeTurn === 'object');
+        const held = isHeldChat(state);
+        // The only place the Actor's Error state is learned from: a snapshot read for a delivery anyway (K192).
+        this.emitChatErrorState(chat.session, held);
+        const manual = options?.manual === true;
+        const graceMs = this.options.stallGraceMs ?? 30000;
+        const now = Date.now();
+        const isDue = (batchId: string): boolean => {
+            if (manual) { return true; }
+            const accepted = this.acceptedAt.get(batchId);
+            return accepted === undefined || now - accepted >= graceMs;
+        };
+        const dueStalled: DeliveryMessage[] = [];
+        const dueOrphaned: DeliveryMessage[] = [];
+        const liveIds = new Set<string>();
+        const graceOrphanIds = new Set<string>();
+        for (const message of deliverablePending) {
+            if (!message.batchId || this.consumedBatchIds.has(message.batchId)) { continue; }
+            if (queuedIds.has(message.batchId)) {
+                if (isBusy || held) {
+                    liveIds.add(message.id);
+                } else if (isDue(message.batchId)) {
+                    dueStalled.push(message);
+                }
+            } else if (isDue(message.batchId)) {
+                dueOrphaned.push(message);
+            } else {
+                graceOrphanIds.add(message.id);
+            }
+        }
+        const mergeUnique = (...lists: DeliveryMessage[][]): DeliveryMessage[] => {
+            const seen = new Set<string>();
+            const merged: DeliveryMessage[] = [];
+            for (const list of lists) {
+                for (const message of list) {
+                    if (seen.has(message.id)) { continue; }
+                    seen.add(message.id);
+                    merged.push(message);
+                }
+            }
+            return merged;
+        };
+        if (held) {
+            const dueOrphanIdSet = new Set(dueOrphaned.map(m => m.id));
+            const toHold = mergeUnique(
+                deliverable.filter(m => !liveIds.has(m.id) && !graceOrphanIds.has(m.id) && !dueOrphanIdSet.has(m.id)),
+                dueOrphaned,
+            );
+            const waitingCount = mergeUnique(deliverablePending.filter(m => liveIds.has(m.id)), toHold).length;
+            if (toHold.length === 0) {
+                if (waitingCount > 0) {
+                    this.log('warn', `${waitingCount} message(s) held until the chat is retried for Actor "${req.name}" (${chat.session})`);
+                }
+                return { ...chat, batchId: '', messageIds: [] };
+            }
+            const holdBatchId = `jarvis:${randomUUID()}`;
+            const holdText = formatDeliveryBatch(toHold, sender => this.options.formatSender?.(sender, req.address) ?? sender);
+            await this.queueMessages(chatChannel, holdText, agent, req.name, 'queued', holdBatchId, true);
+            this.log('warn', `${waitingCount} message(s) held until the chat is retried for Actor "${req.name}" (${chat.session})`);
+            return { ...chat, batchId: holdBatchId, messageIds: toHold.map(m => m.id) };
+        }
+        const logRecoveryFailed = (batchIds: string[], err: unknown): void => {
+            const detail = err instanceof Error ? err.message : String(err);
+            for (const id of batchIds) {
+                if (this.recoveryWarned.has(id)) { continue; }
+                this.recoveryWarned.add(id);
+                this.log('warn', `recovery failed for Actor "${req.name}" batch ${id}: ${detail}`);
+            }
+        };
+        const logRecovered = (stalledCount: number, orphanedCount: number): void => {
+            if (stalledCount > 0) {
+                this.log('warn', `recovered ${stalledCount} stalled message(s) for Actor "${req.name}" (${chat.session})`);
+            }
+            if (orphanedCount > 0) {
+                this.log('warn', `recovered ${orphanedCount} orphaned message(s) for Actor "${req.name}" (${chat.session})`);
+            }
+        };
+        const clearRecovered = (batchIds: string[]): void => {
+            for (const id of batchIds) {
+                this.acceptedAt.delete(id);
+                this.recoveryWarned.delete(id);
+            }
+        };
+        if (!isBusy && (dueStalled.length > 0 || dueOrphaned.length > 0)) {
+            const recoveryMessages = mergeUnique(dueStalled, dueOrphaned, deliverable);
+            const stalledBatchIds = [...new Set(dueStalled.map(m => m.batchId!))];
+            const dueBatchIds = [...new Set([...dueStalled, ...dueOrphaned].map(m => m.batchId!))];
+            const batchId = `jarvis:${randomUUID()}`;
+            let remaining = recoveryMessages;
+            try {
+                let latestSnapshot: HostSnapshot | undefined;
+                for (const stalledId of stalledBatchIds) {
+                    latestSnapshot = await this.removeQueued(chatChannel, stalledId, queuedKindById.get(stalledId) ?? 'queued', true);
+                    if (this.pendingBatches.get(chatChannel)?.batchId === stalledId) {
+                        this.pendingBatches.delete(chatChannel);
+                    }
+                }
+                if (latestSnapshot) {
+                    this.reconcileStartedMessages(
+                        chatChannel,
+                        latestSnapshot,
+                        this.options.lookupPendingMessages?.(req.name, req.workingFolder) ?? [],
+                    );
+                }
+                remaining = recoveryMessages.filter(message => !this.consumedMessageIds.has(message.id));
+                if (remaining.length === 0) {
+                    clearRecovered(dueBatchIds);
+                    return { ...chat, batchId: '', messageIds: [] };
+                }
+                const text = formatDeliveryBatch(remaining, sender => this.options.formatSender?.(sender, req.address) ?? sender);
+                await this.queueMessages(chatChannel, text, agent, req.name, 'steering', batchId, true);
+            } catch (err) {
+                logRecoveryFailed(dueBatchIds, err);
+                throw err;
+            }
+            const recoveryIds = remaining.map(message => message.id);
+            const remainingIds = new Set(recoveryIds);
+            this.consumeBatch(recoveryIds);
+            clearRecovered(dueBatchIds);
+            logRecovered(
+                dueStalled.filter(message => remainingIds.has(message.id)).length,
+                dueOrphaned.filter(message => remainingIds.has(message.id)).length,
+            );
+            return { ...chat, batchId, messageIds: recoveryIds };
+        }
+        const dueOrphanIds = new Set(dueOrphaned.map(m => m.id));
+        const nonLiveNew = deliverable.filter(message => !liveIds.has(message.id) && !graceOrphanIds.has(message.id) && !dueOrphanIds.has(message.id));
+        const orphanBatchIds = [...new Set(dueOrphaned.map(m => m.batchId!))];
+        if (nonLiveNew.length === 0 && dueOrphaned.length === 0) {
+            return { ...chat, batchId: '', messageIds: [] };
+        }
+        const freshSteeringIds = new Set(kind === 'steering' ? nonLiveNew.map(message => message.id) : []);
+        let steeringError: unknown;
+        if (kind === 'steering' && nonLiveNew.length > 0) {
+            const steeringId = `jarvis:${randomUUID()}`;
+            try {
+                const steeringText = formatDeliveryBatch(nonLiveNew, sender => this.options.formatSender?.(sender, req.address) ?? sender);
+                await this.queueMessages(chatChannel, steeringText, agent, req.name, 'steering', steeringId, true);
+                this.consumeBatch(nonLiveNew.map(message => message.id));
+            } catch (err) {
+                steeringError = err;
+            }
+            if (dueOrphaned.length === 0) {
+                if (steeringError !== undefined) { throw steeringError; }
+                return { ...chat, batchId: steeringId, messageIds: nonLiveNew.map(message => message.id) };
+            }
+        }
+        // F5/F6/F7: busy-chat due orphans always take the queued waiting-batch path;
+        // orphans still within grace are omitted from merges; fresh steering records stay
+        // out of the queued batch whether steering succeeded or failed.
+        const queuedNew = kind === 'steering' ? [] : nonLiveNew;
+        const effectiveDeliverable = mergeUnique(queuedNew, dueOrphaned);
+        const mergeEligible = deliverablePending.filter(message => !graceOrphanIds.has(message.id) && !freshSteeringIds.has(message.id));
+        const batchMessages = mergeUnique(mergeEligible, dueOrphaned);
+        if (batchMessages.length === 0) { return { ...chat, batchId: '', messageIds: [] }; }
         const previous = this.pendingBatches.get(chatChannel);
         let batchId = previous && queued.some(item => item.id === previous.batchId) ? previous.batchId : undefined;
         let selected = batchMessages;
@@ -465,7 +680,7 @@ export class MessagePath {
                 isExtension = true;
             } else {
                 batchId = `jarvis:${randomUUID()}`;
-                selected = messages.filter(message => !this.consumedMessageIds.has(message.id));
+                selected = effectiveDeliverable;
             }
         }
 
@@ -478,7 +693,7 @@ export class MessagePath {
         }
         this.pendingBatches.set(chatChannel, batch);
         if (isExtension && (this.consumedBatchIds.has(batchId) || this.pendingBatches.get(chatChannel)?.batchId !== batchId)) {
-            selected = messages.filter(message => !this.consumedMessageIds.has(message.id));
+            selected = effectiveDeliverable;
             batchId = randomUUID();
             isExtension = false;
             batch.batchId = batchId;
@@ -502,6 +717,7 @@ export class MessagePath {
         } catch (err) {
             if (batch.inFlight?.candidateIds === candidateIds) { batch.inFlight = undefined; }
             if (batch.committedIds.length === 0 && this.pendingBatches.get(chatChannel) === batch) { this.pendingBatches.delete(chatChannel); }
+            if (orphanBatchIds.length > 0) { logRecoveryFailed(orphanBatchIds, err); }
             throw err;
         }
         if (batch.inFlight?.supersededByStart && batch.inFlight.isExtension) {
@@ -510,8 +726,15 @@ export class MessagePath {
             await this.removeQueued(chatChannel, batchId);
             this.pendingBatches.delete(chatChannel);
             if (remaining.length > 0) {
-                return this.deliverMessages(req, remaining, remaining);
+                return this.deliverMessages(req, remaining, remaining, options);
             }
+        }
+        if (orphanBatchIds.length > 0) {
+            clearRecovered(orphanBatchIds);
+            logRecovered(0, dueOrphaned.length);
+        }
+        if (steeringError !== undefined) {
+            this.log('warn', `steering delivery failed for Actor "${req.name}" (${chat.session}) while queued batch ${batchId} succeeded: ${steeringError instanceof Error ? steeringError.message : steeringError}`);
         }
         this.log('info', `delivered ${selected.length} waiting message(s) to Actor "${req.name}" (${chat.session})`);
         return { ...chat, batchId, messageIds: batch.committedIds.length > 0 ? batch.committedIds : candidateIds };
@@ -614,7 +837,7 @@ export class MessagePath {
         return byId || byPrefix;
     }
 
-    /** Public seam for the automation adapter (SPEC_COM_AUTOMATIONS): reuses the same lookup as `queue()`. */
+    /** Public seam for the automation adapter (DES_COM_AUTOMATIONS): reuses the same lookup as `queue()`. */
     resolveAgent(session: string, actorName: string): Promise<string | undefined> {
         return this.findAgent(session, actorName, this.options.agentWaitExistingMs ?? 3000);
     }
@@ -630,7 +853,39 @@ export class MessagePath {
         }
     }
 
-    // ---- publishing the tools (SPEC_COM_TOOLS) ----
+    /**
+     * The picker shows the agent of the chat draft, and a turn the User types without it drops the agent of the chat
+     * (K196). Sets the draft to the Actor's agent when it differs; a failure never fails the caller.
+     */
+    private async syncDraftAgent(session: string): Promise<void> {
+        try {
+            const chat = await this.defaultChat(session);
+            const actorName = this.tracked.get(session)?.title;
+            const uri = actorName ? await this.findAgent(session, actorName, 0) : undefined;
+            if (!uri || this.draftSyncs.has(chat)) { return; }
+            const sync: DraftSync = {};
+            this.draftSyncs.set(chat, sync);
+            try {
+                let draft = (await this.snapshot(chat)).draft as ChatDraft | undefined;
+                if (draft?.agent?.uri === uri) { return; }
+                // A draft has no version: an edit that ours replaced arrives before our echo, so it is written back.
+                for (let repair = 0; ; repair++) {
+                    // The fallback is the host's own: the editor restores its input from `draft.text`.
+                    await this.send(chat, { type: 'chat/draftChanged', draft: { ...(draft ?? { text: '', origin: { kind: 'user' } }), agent: { uri } } });
+                    const edit = sync.edit;
+                    if (!edit || repair === MAX_DRAFT_REPAIRS) { return; }
+                    sync.edit = undefined;
+                    draft = edit.draft;
+                }
+            } finally {
+                this.draftSyncs.delete(chat);
+            }
+        } catch (err) {
+            this.log('warn', `cannot sync the agent picker of ${session}: ${err instanceof Error ? err.message : err}`);
+        }
+    }
+
+    // ---- publishing the tools (DES_COM_TOOLS) ----
 
     private activeClient(): object {
         const link = this.need();
@@ -641,19 +896,34 @@ export class MessagePath {
         };
     }
 
-    /** Publishes the tools to every existing chat of an Actor of this workspace. */
-    async publishToExistingSessions(): Promise<void> {
+    /**
+     * Publishes the tools to the Actor chats that get a turn without Jarvis delivering to them: a running or waiting
+     * one, one with an open chat tab, the target of a due automation (K192). Any action loads a session in the host,
+     * so no other chat is touched; a chat is never created or restored here.
+     */
+    async publishToChatsInUse(sessions: readonly SessionSummary[], due: ReadonlySet<string>): Promise<void> {
         const actors = this.options.actors();
-        if (actors.length === 0) { return; }
-        const keys = new Set(actors.map(a => `${a.name}\n${folderKey(a.workingFolder)}`));
-        const chats = (await this.listActorChatSessions())
-            .filter(c => c.folders.some(f => keys.has(`${c.title}\n${folderKey(f)}`)));
-        let ok = 0;
-        for (const c of chats) {
-            try { await this.ensurePublished(c.session); ok++; }
-            catch (err) { this.log('warn', `cannot publish the tools to ${c.session}: ${err instanceof Error ? err.message : err}`); }
+        const names = [...new Set(actors.map(actor => actor.name))];
+        const open = new Set((this.options.openChatTitles?.() ?? []).map(title => actorOfTabTitle(title, names)));
+        const wanted = new Set<string>();
+        for (const actor of actors) {
+            const chats = sessions
+                .filter(s => s.resource && s.title === actor.name && ((s.status ?? 0) & ARCHIVED) === 0 && sessionHasFolder(s, actor.workingFolder))
+                .sort((a, b) => modifiedTime(b) - modifiedTime(a));
+            for (const chat of chats) {
+                if (((chat.status ?? 0) & RUNNING) !== 0 || due.has(chat.resource!)) { wanted.add(chat.resource!); }
+            }
+            if (open.has(actor.name) && chats[0]) { wanted.add(chats[0].resource!); }
         }
-        if (chats.length > 0) { this.log('info', `tools published to ${ok} of ${chats.length} existing Actor chat(s)`); }
+        for (const session of wanted) {
+            try { await this.ensurePublished(session); }
+            catch (err) { this.log('warn', `cannot publish the tools to ${session}: ${err instanceof Error ? err.message : err}`); }
+        }
+    }
+
+    /** Publishes the tools to one existing chat session of an Actor (once per connection) and syncs its agent picker. */
+    publishToSession(session: string): Promise<void> {
+        return this.published.has(session) ? this.syncDraftAgent(session) : this.ensurePublished(session);
     }
 
     private ensurePublished(session: string): Promise<void> {
@@ -664,6 +934,7 @@ export class MessagePath {
             await this.track(session);
             await this.send(session, { type: 'session/activeClientSet', activeClient: this.activeClient() });
             this.published.add(session);
+            await this.syncDraftAgent(session);
         })();
         this.publishing.set(session, run);
         const clear = (): void => { if (this.publishing.get(session) === run) { this.publishing.delete(session); } };
@@ -754,6 +1025,7 @@ export class MessagePath {
                 if (batch.inFlight?.clientSeq === env.origin.clientSeq && !env.rejectionReason && !batch.inFlight.supersededByStart) {
                     batch.committedIds = batch.inFlight.candidateIds;
                     batch.inFlight = undefined;
+                    this.acceptedAt.set(batch.batchId, Date.now());
                 }
             }
         }
@@ -768,6 +1040,8 @@ export class MessagePath {
             case 'chat/turnStarted': {
                 if (typeof a.queuedMessageId === 'string') {
                     this.consumedBatchIds.add(a.queuedMessageId);
+                    this.acceptedAt.delete(a.queuedMessageId);
+                    this.recoveryWarned.delete(a.queuedMessageId);
                 }
                 const batch = this.pendingBatches.get(channel);
                 if (typeof a.queuedMessageId === 'string') {
@@ -790,6 +1064,12 @@ export class MessagePath {
                     }
                 }
                 this.captureUserPrompt(channel, a);
+                break;
+            }
+            case 'chat/draftChanged': {
+                // Another client's draft during a sync: ours may have replaced it (K196).
+                const sync = env.origin?.clientId !== link.clientId ? this.draftSyncs.get(channel) : undefined;
+                if (sync) { sync.edit = { draft: a.draft }; }
                 break;
             }
             case 'session/titleChanged': {
@@ -889,8 +1169,20 @@ export class MessagePath {
         catch (err) { this.log('warn', `cannot consume delivered message batch: ${err instanceof Error ? err.message : err}`); }
     }
 
-    private async removeQueued(chat: string, id: string): Promise<void> {
-        await this.send(chat, { type: 'chat/pendingMessageRemoved', kind: 'queued', id });
+    private async removeQueued(chat: string, id: string, kind: 'queued' | 'steering' = 'queued', requireAccepted = false): Promise<HostSnapshot | undefined> {
+        const action = { type: 'chat/pendingMessageRemoved', kind, id };
+        if (!requireAccepted) { await this.send(chat, action); return undefined; }
+        const seq = this.need().dispatch(chat, action);
+        const outcome = await this.waitForEcho(seq);
+        if (outcome === 'no echo') { throw new Error(`chat/pendingMessageRemoved on ${chat}: no echo`); }
+        if (outcome) { throw new Error(`chat/pendingMessageRemoved on ${chat}: ${outcome}`); }
+        const after = await this.snapshot(chat);
+        const stillQueued = Array.isArray(after.queuedMessages)
+            && (after.queuedMessages as Record<string, unknown>[]).some(entry => entry.id === id);
+        if (stillQueued) {
+            throw new Error(`chat/pendingMessageRemoved on ${chat}: entry ${id} still queued`);
+        }
+        return after;
     }
 
     private reconcileStartedMessages(chatChannel: string, state: HostSnapshot, pending: DeliveryMessage[]): void {

@@ -1,12 +1,12 @@
 /**
  * Unit tests for entity-parity change (CR v0.7.0).
  *
- * T-51: SPEC_AUT_HEARTBEAT_RESOLVER_REUSE – shared resolver code identity
+ * T-51: DES_AUT_HEARTBEAT_RESOLVER_REUSE – shared resolver code identity
  *
  * T-30 (lazy-bind write failure) and AC-3 (dual-source union destinations)
  * simulated the retired session/project/event dual-path scanner and
  * `openAgentSession`'s lazy-bind flow, neither of which exists anymore
- * (SPEC_ACTOR_SCANNER: destinations come from `actorScanner.actors` only,
+ * (DES_ACTOR_SCANNER: destinations come from `actorScanner.actors` only,
  * never a chat-title union). Removed with the retire-legacy-actor-kinds CD.
  */
 import { describe, it, expect } from 'vitest';

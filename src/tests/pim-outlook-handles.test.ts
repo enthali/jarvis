@@ -1,5 +1,5 @@
 // Requirements: REQ_OLK_MAILREAD AC-13 AC-14, REQ_OLK_MAILATTACHMENT
-// Specification: SPEC_OLK_MAILREAD, SPEC_OLK_MAILATTACHMENT
+// Specification: DES_OLK_MAILREAD, DES_OLK_MAILATTACHMENT
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'crypto';
@@ -13,7 +13,7 @@ vi.mock('child_process', async importOriginal => ({
     spawn: (await import('./fakeComWorker')).fakeSpawn(execFile),
 }));
 
-describe('SPEC_OLK_MAILREAD: handles', () => {
+describe('DES_OLK_MAILREAD: handles', () => {
     afterEach(() => { vi.restoreAllMocks(); execFile.mockReset(); });
 
     it('derives the account handle from the StoreID alone', () => {

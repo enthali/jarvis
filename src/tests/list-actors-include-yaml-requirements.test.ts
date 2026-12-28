@@ -1,4 +1,4 @@
-// Verifies: US_COM_FIND AC-3, REQ_COM_CAPABILITY AC-12/AC-13, SPEC_COM_TOOLS AC-11 to AC-13 (jarvis_listActors includeYaml)
+// Verifies: US_COM_FIND AC-3, REQ_COM_CAPABILITY AC-12/AC-13, DES_COM_TOOLS AC-11 to AC-13 (jarvis_listActors includeYaml)
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -14,6 +14,7 @@ function setup(dir: string, files: Record<string, string | undefined>, others: {
     (scanner as unknown as { _actors: unknown[] })._actors = names.map(name => ({
         id: path.join(dir, name + '.yaml'), name, localName: name, summary: `${name} summary`, folder: ROOT, address: canonicalAddress(name, undefined),
     }));
+    scanner.rescan = async () => undefined; // the entries are set by hand; there is no folder to read
     for (const [name, text] of Object.entries(files)) { if (text !== undefined) { fs.writeFileSync(path.join(dir, name + '.yaml'), text); } }
     const log = { scans: 0, resolves: 0 };
     const deps = {

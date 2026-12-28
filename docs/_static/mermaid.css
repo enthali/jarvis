@@ -1,0 +1,6 @@
+/* Override sphinxcontrib-mermaid's fixed SVG height so diagrams scale naturally. */
+
+pre.mermaid > svg,
+.mermaid-container > pre > svg {
+  height: auto !important;
+}

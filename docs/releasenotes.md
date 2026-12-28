@@ -1,5 +1,47 @@
 # Release Notes
 
+## v0.45.2 (Pre-Release) - Calendar Writing and Mail Replies in Jarvis PIM, Steadier Actor Chats, and Kanban Filters
+
+*2026-12-28*
+
+### Changes
+
+**Agent Host and message delivery**
+
+- **Messages no longer stay stuck:** inbox messages that stayed undelivered despite repeated **Play** clicks, and notified batches that stalled or were orphaned, are now recovered and delivered.
+- **Actor agent mode is kept:** an Actor chat no longer loses its custom agent on Heartbeat or Reminder turns, and the agent picker shows the Actor's agent.
+- **Faster, calmer restart:** after a restart Jarvis no longer scans idle chats for earlier failures and gives its tools only to Actor chats in use. Additional chat error states are captured and shown in the ACTORS tree once a message is delivered or gets stuck.
+
+**Actors in the sidebar**
+
+- **New Actors are found at once:** an Actor you add by writing its `actor.yaml` on disk is visible to the next `jarvis_listActors` call and accepted by the first `jarvis_sendMessage`, without waiting for `jarvis.scanInterval`.
+- **Agent file in the right folder:** in a multi-root workspace, an Actor's `.github/agents/<Name>.agent.md` is looked for and created in the Actor's own folder, even when another folder has an agent file with the same name.
+- **Older recent files grouped by month and year:** in the ACTORS view, recent files from earlier days are grouped under months and years instead of one long Older list.
+- **Clearer Today row:** the first recent-files row reads `Today` with a folder icon and a file count; the date is in its tooltip.
+
+**Calendar**
+
+- **Actors can write your calendar:** with Jarvis PIM Outlook COM, an Actor can create, update, tag, categorize and delete your own appointments, and can propose meetings with participants, changes to meetings already sent, and cancellations. Proposals wait in the Calendar view until you press **Send to participants**; an Actor cannot send, cancel for others or answer invitations. A change to an appointment without participants takes effect in Outlook at once and has no Undo.
+- **Calendar view for proposals:** the Calendar view lists those proposals with their **Send to participants** button; open it with **Jarvis: Open Calendar** or the **Calendar** button in the ACTORS title bar.
+
+**Mail**
+
+- **New interactive Mail Reply view:** an Actor can prepare a reply to a mail as a proposal held in Jarvis. A red mail mark appears on the Actor, and the Mail Reply view lets you read and edit the proposed reply directly before you click **Open in Outlook** (or **Discard**). Jarvis still never sends or deletes mail.
+
+**Kanban**
+
+- **Card details, filter and sort:** click a card to open a new read-only detail pane with its full notes. A board also has a filter field, a **Sort** selector (newest or oldest first), and **Refresh Kanban Board**, which reads the file again at once.
+
+**Actor skills and tools**
+
+- **Actor skills in three tiers:** the bundled skill for building Actor skills explains private, shared and workspace-wide (`.github/skills/`) skills first and agrees the target tier with you before writing.
+- **Better tool search:** Actors now search for a deferred tool before reporting it missing, so mail and calendar tools are found more reliably.
+
+### Limits
+
+- This is a pre-release: please report anything unexpected.
+
+---
 ## v0.45.1 (Pre-Release) - Default PIM Actor Is Now Opt-In
 
 *2026-12-23*

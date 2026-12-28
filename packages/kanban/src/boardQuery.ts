@@ -1,4 +1,4 @@
-// Implementation: SPEC_KAN_LIST, SPEC_KAN_FILTERVALUES
+// Implementation: DES_KAN_LIST, DES_KAN_FILTERVALUES
 // Requirements: REQ_KAN_LIST, REQ_KAN_FILTERVALUES
 //
 // Pure board-query logic: no vscode import, no file access. The tool handlers in extension.ts keep
@@ -11,7 +11,7 @@ export interface BoardData { fields?: BoardField[]; items?: Array<Record<string,
 export interface ListFilter {
     status?: string;
     labels?: string[];
-    /** Declared-field filters, AND-combined (SPEC_KAN_LIST step 4). Validated by selectItems(). */
+    /** Declared-field filters, AND-combined (DES_KAN_LIST step 4). Validated by selectItems(). */
     fields?: unknown;
     /** true: full items; absent or false: projection. Any other value is refused by detailsError(). */
     details?: boolean;
@@ -19,7 +19,7 @@ export interface ListFilter {
 
 export interface NameCount { name: string; count: number }
 
-/** The error of SPEC_KAN_LIST step 1; undefined when `details` is absent, true or false. */
+/** The error of DES_KAN_LIST step 1; undefined when `details` is absent, true or false. */
 export function detailsError(details: unknown): string | undefined {
     if (details === undefined || details === true || details === false) { return undefined; }
     return 'details must be true or false';
@@ -29,7 +29,7 @@ function labelsOf(item: Record<string, unknown>): string[] {
     return Array.isArray(item.labels) ? item.labels.filter((l): l is string => typeof l === 'string') : [];
 }
 
-/** SPEC_KAN_LIST step 4, `fields` checks in the order the spec fixes; the first error found is returned. */
+/** DES_KAN_LIST step 4, `fields` checks in the order the spec fixes; the first error found is returned. */
 function parseFieldFilters(data: BoardData, fields: unknown):
     { error: string } | { filters: Array<{ name: string; type: string; value: string }> } {
     if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) {
@@ -62,7 +62,7 @@ function parseFieldFilters(data: BoardData, fields: unknown):
     return { filters };
 }
 
-/** SPEC_KAN_LIST steps 4 to 6: status validation, filtering, shaping. */
+/** DES_KAN_LIST steps 4 to 6: status validation, filtering, shaping. */
 export function selectItems(data: BoardData, filter: ListFilter): { error: string } | { items: Array<Record<string, unknown>> } {
     if (filter.status) {
         const statusField = (data.fields ?? []).find(f => f.name === 'status');
@@ -116,7 +116,7 @@ function compareCodePoints(a: string, b: string): number {
     return x.length - y.length;
 }
 
-/** SPEC_KAN_FILTERVALUES steps 3 to 6: the declared status values, the other single-select options and the labels in use, each with a card count. */
+/** DES_KAN_FILTERVALUES steps 3 to 6: the declared status values, the other single-select options and the labels in use, each with a card count. */
 export function filterValues(data: BoardData):
     { error: string } | { statuses: NameCount[]; fields: Array<{ name: string; options: NameCount[] }>; labels: NameCount[] } {
     const statusField = (data.fields ?? []).find(f => f.name === 'status');

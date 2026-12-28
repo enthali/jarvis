@@ -3,8 +3,8 @@ Cross-Workspace Messaging Acceptance Criteria
 
 These criteria validate same-machine cross-workspace messaging, offline
 queuing, and scan-time migration from legacy JSON-array queues to the
-file-per-message ``inbox/`` and ``archive/`` store (``MOD_MESSAGING``,
-``MOD_FLOW``).
+file-per-message ``inbox/`` and ``archive/`` store (``AREA_MESSAGING``,
+``AREA_FLOW``).
 
 **Setup:** Use two disposable root workspaces ``ws-alpha`` and ``ws-beta`` on
 the same machine with ``packages/core`` and ``packages/flow`` enabled.

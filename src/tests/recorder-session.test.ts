@@ -1,5 +1,5 @@
 /**
- * SPEC_REC_SESSION, SPEC_REC_TRANSCRIPTFILE, SPEC_REC_DISPATCH, SPEC_REC_STATUSBAR (formatElapsed).
+ * DES_REC_SESSION, DES_REC_TRANSCRIPTFILE, DES_REC_DISPATCH, DES_REC_STATUSBAR (formatElapsed).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
@@ -21,7 +21,7 @@ function tmp(): string {
 }
 afterEach(() => { vi.useRealTimers(); for (const d of dirs.splice(0)) { fs.rmSync(d, { recursive: true, force: true }); } });
 
-describe('formatElapsed (SPEC_REC_STATUSBAR)', () => {
+describe('formatElapsed (DES_REC_STATUSBAR)', () => {
     it('MM:SS below one hour, H:MM:SS from one hour', () => {
         expect(formatElapsed(0)).toBe('00:00');
         expect(formatElapsed(59_999)).toBe('00:59');
@@ -33,7 +33,7 @@ describe('formatElapsed (SPEC_REC_STATUSBAR)', () => {
     });
 });
 
-describe('WordCounter (SPEC_REC_SESSION word count)', () => {
+describe('WordCounter (DES_REC_SESSION word count)', () => {
     it('counts runs of non-whitespace across delta boundaries', () => {
         const c = new WordCounter();
         c.add(' Hello wor');
@@ -43,7 +43,7 @@ describe('WordCounter (SPEC_REC_SESSION word count)', () => {
     });
 });
 
-describe('TranscriptFile (SPEC_REC_TRANSCRIPTFILE)', () => {
+describe('TranscriptFile (DES_REC_TRANSCRIPTFILE)', () => {
     it('AC-1: path is <actor folder>/transcripts/YYYY-MM-DD_HHmmss.txt in local time', () => {
         const folder = tmp();
         const at = new Date(2026, 9, 2, 14, 5, 9);
@@ -214,7 +214,7 @@ function harness(over: Partial<SessionPorts> = {}): Harness {
 }
 const actorOf = (h: Harness): RecordedActor => ({ id: 'a1', name: 'Nora', address: 'Nora@lab', folder: h.folder });
 
-describe('RecordingSession.start (SPEC_REC_SESSION AC-1, AC-2, AC-3)', () => {
+describe('RecordingSession.start (DES_REC_SESSION AC-1, AC-2, AC-3)', () => {
     it('runs the steps in order and ends up running with mark, context key and view data', async () => {
         const h = harness();
         await h.session.start(actorOf(h));
@@ -479,7 +479,7 @@ describe('RecordingSession while running and end (AC-4, AC-5, AC-7, AC-10)', () 
         expect(ticks).toBe(after);
     });
 
-    it('no message is sent for a start that failed (SPEC_REC_DISPATCH AC-3)', async () => {
+    it('no message is sent for a start that failed (DES_REC_DISPATCH AC-3)', async () => {
         const h = harness();
         h.engine.startError = 'x';
         await h.session.start(actorOf(h));
@@ -496,7 +496,7 @@ function within<T>(p: Promise<T>, ms: number): Promise<T> {
     });
 }
 
-describe('QM F-1 / D-56: end and shutdown by state (SPEC_REC_SESSION AC-1, AC-11, AC-13, AC-14)', () => {
+describe('QM F-1 / D-56: end and shutdown by state (DES_REC_SESSION AC-1, AC-11, AC-13, AC-14)', () => {
     it('AC-11: shutdown from finishing with an unresolved finish() leaves the wait once: closed, one message attempted, no 20 s timer', async () => {
         const h = harness();
         h.engine.neverFinish = true;
@@ -647,7 +647,7 @@ describe('QM F-1 / D-56: end and shutdown by state (SPEC_REC_SESSION AC-1, AC-11
     });
 });
 
-describe('QM F-2: failures during the start (SPEC_REC_SESSION AC-12)', () => {
+describe('QM F-2: failures during the start (DES_REC_SESSION AC-12)', () => {
     it('a worker failure during capture.start() ends in idle with the error shown, no file, nothing running', async () => {
         const h = harness();
         h.capture.hold = 'reject';

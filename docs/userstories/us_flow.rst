@@ -4,7 +4,7 @@ Message Flow Visualization User Stories
 .. story:: Message Flow Chord Diagram
    :id: US_FLOW_CHORDVIEW
    :status: implemented
-   :tracked_by: MOD_FLOW
+   :tracked_by: AREA_FLOW
    :priority: optional
    :links: US_EXP_SIDEBAR; US_COM_SEND; US_MSG_EDITORPLACEMENT
 
@@ -67,7 +67,7 @@ Message Flow Visualization User Stories
 .. story:: Message Log Viewer
    :id: US_FLOW_LOGVIEWER
    :status: implemented
-   :tracked_by: MOD_FLOW
+   :tracked_by: AREA_FLOW
    :priority: optional
    :links: US_COM_SEND; US_EXP_SIDEBAR; US_FLOW_CHORDVIEW
 

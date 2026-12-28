@@ -1,4 +1,4 @@
-// Implementation: SPEC_ENG_API, SPEC_ENG_REGISTER_TOOL, SPEC_ENG_ACTORLIST, SPEC_ENG_ACTORMARK, SPEC_ENG_ACTORINDICATOR
+// Implementation: DES_ENG_API, DES_ENG_REGISTER_TOOL, DES_ENG_ACTORLIST, DES_ENG_ACTORMARK, DES_ENG_ACTORINDICATOR
 // Requirements: REQ_ENG_CONTRACT, REQ_ENG_TOOLNS, REQ_ENG_ACTORLIST, REQ_ENG_ACTORMARK, REQ_ENG_ACTORINDICATOR
 
 import * as vscode from 'vscode';
@@ -35,7 +35,7 @@ export class JarvisEngine implements JarvisCoreApi {
     private _log: { warn(message: string): void } | undefined;
 
     constructor(private readonly _actorScanner: ActorScanner) {
-        // Trigger 1 (SPEC_MOD_SKILL_PROVISION): the first completed scan provisions each discovered worktree once per registered module.
+        // Trigger 1 (DES_MOD_SKILL_PROVISION): the first completed scan provisions each discovered worktree once per registered module.
         const scanned = this._actorScanner.onDidScan?.(() => {
             if (this._initialScanDone) { return; }
             this._initialScanDone = true;
@@ -48,7 +48,7 @@ export class JarvisEngine implements JarvisCoreApi {
         this._log = log;
     }
 
-    /** Wire the message queue path resolver + reload callback (SPEC_ENG_API AC-8). */
+    /** Wire the message queue path resolver + reload callback (DES_ENG_API AC-8). */
     setMessaging(resolveMessagesPath: () => string, onMessageQueued: () => void): void {
         this._resolveMessagesPath = resolveMessagesPath;
         this._onMessageQueued = onMessageQueued;
@@ -134,7 +134,7 @@ export class JarvisEngine implements JarvisCoreApi {
         };
     }
 
-    // --- Actor listing API (SPEC_ENG_ACTORLIST) ---
+    // --- Actor listing API (DES_ENG_ACTORLIST) ---
 
     listActors(): JarvisActor[] {
         return this._actorScanner.actors.map(a => ({
@@ -143,7 +143,7 @@ export class JarvisEngine implements JarvisCoreApi {
         }));
     }
 
-    // --- Actor node mark API (SPEC_ENG_ACTORMARK) ---
+    // --- Actor node mark API (DES_ENG_ACTORMARK) ---
 
     /** Wire the tree provider's mark function (called from activation). */
     setMarker(marker: (actorId: string, icon: vscode.ThemeIcon, priority?: number) => vscode.Disposable): void {
@@ -157,7 +157,7 @@ export class JarvisEngine implements JarvisCoreApi {
         return this._marker(actorId, icon, priority);
     }
 
-    // --- Actor node indicator API (SPEC_ENG_ACTORINDICATOR) ---
+    // --- Actor node indicator API (DES_ENG_ACTORINDICATOR) ---
 
     /** Wire the tree provider's indicator function (called from activation). */
     setIndicator(indicator: (actorId: string, icon: vscode.ThemeIcon, priority?: number) => vscode.Disposable): void {
@@ -175,7 +175,7 @@ export class JarvisEngine implements JarvisCoreApi {
         return this._actorScanner.onDidScan;
     }
 
-    // --- Actor tree child-folder extension API (SPEC_ENG_ACTORCHILDREN) ---
+    // --- Actor tree child-folder extension API (DES_ENG_ACTORCHILDREN) ---
 
     setActorChildrenRegistrar(registrar: (provider: ActorChildProvider) => vscode.Disposable): void {
         this._actorChildrenRegistrar = registrar;
@@ -188,7 +188,7 @@ export class JarvisEngine implements JarvisCoreApi {
         return this._actorChildrenRegistrar(provider);
     }
 
-    // --- Actor tree context-value tagging API (SPEC_ENG_ACTORCONTEXTTAG) ---
+    // --- Actor tree context-value tagging API (DES_ENG_ACTORCONTEXTTAG) ---
 
     setContextTagger(tagger: (actorId: string, tag: string) => vscode.Disposable): void {
         this._contextTagger = tagger;
@@ -201,7 +201,7 @@ export class JarvisEngine implements JarvisCoreApi {
         return this._contextTagger(actorId, tag);
     }
 
-    // --- Heartbeat job API (SPEC_ENG_HEARTBEAT_JOBAPI) ---
+    // --- Heartbeat job API (DES_ENG_HEARTBEAT_JOBAPI) ---
 
     async registerJob(job: HeartbeatJob): Promise<void> {
         void job;
@@ -216,7 +216,7 @@ export class JarvisEngine implements JarvisCoreApi {
         return [];
     }
 
-    // --- Tool registry API (SPEC_ENG_TOOLREGISTRY) ---
+    // --- Tool registry API (DES_ENG_TOOLREGISTRY) ---
 
     getRegisteredTools(): ToolDescriptor[] {
         const result: ToolDescriptor[] = [];
@@ -234,7 +234,7 @@ export class JarvisEngine implements JarvisCoreApi {
         return entry.handler(options, token);
     }
 
-    // --- Cross-actor messaging API (SPEC_ENG_API AC-8) ---
+    // --- Cross-actor messaging API (DES_ENG_API AC-8) ---
 
     sendMessage(destination: string, sender: string, text: string): void {
         if (!this._resolveMessagesPath) {
@@ -255,7 +255,7 @@ export class JarvisEngine implements JarvisCoreApi {
         this._onMessageQueued?.();
     }
 
-    // --- Module asset provisioning (SPEC_MOD_SKILL_PROVISION) ---
+    // --- Module asset provisioning (DES_MOD_SKILL_PROVISION) ---
 
     async provisionModuleAssets(ctx: vscode.ExtensionContext, config: ModuleAssetConfig): Promise<void> {
         const { notifyUnownedAssets, ...registeredConfig } = config;

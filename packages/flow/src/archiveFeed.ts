@@ -1,4 +1,4 @@
-// Implementation: SPEC_FLOW_ARCHIVEWATCH (ArchiveFeed, cache registry)
+// Implementation: DES_FLOW_ARCHIVEWATCH (ArchiveFeed, cache registry)
 // Requirements: REQ_FLOW_DATASOURCE, REQ_FLOW_WEBVIEWPANEL, REQ_FLOW_LOGVIEWER
 
 import * as vscode from 'vscode';

@@ -4,7 +4,7 @@ Explorer User Stories
 .. story:: Jarvis Explorer Sidebar
    :id: US_EXP_SIDEBAR
    :status: implemented
-   :tracked_by: MOD_ACTOR
+   :tracked_by: AREA_ACTOR
    :priority: mandatory
 
    **As a** Jarvis User,

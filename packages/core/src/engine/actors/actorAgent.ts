@@ -1,4 +1,4 @@
-// Implementation: SPEC_ACTOR_WHOAMI, SPEC_COM_INJECT (agent description)
+// Implementation: DES_ACTOR_WHOAMI, DES_COM_INJECT (agent description)
 // Requirements: REQ_ACTOR_WHOAMI, REQ_COM_CHATNAME AC-5
 
 import * as fs from 'fs';
@@ -134,11 +134,11 @@ async function _ensureActorAgent(
     const root = getWorkspaceRoot();
     if (!root) { return { status: 'skipped', reason: 'noWorkspace' }; }
 
-    // A worktree Actor works in its worktree: the agent file lives there (SPEC_ACTOR_WORKTREE).
+    // A worktree Actor works in its worktree: the agent file lives there (DES_ACTOR_WORKTREE).
     const workingFolder = actorWorkingFolder(root, actor);
     if (actor.worktree && !(await isDirectory(workingFolder))) { return { status: 'skipped', reason: 'noWorkingFolder' }; }
 
-    const modes = await discoverAgentModes(actor.worktree ? workingFolder : undefined);
+    const modes = await discoverAgentModes(workingFolder);
     const candidates = modes.filter(m => m.name === actor.name);
 
     if (candidates.length > 1) {
@@ -156,7 +156,7 @@ async function _ensureActorAgent(
 
     if (candidates.length === 1) {
         const match = candidates[0];
-        const targetPath = path.isAbsolute(match.filePath) ? match.filePath : path.join(workingFolder, match.filePath);
+        const targetPath = path.join(workingFolder, match.filePath);
         try {
             const current = await fs.promises.readFile(targetPath, 'utf8');
             const restored = restoreLines(ensureDescription(current, descriptionOf(actor)), line1, line2);

@@ -16,7 +16,7 @@ afterEach(() => {
     }
 });
 
-describe('SPEC_MSG_TREEPROVIDER: real inbox-to-tree sender presentation', () => {
+describe('DES_MSG_TREEPROVIDER: real inbox-to-tree sender presentation', () => {
     it('preserves qualified and blank string senders, while rejecting a missing sender field', () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-message-tree-'));
         roots.push(root);

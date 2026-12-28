@@ -4,7 +4,7 @@ PIM User Stories
 .. story:: Category Sync via Exchangeable Providers
    :id: US_PIM_CATEGORIES
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: mandatory
    :links: US_AUT_HEARTBEAT
 
@@ -30,7 +30,7 @@ PIM User Stories
 .. story:: Category Management Tool (LM/MCP)
    :id: US_PIM_CATTOOL
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: mandatory
    :links: US_PIM_CATEGORIES; US_MSG_MCPSERVER
 
@@ -63,7 +63,7 @@ PIM User Stories
 .. story:: Categories Sidebar View
    :id: US_PIM_CATVIEW
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: optional
    :links: US_PIM_CATEGORIES; US_EXP_SIDEBAR
 
@@ -92,7 +92,7 @@ PIM User Stories
 .. story:: Task Sync via Exchangeable Task Providers
    :id: US_PIM_TASKS
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: mandatory
    :links: US_AUT_HEARTBEAT; US_PIM_CATEGORIES
 
@@ -136,7 +136,7 @@ PIM User Stories
 .. story:: Mail Indicators on Actor Nodes
    :id: US_ACTOR_MAIL
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: optional
    :links: US_ACTOR_TREE; US_ACTOR_ACTIVITY; US_REC_CAPTURE
 
@@ -183,7 +183,7 @@ PIM User Stories
 .. story:: Choose How Outlook Mail Belongs to an Actor
    :id: US_PIM_MAILSCOPE
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: optional
    :links: US_PIM_MAILREAD; US_PIM_MAILWRITE; US_ACTOR_MAIL
 
@@ -224,7 +224,7 @@ PIM User Stories
 .. story:: Pluggable PIM Provider Extensions
    :id: US_PIM_PROVIDER_API
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: required
    :links: US_MOD_INSTALL; US_PIM_CATEGORIES; US_PIM_TASKS; US_ACTOR_MAIL
 
@@ -260,7 +260,7 @@ PIM User Stories
 .. story:: Read Mail Through PIM
    :id: US_PIM_MAILREAD
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: required
    :links: US_PIM_PROVIDER_API
 
@@ -308,7 +308,7 @@ PIM User Stories
 .. story:: Read Mail Attachments Through PIM
    :id: US_PIM_MAILATTACHMENT
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: required
    :links: US_PIM_MAILREAD; US_PIM_PROVIDER_API
 
@@ -344,7 +344,7 @@ PIM User Stories
 .. story:: Find Mail And Follow Conversations Through PIM
    :id: US_PIM_MAILDISCOVER
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: required
    :links: US_PIM_MAILREAD; US_PIM_MAILATTACHMENT; US_PIM_PROVIDER_API
 
@@ -386,7 +386,7 @@ PIM User Stories
 .. story:: Handle Mail Day To Day Through PIM
    :id: US_PIM_MAILWRITE
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: required
    :links: US_PIM_PROVIDER_API
 
@@ -410,9 +410,13 @@ PIM User Stories
      created by filing.
    * AC-4: After filing a mail I can keep working with that mail without
      listing it again.
-   * AC-5: I can prepare a reply or a reply to all to one mail as a draft that
-     contains my text above the original, with further copy recipients when I
-     name them; the original mail stays as it was.
+   * AC-5: I can prepare a reply or a reply to all to one mail that contains my
+     text above the original, with further copy recipients when I name them, for
+     my User's review before it becomes a draft in the mail application; the
+     original mail stays as it was. By default no view opens on my User's
+     screen; when my User explicitly asked for the reply proposal in the
+     current turn, the review panel may open beside chat while focus stays in
+     chat.
    * AC-6: I can open a mail or a draft on my User's screen, so that my User
      reviews it and decides what happens next.
    * AC-7: I cannot send a mail, and I cannot delete a mail; a reply or a
@@ -451,16 +455,16 @@ PIM User Stories
 .. story:: Read My User's Calendar Through PIM
    :id: US_PIM_CALENDAR
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: required
    :links: US_PIM_PROVIDER_API; US_PIM_MAILREAD
 
    **As an** Actor,
-   **I want** to see what is in my User's calendar for a day or a week,
-   including the appointments of recurring series and the ones my User has
-   assigned to me,
-   **so that** I know my User's commitments and free time when I plan, answer
-   or prepare, without being able to change the calendar or invite anyone.
+   **I want** to read my User's calendar and plan appointments, meetings, and
+   changes in it while nothing ever reaches other people without my User's
+   action,
+   **so that** I can plan directly in my User's calendar without switching to
+   Outlook and without ever sending an invitation to anyone.
 
    **Acceptance Criteria:**
 
@@ -480,9 +484,14 @@ PIM User Stories
    * AC-5: I can ask only for the appointments my User has assigned to me, and I
      can narrow a list by words of the subject or the location.
    * AC-6: I can open an appointment on my User's screen.
-   * AC-7: Reading never changes the calendar: I cannot create, change, move,
-     delete, accept or decline an appointment, and I cannot send an invitation
-     or any other message.
+   * AC-7: (``pim-calendar-write-appointments`` Slice A + ``pim-calendar-write-complete``)
+     I can create, update, tag, categorize, and delete any appointment without
+     participants immediately, with no Undo. For meetings with participants, I
+     can propose a new meeting (the time is reserved in the calendar while the
+     participants wait), a change to a sent meeting, or a cancellation, and the
+     waiting proposal appears in my listings so I do not book twice. Nothing
+     reaches other people until my User sends it, and no action I can invoke
+     sends invitations, cancels meetings for others, or responds to invitations.
    * AC-8: When one account or integration fails, I still receive the results of
      the others, together with the failure; a request that cannot finish in time
      is reported as such, never presented as a complete result.
@@ -493,18 +502,17 @@ PIM User Stories
 .. story:: See My Calendar Like in the Outlook-Style Prototype
    :id: US_PIM_CALENDARVIEW
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: optional
    :links: US_PIM_CALENDAR; US_PIM_PROVIDER_API; US_PIM_CATVIEW
 
    **As a** Jarvis User,
    **I want** to open my calendar in an editor tab as a day, a work week, a
    week, a month or a schedule of Actor lanes, coloured by my Outlook
-   categories, with the Actor each event belongs to shown on it, and to filter
-   and search it and ask that Actor about a meeting,
-   **so that** I can scan my commitments visually, find the events that matter
-   and prepare them with my Actor, without leaving VS Code or changing anything
-   in my calendar.
+   categories, with the Actor each event belongs to shown on it, and to plan,
+   review, send, and answer appointments and meetings there,
+   **so that** I can manage my commitments end to end without leaving VS Code
+   and without anything reaching other people unless I click to send it.
 
    **Acceptance Criteria:**
 
@@ -541,15 +549,25 @@ PIM User Stories
      source fails (the others still show) and when no calendar source is
      installed, the tab says so; an incomplete list is never presented as
      complete.
-   * AC-11: The tab never creates, changes, moves, deletes or answers an event.
-   * AC-12: The tab follows my VS Code theme and, in layout and interaction,
-     matches the approved calendar prototype, except for the writing functions.
+   * AC-11: (``pim-calendar-write-complete``) I can create, edit, and delete
+     appointments (including per-event time zones and single occurrence or whole
+     series choices), propose meetings with resolved participants and optional
+     online meeting links, see pending changes clearly marked, send or discard
+     them with one click, and accept, tentatively accept, or decline others'
+     invitations directly in the calendar. When a meeting waits for my send, I
+     see an urgent marker and a quick jump on the Actor's row. Nothing is sent
+     without my action (unless I explicitly enable auto-send for that source
+     inside the calendar).
+   * AC-12: (``pim-calendar-write-appointments`` Slice A + K182 + ``pim-calendar-write-complete``)
+     The calendar opens from the Actors title bar as well as the command,
+     follows my VS Code theme, and updates silently without moving my current
+     date, scroll position, or focus when appointments change.
 
 
 .. story:: Have a Default Actor That Handles Unassigned Mail
    :id: US_PIM_DEFAULTACTOR
    :status: implemented
-   :tracked_by: MOD_PIM
+   :tracked_by: AREA_PIM
    :priority: optional
    :links: US_PIM_MAILSCOPE; US_ACTOR_MAIL
 

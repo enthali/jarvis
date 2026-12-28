@@ -1,4 +1,4 @@
-// Implementation: SPEC_PIM_DEFAULTACTOR
+// Implementation: DES_PIM_DEFAULTACTOR
 // Requirements: REQ_PIM_DEFAULTACTOR
 // Strictly provider-agnostic default PIM Actor provisioning; never starts a chat session or writes under .github/skills.
 
@@ -65,7 +65,7 @@ function buildActorYaml(name: string): string {
 
 /**
  * Idempotently provisions the default PIM Actor on disk without starting a chat session,
- * sending a message, or registering a heartbeat job (SPEC_PIM_DEFAULTACTOR).
+ * sending a message, or registering a heartbeat job (DES_PIM_DEFAULTACTOR).
  */
 export function ensureDefaultActor(deps: DefaultActorDeps): EnsureDefaultActorResult {
     const name = deps.getDefaultActorSetting().trim();

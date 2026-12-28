@@ -1,5 +1,5 @@
 // REQ_COM_CLIENT AC-2..AC-4, REQ_COM_AGENTHOST AC-1..AC-5, REQ_COM_LOG AC-1/AC-2 (drafts)
-// SPEC_COM_CLIENTMODULE, SPEC_COM_AHPDISCOVERY, SPEC_COM_LOGGING
+// DES_COM_CLIENTMODULE, DES_COM_AHPDISCOVERY, DES_COM_LOGGING
 // A fake Agent Host listens on a real named pipe / Unix socket behind the same token check as VS Code.
 import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
@@ -143,7 +143,7 @@ async function until(cond: () => boolean, what: string, ms = 4000): Promise<void
 
 const has = (lines: string[], text: string): boolean => lines.some(l => l.includes(text));
 
-describe('SPEC_COM_AHPDISCOVERY: registry scan', () => {
+describe('DES_COM_AHPDISCOVERY: registry scan', () => {
     it('keeps live editor, standalone and TCP entries, editor first, and drops dead, other-schema, other-endpoint and unreadable ones', () => {
         const ud = makeUserData();
         const host = { path: '\\\\.\\pipe\\x', token: 't' } as FakeHost;
@@ -181,7 +181,7 @@ describe('SPEC_COM_AHPDISCOVERY: registry scan', () => {
     });
 });
 
-describe('SPEC_COM_AHPDISCOVERY: VS Code Server (remote, Codespaces)', () => {
+describe('DES_COM_AHPDISCOVERY: VS Code Server (remote, Codespaces)', () => {
     it('finds a standalone TCP host in a fallback user data folder and connects to it', async () => {
         const host = await startFakeHost(defaultHandler, undefined, true);
         const own = makeUserData();
@@ -217,7 +217,7 @@ describe('SPEC_COM_AHPDISCOVERY: VS Code Server (remote, Codespaces)', () => {
     });
 });
 
-describe('SPEC_COM_CLIENTMODULE: userDataDir from the global storage folder', () => {
+describe('DES_COM_CLIENTMODULE: userDataDir from the global storage folder', () => {
     it.each([
         ['C:\\Users\\x\\AppData\\Roaming\\Code\\User\\globalStorage\\enthali.jarvis-core', 'C:\\Users\\x\\AppData\\Roaming\\Code'],
         ['C:\\Users\\x\\AppData\\Roaming\\Code\\User\\profiles\\-331be12b\\globalStorage\\enthali.jarvis-core', 'C:\\Users\\x\\AppData\\Roaming\\Code'],
@@ -240,7 +240,7 @@ describe('SPEC_COM_CLIENTMODULE: userDataDir from the global storage folder', ()
     });
 });
 
-describe('SPEC_COM_CLIENTMODULE: module boundary', () => {
+describe('DES_COM_CLIENTMODULE: module boundary', () => {
     it('no file of the module imports vscode (REQ_COM_CLIENT AC-2)', () => {
         const dir = path.resolve(__dirname, '../../packages/core/src/engine/ahp');
         const files = fs.readdirSync(dir).filter(f => f.endsWith('.ts'));
@@ -251,7 +251,7 @@ describe('SPEC_COM_CLIENTMODULE: module boundary', () => {
     });
 });
 
-describe('SPEC_COM_AHPDISCOVERY: recording', () => {
+describe('DES_COM_AHPDISCOVERY: recording', () => {
     it('connects, then logs protocol version, announced capabilities and every session (all pages)', async () => {
         const host = await startFakeHost();
         const ud = makeUserData();
@@ -314,7 +314,7 @@ describe('SPEC_COM_AHPDISCOVERY: recording', () => {
     });
 });
 
-describe('SPEC_COM_CLIENTMODULE: life cycle (REQ_COM_CLIENT AC-3)', () => {
+describe('DES_COM_CLIENTMODULE: life cycle (REQ_COM_CLIENT AC-3)', () => {
     it('reconnects and reloads the full session list when listing fails', async () => {
         let failed = false;
         const host = await startFakeHost((method, params) => {
@@ -411,7 +411,7 @@ describe('SPEC_COM_CLIENTMODULE: life cycle (REQ_COM_CLIENT AC-3)', () => {
     });
 });
 
-describe('SPEC_COM_AHPDISCOVERY: retry and restart (REQ_COM_AGENTHOST AC-4/AC-5)', () => {
+describe('DES_COM_AHPDISCOVERY: retry and restart (REQ_COM_AGENTHOST AC-4/AC-5)', () => {
     it('keeps searching and connects once the host publishes its entry', async () => {
         const host = await startFakeHost();
         const ud = makeUserData();
@@ -493,7 +493,7 @@ describe('SPEC_COM_AHPDISCOVERY: retry and restart (REQ_COM_AGENTHOST AC-4/AC-5)
     });
 });
 
-describe('SPEC_COM_LOGGING: entries (REQ_COM_LOG AC-1)', () => {
+describe('DES_COM_LOGGING: entries (REQ_COM_LOG AC-1)', () => {
     it('logs start, connection, loss-free recording and end with a severity each', async () => {
         const host = await startFakeHost();
         const ud = makeUserData();

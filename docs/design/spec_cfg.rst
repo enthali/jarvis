@@ -1,8 +1,8 @@
 Configuration Design Specifications
 =====================================
 
-.. spec:: settings-cleanup: Full Configuration Manifest (package.json)
-   :id: SPEC_CFG_MANIFEST
+.. design:: settings-cleanup: Full Configuration Manifest (package.json)
+   :id: DES_CFG_MANIFEST
    :status: implemented
    :details: REQ_CFG_TOGGLES; REQ_CFG_GROUPS; REQ_CFG_MCPDEFAULTOFF; REQ_CFG_RENAMES; REQ_CFG_FOLDERPATHS; REQ_CFG_SCANINTERVAL; REQ_ACTOR_INITPROMPT; REQ_ACTOR_CREATE; REQ_ACTOR_RECENTFILES
 
@@ -12,7 +12,7 @@ Configuration Design Specifications
    ``REQ_CFG_GROUPS``: Actors, Messages, Prompt Templates, Heartbeat,
    Reminders, Resources, Gitignore, Updates. Add-ons contribute their own groups
    in their own manifests: PIM Outlook COM ("Connection" and "Features" under
-   "Jarvis PIM Outlook COM", ``SPEC_OLK_SETTINGS``; ``enthali.jarvis-pim``
+   "Jarvis PIM Outlook COM", ``DES_OLK_SETTINGS``; ``enthali.jarvis-pim``
    contributes the one group "Jarvis PIM" with ``jarvis.pim.defaultActor``,
    ``jarvis.pim.calendar.visible``,
    ``jarvis.pim.tasks.autoSaveDelaySeconds``,
@@ -228,7 +228,7 @@ Configuration Design Specifications
       or whitespace-only value falls back to the built-in constant,
       ``DEFAULT_INIT_PROMPT`` in
       ``packages/core/src/engine/sessions/actorStartupPrompt.ts`` (see
-      ``SPEC_ACTOR_INITPROMPT``).
+      ``DES_ACTOR_INITPROMPT``).
 
       **The declared default governs display, never behaviour**
       (GH #56). Clearing the text
@@ -248,12 +248,12 @@ Configuration Design Specifications
 
    * ``jarvis.mcpEnabled`` (replaced by ``jarvis.mcp.enabled``)
    * ``jarvis.outlookEnabled`` (replaced by ``jarvis.outlook.enabled``)
-   * ``jarvis.heartbeatConfigFile`` (replaced by fixed path; see SPEC_CFG_PATHRESOLVER)
-   * ``jarvis.messagesFile`` (replaced by fixed path; see SPEC_CFG_PATHRESOLVER)
+   * ``jarvis.heartbeatConfigFile`` (replaced by fixed path; see DES_CFG_PATHRESOLVER)
+   * ``jarvis.messagesFile`` (replaced by fixed path; see DES_CFG_PATHRESOLVER)
 
 
-.. spec:: settings-cleanup: Central Path Resolver Module (configPaths.ts)
-   :id: SPEC_CFG_PATHRESOLVER
+.. design:: settings-cleanup: Central Path Resolver Module (configPaths.ts)
+   :id: DES_CFG_PATHRESOLVER
    :status: implemented
    :details: REQ_CFG_FIXEDPATHS; REQ_CFG_FOLDERPATHS; REQ_CFG_MSGDIR; REQ_CFG_PATHSINGLESOURCE; REQ_CFG_IGNOREPATTERNS
 
@@ -379,7 +379,7 @@ Configuration Design Specifications
       }
 
       /** (GH #59) Superseded flat paths, read-only, for migration — see
-       *  SPEC_CFG_STATEMIGRATION. Exposed so that no consumer reconstructs
+       *  DES_CFG_STATEMIGRATION. Exposed so that no consumer reconstructs
        *  them by hand (REQ_CFG_PATHSINGLESOURCE AC-2). */
       export function getLegacyMessagesPath(): string | undefined {
         const dir = getJarvisDir();
@@ -555,8 +555,8 @@ Configuration Design Specifications
      workspace root would produce absolute paths that git cannot match.
 
 
-.. spec:: settings-cleanup: Feature Toggle Guards in activate()
-   :id: SPEC_CFG_TOGGLEGUARDS
+.. design:: settings-cleanup: Feature Toggle Guards in activate()
+   :id: DES_CFG_TOGGLEGUARDS
    :status: implemented
    :details: REQ_CFG_TOGGLES
 
@@ -573,7 +573,7 @@ Configuration Design Specifications
         const cfg = vscode.workspace.getConfiguration('jarvis');
 
         // Actors have no toggle (REQ_CFG_TOGGLES): scanner, ACTORS view and
-        // Actor tools are always set up (SPEC_EXP_EXTENSION).
+        // Actor tools are always set up (DES_EXP_EXTENSION).
 
         if (cfg.get<boolean>('heartbeat.enabled', true)) {
           // create HeartbeatScheduler, register Heartbeat tree view
@@ -623,15 +623,15 @@ Configuration Design Specifications
      Hot toggling (runtime de-registration) is deferred to CR 3
      (``tool-deregistration``).
    * The ``when``-clauses in ``contributes.views`` and ``contributes.menus``
-     SHALL also reflect the toggle state (see SPEC_CFG_VIEWGATING) so the UI
+     SHALL also reflect the toggle state (see DES_CFG_VIEWGATING) so the UI
      hides views and menu items even before the next reload.
    * The PIM feature (Categories, Tasks) and Outlook / Recording features are
      not governed by this spec's toggle guards; they retain their existing
      ``jarvis.outlook.categories.enabled`` and ``jarvis.recording.enabled`` guards.
 
 
-.. spec:: settings-cleanup: View Gating via when-clauses
-   :id: SPEC_CFG_VIEWGATING
+.. design:: settings-cleanup: View Gating via when-clauses
+   :id: DES_CFG_VIEWGATING
    :status: implemented
    :details: REQ_CFG_TOGGLES
 
@@ -659,7 +659,7 @@ Configuration Design Specifications
       * - ``jarvisResources``
         - ``config.jarvis.resources.enabled == true``
       * - ``jarvisCategories``
-        - ``jarvis.pim.hasCategoryProviders`` *(provider-neutral PIM context key; see ``SPEC_PIM_CATVIEW`` and ``SPEC_PIM_API``)*
+        - ``jarvis.pim.hasCategoryProviders`` *(provider-neutral PIM context key; see ``DES_PIM_CATVIEW`` and ``DES_PIM_API``)*
 
    **``contributes.menus`` items to update:**
 
@@ -668,15 +668,15 @@ Configuration Design Specifications
    * A menu item of the Heartbeat feature SHALL be gated on
      ``config.jarvis.heartbeat.enabled == true``.
    * No ``when`` clause tests a path setting: the runtime file paths are fixed
-     (``SPEC_CFG_PATHRESOLVER``), so a path setting holds no state that could
+     (``DES_CFG_PATHRESOLVER``), so a path setting holds no state that could
      show or hide a view.
 
 
 Workspace File Layout & VCS Visibility
 --------------------------------------
 
-.. spec:: Jarvis-Owned Workspace Files and Ignore Patterns
-   :id: SPEC_CFG_WORKSPACEFILES
+.. design:: Jarvis-Owned Workspace Files and Ignore Patterns
+   :id: DES_CFG_WORKSPACEFILES
    :status: approved
    :details: REQ_CFG_FILEPREFIX; REQ_CFG_FIXEDPATHS; REQ_CFG_MSGDIR; REQ_CFG_IGNOREPATTERNS; REQ_CFG_HOOKCLEANUP
 
@@ -718,8 +718,8 @@ Workspace File Layout & VCS Visibility
    knowledge, the artefact the actor model exists to accumulate.
    Ignoring ``.jarvis/`` wholesale would withhold it from version control.
    The classification that decides this is declared once, in
-   ``SPEC_CFG_PATHRESOLVER``'s ``WORKSPACE_PATHS``, and drives both this table
-   and the maintained region (``SPEC_CFG_IGNOREMANAGER``).
+   ``DES_CFG_PATHRESOLVER``'s ``WORKSPACE_PATHS``, and drives both this table
+   and the maintained region (``DES_CFG_IGNOREMANAGER``).
 
    **Naming rule (the standing constraint).**
    Any file Jarvis generates into a directory it does not exclusively own is
@@ -729,7 +729,7 @@ Workspace File Layout & VCS Visibility
    recording it here as a constraint on the *act of generating* is what makes
    it hold. Jarvis generates no file into ``.github/hooks/`` any more; the files
    that earlier versions generated there are removed
-   (``SPEC_CFG_HOOKCLEANUP``).
+   (``DES_CFG_HOOKCLEANUP``).
 
    **Scope note.** This section is written to serve the ``.jarvis/`` layout
    reorganisation (GH #59) as well. When that CR lands it extends the table
@@ -812,7 +812,7 @@ Workspace File Layout & VCS Visibility
 
    **This repository's** ``.gitignore`` **after GH #60.**
    The entries above stop being hand-maintained. The root-level Jarvis entries
-   move into the marked region ``SPEC_CFG_IGNOREMANAGER`` writes:
+   move into the marked region ``DES_CFG_IGNOREMANAGER`` writes:
 
    .. code-block:: text
 
@@ -840,11 +840,11 @@ Workspace File Layout & VCS Visibility
    is the point of the change.*
 
 
-.. spec:: Removal of Hook Files Left by Earlier Versions
-   :id: SPEC_CFG_HOOKCLEANUP
+.. design:: Removal of Hook Files Left by Earlier Versions
+   :id: DES_CFG_HOOKCLEANUP
    :status: implemented
    :details: REQ_CFG_HOOKCLEANUP; REQ_CFG_FILEPREFIX
-   :links: SPEC_CFG_WORKSPACEFILES
+   :links: DES_CFG_WORKSPACEFILES
 
    **Description:**
    One function, ``removeLegacyHookFiles(workspaceRoot, log)`` in
@@ -881,7 +881,7 @@ Workspace File Layout & VCS Visibility
    generates, and a heuristic deletion in a directory that other tools share costs
    more than a stale file.
 
-   **Ignore region and settings:** ``WORKSPACE_PATHS`` (``SPEC_CFG_PATHRESOLVER``)
+   **Ignore region and settings:** ``WORKSPACE_PATHS`` (``DES_CFG_PATHRESOLVER``)
    keeps the generic entry ``jarvis-*`` with its asset exception
    ``!packages/*/assets/**``: it marks the files that Jarvis generates into shared
    directories, for example the provisioned instruction files
@@ -909,11 +909,11 @@ Workspace File Layout & VCS Visibility
      starts no listener and writes no hook file (``REQ_CFG_HOOKCLEANUP`` AC-6).
 
 
-.. spec:: Loss-Free Relocation of Message Runtime State
-   :id: SPEC_CFG_STATEMIGRATION
+.. design:: Loss-Free Relocation of Message Runtime State
+   :id: DES_CFG_STATEMIGRATION
    :status: implemented
    :details: REQ_CFG_STATEMIGRATION; REQ_CFG_MSGDIR
-   :links: SPEC_CFG_PATHRESOLVER; SPEC_MSG_QUEUESTORE
+   :links: DES_CFG_PATHRESOLVER; DES_MSG_QUEUESTORE
 
    **Description:**
    The three message files move to ``.jarvis/messages/`` while workspaces
@@ -1029,11 +1029,11 @@ Workspace File Layout & VCS Visibility
    not.
 
 
-.. spec:: Managed .gitignore Region
-   :id: SPEC_CFG_IGNOREMANAGER
+.. design:: Managed .gitignore Region
+   :id: DES_CFG_IGNOREMANAGER
    :status: implemented
    :details: REQ_CFG_IGNOREBLOCK; REQ_CFG_IGNOREAUTOMANAGE; REQ_CFG_IGNOREPATTERNS; REQ_CFG_GROUPS
-   :links: SPEC_CFG_PATHRESOLVER; SPEC_CFG_WORKSPACEFILES; SPEC_CFG_MANIFEST
+   :links: DES_CFG_PATHRESOLVER; DES_CFG_WORKSPACEFILES; DES_CFG_MANIFEST
 
    **Description:**
    New module ``packages/core/src/engine/core/gitignoreManager.ts`` maintains a
@@ -1058,8 +1058,8 @@ Workspace File Layout & VCS Visibility
         }
       }
 
-   The setting is defined here rather than in ``SPEC_CFG_MANIFEST``.
-   ``SPEC_CFG_MANIFEST`` is a snapshot of the manifest
+   The setting is defined here rather than in ``DES_CFG_MANIFEST``.
+   ``DES_CFG_MANIFEST`` is a snapshot of the manifest
    as of the ``settings-cleanup`` CR and has not tracked the monorepo split; see
    the note under *Group placement* below.
 
@@ -1173,7 +1173,7 @@ Workspace File Layout & VCS Visibility
    workspace in no guaranteed order; two of them rewriting one file can
    interleave and leave it duplicated or truncated. They generate paths the
    region covers, so those paths are declared in ``core``'s ``WORKSPACE_PATHS``
-   (``SPEC_CFG_PATHRESOLVER``) — the coupling is deliberate and is the price of
+   (``DES_CFG_PATHRESOLVER``) — the coupling is deliberate and is the price of
    having a single writer. A package adding a generated path adds it there;
    there is no second list to keep in step.
 
@@ -1194,7 +1194,7 @@ Workspace File Layout & VCS Visibility
    **Group placement.** The setting lives in the ``Gitignore`` group of
    ``contributes.configuration``. The core manifest contributes exactly the
    seven groups of ``REQ_CFG_GROUPS`` (Actors, Messages, Prompt Templates,
-   Heartbeat, Reminders, Gitignore, Updates), and ``SPEC_CFG_MANIFEST`` holds
+   Heartbeat, Reminders, Gitignore, Updates), and ``DES_CFG_MANIFEST`` holds
    the full array; add-on settings live in their own packages' manifests.
 
    **Design notes:**

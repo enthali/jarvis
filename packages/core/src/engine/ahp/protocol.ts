@@ -1,4 +1,4 @@
-// Implementation: SPEC_COM_BINDING, SPEC_COM_AHPDISCOVERY
+// Implementation: DES_COM_BINDING, DES_COM_AHPDISCOVERY
 // No `vscode` import: this folder must stay movable into a process of its own.
 //
 // Small shared pieces: the link a connected client offers to the message path, session listing and the

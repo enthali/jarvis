@@ -4,7 +4,7 @@ Kanban User Stories
 .. story:: Kanban Board from YAML
    :id: US_KAN_BOARD
    :status: implemented
-   :tracked_by: MOD_KANBAN
+   :tracked_by: AREA_KANBAN
    :priority: required
 
    **As a** Jarvis User,
@@ -32,12 +32,18 @@ Kanban User Stories
    * AC-7: When the board on screen may be out of date, I can bring it up to
      date with what the file contains right now, in one step, instead of
      closing and reopening it.
+   * AC-8: I can hide or show individual statuses to focus on the columns I
+     care about, without changing the board file.
+   * AC-9: I can reorder cards between newest first and oldest first, with
+     newest first as the default.
+   * AC-10: I can inspect any card's complete details and full untruncated
+     notes in a read-only view without modifying the board file.
 
 
 .. story:: Group a Large Board into Lanes
    :id: US_KAN_LANES
    :status: implemented
-   :tracked_by: MOD_KANBAN
+   :tracked_by: AREA_KANBAN
    :priority: required
    :links: US_KAN_BOARD
 
@@ -72,7 +78,7 @@ Kanban User Stories
 .. story:: Convention-Based Board Discovery
    :id: US_KAN_DISCOVER
    :status: implemented
-   :tracked_by: MOD_KANBAN
+   :tracked_by: AREA_KANBAN
    :priority: required
 
    **As a** Jarvis User,
@@ -96,7 +102,7 @@ Kanban User Stories
 .. story:: Kanban Board Tools
    :id: US_KAN_TOOLS
    :status: implemented
-   :tracked_by: MOD_KANBAN
+   :tracked_by: AREA_KANBAN
    :priority: required
    :links: US_ACTOR_WHOAMI
 
@@ -142,7 +148,7 @@ Kanban User Stories
 .. story:: Query a Board Without Reading All of It
    :id: US_KAN_QUERY
    :status: implemented
-   :tracked_by: MOD_KANBAN
+   :tracked_by: AREA_KANBAN
    :priority: required
    :links: US_KAN_TOOLS
 
@@ -188,7 +194,7 @@ Kanban User Stories
 .. story:: Kanban Skill and Instructions Content
    :id: US_KAN_SKILL
    :status: implemented
-   :tracked_by: MOD_KANBAN
+   :tracked_by: AREA_KANBAN
    :priority: required
    :links: US_KAN_TOOLS; US_MOD_SKILL_PROVISION; US_ACTOR_WHOAMI
 
@@ -230,7 +236,7 @@ Kanban User Stories
 .. story:: Named Freeform Text Fields
    :id: US_KAN_TEXTFIELD
    :status: implemented
-   :tracked_by: MOD_KANBAN
+   :tracked_by: AREA_KANBAN
    :priority: required
    :links: US_KAN_BOARD
 
@@ -263,7 +269,7 @@ Kanban User Stories
 .. story:: Turn Kanban Off for a Workspace
    :id: US_KAN_ENABLE
    :status: implemented
-   :tracked_by: MOD_KANBAN
+   :tracked_by: AREA_KANBAN
    :priority: required
    :links: US_KAN_BOARD; US_KAN_TOOLS
 

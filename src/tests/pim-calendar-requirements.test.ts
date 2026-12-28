@@ -1,4 +1,4 @@
-// SPEC_PIM_CALENDAR AC-1..AC-7, SPEC_PIM_CALENDARTOOL AC-1..AC-7, SPEC_OLK_CALENDAR AC-4, AC-5, AC-7, AC-8.
+// DES_PIM_CALENDAR AC-1..AC-7, DES_PIM_CALENDARTOOL AC-1..AC-7, DES_OLK_CALENDAR AC-4, AC-5, AC-7, AC-8.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -43,7 +43,7 @@ function provider(id: string, events: CalendarEvent[] = [], extra: Partial<PimPr
 
 const listed = (p: PimProvider) => (p.calendar!.listEvents as ReturnType<typeof vi.fn>);
 
-describe('SPEC_PIM_CALENDAR: capability gate and cache', () => {
+describe('DES_PIM_CALENDAR: capability gate and cache', () => {
     it('gates the four operations, registers without a calendar facet, and has no writing member', async () => {
         const registry = new PimProviderRegistry();
         const raw = provider('p', [], { capabilities: { calendar: ['list'] } });
@@ -107,7 +107,7 @@ describe('SPEC_PIM_CALENDAR: capability gate and cache', () => {
     });
 });
 
-describe('SPEC_PIM_CALENDARTOOL: runCalendarTool', () => {
+describe('DES_PIM_CALENDARTOOL: runCalendarTool', () => {
     it('answers every action with the guard message when no provider offers a calendar', async () => {
         const registry = new PimProviderRegistry();
         for (const input of [{ action: 'list' }, { action: 'calendars' }, { action: 'get', ref: { provider: 'p', account: 'a', id: 'i' } }]) {
@@ -174,18 +174,23 @@ describe('SPEC_PIM_CALENDARTOOL: runCalendarTool', () => {
         expect(await runCalendarTool(registry, { action: 'calendars' }, NOW)).toMatchObject({ calendars: [{ provider: 'p', account: 'acc', calendar: '@Default', isDefault: true, visible: true }] });
     });
 
-    it('declares a read-only manifest tool of at most 400 characters that never names the mail application', () => {
+    it('declares the Slice A manifest tool of at most 400 characters that never names the mail application', () => {
         const manifest = JSON.parse(fs.readFileSync(path.join(root, 'packages/pim/package.json'), 'utf8'));
         const tool = manifest.contributes.languageModelTools.find((t: { name: string }) => t.name === 'jarvis_pim_calendar');
-        expect(tool.inputSchema.properties.action.enum).toEqual(['list', 'get', 'calendars', 'reveal', 'open', 'setVisible']);
+        expect(tool.inputSchema.properties.action.enum).toEqual([
+            'list', 'get', 'calendars', 'reveal', 'open', 'setVisible',
+            'create', 'update', 'delete', 'setScope', 'setCategories',
+        ]);
+        expect(tool.inputSchema.properties.undoId).toBeUndefined();
         expect(tool.modelDescription.length).toBeLessThanOrEqual(400);
-        expect(tool.modelDescription).toMatch(/read-only/i);
+        expect(tool.modelDescription).toMatch(/never sending invitations/i);
         expect(tool.modelDescription).toContain('data');
+        expect(tool.modelDescription).not.toMatch(/read-only|never creates|undo/i);
         expect(JSON.stringify(tool)).not.toMatch(/outlook/i);
     });
 });
 
-describe('SPEC_OLK_CALENDAR: Outlook calendar facet', () => {
+describe('DES_OLK_CALENDAR: Outlook calendar facet', () => {
     function answer(stdout: string, error?: Record<string, unknown>) {
         execFile.mockImplementation((file: string, _a: string[], _o: unknown, cb: (...x: unknown[]) => void) => {
             if (file === 'tasklist') { cb(null, 'OUTLOOK.EXE', ''); return; }
@@ -199,9 +204,12 @@ describe('SPEC_OLK_CALENDAR: Outlook calendar facet', () => {
         end: '2026-12-16T11:00:00+01:00', allDay: false, organizer: 'Ann', recurring: true, busyStatus: 2, responseStatus: 3, sensitivity: 2, scope: 'Test1', ...over,
     });
 
-    it('offers the calendar with four capabilities while the provider is enabled', () => {
+    it('offers the calendar with read, lookup, and non-sending write capabilities while the provider is enabled', () => {
         const provider = createOutlookProvider({ mail: true, tasks: false, categories: false }, { warn: () => {} });
-        expect(provider.capabilities.calendar).toEqual(['calendars', 'list', 'get', 'reveal']);
+        expect(provider.capabilities.calendar).toEqual([
+            'calendars', 'list', 'get', 'reveal', 'timeZones', 'resolveParticipants',
+            'create', 'update', 'delete', 'setScope', 'setCategories',
+        ]);
         expect(provider.calendar).toBeDefined();
         provider.dispose();
     });

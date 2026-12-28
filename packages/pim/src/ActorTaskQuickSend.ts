@@ -1,4 +1,4 @@
-// Implementation: SPEC_ACTOR_MAIL, SPEC_ENG_ACTORCONTEXTTAG
+// Implementation: DES_ACTOR_MAIL, DES_ENG_ACTORCONTEXTTAG
 // Requirements: REQ_ACTOR_MAIL, REQ_ENG_ACTORCONTEXTTAG
 
 import * as vscode from 'vscode';

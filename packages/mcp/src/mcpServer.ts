@@ -1,4 +1,4 @@
-// Implementation: SPEC_MOD_MCP_PKG
+// Implementation: DES_MOD_MCP_PKG
 // MCP HTTP server — serves tools dynamically from a provider function.
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';

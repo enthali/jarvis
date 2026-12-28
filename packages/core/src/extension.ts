@@ -1,4 +1,4 @@
-// Implementation: SPEC_MOD_CORE_PKG, SPEC_ENG_API
+// Implementation: DES_MOD_CORE_PKG, DES_ENG_API
 // Core extension — Actor engine, messaging, reminders, heartbeat.
 // PIM (projects/events/categories/tasks/outlook) and recorder are separate extensions (S5/S6).
 
@@ -39,7 +39,6 @@ import { ensureActorAgent, setActorAgentLogger } from './engine/actors/actorAgen
 import { createActorHandler } from './engine/actors/actorRuntime';
 import { registerJarvisYamlSchemaContributor } from './engine/core/yamlSchemaContributor';
 import { AhpClient, userDataDirFromGlobalStorage, desktopUserDataDir } from './engine/ahp';
-import { sessionListFingerprint } from './engine/ahp/sessionState';
 import type { ActorChatRequest } from './engine/ahp/messagePath';
 import { createActorMessageTools } from './engine/sessions/actorMessageTools';
 import { createAnnouncer } from './engine/sessions/actorAnnouncements';
@@ -52,7 +51,7 @@ import * as workspaceRegistry from './engine/core/workspaceRegistry';
 
 let ahpClient: AhpClient | undefined;
 
-// Substitution helper for the start-up instruction (SPEC_ACTOR_INITPROMPT)
+// Substitution helper for the start-up instruction (DES_ACTOR_INITPROMPT)
 function applyTemplate(template: string, vars: Record<string, string>): string {
     return template.replace(/\$\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
 }
@@ -122,7 +121,7 @@ export function registerCentralProvisioning(
 export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     const cfg = vscode.workspace.getConfiguration('jarvis');
 
-    // Message store directory via fixed .jarvis/ directory (SPEC_CFG_PATHRESOLVER); empty without a workspace
+    // Message store directory via fixed .jarvis/ directory (DES_CFG_PATHRESOLVER); empty without a workspace
     function resolveMessagesPath(): string {
         return configPaths.getMessagesDir() ?? '';
     }
@@ -135,7 +134,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         () => actorScanner.actors.flatMap(actor => actor.address ? [actor.address] : []),
     );
 
-    // Implementation: SPEC_DEV_LOGCHANNEL
+    // Implementation: DES_DEV_LOGCHANNEL
     const log = vscode.window.createOutputChannel('Jarvis', { log: true });
     context.subscriptions.push(log);
     setIgnoreManagerLogger(log);
@@ -170,12 +169,12 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         log.warn(`[RES] pending wake-up recovery deferred: ${err instanceof Error ? err.message : err}`);
     }
 
-    // Gitignore auto-management (SPEC_CFG_IGNOREMANAGER)
+    // Gitignore auto-management (DES_CFG_IGNOREMANAGER)
     applyGitignore();
 
-    // Actor instructions provisioning (SPEC_MOD_ACTORRULES) registers with the engine below, like every add-on.
+    // Actor instructions provisioning (DES_MOD_ACTORRULES) registers with the engine below, like every add-on.
 
-    // Hook files of earlier versions (SPEC_CFG_HOOKCLEANUP): removed once per activation, never blocks it.
+    // Hook files of earlier versions (DES_CFG_HOOKCLEANUP): removed once per activation, never blocks it.
     const workspaceRoot = configPaths.getWorkspaceRoot();
     if (workspaceRoot) {
         const legacyReminders = configPaths.getRemindersPath();
@@ -185,7 +184,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         removeLegacyHookFiles(workspaceRoot, log).catch(err => log.warn(`[CFG] Removal of old hook files failed: ${err instanceof Error ? err.message : err}`));
     }
 
-    // Configuration change listener for jarvis.gitignore.autoManage (SPEC_CFG_IGNOREMANAGER AC-8)
+    // Configuration change listener for jarvis.gitignore.autoManage (DES_CFG_IGNOREMANAGER AC-8)
     const gitignoreAutoManageListener = vscode.workspace.onDidChangeConfiguration(e => {
         if (!e.affectsConfiguration('jarvis.gitignore.autoManage')) { return; }
         applyGitignore();
@@ -216,11 +215,15 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     }
 
     // The Actor engine: JarvisEngine (public API) + ActorScanner (sole source
-    // of Actor entries, SPEC_ACTOR_SCANNER) + ActorTreeProvider (SPEC_ACTOR_TREE).
+    // of Actor entries, DES_ACTOR_SCANNER) + ActorTreeProvider (DES_ACTOR_TREE).
     let actorTreeProvider: ActorTreeProvider | undefined;
     actorScanner = new ActorScanner(
         () => configPaths.getActorsDir() ?? '',
-        () => actorTreeProvider?.refresh(),
+        () => {
+            actorTreeProvider?.refresh();
+            messageProvider.reload();
+            void ahpClient?.publishToolsInUse();
+        },
     );
     const workingFolderOf = (actor: { worktree?: string }): string => actorWorkingFolder(configPaths.getWorkspaceRoot() ?? '', actor);
     const resourceCatalogFolders = (): string[] => {
@@ -286,7 +289,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     engine.setIndicator((id, icon, priority) => treeProvider.indicate(id, icon, priority));
     engine.setActorChildrenRegistrar(provider => treeProvider.registerChildrenProvider(provider));
     engine.setContextTagger((id, tag) => treeProvider.tagContext(id, tag));
-    // Jarvis AHP client and its message path (SPEC_COM_CLIENTMODULE, SPEC_COM_TOOLS, SPEC_COM_INBOX).
+    // Jarvis AHP client and its message path (DES_COM_CLIENTMODULE, DES_COM_TOOLS, DES_COM_INBOX).
     // start() returns at once, the client never blocks activation.
     const startupTextFor = (actor: { name: string; folder: string; worktree?: string }): string => {
         const rawTemplate = vscode.workspace.getConfiguration('jarvis').get<string>('agentSession.initPromptTemplate') ?? '';
@@ -305,7 +308,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             actor = address;
         }
         const workingFolder = workingFolderOf(actor);
-        // The folder of a worktree is tested only when a chat is opened, a message delivered or the agent maintained (SPEC_ACTOR_WORKTREE).
+        // The folder of a worktree is tested only when a chat is opened, a message delivered or the agent maintained (DES_ACTOR_WORKTREE).
         if (actor.worktree && !fs.existsSync(workingFolder)) {
             const text = `The worktree folder of Actor "${actor.address ?? actor.name}" does not exist: ${workingFolder}`;
             void vscode.window.showErrorMessage(`Jarvis: ${text}`);
@@ -331,7 +334,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     const userDataDir = userDataDirFromGlobalStorage(context.globalStorageUri.fsPath);
     const ahpWorkspace = configPaths.getWorkspaceRoot();
 
-    // Local workspace registry (SPEC_MSG_WSREGISTRY): a root workspace registers and keeps a heartbeat; a linked Git worktree does not.
+    // Local workspace registry (DES_MSG_WSREGISTRY): a root workspace registers and keeps a heartbeat; a linked Git worktree does not.
     setMessageStoreLogger(text => log.warn(`[MSG] ${text}`));
     const registryFacts = (): workspaceRegistry.WorkspaceFacts => ({
         rootPath: ahpWorkspace!,
@@ -390,6 +393,13 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
                 },
                 lookupBatchIds: batchId => lookupBatchIds(resolveMessagesPath(), batchId),
                 hasArchivedBatchId: batchId => hasArchivedBatchId(resolveMessagesPath(), batchId),
+                openChatTitles: () => {
+                    // Not in the typed API; without it no tab is recognised, never a wrong one.
+                    const ChatTab = (vscode as unknown as { TabInputChat?: new () => unknown }).TabInputChat;
+                    return ChatTab
+                        ? vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab => tab.input instanceof ChatTab).map(tab => tab.label)
+                        : [];
+                },
                 lookupPendingMessages: (actorName, workingFolder) => {
                     const actor = actorScanner.actors.find(entry =>
                         entry.name === actorName && workingFolder === workingFolderOf(entry));
@@ -417,18 +427,12 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             } : undefined,
         });
         actorTreeProvider.setAutomations(ahpClient.automations);
-        let lastSessionsFingerprint: string | undefined;
         context.subscriptions.push(
             { dispose: () => ahpClient?.dispose() },
-            { dispose: ahpClient.onSessionsChanged(sessions => {
-                activity.update(sessions);
-                const nextFingerprint = sessionListFingerprint(sessions);
-                if (nextFingerprint !== lastSessionsFingerprint) {
-                    lastSessionsFingerprint = nextFingerprint;
-                    void ahpClient?.publishTools();
-                }
-            }) },
-            actorScanner.onDidScan(() => { void ahpClient?.publishTools(); }),
+            { dispose: ahpClient.onChatErrorState((session, failed) => activity.setSessionFailed(session, failed)) },
+            { dispose: ahpClient.onSessionsChanged(sessions => { activity.update(sessions); }) },
+            // Tools go only to chats that are in use (K192): an opened tab here, an Actor just found in the scanner callback above.
+            vscode.window.tabGroups.onDidChangeTabs(() => { void ahpClient?.publishToolsInUse(); }),
         );
         ahpClient.start();
         context.subscriptions.push({
@@ -480,7 +484,6 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     }
     context.subscriptions.push(actorScanner.onDidScan(() => {
         activity.refresh();
-        messageProvider.reload();
         syncResourceCatalog();
     }));
 
@@ -492,9 +495,9 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
             return actorScanner.actors.flatMap(actor => actor.address && !paused.has(actor.address) ? [actor.address] : []);
         },
         isAutoDeliveryEnabled: actorName => !readDeliveryPaused(configPaths.getDeliveryPausedPath()).includes(actorName),
-        announce: async (actorName, messages, allPending) => {
+        announce: async (actorName, messages, allPending, options) => {
             const actor = await resolveActorForChat(actorName);
-            const delivered = await ahpClient!.deliverMessages(actor, messages, allPending);
+            const delivered = await ahpClient!.deliverMessages(actor, messages, allPending, options);
             return { batchId: delivered.batchId, messageIds: delivered.messageIds };
         },
         changed: () => messageProvider.reload(),
@@ -513,7 +516,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         }
     }
 
-    // Inbox watcher (SPEC_COM_INBOX): the Messages view follows the inbox, and an Actor with automatic delivery is told when a message arrives.
+    // Inbox watcher (DES_COM_INBOX): the Messages view follows the inbox, and an Actor with automatic delivery is told when a message arrives.
     const inboxDirectory = configPaths.getInboxDir();
     if (inboxDirectory) {
         migrateLegacyMessageStore(resolveMessagesPath());
@@ -573,7 +576,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
     let heartbeatOptions: HeartbeatOptions | undefined;
 
     // Trigger initial scan, then start the scanner-owned rescan timer
-    // (SPEC_ACTOR_SCANNER — replaces the old heartbeat-job-based Rescan).
+    // (DES_ACTOR_SCANNER — replaces the old heartbeat-job-based Rescan).
     void actorScanner.rescan();
     function syncScannerTimer(): void {
         const interval = vscode.workspace.getConfiguration('jarvis').get<number>('scanInterval', 2);
@@ -652,7 +655,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         log.info('[CFG] Heartbeat feature disabled');
     }
 
-    // ------- MESSAGES feature block (SPEC_CFG_TOGGLEGUARDS) -------
+    // ------- MESSAGES feature block (DES_CFG_TOGGLEGUARDS) -------
     let remindersProvider: RemindersTreeProvider | undefined;
 
     if (cfg.get<boolean>('messages.enabled', true)) {
@@ -673,7 +676,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         log.info('[CFG] Messages feature disabled');
     }
 
-    // Automatic update check (SPEC_REL_UPDATECOMMAND)
+    // Automatic update check (DES_REL_UPDATECOMMAND)
     const autoCheck = vscode.workspace
         .getConfiguration('jarvis')
         .get<boolean>('checkForUpdates', true);
@@ -687,7 +690,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         () => checkForUpdates(context, false, log)
     );
 
-    // Release notes on update (SPEC_REL_RELEASENOTES)
+    // Release notes on update (DES_REL_RELEASENOTES)
     void announceIfNewVersion(context, log);
 
     const showReleaseNotesCommand = vscode.commands.registerCommand(
@@ -701,7 +704,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         log.info('[Scanner] manual rescan triggered');
     });
 
-    // Context actions (SPEC_ACTOR_CONTEXTMENU) — generic, used by any actor
+    // Context actions (DES_ACTOR_CONTEXTMENU) — generic, used by any actor
     // node or file-like node (filePath/folderPath + optional resourceUri).
     type RevealableNode =
         | ActorNode
@@ -730,7 +733,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         },
     );
 
-    // Play action of a Messages group (SPEC_COM_INBOX)
+    // Play action of a Messages group (DES_COM_INBOX)
     const sendMessagesCommand = vscode.commands.registerCommand(
         'jarvis.sendMessages',
         async (node?: SessionGroupNode) => {
@@ -752,7 +755,10 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
                 isActor: address => actorScanner.resolveAddress(address).status === 'found',
                 find: async address => {
                     const found = actorScanner.resolveAddress(address);
-                    return found.status === 'found' ? ahpClient!.findActorChat(found.actor.name, workingFolderOf(found.actor)) : undefined;
+                    if (found.status !== 'found') { return undefined; }
+                    const session = await ahpClient!.findActorChat(found.actor.name, workingFolderOf(found.actor));
+                    if (session) { await ahpClient!.publishTools(session); }
+                    return session;
                 },
                 ensure: async address => (await ahpClient!.ensureActorChat(await resolveActorForChat(address))).session,
                 groups: () => vscode.window.tabGroups.all.map(group => ({
@@ -777,7 +783,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         }
     );
 
-    // Open Actor session command (SPEC_ACTOR_TREE)
+    // Open Actor session command (DES_ACTOR_TREE)
     const openActorSessionCommand = vscode.commands.registerCommand(
         'jarvis.openActorSession',
         async (element: ActorNode) => {
@@ -788,7 +794,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         }
     );
 
-    // Delete Chat Session command (SPEC_ACTOR_SESSIONRESET)
+    // Delete Chat Session command (DES_ACTOR_SESSIONRESET)
     const resetActorSessionCommand = vscode.commands.registerCommand(
         'jarvis.resetActorSession',
         async (element: ActorNode) => {
@@ -829,7 +835,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         }
     );
 
-    // Open message file command (SPEC_EXP_MESSAGE_OPENFILE)
+    // Open message file command (DES_EXP_MESSAGE_OPENFILE)
     const openMessageFileCommand = vscode.commands.registerCommand(
         'jarvis.openMessageFile',
         async (node: MessageLeafNode) => {
@@ -849,7 +855,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         }
     );
 
-    // Open Actor file command (SPEC_ACTOR_FILES) — fail-open, no auto-creation
+    // Open Actor file command (DES_ACTOR_FILES) — fail-open, no auto-creation
     const openActorFileCommand = vscode.commands.registerCommand(
         'jarvis.openActorFile',
         async (node: { filePath: string; label: string; resourceUri?: vscode.Uri }) => {
@@ -868,7 +874,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
                 } else {
                     // Non-.md: preview-mode (single-click tab reuse, double-click
                     // pin), still fixed to the Docs column and focus-in-place if
-                    // open elsewhere (SPEC_MSG_EDITORPLACEMENT).
+                    // open elsewhere (DES_MSG_EDITORPLACEMENT).
                     await openAtDocs(uri, { preview: true });
                 }
             } catch {
@@ -877,7 +883,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         }
     );
 
-    // Copy Path / Copy Full Path (SPEC_ACTOR_CONTEXTMENU) — shared path
+    // Copy Path / Copy Full Path (DES_ACTOR_CONTEXTMENU) — shared path
     // resolution helper for file-child nodes and Actor root nodes.
     type CopyPathNode =
         | ActorNode
@@ -913,7 +919,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         }
     );
 
-    // Copy File Name (file-child nodes only, SPEC_ACTOR_CONTEXTMENU)
+    // Copy File Name (file-child nodes only, DES_ACTOR_CONTEXTMENU)
     const copyFileNameCommand = vscode.commands.registerCommand(
         'jarvis.copyFileName',
         async (node: { filePath: string }) => {
@@ -944,7 +950,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         createListJobsHandler(heartbeatToolOptions)
     );
 
-    // listModels (SPEC_AUT_LISTMODELS): one list for the user (command) and for Actors (tool)
+    // listModels (DES_AUT_LISTMODELS): one list for the user (command) and for Actors (tool)
     const listModelsTool = engine.registerTool('jarvis_listModels',
         'Returns the language models an agent step of a heartbeat job can name, as { vendor, model }.',
         async (_options: vscode.LanguageModelToolInvocationOptions<unknown>, _token: vscode.CancellationToken) => {
@@ -994,7 +1000,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         createCancelReminderHandler(reminderToolDependencies)
     );
 
-    // createActor tool (SPEC_ACTOR_CREATETOOL) —
+    // createActor tool (DES_ACTOR_CREATETOOL) —
     // registered whenever the actors folder is resolvable; no feature gate.
     let createActorTool: vscode.Disposable | undefined;
     if (configPaths.getActorsDir() !== undefined) {
@@ -1017,7 +1023,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         );
     }
 
-    // New Actor command (SPEC_ACTOR_CREATE)
+    // New Actor command (DES_ACTOR_CREATE)
     const newActorCommand = vscode.commands.registerCommand(
         'jarvis.newActor',
         async () => {
@@ -1210,11 +1216,11 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         }),
     );
 
-    // SPEC_ENG_API AC-1: activate() returns the JarvisCoreApi
+    // DES_ENG_API AC-1: activate() returns the JarvisCoreApi
     return engine as JarvisCoreApi;
 }
 
 export function deactivate() {
-    // SPEC_COM_CLIENTMODULE: deactivate ends the AHP client (idempotent; the subscription disposal calls it too)
+    // DES_COM_CLIENTMODULE: deactivate ends the AHP client (idempotent; the subscription disposal calls it too)
     ahpClient?.dispose();
 }

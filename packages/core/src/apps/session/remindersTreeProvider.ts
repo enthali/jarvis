@@ -1,4 +1,4 @@
-// Implementation: SPEC_MSG_REMINDERSVIEW
+// Implementation: DES_MSG_REMINDERSVIEW
 // Requirements: REQ_MSG_REMINDERS_VIEW
 
 import * as vscode from 'vscode';

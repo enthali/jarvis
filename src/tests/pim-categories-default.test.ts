@@ -1,5 +1,5 @@
 /**
- * SPEC_PIM_CATVIEW: PIM exposes provider-agnostic Categories view state and no Outlook settings.
+ * DES_PIM_CATVIEW: PIM exposes provider-agnostic Categories view state and no Outlook settings.
  */
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
@@ -11,7 +11,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(pimDir, 'package.json'), '
 const outlookManifest = JSON.parse(fs.readFileSync(path.join(outlookDir, 'package.json'), 'utf-8'));
 const extensionSrc = fs.readFileSync(path.join(pimDir, 'src', 'extension.ts'), 'utf-8');
 
-describe('SPEC_PIM_CATVIEW: Categories integration is provider-driven', () => {
+describe('DES_PIM_CATVIEW: Categories integration is provider-driven', () => {
     it('the Outlook COM provider owns jarvis.outlook.categories.enabled as a default-false boolean', () => {
         const groups = outlookManifest.contributes.configuration;
         expect(groups.map((group: { title: string }) => group.title)).toEqual(['Connection', 'Features']);

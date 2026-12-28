@@ -1,7 +1,7 @@
 schema_version = 1
 source_repo = "https://github.com/enthali/syspilot"
-source_tag = ""
-source_commit = "a4d75e653b4002517ba982035c48da91408bf8fc"
+source_tag = "v0.14.0"
+source_commit = "ca1955cddc8a64e65041ffb375b0929e373f3b2f"
 flight_profile = "tool-dev"
 project_name = "Jarvis"
 release_branch = "main"

@@ -46,7 +46,7 @@ function pendingWakeUpId(name = 'main'): string | undefined {
     return state.resources[name].holder?.pendingWakeUpId;
 }
 
-describe('SPEC_RES_STORE: resource persistence, FIFO and catalog', () => {
+describe('DES_RES_STORE: resource persistence, FIFO and catalog', () => {
     it('creates lazily, grants, queues, preserves idempotence and promotes FIFO on release', () => {
         const output: string[] = [];
         const s = store(line => output.push(line));
@@ -427,7 +427,7 @@ function scannerOf(): ActorScanner {
     return scanner;
 }
 
-describe('SPEC_RES_TOOLS: Actor-owned AHP resource tools', () => {
+describe('DES_RES_TOOLS: Actor-owned AHP resource tools', () => {
     const ctx = (title = 'Developer') => ({ session: `copilotcli:/${title}`, title, workingFolder: root, chat: 'ahp-chat:/x' });
 
     it('publishes all five strict schemas and rejects unexpected input before store or side effects', async () => {

@@ -1,4 +1,4 @@
-// Implementation: SPEC_REC_ENGINE — recognition engine in a child process
+// Implementation: DES_REC_ENGINE — recognition engine in a child process
 // Requirements: REQ_REC_SPEECH, REQ_REC_FAILURE
 
 import { ChildProcess, fork } from 'child_process';

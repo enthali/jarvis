@@ -1,4 +1,4 @@
-// Verifies: REQ_OLK_WORKER, SPEC_OLK_WORKER
+// Verifies: REQ_OLK_WORKER, DES_OLK_WORKER
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'events';
 import { ComWorker, WORKER_SCRIPT } from '../../packages/pim-outlook-com/src/ComRunner';

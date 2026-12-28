@@ -1,4 +1,4 @@
-// Implementation: SPEC_MOD_REC_PKG, SPEC_REC_SETTINGS, SPEC_REC_BUTTON, SPEC_REC_STATUSBAR — Recorder activation
+// Implementation: DES_MOD_REC_PKG, DES_REC_SETTINGS, DES_REC_BUTTON, DES_REC_STATUSBAR — Recorder activation
 // Requirements: REQ_MOD_ADDONS, REQ_REC_ENABLE, REQ_REC_BUTTON, REQ_REC_STATUSBAR
 
 import * as fs from 'fs';
@@ -18,7 +18,7 @@ const MODEL_MARKER = path.join('Microsoft', 'nemotron-3.5-asr-streaming-0.6b-gen
 
 let session: RecordingSession | undefined;
 
-/** VS Code's dictation cache: three directories above this extension's global storage (SPEC_REC_COMPONENTS). */
+/** VS Code's dictation cache: three directories above this extension's global storage (DES_REC_COMPONENTS). */
 export function dictationModelDir(globalStoragePath: string): string {
     return path.resolve(globalStoragePath, '..', '..', '..', 'chatDictationModels');
 }
@@ -36,7 +36,7 @@ export function activate(context: vscode.ExtensionContext): void {
         return;
     }
 
-    // The earlier recorder left a persistent heartbeat job behind (SPEC_REC_SETTINGS).
+    // The earlier recorder left a persistent heartbeat job behind (DES_REC_SETTINGS).
     // Keep the v2 cleanup call: Core makes unregisterJob an intentional no-op after retiring local Heartbeats.
     void Promise.resolve(api.unregisterJob(LEGACY_JOB)).catch(err => log.warn(`[Recorder] legacy job cleanup failed: ${err}`));
 
@@ -355,7 +355,7 @@ async function pickActor(actors: JarvisActor[]): Promise<JarvisActor | undefined
     return picked?.actor;
 }
 
-/** Ends a running recording within the shutdown budget (SPEC_REC_SESSION). */
+/** Ends a running recording within the shutdown budget (DES_REC_SESSION). */
 export async function deactivate(): Promise<void> {
     await session?.shutdown();
 }

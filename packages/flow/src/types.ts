@@ -1,4 +1,4 @@
-// Implementation: SPEC_FLOW_DATASERVICE
+// Implementation: DES_FLOW_DATASERVICE
 // Shared FlowData/FlowEdge shape between the extension host (dataService.ts)
 // and the webview renderer (webview/chord.ts). Plain data types only — no
 // vscode or DOM dependency — so this file can be imported unmodified by
@@ -8,7 +8,7 @@ export interface FlowMessageEntry {
     sender: string;
     destination: string;
     timestamp: string; // ISO 8601
-    text: string;      // message text, for the tooltip sample (SPEC_FLOW_CHORDRENDER)
+    text: string;      // message text, for the tooltip sample (DES_FLOW_CHORDRENDER)
 }
 
 export interface FlowEdge {
