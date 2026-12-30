@@ -1,9 +1,9 @@
 # Change Contract: k199-pim-attachment-test-and-vitest-defaults
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-30<br>
 **Assigned crew:** Crew3<br>
@@ -25,13 +25,14 @@
 | 2026-12-30T20:16Z | Quality | Tester@Crew3 | Reopened Acceptance Testing: the no-flags pass is recorded, but the fresh lockfile install required by the Oracle is not. Supply that evidence; no code change requested. |
 | 2026-12-30T20:19Z | Tester | Quality@Crew3 | Acceptance Testing `done @ 7be2d881`: resolved Finding 1 with isolated fresh-install run of `7be2d881` under `%TEMP%` (`npm ci --no-audit --no-fund` added 447 packages in 7s, exit 0; plain `npm test` passed 136/136 files, 2313 passed, 3 skipped in 100.11s, exit 0; temp worktree cleaned up). Next: Quality re-check. |
 | 2026-12-30T20:19Z | Quality | Project Manager | Fresh-install evidence closes Finding 1. Infrastructure Impact, Implementation, and Acceptance Testing checked; no open findings. Next: Integration & Closure. |
+| 2026-12-30T20:20Z | Project Manager | — | Squash-integrated as `cf8f485a` onto `development`, pushed, contract stats recorded (`.syspilot/stats/k199-pim-attachment-test-and-vitest-defaults-stat.md`), Crew3 detached and released. Closed. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew3 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew3 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -50,7 +51,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | n/a (test-isolation fix in `src/tests/pim-mail-attachment-requirements.test.ts` and `vitest.config.ts` defaults; no user-facing docs, `README.md`, `packages/` docs, or `doc` Needs reference them) |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ ff7f802b |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ cf8f485a |
 
 ## Records
 
