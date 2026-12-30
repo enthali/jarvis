@@ -1,9 +1,9 @@
 # Model Considerations Contract: 2026-12-30
 
-**Status:** proposed<br>
+**Status:** active<br>
 **Definitions:** `docs/Jarvis Contracts/model-considerations.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** Admin<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-30<br>
 
@@ -11,6 +11,7 @@
 
 | Date-Time | From Actor | To Actor | Note |
 |---|---|---|---|
+| 2026-12-30T15:13Z | Project Manager | Admin | User released the Contract (approved via ask_user). Run Decision and Agent files; use `jarvis.model-costs`; local models excluded. |
 
 ## Intent
 
