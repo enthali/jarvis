@@ -1,9 +1,9 @@
 # Change Contract: k197-pretest-ahp-worker-bundle
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-30<br>
 **Assigned crew:** Crew3<br>
@@ -22,15 +22,15 @@
 | 2026-12-30T16:11Z | Developer | Technical Writer@Crew3 | Implementation `done @ 198944e3`: extended root `pretest` in `package.json` to `npm run compile:packages && npm run bundle --workspace jarvis-core`. Verified from absent `packages/core/out/ahpWorker.js`: `npm test -- src/tests/ahp-worker-stall.test.ts` compiled, bundled (`out/ahpWorker.js` 155.5kb in 61ms, `out/extension.js` 918.2kb in 114ms), and passed 4/4. Next: User Documentation. |
 | 2026-12-30T16:12Z | Technical Writer | Tester@Crew3 | User Documentation `n/a` (internal root `package.json` `pretest` fix; no user-facing docs, `README.md`, or `doc` Needs describe `pretest`, `compile:packages`, or `ahpWorker` bundling). Next: Acceptance Testing. |
 | 2026-12-30T16:14Z | Tester | Quality@Crew3 | Acceptance Testing `done @ 198944e3`: from absent `packages/core/out/ahpWorker.js` (and `.map`), full `npm test` ran `pretest` (`compile:packages` + `bundle --workspace jarvis-core`), regenerated `out/ahpWorker.js` and `out/extension.js`, and passed 136/136 files (2313 passed, 3 skipped) with clean `git status`. Next: Quality review of active Goals. |
-| 2026-12-30T16:15Z | Quality | Project Manager | Quality review: Infrastructure Impact, Implementation, Acceptance Testing checked @ d02af11a; Architecture & Specification and User Documentation 
-/a accepted. No findings. Next: Integration & Closure. |
+| 2026-12-30T16:15Z | Quality | Project Manager | Quality review: Infrastructure Impact, Implementation, Acceptance Testing checked @ d02af11a; Architecture & Specification and User Documentation n/a accepted. No findings. Next: Integration & Closure. |
+| 2026-12-30T16:14Z | Project Manager | — | Squash-integrated as `829f6830` onto `development`, pushed, contract stats recorded (`.syspilot/stats/k197-pretest-ahp-worker-bundle-stat.md`), Crew3 detached and released. Closed. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew3 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew3 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -49,7 +49,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ d02af11a (n/a accepted: internal root `package.json` `pretest` fix; no user-facing docs, `README.md`, or `doc` Needs describe `pretest`, `compile:packages`, or `ahpWorker` bundling) |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ d02af11a |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 829f6830 |
 
 ## Records
 
