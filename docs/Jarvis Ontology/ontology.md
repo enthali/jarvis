@@ -19,8 +19,10 @@ The graph is a tree of membership with a chain of specification below it:
 root  ROOT_JARVIS
  └─ area   (eleven product areas, each tracked_by the root)
      └─ story   (each tracked_by exactly one area)
-         ├─ req   implements story     ──  design  (details req)
-         │                             ──  doc   (includes req)
+         ├─ req   implements story     ──  req    (specializes req)
+         │                             ──  design (details req; optional/sparse)
+         │                             ──  vc     (verifies req or design)
+         │                             ──  doc    (includes req)
          ├─ ac    validates story
          └─ story relates_to story      (dependency across areas)
 ```
@@ -46,14 +48,15 @@ stay authoritative for the actual impact.
 | `area` | `AREA_` | Which capability? | One product area: a capability of the product. Each is tracked by the Root. Its text states what belongs inside it. |
 | `story` | `US_` | Why? | The user need a requirement serves. |
 | `req` | `REQ_` | What? | An observable obligation of the product. |
-| `design` | `DES_` | How? | The detailed design that realizes one or more requirements. |
+| `design` | `DES_` | How? | The detailed design that realizes one or more requirements. Optional and sparse; also covers architectural decisions when needed (there is no separate `adr` Need type). |
 | `ac` | `AC_` | Did we build the right thing? | One acceptance criterion: something a user can observe and judge by hand, in Given/When/Then form, linked to the story it validates. |
+| `vc` | `VC_` | Did we build the thing right? | One verification criterion: a checkable expectation verified against a requirement or detailed design. |
 | `doc` | `DOC_` | Where is it explained? | One user-facing documentation surface, such as a user guide. The Need stays in the graph while `realized_by` names the document, which carries no Needs markup. |
 
 An `ac` holds only what a person must judge: the observable outcome of a user
 journey. Corner cases, boundary values, error paths and anything a program can
-decide belong to requirement-level tests and unit tests, which trace to a
-requirement or design, not to an `ac`. A feature story usually needs a few
+decide belong to verification criteria (`vc`) and automated tests, which trace
+to a requirement or design, not to an `ac`. A feature story usually needs a few
 criteria, not one per behaviour.
 
 Every Need carries an explicit ID, and IDs are unique across the project.
@@ -71,14 +74,17 @@ directions.
 | `relates_to` | `story` | `story` | `is related from` | The dependent story names a story it functionally depends on. |
 | `validates` | `ac` | `story` | `is validated by` | The criterion shows that the story's intent is satisfied. |
 | `implements` | `req` | `story` | `is implemented by` | The requirement realizes the story's reason. |
+| `specializes` | `req` | `req` | `is specialized by` | The specializing requirement narrows or refines a broader requirement. |
 | `details` | `design` | `req` | `is detailed by` | The detailed design elaborates how the requirement is realized. |
+| `verifies` | `vc` | `req`, `design` | `is verified by` | The verification criterion checks that the requirement or design holds. |
 | `includes` | `doc` | `req` | `included_in` | The surface explains the requirement in user-oriented form. The incoming side shows which documents to review when the requirement changes. |
-| `links` | `story`, `req`, `design` | any Need | `links_back` | An untyped cross-reference, such as a requirement that depends on another requirement. It carries no obligation and no endpoint rule. |
+| `links` | `story`, `req`, `design` | any Need | `links_back` | An untyped cross-reference. It carries no obligation and no endpoint rule. |
 
-`implements` and `details` hold every story or requirement a Need realizes or
-elaborates; a requirement or design may name several. A reference between
-two requirements, between two designs, or from a design to a story
-stays in `links`.
+`implements`, `details`, and `verifies` hold every story, requirement, or
+design a Need realizes, elaborates, or verifies; a requirement, design, or
+verification criterion may name several. A refinement between requirements uses
+`specializes`. A reference between two designs or from a design to a story stays
+in `links`.
 ## Required Links
 
 The strict documentation build fails when any of these is violated:
@@ -88,11 +94,13 @@ The strict documentation build fails when any of these is violated:
 | `area` | One `tracked_by` to a `root`. |
 | `story` | One `tracked_by` to an `area`. |
 | `ac` | At least one `validates`, and every target is a `story`. |
+| `vc` | At least one `verifies`, and every target is a `req` or `design`. |
 | `story` | At least one incoming `implements` from a `req`. |
 | `req` | At least one `implements`, and every target is a `story`. |
 | `design` | At least one `details`, and every target is a `req`. |
 | `doc` | At least one `includes`, and every target is a `req`. |
 | `relates_to` | Leaves a `story` and reaches a `story`. |
+| `specializes` | Leaves a `req` and reaches a `req`. |
 
 The ontology file combines two mechanisms: `[needs.warnings]` filters detect a
 missing link, and `[[needs.schema_definitions.schemas]]` rules check the type at
@@ -101,9 +109,11 @@ offending Need and the rule key or schema ID. The checks establish minimum link
 presence and permitted endpoint types, not whether the relationship is
 semantically right; review still checks that.
 
-A story is not required to have an `ac`, and a `req` or `design` is not required to
-have a verifying Need: tests are not Needs in Jarvis. Which stories need manual validation is
-decided by the Contract that changes them.
+In Step 1 (ahead of the area-by-area spec rewrite), a `story` is not yet
+required to have an incoming `validates` from an `ac`, and a `req` or `design`
+is not yet required to have an incoming `verifies` from a `vc`. The strict
+warnings `req_lacks_incoming_verifies` and `story_lacks_incoming_validates` are
+deferred to Step 2 so existing legacy Needs remain green.
 
 ## Options
 
@@ -123,9 +133,9 @@ Validation.
 |---|---|---|
 | `draft` | Being written. | None. |
 | `open` | Identified, not started. | None. |
-| `approved` | `story`, `req`, `design`: ready for implementation. `ac`: ready to be executed. | The decision of the Contract that adds or changes the Need: the User's approval, or in autonomous mode the Contract's approved scope. |
-| `implemented` | `story`, `req`, `design`: the code exists. Not used by `ac`. | The Developer's changed code and passing unit tests, recorded in the Contract. |
-| `verified` | Technical evidence exists, nothing more. `req`, `design`: the tests of the Need pass and the review is clean. `ac`: the scenario was executed by the Tester or Quality and the result recorded. `story`: the Needs that implement and validate it are verified. | Quality's `proceed` in the Contract naming the evidence. |
+| `approved` | `story`, `req`, `design`: ready for implementation. `ac`, `vc`: ready to be executed. | The decision of the Contract that adds or changes the Need: the User's approval, or in autonomous mode the Contract's approved scope. |
+| `implemented` | `story`, `req`, `design`: the code exists. Not used by `ac` or `vc`. | The Developer's changed code and passing unit tests, recorded in the Contract. |
+| `verified` | Technical evidence exists, nothing more. `req`, `design`: the tests of the Need pass and the review is clean. `ac`, `vc`: the criterion was executed by the Tester or Quality and the result recorded. `story`: the Needs that implement and validate it are verified. | Quality's `proceed` in the Contract naming the evidence. |
 
 There is no status for a retired Need. A Need that is no longer valid is
 deleted, together with every link that pointed at it, by the Contract that
@@ -135,7 +145,7 @@ Allowed transitions:
 
 ```text
 draft -> open -> approved -> implemented -> verified
-draft -> approved                    ac:  approved -> verified
+draft -> approved                    ac/vc: approved -> verified
                                      verified -> approved   when a later change reopens the Need
 ```
 

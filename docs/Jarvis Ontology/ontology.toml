@@ -31,9 +31,24 @@ from = "req"
 to = "story"
 
 [[syspilot.diagram_edges]]
+link = "specializes"
+from = "req"
+to = "req"
+
+[[syspilot.diagram_edges]]
 link = "details"
 from = "design"
 to = "req"
+
+[[syspilot.diagram_edges]]
+link = "verifies"
+from = "vc"
+to = "req"
+
+[[syspilot.diagram_edges]]
+link = "verifies"
+from = "vc"
+to = "design"
 
 [[syspilot.diagram_edges]]
 link = "includes"
@@ -84,7 +99,8 @@ prefix = "REQ_"
 color = "#BFD8D2"
 style = "node"
 
-# Detailed Design - HOW (technical approach)
+# Detailed Design - HOW (technical approach). Optional and sparse; also covers
+# architectural decisions when needed (no separate adr Need type).
 [[needs.types]]
 directive = "design"
 title = "Detailed Design"
@@ -99,6 +115,15 @@ directive = "ac"
 title = "Acceptance Criterion"
 prefix = "AC_"
 color = "#A8E6CF"
+style = "node"
+
+# Verification Criterion - did we build the thing right. A checkable verification
+# criterion linked to the requirement or detailed design it verifies.
+[[needs.types]]
+directive = "vc"
+title = "Verification Criterion"
+prefix = "VC_"
+color = "#FFE5A0"
 style = "node"
 
 # User Documentation - WHERE it is explained. A user-facing documentation surface;
@@ -149,11 +174,23 @@ option = "implements"
 incoming = "is implemented by"
 outgoing = "implements"
 
+# REQ -> REQ. The specializing requirement narrows or refines a broader requirement.
+[[needs.extra_links]]
+option = "specializes"
+incoming = "is specialized by"
+outgoing = "specializes"
+
 # DES -> REQ. The detailed design elaborates how the requirement is realized.
 [[needs.extra_links]]
 option = "details"
 incoming = "is detailed by"
 outgoing = "details"
+
+# VC -> REQ or DES. The criterion verifies that the requirement or design holds.
+[[needs.extra_links]]
+option = "verifies"
+incoming = "is verified by"
+outgoing = "verifies"
 
 # DOC -> REQ. The documentation surface explains the requirement in user-oriented
 # form; the incoming side shows which documents to review when the requirement changes.
@@ -169,10 +206,13 @@ outgoing = "includes"
 area_lacks_root = "type == 'area' and not tracked_by"
 story_lacks_area = "type == 'story' and not tracked_by"
 ac_lacks_validates = "type == 'ac' and not validates"
+vc_lacks_verifies = "type == 'vc' and not verifies"
 story_lacks_incoming_implements = "type == 'story' and not implements_back"
 req_lacks_outgoing_implements = "type == 'req' and not implements"
 design_lacks_outgoing_details = "type == 'design' and not details"
 doc_lacks_includes = "type == 'doc' and not includes"
+# Step 2 (after area-by-area spec rewrite) enables failing legacy checks such as
+# req_lacks_incoming_verifies and story_lacks_incoming_validates.
 
 # Endpoint types and multiplicity. A filter above sees one Need, so presence is checked
 # there; these schemas fix the type at each end of a link and allow one parent per Need.
@@ -226,6 +266,12 @@ select = { properties = { type = { const = "req" } } }
 validate = { network = { implements = { items = { local = { properties = { type = { const = "story" } } } } } } }
 
 [[needs.schema_definitions.schemas]]
+id = "specializes_between_reqs"
+message = "specializes may only connect reqs"
+select = { required = ["specializes"], properties = { specializes = { minItems = 1 } } }
+validate = { local = { properties = { type = { const = "req" } } }, network = { specializes = { items = { local = { properties = { type = { const = "req" } } } } } } }
+
+[[needs.schema_definitions.schemas]]
 id = "details_from_design"
 message = "details may only leave a design"
 select = { required = ["details"], properties = { details = { minItems = 1 } } }
@@ -236,6 +282,18 @@ id = "details_to_req"
 message = "details must reach a req"
 select = { properties = { type = { const = "design" } } }
 validate = { network = { details = { items = { local = { properties = { type = { const = "req" } } } } } } }
+
+[[needs.schema_definitions.schemas]]
+id = "verifies_from_vc"
+message = "verifies may only leave a vc"
+select = { required = ["verifies"], properties = { verifies = { minItems = 1 } } }
+validate = { local = { properties = { type = { const = "vc" } } } }
+
+[[needs.schema_definitions.schemas]]
+id = "verifies_to_req_or_design"
+message = "verifies must reach a req or design"
+select = { properties = { type = { const = "vc" } } }
+validate = { network = { verifies = { items = { local = { properties = { type = { enum = ["req", "design"] } } } } } } }
 
 [[needs.schema_definitions.schemas]]
 id = "includes_from_doc"
