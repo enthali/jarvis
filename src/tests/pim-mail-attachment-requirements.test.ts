@@ -13,7 +13,14 @@ import { PimProviderRegistry } from '../../packages/pim/src/PimProviderRegistry'
 import { runMailTool } from '../../packages/pim/src/MailTool';
 import { OutlookMailFacet } from '../../packages/pim-outlook-com/src/OutlookMailFacet';
 
-const { execFile } = vi.hoisted(() => ({ execFile: vi.fn() }));
+const { execFile, tmpdirOverride } = vi.hoisted(() => ({
+    execFile: vi.fn(),
+    tmpdirOverride: { value: undefined as string | undefined },
+}));
+vi.mock('os', async importOriginal => {
+    const actual = await importOriginal<typeof import('os')>();
+    return { ...actual, tmpdir: () => tmpdirOverride.value ?? actual.tmpdir() };
+});
 vi.mock('child_process', async importOriginal => ({
     ...(await importOriginal<typeof import('child_process')>()),
     execFile,
@@ -25,7 +32,7 @@ const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
 const ref: ItemRef = { provider: 'p', account: 'a', id: 'm:1' };
 let work: string;
 beforeEach(() => { work = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-att-req-')); });
-afterEach(() => { vi.restoreAllMocks(); execFile.mockReset(); fs.rmSync(work, { recursive: true, force: true }); });
+afterEach(() => { tmpdirOverride.value = undefined; vi.restoreAllMocks(); execFile.mockReset(); fs.rmSync(work, { recursive: true, force: true }); });
 
 type Saver = (r: ItemRef, params: { attachmentId: string; directory: string; maxBytes: number }) => Promise<SavedAttachment>;
 
@@ -53,17 +60,19 @@ const call = (registry: PimProviderRegistry, extra: Record<string, unknown>, wor
 describe('REQ_PIM_MAILATTACHMENT AC-4: the target directory boundary', () => {
     it('rejects a folder that leaves the workspace through a directory link, creating nothing', async () => {
         const workspace = path.join(work, 'ws');
-        const outside = fs.mkdtempSync(path.join(root, '.tmp-att-outside-'));
+        const tmp = path.join(work, 'tmp');
+        const outside = path.join(work, 'outside');
         fs.mkdirSync(workspace);
+        fs.mkdirSync(tmp);
+        fs.mkdirSync(outside);
+        tmpdirOverride.value = tmp;
         fs.symlinkSync(outside, path.join(workspace, 'link'), 'junction');
         const save = vi.fn(writing('a.txt'));
-        try {
-            for (const sub of ['link', path.join('link', 'new')]) {
-                await expect(call(registryWith(save), { directory: path.join(workspace, sub) }, workspace), sub).rejects.toThrow(/directory/);
-            }
-            expect(save).not.toHaveBeenCalled();
-            expect(fs.readdirSync(outside)).toEqual([]);
-        } finally { fs.rmSync(outside, { recursive: true, force: true }); }
+        for (const sub of ['link', path.join('link', 'new')]) {
+            await expect(call(registryWith(save), { directory: path.join(workspace, sub) }, workspace), sub).rejects.toThrow(/directory/);
+        }
+        expect(save).not.toHaveBeenCalled();
+        expect(fs.readdirSync(outside)).toEqual([]);
     });
 
     it('accepts a folder whose name merely starts with two dots', async () => {
