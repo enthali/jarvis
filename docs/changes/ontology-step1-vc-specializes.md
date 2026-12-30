@@ -1,9 +1,9 @@
 # Change Contract: ontology-step1-vc-specializes
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-30<br>
 **Assigned crew:** Crew2<br>
@@ -23,13 +23,14 @@
 | 2026-12-30T15:58Z | Technical Writer@Crew2 | Tester@Crew2 | `User Documentation` marked `n/a` (internal ontology-only Step 1; sweep of `README.md`, `CONTRIBUTING.md`, `.github/PULL_REQUEST_TEMPLATE.md`, `docs/user guides/`, `docs/userdocs/`, and all `packages/*/README.md` found zero references to `ontology`, `VC_`, `DES_`, `verifies`, `specializes`, `adr`, or `Verification Criterion`). Handing off for `Acceptance Testing`. |
 | 2026-12-30T16:05Z | Tester@Crew2 | Quality@Crew2 | `Acceptance Testing` complete (`done @ 93c74265`): temp-copy Sphinx mutation tests passed for control, valid `vc`/`specializes` links, and all 6 negative rule/directive mutations (`vc_lacks_verifies`, `verifies_from_vc`, `verifies_to_req_or_design`, `specializes_between_reqs`, no `adr`). Full suite `npm test -- --testTimeout=120000 --maxWorkers=2`: `135/136` files (`2,311` passed, `3` skipped, `2` failed in `ahp-worker-stall.test.ts` solely because `packages/core/out/ahpWorker.js` is omitted by `compile:packages`; passed `4/4` after `node packages/core/build.js`). Handing off to Quality for review. |
 | 2026-12-30T16:13Z | Quality@Crew2 | Project Manager | Ontology goals checked; strict Sphinx, mutation evidence, Impact and Needs checks support approval. The clean-install baseline reproduces the worker setup failure and the same unrelated PIM test failure seen on the branch. No Step 1 regression; handing off for Integration & Closure. |
+| 2026-12-30T16:15Z | Project Manager | — | Squash-integrated as `af4c7405` onto `development`, pushed, contract stats recorded (`.syspilot/stats/ontology-step1-vc-specializes-stat.md`), Crew2 detached and released. Note: worker bundle gap fixed concurrently by K197 (`829f6830`); separate PIM attachment lockfile-install test failure noted for triage. Closed. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew2 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew2 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -48,7 +49,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | n/a (internal ontology-only Step 1; no user-facing doc references ontology schema, `vc`/`verifies`/`specializes`, or `adr`) |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 693852fd |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ af4c7405 |
 
 ## Records
 
