@@ -3,7 +3,7 @@
 **Status:** active<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** Architect@Crew2<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-30<br>
 **Assigned crew:** Crew2<br>
@@ -14,6 +14,7 @@
 
 | Date-Time | From Actor | To Actor | Note |
 |---|---|---|---|
+| 2026-12-30T20:08Z | Project Manager | Architect@Crew2 | User released Intent & Release (approved via ask_user, widened scope to consider broader drag-and-drop e.g. swimlanes when filtered). Architecture & Specification runs user-guided; downstream Goals run autonomous. |
 
 ## Resources
 
@@ -24,14 +25,14 @@
 
 ## Intent
 
-**Intent:** Turn the currently read-only Jarvis Kanban board webview into an editable Kanban board including drag-and-drop between columns, backed by `REQ_ENG_OPTIMISTIC` (Backlog **K187**: hash/`expectedVersion`/`staleRef` optimistic concurrency guard, already implemented in Calendar K186 and Mail Reply K163). **Operation mode split (User decision 2026-12-30):** `Architecture & Specification` runs **user-guided** so Architect@Crew2 and the User align and settle the exact scope, UX, and concurrency contract first; downstream Goals proceed **autonomous** once the scope is agreed.<br>
+**Intent:** Turn the currently read-only Jarvis Kanban board webview into an editable Kanban board including drag-and-drop (not limited to columns — e.g. also across swimlanes when a filter/grouping is active, exact scope to be agreed with the User), backed by `REQ_ENG_OPTIMISTIC` (Backlog **K187**: hash/`expectedVersion`/`staleRef` optimistic concurrency guard, already implemented in Calendar K186 and Mail Reply K163). **Operation mode split (User decision 2026-12-30):** `Architecture & Specification` runs **user-guided** so Architect@Crew2 and the User align and settle the exact scope, UX, and concurrency contract first; downstream Goals proceed **autonomous** once the scope is agreed.<br>
 **Oracle:** Settled editable-Kanban scope (including drag-and-drop and `REQ_ENG_OPTIMISTIC` stale-write protection) is specified, implemented, documented, and verified (automated tests + conflict/stale-ref edge cases) with strict docs and full-suite checks green.
 
 ## Goals
 
 | Goal | Owner | Oracle | Checked by | Status |
 |---|---|---|---|---|
-| **Intent & Release** | Project Manager | Goal, Value, Scope, Observable Outcome, mode, and feature branch are recorded; User releases the Contract. | User | open |
+| **Intent & Release** | Project Manager | Goal, Value, Scope, Observable Outcome, mode, and feature branch are recorded; User releases the Contract. | User | checked @ 6c3994a5 |
 | **Architecture & Specification** | Architect | The project's impact skill script is authoritative for discovered Need IDs: `### Impact` records the query and a disposition for every reported ID, with directly identified artifacts outside the script's reach recorded separately. Affected Needs/artifacts and architecture match the settled intent; strict docs and graph checks pass. **(user-guided with User)** | Quality | open / n/a (reason) |
 | **Design Review** | Developer | One round before `Implementation` (independent of `Infrastructure Impact`, sequential under single-writer `Current responsibility`): `### Design Review` records up to 3 simpler alternatives (or one row reading `"none"` when none are proposed) with what each drops, and Architect records accept/reject decisions with reasons. `n/a (reason)` is reserved for skipping the Goal itself. Exception: checked by Architect rather than Quality. | Architect | open / n/a (reason) |
 | **Infrastructure Impact** | Admin | `### Infrastructure & Tooling` records directly confirmed changes or no-change assessments for affected infrastructure and tooling. | Quality | open / n/a (reason) |
