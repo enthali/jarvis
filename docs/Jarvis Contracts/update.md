@@ -68,7 +68,6 @@ It governs a reviewed update of an installed Flight Profile.
 
 **Status:** active | blocked | closed<br>
 **Definitions:** `docs/Jarvis Contracts/update.md`. Read it first; this Contract applies.<br>
-**Contract owner:** Project Manager<br>
 **Current responsibility:** Project Manager<br>
 **Current blocker:** none | {action needed}<br>
 **Created:** {DATE}<br>
