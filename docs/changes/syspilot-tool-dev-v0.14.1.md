@@ -3,7 +3,7 @@
 **Status:** active<br>
 **Definitions:** `docs/Jarvis Contracts/update.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** Admin@Crew1<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-30<br>
 **Assigned crew:** Crew1<br>
@@ -14,6 +14,7 @@
 
 | Date-Time | From Actor | To Actor | Note |
 |---|---|---|---|
+| 2026-12-30T15:17Z | Project Manager | Admin@Crew1 | User released Intent & Release (approved via ask_user, Operation Mode user-guided). Run Delta and Pin Check for v0.14.0 -> v0.14.1 (`1b97690e75c5c918daab9fcc7201f9cea909bb4a`). |
 
 ## Resources
 
@@ -31,7 +32,7 @@
 
 | Goal | Owner | Oracle | Checked by | Status |
 |---|---|---|---|---|
-| **Intent & Release** | Project Manager | Profile, target, branch and outcome are recorded; User releases the Contract. | User | open |
+| **Intent & Release** | Project Manager | Profile, target, branch and outcome are recorded; User releases the Contract. | User | checked @ a94c0c02 |
 | **Delta and Pin Check** | Admin | Baseline evidence is assessed and the exact target is verified; the complete per-artifact delta, dependent checks and proposed deviations are recorded and approved before target edits. Unknown baseline evidence has a User decision. | User | open |
 | **Apply Update** | Developer | Approved decisions are applied against the target, deviations have reasons, dependent checks are migrated, and historical records remain unchanged. | Quality | open |
 | **Revalidation** | Tester | Agreed checks pass; failures and exact-base comparisons are recorded and unresolved failures block. | Quality | open |
