@@ -1,9 +1,9 @@
 # Change Contract: fix-draft-agent-foreign-wipe-guard
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager@<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-30<br>
 **Assigned crew:** Crew1<br>
@@ -24,13 +24,14 @@
 | 2026-12-30T05:30Z | Technical Writer@Crew1 | Tester@Crew1 | `User Documentation` `n/a`: sweep found no guide wording on the agent picker or draft handling. Docs written from nothing new; the live picker check from Developer's note still needs doing in `Acceptance Testing`. Next: `Acceptance Testing`. |
 | 2026-12-30T09:54Z | Tester@Crew1 | Quality@Crew1 | `Acceptance Testing` `done @ 5fe903b0`. Compile, webview build, lint, type-check, strict Sphinx, `syspilot.needs-check`, full Vitest (`136/136`, `2313 passed, 3 skipped`), and code/spec walkthrough all green. Live tree-open picker check not run (no live EDH window in this headless session). Next: Quality review. |
 | 2026-12-30T09:55Z | Quality@Crew1 | Project Manager@ | Quality review `proceed` and User Validation accepted on `47f557ff`: in the reviewed EDH the correct Actor stayed selected after tree-open and waiting, a deliberate different-Actor selection was corrected immediately, typed draft text remained intact, and previously idle chats were corrected only when opened/switched to or used. Static review, focused tests, type-check, lint, exact Needs check, Trace and MECE are clean. Next: `Integration & Closure`. |
+| 2026-12-30T13:50Z | Project Manager | — | `Integration & Closure` complete: pre-merge 7-VSIX branch build (`5a2e07ef`) live-verified by User across `jarvis` (including `Jarvis.log` proof: `14:24:12.708` set → `14:24:12.824` foreign wipe immediately restored with 0 warnings), `syspilot`, and `mycelium-update`; `merge-tree` clean, squash-merged `feature/fix-draft-agent-foreign-wipe-guard` (`5a2e07ef`) into `development` (`1f2a8651`, branch retained, 4 files `+298/−58`, zero stray `testdata/` files), generated `.syspilot/stats/fix-draft-agent-foreign-wipe-guard-stat.md`, pushed `development`, detached `Crew1` onto `development`, and released `development` and `Crew1`. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| `Crew1` | Project Manager | held |
-| `development` | Project Manager | not held |
+| `Crew1` | — | released |
+| `development` | — | released |
 
 ## Intent
 
@@ -50,7 +51,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | n/a (swept README, CONTRIBUTING, user guides, packages/core README for agent mode, agent picker, custom agent, draftChanged: only the getting-started agent description; no guide describes picker or draft behavior) |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 47f557ff |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | checked @ 47f557ff |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 1f2a8651 |
 
 ## Records
 
