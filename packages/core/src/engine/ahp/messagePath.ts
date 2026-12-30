@@ -9,7 +9,7 @@
 import { randomUUID } from 'crypto';
 import { fileURLToPath } from 'url';
 import {
-    fileUri, listAllSessions, modifiedTime, sessionHasFolder, unwrapSnapshot,
+    fileUri, folderKey, listAllSessions, modifiedTime, sessionHasFolder, unwrapSnapshot,
     type AhpLog, type HostLink, type SessionSummary,
 } from './protocol';
 import type { JarvisAutomationTarget } from './automations';
@@ -165,8 +165,12 @@ interface HostAction {
 interface Envelope { channel?: string; action?: HostAction; origin?: { clientId?: string; clientSeq?: number }; rejectionReason?: string }
 /** The unsent input of a chat: text, origin, model and agent. */
 type ChatDraft = { agent?: { uri?: string } } & Record<string, unknown>;
-interface DraftSync { edit?: { draft?: ChatDraft } }
-const MAX_DRAFT_REPAIRS = 3;
+/** The Actor agent a chat in use keeps in its draft: own writes not yet acknowledged, and the times of recent write-backs. */
+interface DraftGuard { uri: string; pending: number; restores: number[] }
+const MAX_DRAFT_RESTORES = 5;
+const DRAFT_RESTORE_WINDOW_MS = 60_000;
+/** The same agent file: the editor and the host spell drive letters and reserved characters differently. */
+const sameAgent = (a: string | undefined, b: string): boolean => a !== undefined && folderKey(a) === folderKey(b);
 
 function isTurnError(turn: unknown): boolean {
     return Boolean(turn && typeof turn === 'object' && (turn as { state?: unknown }).state === 'error');
@@ -208,8 +212,8 @@ export class MessagePath {
     private readonly creating = new Map<string, Promise<unknown>>();
     private readonly subscribes = new Map<string, Promise<unknown>>();
     private readonly publishing = new Map<string, Promise<void>>();
-    /** Running picker syncs by chat, with the last draft another client wrote meanwhile. */
-    private readonly draftSyncs = new Map<string, DraftSync>();
+    /** By chat (DES_COM_INJECT picker sync). */
+    private readonly draftGuards = new Map<string, DraftGuard>();
     private readonly announcedIds = new Map<string, Set<string>>();
     private readonly jarvisQueuedIds = new Set<string>();
     private readonly mismatchWarned = new Set<string>();
@@ -243,6 +247,7 @@ export class MessagePath {
         this.announcedIds.clear();
         this.subscribes.clear();
         this.publishing.clear();
+        this.draftGuards.clear();
         for (const [chat, batch] of this.pendingBatches) {
             batch.inFlight = undefined;
             if (batch.committedIds.length === 0) { this.pendingBatches.delete(chat); }
@@ -381,6 +386,7 @@ export class MessagePath {
             this.subscribes.delete(chat);
             this.announcedIds.delete(chat);
             this.pendingBatches.delete(chat);
+            this.draftGuards.delete(chat);
             for (const [id, call] of this.calls) { if (call.chat === chat) { this.calls.delete(id); } }
         }
     }
@@ -855,34 +861,56 @@ export class MessagePath {
 
     /**
      * The picker shows the agent of the chat draft, and a turn the User types without it drops the agent of the chat
-     * (K196). Sets the draft to the Actor's agent when it differs; a failure never fails the caller.
+     * (K196). Sets the draft to the Actor's agent when it differs and guards it from then on (K198); a failure never
+     * fails the caller.
      */
     private async syncDraftAgent(session: string): Promise<void> {
         try {
             const chat = await this.defaultChat(session);
             const actorName = this.tracked.get(session)?.title;
             const uri = actorName ? await this.findAgent(session, actorName, 0) : undefined;
-            if (!uri || this.draftSyncs.has(chat)) { return; }
-            const sync: DraftSync = {};
-            this.draftSyncs.set(chat, sync);
-            try {
-                let draft = (await this.snapshot(chat)).draft as ChatDraft | undefined;
-                if (draft?.agent?.uri === uri) { return; }
-                // A draft has no version: an edit that ours replaced arrives before our echo, so it is written back.
-                for (let repair = 0; ; repair++) {
-                    // The fallback is the host's own: the editor restores its input from `draft.text`.
-                    await this.send(chat, { type: 'chat/draftChanged', draft: { ...(draft ?? { text: '', origin: { kind: 'user' } }), agent: { uri } } });
-                    const edit = sync.edit;
-                    if (!edit || repair === MAX_DRAFT_REPAIRS) { return; }
-                    sync.edit = undefined;
-                    draft = edit.draft;
-                }
-            } finally {
-                this.draftSyncs.delete(chat);
+            if (!uri) { return; }
+            const guard = this.draftGuards.get(chat) ?? { uri, pending: 0, restores: [] };
+            guard.uri = uri;
+            this.draftGuards.set(chat, guard);
+            const draft = (await this.snapshot(chat)).draft as ChatDraft | undefined;
+            if (sameAgent(draft?.agent?.uri, uri)) {
+                this.log('info', `the agent picker of ${session} already shows the Actor`);
+                return;
             }
+            this.log('info', `setting the agent picker of ${session}`);
+            await this.writeDraftAgent(chat, guard, draft);
         } catch (err) {
             this.log('warn', `cannot sync the agent picker of ${session}: ${err instanceof Error ? err.message : err}`);
         }
+    }
+
+    private async writeDraftAgent(chat: string, guard: DraftGuard, draft: ChatDraft | undefined): Promise<void> {
+        guard.pending++;
+        try {
+            // The fallback is the host's own: the editor restores its input from `draft.text`.
+            await this.send(chat, { type: 'chat/draftChanged', draft: { ...(draft ?? { text: '', origin: { kind: 'user' } }), agent: { uri: guard.uri } } });
+        } finally {
+            guard.pending--;
+        }
+    }
+
+    /**
+     * Writes another client's draft back with the Actor's agent. A draft has no version, so one that arrives while an
+     * own write is unacknowledged may just have been replaced by it and is written back whatever its agent.
+     */
+    private restoreDraftAgent(chat: string, guard: DraftGuard, draft: ChatDraft | undefined): void {
+        if (guard.pending === 0 && sameAgent(draft?.agent?.uri, guard.uri)) { return; }
+        const now = Date.now();
+        guard.restores = guard.restores.filter(at => now - at < DRAFT_RESTORE_WINDOW_MS);
+        if (guard.restores.length >= MAX_DRAFT_RESTORES) {
+            this.draftGuards.delete(chat);
+            this.log('warn', `another client keeps removing the Actor agent from the draft of ${chat}; not writing it back until the chat is opened or delivered to again`);
+            return;
+        }
+        guard.restores.push(now);
+        this.log('info', `writing the Actor agent back to the draft of ${chat}`);
+        this.writeDraftAgent(chat, guard, draft).catch(err => this.log('warn', `cannot write the agent back to ${chat}: ${err instanceof Error ? err.message : err}`));
     }
 
     // ---- publishing the tools (DES_COM_TOOLS) ----
@@ -1067,9 +1095,9 @@ export class MessagePath {
                 break;
             }
             case 'chat/draftChanged': {
-                // Another client's draft during a sync: ours may have replaced it (K196).
-                const sync = env.origin?.clientId !== link.clientId ? this.draftSyncs.get(channel) : undefined;
-                if (sync) { sync.edit = { draft: a.draft }; }
+                // Own echoes and rejected drafts change nothing for other clients.
+                const guard = this.draftGuards.get(channel);
+                if (guard && !env.rejectionReason && env.origin?.clientId !== link.clientId) { this.restoreDraftAgent(channel, guard, a.draft); }
                 break;
             }
             case 'session/titleChanged': {

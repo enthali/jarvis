@@ -770,32 +770,54 @@ confirm** are assumptions that no run has checked yet.
    is a third path that does not go through ``queue()``; it attaches the same
    address in ``DES_COM_AUTOMATIONS`` (``REQ_COM_INJECT`` AC-3).
 
-   **Picker sync (K196, ``chat/draftChanged``):** In VS Code 1.150,
+   **Picker sync (K196/K198, ``chat/draftChanged``):** In VS Code 1.150,
    ``_sendTurnMessage`` guards ``model`` but calls ``changeAgent(chat, a.agent)``
    unconditionally — any turn without ``message.agent`` (UI typing while the
    picker reads ``Agent``, ``/compact``, or a host-run automation without an
    agent) wipes ``chats_v2.provider_data.agent`` — and the picker UI reads
    ``chat.draft.agent.uri`` (``_reconcileDraftAgent``), not
-   ``provider_data.agent``. To keep the picker aligned without touching idle
-   unloaded chats, ``MessagePath`` keeps the sync private inside
-   ``messagePath.ts`` as a best-effort check-then-set ``syncDraftAgent(session)``
-   (reading the Actor name from the tracked session title) and calls it in
-   ``findOrCreate`` (chat creation, ``ensure``, deliveries, and announcements),
-   ``ensurePublished`` (first publish of an in-use chat), and
-   ``publishToSession`` (tree open of an existing chat). ``syncDraftAgent``
-   snapshots the default chat channel, resolves the Actor's agent URI (no-op if
-   absent), compares ``state.draft?.agent?.uri`` against it (no-op if equal),
-   and otherwise sends ``chat/draftChanged`` with
-   ``{ ...(state.draft ?? { text: '', origin: { kind: 'user' } }), agent: { uri } }``
-   so existing draft fields (``text``, ``origin``, ``model``) are preserved and
-   chats without a draft match VS Code 1.150's own fallback (avoiding
-   ``inputText: undefined``). Because ``chat/draftChanged`` has no version/CAS,
-   if a foreign ``chat/draftChanged`` arrives for that chat between the
-   snapshot and our echo, ``syncDraftAgent`` records that draft and re-sends it
-   merged with ``agent: { uri }`` (bounded to at most 3 rounds) so concurrent
-   User edits are not lost in the host copy. Failures log a ``warn`` and
-   never fail chat creation, opening, delivery, or tool publishing. Never
-   dispatch ``chat/draftChanged`` eagerly on unloaded idle sessions.
+   ``provider_data.agent``. In ``0.45.2`` (K196), VS Code UI also sent a
+   foreign ``chat/draftChanged`` without ``agent`` seconds after opening a chat
+   via the ACTORS tree, outside the short ``draftSyncs`` echo window. To keep
+   the picker aligned without touching idle unloaded chats (preserving
+   K192+K193), ``MessagePath`` keeps the sync private inside
+   ``messagePath.ts``:
+
+   * **Guarded in-use chats & initial check:** ``syncDraftAgent(session)`` runs
+     on ``findOrCreate`` (chat creation, ``ensure``, deliveries, announcements),
+     ``ensurePublished`` (first publish of an in-use chat), and
+     ``publishToSession`` (tree open of an existing chat) — never inside
+     ``track(session)`` (avoiding re-entrancy and surviving re-tracking). When
+     it resolves the Actor's expected agent URI from ``customizations``, it
+     records that URI in a per-chat guard map (cleared on ``forget(session)``
+     and ``detach()``).
+   * **Single check-then-set write:** ``syncDraftAgent`` snapshots the default
+     chat channel, compares ``state.draft?.agent?.uri`` against the resolved
+     URI using normalized ``file:`` URI comparison (``folderKey``, handling
+     ``%3A``, ``%40``, and drive-letter casing; no-op with ``info`` log if
+     equal), and otherwise sends ``chat/draftChanged`` once with
+     ``{ ...(state.draft ?? { text: '', origin: { kind: 'user' } }), agent: { uri } }``
+     (preserving ``text``, ``origin``, ``model`` and matching VS Code 1.150's
+     empty-draft fallback).
+   * **Unified event-driven foreign-wipe guard (K198):** In
+     ``handleNotification`` for ``chat/draftChanged`` on guarded (in-use)
+     Actor chats only, ignore own echoes
+     (``env.origin?.clientId === link.clientId``) and rejections
+     (``Boolean(env.rejectionReason)``). Write back
+     ``{ ...(a.draft ?? { text: '', origin: { kind: 'user' } }), agent: { uri } }``
+     and log ``info`` whenever the draft's agent does not match the guarded URI
+     (strict ``always`` rule — including if the UI or User temporarily cleared
+     or switched it) **or** an own draft write for that chat is still
+     unacknowledged (replaces the separate K196 ``draftSyncs`` repair loop,
+     since a foreign edit arriving before our echo may have been overwritten by
+     our write). Guard against ping-pong with a per-chat cap (e.g., max 5
+     restores in a rolling 60 s window; on breach, stop restoring for that chat
+     and log ``warn``).
+
+   Failures log a ``warn`` and never fail chat creation, opening, delivery, or
+   tool publishing. Never dispatch ``chat/draftChanged`` eagerly on unloaded
+   idle sessions, and clear per-chat guard state on ``forget(session)`` and
+   ``detach()``.
 
    **Description of the agent file:** It is the summary of the Actor, and the
    Actor name when the summary is empty, because the host lists only agent

@@ -670,21 +670,13 @@ describe('DES_COM_INJECT: the agent picker follows the Actor (K196, chat/draftCh
     it('keeps what the User typed between the snapshot and the sync', async () => {
         const origin = { kind: 'user' };
         const { host, session, client } = await existingChat({ text: 'hel', origin });
-        host.editsDuringSync = [{ text: 'hello', origin }];
+        // It already has the agent: only the own write that is still unacknowledged says it was replaced.
+        host.editsDuringSync = [{ text: 'hello', origin, agent: { uri } }];
 
         await client.ensureActorChat(REQ('Developer'));
 
+        await until(() => session.draft?.text === 'hello', 'the edit to be written back');
         expect(session.draft).toEqual({ text: 'hello', origin, agent: { uri } });
-    });
-
-    it('writes back at most three times while the other client keeps editing', async () => {
-        const { host, session, client } = await existingChat();
-        host.editsDuringSync = ['a', 'ab', 'abc', 'abcd', 'abcde'].map(text => ({ text, origin: { kind: 'user' } }));
-
-        await client.ensureActorChat(REQ('Developer'));
-
-        expect(drafts(host)).toHaveLength(4);
-        expect(session.draft?.text).toBe('abc');
     });
 
     it('logs a warning and still delivers when the host refuses the draft', async () => {
@@ -695,6 +687,68 @@ describe('DES_COM_INJECT: the agent picker follows the Actor (K196, chat/draftCh
 
         expect(host.ofType('chat/pendingMessageSet')).toHaveLength(1);
         expect(lines.some(line => line.startsWith('warn') && line.includes('agent picker'))).toBe(true);
+    });
+});
+
+describe('DES_COM_INJECT: another client drops the agent after the sync (K198)', () => {
+    const uri = AGENT_URI('Developer');
+    const origin = { kind: 'user' };
+
+    async function syncedChat() {
+        const host = await new RichHost().start();
+        host.agents = [{ name: 'Developer', uri }];
+        const session = host.addSession('Developer', WORKSPACE, '2026-10-28T10:00:00Z');
+        session.draft = { text: '', origin, agent: { uri } };
+        const t = await connected(host);
+        await t.client.ensureActorChat(REQ('Developer'));
+        return { host, session, ...t };
+    }
+    /** A draft of another client: the host takes it, unless it rejects it, and tells every subscriber. */
+    function foreign(host: RichHost, session: FakeSession, draft: FakeSession['draft'], rejectionReason?: string): void {
+        if (!rejectionReason) { session.draft = draft; }
+        host.push(session.chat, { type: 'chat/draftChanged', draft }, { origin: { clientId: 'editor', clientSeq: 1 }, rejectionReason });
+    }
+    const drafts = (host: RichHost) => host.ofType('chat/draftChanged');
+
+    it('writes the agent back and keeps the other fields', async () => {
+        const { host, session } = await syncedChat();
+        const wiped = { text: 'typed', origin, model: { id: 'm' } };
+
+        foreign(host, session, wiped);
+
+        await until(() => drafts(host).length === 1, 'the write-back');
+        expect(session.draft).toEqual({ ...wiped, agent: { uri } });
+    });
+
+    it('answers a cleared draft with an empty one', async () => {
+        const { host, session } = await syncedChat();
+
+        foreign(host, session, undefined);
+
+        await until(() => drafts(host).length === 1, 'the write-back');
+        expect(session.draft).toEqual({ text: '', origin, agent: { uri } });
+    });
+
+    it('ignores a rejected draft, another spelling of the agent and chats it does not use', async () => {
+        const { host, session } = await syncedChat();
+        const unused = host.addSession('Architect', WORKSPACE, '2026-10-28T10:00:00Z');
+
+        foreign(host, session, { text: 'rejected', origin }, 'not allowed');
+        foreign(host, session, { text: 'spelled', origin, agent: { uri: uri.replace('.agent', '%2Eagent') } });
+        foreign(host, unused, { text: 'unused', origin });
+        foreign(host, session, { text: 'last', origin });
+
+        await until(() => drafts(host).length > 0, 'the write-back');
+        expect(drafts(host).map(d => [d.channel, d.action.draft!.text])).toEqual([[session.chat, 'last']]);
+    });
+
+    it('stops after five write-backs in a minute and warns', async () => {
+        const { host, session, lines } = await syncedChat();
+
+        for (let i = 0; i < 7; i++) { foreign(host, session, { text: `${i}`, origin }); }
+
+        await until(() => lines.some(line => line.startsWith('warn') && line.includes('keeps removing')), 'the warning');
+        expect(drafts(host)).toHaveLength(5);
     });
 });
 
