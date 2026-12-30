@@ -31,8 +31,34 @@
 
 | Actor | Model | Index | Input | Output | Cache read | Cache write | Notes |
 |---|---|---:|---:|---:|---:|---:|---|
+| Research | Gemini Helium | 55 | 150 | 750 | 7.5 | 0 | Min 55; 79.4 cr/Contract (11 Contracts); lowest-cost eligible |
+| Architect | Gemini Helium | 55 | 150 | 750 | 7.5 | 0 | Min 55; 217.7 cr/Contract (47 Contracts); lowest-cost eligible |
+| Admin | Gemini Helium | 55 | 150 | 750 | 7.5 | 0 | Min 50; 122.0 cr/Contract (61 Contracts); ties Hydrogen on cost, higher index (55 vs 51) |
+| Project Manager | Gemini Helium | 55 | 150 | 750 | 7.5 | 0 | Min 55; 251.9 cr/Contract (63 Contracts); lowest-cost eligible |
+| Quality | GPT-6.2 Sol | 54 | 200 | 1000 | 10 | 250 | Min 50; 318.4 cr/Contract (63 Contracts); OpenAI (differs from Google); User-selected over tied Claude Sonnet 5.6 (59) |
+| Technical Writer | Gemini Helium | 55 | 150 | 750 | 7.5 | 0 | Min 50; 128.5 cr/Contract (59 Contracts); ties Hydrogen on cost, higher index (55 vs 51) |
+| Developer | Gemini Helium | 55 | 150 | 750 | 7.5 | 0 | Min 50; 457.2 cr/Contract (50 Contracts); GPT-6.1 Terra (47) below Min 50; MAI Code 2 unbenchmarked |
+| Tester | Gemini Helium | 55 | 150 | 750 | 7.5 | 0 | Min 50; 227.3 cr/Contract (46 Contracts); GPT-6.1 Terra (47) below Min 50; MAI Code 2 unbenchmarked |
+| Subagents | Claude Haiku 5.5 | 34 | 10 | 50 | 1 | 12.5 | Min 30; GPT-6 Luna (24) below Min 30; MAI Code 2 Flash unbenchmarked; set via `/subagents` |
 
 ### Applied
 
 | Agent file | Before | After |
 |---|---|---|
+| `.github/agents/Admin.agent.md` | `Gemini 4 Hydrogen (copilot)` | `Gemini Helium (copilot)` |
+| `.github/agents/Project Manager.agent.md` | `Claude Sonnet 5.5 (copilot)` | `Gemini Helium (copilot)` |
+| `../jarvis.worktrees/Lab/.github/agents/Research@Lab.agent.md` | `Gemini 4 Neon (copilot)` | `Gemini Helium (copilot)` |
+| `../jarvis.worktrees/Crew1/.github/agents/Admin@Crew1.agent.md` | `Gemini 4 Hydrogen (copilot)` | `Gemini Helium (copilot)` |
+| `../jarvis.worktrees/Crew1/.github/agents/Architect@Crew1.agent.md` | `Gemini 4 Neon (copilot)` | `Gemini Helium (copilot)` |
+| `../jarvis.worktrees/Crew1/.github/agents/Developer@Crew1.agent.md` | `GPT-6.1 Terra (copilot)` | `Gemini Helium (copilot)` |
+| `../jarvis.worktrees/Crew1/.github/agents/Quality@Crew1.agent.md` | `GPT-6.2 Sol (copilot)` | `GPT-6.2 Sol (copilot)` |
+| `../jarvis.worktrees/Crew1/.github/agents/Technical Writer@Crew1.agent.md` | `Gemini 4 Hydrogen (copilot)` | `Gemini Helium (copilot)` |
+| `../jarvis.worktrees/Crew1/.github/agents/Tester@Crew1.agent.md` | `GPT-6.1 Terra (copilot)` | `Gemini Helium (copilot)` |
+| `../jarvis.worktrees/Crew2/.github/agents/Admin@Crew2.agent.md` | `Gemini 4 Hydrogen (copilot)` | `Gemini Helium (copilot)` |
+| `../jarvis.worktrees/Crew2/.github/agents/Architect@Crew2.agent.md` | `Gemini 4 Neon (copilot)` | `Gemini Helium (copilot)` |
+| `../jarvis.worktrees/Crew2/.github/agents/Developer@Crew2.agent.md` | `GPT-6.1 Terra (copilot)` | `Gemini Helium (copilot)` |
+| `../jarvis.worktrees/Crew2/.github/agents/Quality@Crew2.agent.md` | `GPT-6.2 Sol (copilot)` | `GPT-6.2 Sol (copilot)` |
+| `../jarvis.worktrees/Crew2/.github/agents/Technical Writer@Crew2.agent.md` | `Gemini 4 Hydrogen (copilot)` | `Gemini Helium (copilot)` |
+| `../jarvis.worktrees/Crew2/.github/agents/Tester@Crew2.agent.md` | `GPT-6.1 Terra (copilot)` | `Gemini Helium (copilot)` |
+| `../jarvis.worktrees/Crew3/.github/agents/Architect@Crew3.agent.md` | *(absent)* | `Gemini Helium (copilot)` |
+| `../jarvis.worktrees/Crew3/.github/agents/Quality@Crew3.agent.md` | *(absent)* | `GPT-6.2 Sol (copilot)` |
