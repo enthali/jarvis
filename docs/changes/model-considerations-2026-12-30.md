@@ -1,9 +1,9 @@
 # Model Considerations Contract: 2026-12-30
 
-**Status:** review<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/model-considerations.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** User<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-30<br>
 
@@ -13,6 +13,7 @@
 |---|---|---|---|
 | 2026-12-30T15:13Z | Project Manager | Admin | User released the Contract (approved via ask_user). Run Decision and Agent files; use `jarvis.model-costs`; local models excluded. |
 | 2026-12-30T15:20Z | Admin | User | Recorded Decision (`Gemini Helium` for 7 roles, `GPT-6.2 Sol` for Quality, `Claude Haiku 5.5` for Subagents) and updated `.agent.md` files across `@`, `@Lab`, `@Crew1`, `@Crew2`, and `@Crew3` (`cf6ad95c`). Ready for User check of Decision and Agent files. |
+| 2026-12-30T15:16Z | User | Project Manager | User approved Decision and Agent files (`ask_user`: approve_and_close); Contract closed. |
 
 ## Intent
 
@@ -23,8 +24,8 @@
 
 | Goal | Owner | Oracle | Checked by | Status |
 |---|---|---|---|---|
-| **Decision:** every actor has the eligible lowest-cost Recommendation with index and prices. | Admin | Each model meets Min Index and cost rules; Quality uses a different family. | User | done @ cf6ad95c |
-| **Agent files:** every `<actor>.agent.md` holds its Decision model and Applied records each edit; Subagents are set via `/subagents`. | Admin | Each `model:` line matches Applied and Decision. | User | done @ cf6ad95c |
+| **Decision:** every actor has the eligible lowest-cost Recommendation with index and prices. | Admin | Each model meets Min Index and cost rules; Quality uses a different family. | User | checked @ cf6ad95c |
+| **Agent files:** every `<actor>.agent.md` holds its Decision model and Applied records each edit; Subagents are set via `/subagents`. | Admin | Each `model:` line matches Applied and Decision. | User | checked @ cf6ad95c |
 
 ## Records
 
