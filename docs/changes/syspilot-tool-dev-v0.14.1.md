@@ -1,9 +1,9 @@
 # Update Contract: syspilot-tool-dev-v0.14.1
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/update.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-30<br>
 **Assigned crew:** Crew1<br>
@@ -22,13 +22,14 @@
 | 2026-12-30T20:05Z | Quality@Crew1 | Admin@Crew1 | `Revalidation` `checked @ a0f04ba0`: accepted the six behavior probes and 63 passing targeted tests on the unchanged applied payload. Next: `Verified Baseline`, recording `v0.14.1` and `1b97690e75c5c918daab9fcc7201f9cea909bb4a` with the approved profile selections. |
 | 2026-12-30T20:05Z | Admin@Crew1 | Quality@Crew1 | `Verified Baseline` `done @ 0e3ccece`: updated `.syspilot/project.toml` to `source_tag = "v0.14.1"` and `source_commit = "1b97690e75c5c918daab9fcc7201f9cea909bb4a"` (`baseline_status = "verified"`, approved `installed_contracts` preserved); validated with Python `tomllib` and `git ls-remote --tags`. Next: check `Verified Baseline`. |
 | 2026-12-30T20:06Z | Quality@Crew1 | Project Manager | `Verified Baseline` `checked @ 6af2b774`; the recorded tag and commit match upstream, and the profile and selections are unchanged. Quality judgment: `proceed`. Next: `Integration & Closure`. |
+| 2026-12-30T20:08Z | Project Manager | — | Squash-integrated as `c05b24e3` onto `development` (clean merge; `ontology.toml` kept both `id_regex` and Step 1 `vc`/`verifies`/`specializes`), pushed, Crew1 detached and released. Closed. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew1 | Project Manager | held |
-| development | Project Manager | not held |
+| Crew1 | Project Manager | released |
+| development | Project Manager | released |
 
 ## Intent
 
@@ -44,7 +45,7 @@
 | **Apply Update** | Developer | Approved decisions are applied against the target, deviations have reasons, dependent checks are migrated, and historical records remain unchanged. | Quality | checked @ 76f19c79 |
 | **Revalidation** | Tester | Agreed checks pass; failures and exact-base comparisons are recorded and unresolved failures block. | Quality | checked @ a0f04ba0 |
 | **Verified Baseline** | Admin | After Apply Update and Revalidation are checked and agreed checks succeed, the installed baseline records the exact verified target pin and approved selections. | Quality | checked @ 6af2b774 |
-| **Integration & Closure** | Project Manager | All other Goals are checked; integration, remote disposition and resource release are recorded. | — | open |
+| **Integration & Closure** | Project Manager | All other Goals are checked; integration, remote disposition and resource release are recorded. | — | done @ c05b24e3 |
 
 ## Records
 
@@ -110,3 +111,4 @@ For an approved read-only pair:
 
 | Verified baseline commit | Integration / remote disposition | Resource release | Evidence |
 |---|---|---|---|
+| `1b97690e75c5c918daab9fcc7201f9cea909bb4a` (`v0.14.1`) | Squash-integrated as `c05b24e3` on `development` and pushed to `origin/development`; feature branch retained | `Crew1` detached & released; `development` released | `syspilot-tool-dev-v0.14.1.md` checked Goals; `.syspilot/project.toml` verified; `actor-context` `9a87e43` |
