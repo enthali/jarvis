@@ -1,14 +1,11 @@
 /**
- * Unit tests for initprompt-extract-overflow change.
+ * Unit tests for DES_ACTOR_INITPROMPT / REQ_ACTOR_INITPROMPT (K200).
  *
- * TC-1: Verbatim presence of the new bullet
- * TC-2: New bullet is the last bullet in the list
- * TC-3: No per-kind branching — same default across project/event/session
- * TC-4: Non-regression on the five pre-existing bullets
- * TC-5: Custom-template override path unbroken
- *
- * NOTE: After agent-session-reinit-fix (#52), the init prompt source of truth
- * is injectPrompt.ts (not extension.ts). Tests adapted accordingly.
+ * TC-1: Short default preserves identity and memory path and omits duplicated memory bullets
+ * TC-2: Actor-Skills self-alignment and read-in-full instruction
+ * TC-3: No per-kind branching — identical default across kinds
+ * TC-4: Custom-template override path unbroken
+ * TC-5: package.json default equals DEFAULT_INIT_PROMPT verbatim
  */
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
@@ -21,82 +18,69 @@ const injectPromptSrc = fs.readFileSync(
 const extensionSrc = fs.readFileSync(path.join(coreSrcDir, 'extension.ts'), 'utf-8');
 const packageJson = JSON.parse(fs.readFileSync(path.join(coreSrcDir, '..', 'package.json'), 'utf-8'));
 
-const NEW_BULLET = '- When a topic grows past ~5 bullets, move it to a dedicated file beside `context.md` and leave a one-line summary with a relative link in `context.md`.';
+const READ_IN_FULL_LINE = 'Before acting, read a matching linked `SKILL.md` in full — never rely on the index summary alone.';
+const STRUCTURE_LINE = 'Store only long-lived items under Decision / Finding / Next.';
 
-const EXISTING_BULLETS = [
-    '- Store only long-lived items under Decision / Finding / Next.',
-    '- One concise line per bullet. Prune aggressively.',
-    '- Replace outdated bullets — never append logs.',
-    '- Never store retries, raw tool output, or transient chatter.',
-    '- Before writing, ask: "Will this still matter in 2 weeks?" If no, skip.',
+const REMOVED_MEMORY_BULLETS = [
+    'Keep it minimal and action-oriented:',
+    'One concise line per bullet. Prune aggressively.',
+    'Replace outdated bullets — never append logs.',
+    'Never store retries, raw tool output, or transient chatter.',
+    'Before writing, ask: "Will this still matter in 2 weeks?" If no, skip.',
+    'When a topic grows past ~5 bullets, move it to a dedicated file beside `context.md`',
 ];
 
-// Extract the default from package.json
 const initPromptSetting = packageJson.contributes.configuration
     .find((section: { properties?: Record<string, unknown> }) => section.properties?.['jarvis.agentSession.initPromptTemplate'])
     ?.properties['jarvis.agentSession.initPromptTemplate'];
 const packageDefault: string = initPromptSetting.default;
 
-describe('TC-1: Verbatim presence of the new bullet', () => {
-    it('package.json default contains the exact new bullet', () => {
-        expect(packageDefault).toContain(NEW_BULLET);
+describe('TC-1: Short default preserves identity/path and omits duplicated memory bullets', () => {
+    it('keeps ${name} identity and ${contextPath} inline code span with read-now instruction', () => {
+        expect(DEFAULT_INIT_PROMPT).toContain('You are the Actor "${name}".');
+        expect(DEFAULT_INIT_PROMPT).toContain('Use only `${contextPath}` as your persistent memory. Read it now.');
     });
 
-    it('injectPrompt.ts source contains the exact new bullet text', () => {
-        expect(injectPromptSrc).toContain('When a topic grows past ~5 bullets, move it to a dedicated file beside');
-        expect(injectPromptSrc).toContain('and leave a one-line summary with a relative link in');
-    });
-});
-
-describe('TC-2: New bullet is the last bullet in the list', () => {
-    it('package.json default ends with the new bullet (no trailing bullet after it)', () => {
-        const lines = packageDefault.split('\n');
-        const bulletLines = lines.filter(l => l.startsWith('- '));
-        expect(bulletLines[bulletLines.length - 1]).toBe(NEW_BULLET);
+    it('preserves the non-duplicated Decision / Finding / Next structure line', () => {
+        expect(DEFAULT_INIT_PROMPT).toContain(STRUCTURE_LINE);
     });
 
-    it('the new bullet follows the "2 weeks" bullet in package.json', () => {
-        const idx2weeks = packageDefault.indexOf(EXISTING_BULLETS[4]);
-        const idxNew = packageDefault.indexOf(NEW_BULLET);
-        expect(idx2weeks).toBeGreaterThan(-1);
-        expect(idxNew).toBeGreaterThan(idx2weeks);
-    });
-});
-
-describe('TC-3: No per-kind branching — identical default across kinds', () => {
-    it('injectPrompt.ts has exactly one DEFAULT_INIT_PROMPT (no per-kind branching)', () => {
-        // After #52, the single source of truth is injectPrompt.ts.
-        const matches = injectPromptSrc.match(/When a topic grows past ~5 bullets/g) || [];
-        expect(matches.length).toBe(1);
-    });
-
-    it('package.json default does not mention specific entity kinds in bullet list', () => {
-        const bulletSection = packageDefault.split('Keep it minimal and action-oriented:')[1];
-        expect(bulletSection).not.toMatch(/\bif\b.*\bkind\b/);
-        expect(bulletSection).not.toContain('project:');
-        expect(bulletSection).not.toContain('event:');
-        expect(bulletSection).not.toContain('session:');
-    });
-});
-
-describe('TC-4: Non-regression on the five pre-existing bullets', () => {
-    for (const bullet of EXISTING_BULLETS) {
-        it(`package.json default still contains: "${bullet.slice(0, 50)}..."`, () => {
-            expect(packageDefault).toContain(bullet);
-        });
-    }
-
-    it('all five original bullets appear in injectPrompt.ts', () => {
-        for (const bullet of EXISTING_BULLETS) {
-            // Bullets in template literals have escaped backticks, check core text
-            const core = bullet.replace(/`/g, '');
-            expect(injectPromptSrc).toContain(core);
+    it('omits all 5 memory-discipline bullets duplicated in jarvis-actor.memory.instructions.md', () => {
+        for (const oldText of REMOVED_MEMORY_BULLETS) {
+            expect(DEFAULT_INIT_PROMPT, oldText).not.toContain(oldText);
         }
     });
 });
 
-describe('TC-5: Custom-template override path unbroken', () => {
-    it('injectPrompt.ts checks rawInitTemplate.trim() before falling back to DEFAULT_INIT_PROMPT', () => {
+describe('TC-2: Actor-Skills self-alignment and read-in-full instruction', () => {
+    it('asks existing Actors to ensure ## Actor-Skills near the top (creating if missing) with the exact line', () => {
+        expect(DEFAULT_INIT_PROMPT).toContain('`## Actor-Skills`');
+        expect(DEFAULT_INIT_PROMPT).toContain('create one if missing');
+        expect(DEFAULT_INIT_PROMPT).toContain('immediately under the heading and before any skill descriptions');
+        expect(DEFAULT_INIT_PROMPT).toContain(READ_IN_FULL_LINE);
+    });
+
+    it('instructs preserving all existing skill links without losing or duplicating entries', () => {
+        expect(DEFAULT_INIT_PROMPT).toContain('Preserve all existing skill links without losing or duplicating entries.');
+    });
+});
+
+describe('TC-3: No per-kind branching — identical default across kinds', () => {
+    it('actorStartupPrompt.ts has exactly one DEFAULT_INIT_PROMPT with one read-in-full line', () => {
+        const matches = injectPromptSrc.match(/Before acting, read a matching linked/g) || [];
+        expect(matches.length).toBe(1);
+    });
+
+    it('package.json default does not mention specific entity kinds', () => {
+        expect(packageDefault).not.toMatch(/\bif\b.*\bkind\b/);
+        expect(packageDefault).not.toContain('project:');
+        expect(packageDefault).not.toContain('event:');
+        expect(packageDefault).not.toContain('session:');
+    });
+});
+
+describe('TC-4: Custom-template override path unbroken', () => {
+    it('extension.ts checks rawTemplate.trim() before falling back to DEFAULT_INIT_PROMPT', () => {
         const pattern = /rawTemplate\.trim\(\)\s*\?\s*rawTemplate\s*:\s*DEFAULT_INIT_PROMPT/;
         const matches = extensionSrc.match(pattern);
         expect(matches).not.toBeNull();
@@ -109,7 +93,7 @@ describe('TC-5: Custom-template override path unbroken', () => {
     });
 });
 
-describe('TC-6: package.json default is pinned to DEFAULT_INIT_PROMPT (DES_ACTOR_INITPROMPT)', () => {
+describe('TC-5: package.json default is pinned to DEFAULT_INIT_PROMPT (DES_ACTOR_INITPROMPT)', () => {
     it('packageDefault equals the DEFAULT_INIT_PROMPT constant verbatim', () => {
         expect(packageDefault).toBe(DEFAULT_INIT_PROMPT);
     });

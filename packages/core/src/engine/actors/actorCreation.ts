@@ -104,7 +104,11 @@ export async function writeActorFiles(actorsFolder: string, args: WriteActorFile
         '',
     ];
     await fs.promises.writeFile(path.join(targetFolder, 'actor.yaml'), yamlLines.join('\n'), 'utf8');
-    await fs.promises.writeFile(path.join(targetFolder, 'context.md'), `# ${actorName}\n\n${args.summary}\n`, 'utf8');
+    await fs.promises.writeFile(
+        path.join(targetFolder, 'context.md'),
+        `# ${actorName}\n\n${args.summary}\n\n## Actor-Skills\n\nBefore acting, read a matching linked \`SKILL.md\` in full — never rely on the index summary alone.\n`,
+        'utf8',
+    );
     return targetFolder;
 }
 

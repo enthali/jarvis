@@ -145,7 +145,9 @@ describe('REQ_ACTOR_CREATETOOL AC-10/11, REQ_ACTOR_CREATE AC-8: order of checks 
         const agent = fs.readFileSync(agentFile(root, 'Modelled'), 'utf8');
         expect(agent).toContain('description: "Reviews code"\nmodel: "claude-y"\n---');
         expect(fs.readFileSync(path.join(root, 'Modelled', 'actor.yaml'), 'utf8')).not.toMatch(/model/);
-        expect(fs.readFileSync(path.join(root, 'Modelled', 'context.md'), 'utf8')).toBe('# Modelled\n\nReviews code\n');
+        expect(fs.readFileSync(path.join(root, 'Modelled', 'context.md'), 'utf8')).toBe(
+            '# Modelled\n\nReviews code\n\n## Actor-Skills\n\nBefore acting, read a matching linked `SKILL.md` in full — never rely on the index summary alone.\n',
+        );
         expect(deps.appendMessage).toHaveBeenCalledWith('Modelled', 'jarvis_createActor', 'go');
     }, 10_000);
 

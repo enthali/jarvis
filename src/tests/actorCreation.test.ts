@@ -73,7 +73,9 @@ describe('REQ_ACTOR_CREATE: writeActorFiles', () => {
         expect(yaml).toContain('name: "New Actor"');
         expect(yaml).toContain('summary: "A summary"');
         expect(yaml).not.toContain('agent:');
-        expect(fs.readFileSync(path.join(target, 'context.md'), 'utf8')).toBe('# New Actor\n\nA summary\n');
+        expect(fs.readFileSync(path.join(target, 'context.md'), 'utf8')).toBe(
+            '# New Actor\n\nA summary\n\n## Actor-Skills\n\nBefore acting, read a matching linked `SKILL.md` in full — never rely on the index summary alone.\n',
+        );
     });
 
     it('writes the summary into actor.yaml and context.md', async () => {
@@ -84,7 +86,9 @@ describe('REQ_ACTOR_CREATE: writeActorFiles', () => {
 
         const yaml = fs.readFileSync(path.join(target, 'actor.yaml'), 'utf8');
         expect(yaml).toContain('summary: "Calm"');
-        expect(fs.readFileSync(path.join(target, 'context.md'), 'utf8')).toBe('# Quiet Actor\n\nCalm\n');
+        expect(fs.readFileSync(path.join(target, 'context.md'), 'utf8')).toBe(
+            '# Quiet Actor\n\nCalm\n\n## Actor-Skills\n\nBefore acting, read a matching linked `SKILL.md` in full — never rely on the index summary alone.\n',
+        );
     });
 });
 

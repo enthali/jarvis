@@ -272,6 +272,11 @@ Actor Requirements
      SHALL write it (``REQ_ACTOR_WHOAMI`` AC-14). When the list cannot be
      obtained, the picker SHALL offer only "No model" and the failure SHALL be
      logged at ``warn`` level.
+   * AC-12: The shared creation routine (``REQ_ACTOR_CREATETOOL`` AC-2) SHALL
+     seed every new Actor's ``context.md`` with a ``## Actor-Skills`` section
+     immediately after the heading and summary, placing the read-in-full
+     instruction (``DES_ACTOR_CREATE``) directly under that heading before any
+     skill descriptions.
 
 .. req:: Actor Identity via Own Agent
    :id: REQ_ACTOR_WHOAMI
@@ -476,7 +481,7 @@ Actor Requirements
 
 .. req:: Actor Session Initialization Prompt
    :id: REQ_ACTOR_INITPROMPT
-   :status: approved
+   :status: implemented
    :priority: required
    :implements: US_ACTOR_ACTORS; US_COM_NAME
    :links: REQ_ACTOR_AGENT_DISCOVERY; REQ_ACTOR_WHOAMI
@@ -499,15 +504,19 @@ Actor Requirements
      be left as-is.
    * AC-3: An empty or absent setting SHALL fall back to the built-in
      default, not to an empty prompt.
-   * AC-4: The built-in default SHALL address the session as the Actor by
-     name, give the absolute ``context.md`` path as an inline code span,
-     instruct the agent to read it at session start and keep it updated,
-     enforce a Decision / Finding / Next structure with one concise line
-     per bullet and a "Will this still matter in 2 weeks?" gate, and end
-     its "Keep it minimal and action-oriented" list with the bullet
-     (verbatim): ``- When a topic grows past ~5 bullets, move it to a
-     dedicated file beside `context.md` and leave a one-line summary with a
-     relative link in `context.md`.``
+   * AC-4: The built-in default SHALL remain short by omitting memory rules
+     already carried by the Actor memory instruction file (when a user opts
+     out of provisioning that instruction file, chats receive only this short
+     prompt unless customized via ``jarvis.agentSession.initPromptTemplate``).
+     It SHALL address the session as the Actor by name, give the absolute
+     ``context.md`` path as an inline code span, instruct the agent to read it
+     at session start, instruct it to ensure ``context.md`` has a
+     ``## Actor-Skills`` section near the top (creating one if missing) with
+     the read-in-full instruction of ``DES_ACTOR_INITPROMPT`` immediately
+     under the heading and before any skill descriptions while preserving all
+     existing skill links without losing or duplicating entries, and preserve
+     the non-duplicated ``Decision / Finding / Next`` structure in one concise
+     line.
    * AC-5: The prompt SHALL be sent only when Jarvis creates the chat of an
      Actor (``REQ_COM_CHATNAME`` AC-1), once per created chat. It SHALL NOT be
      re-sent to an existing chat.

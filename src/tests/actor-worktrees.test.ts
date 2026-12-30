@@ -627,7 +627,9 @@ describe('qualified identity of a worktree Actor (REQ_ACTOR_WHOAMI AC-2, REQ_ACT
         await payload({ name: 'Scout', summary: 'does scouting', worktree: 'wt' });
         const folder = path.join(actors, 'wt', 'Scout');
         expect(fs.readFileSync(path.join(folder, 'actor.yaml'), 'utf8')).toMatch(/^name: "Scout@wt"\nsummary: "does scouting"/);
-        expect(fs.readFileSync(path.join(folder, 'context.md'), 'utf8').replace(/\r\n/g, '\n')).toBe('# Scout@wt\n\ndoes scouting\n');
+        expect(fs.readFileSync(path.join(folder, 'context.md'), 'utf8').replace(/\r\n/g, '\n')).toBe(
+            '# Scout@wt\n\ndoes scouting\n\n## Actor-Skills\n\nBefore acting, read a matching linked `SKILL.md` in full — never rely on the index summary alone.\n',
+        );
         expect(scanner.actors[0]).toMatchObject({ name: 'Scout@wt', localName: 'Scout', address: 'Scout@wt' });
     });
 

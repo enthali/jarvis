@@ -1152,12 +1152,24 @@ Actor Design Specifications
       summary: "<summary>"
 
    Both fields are always written; values are double-quoted with ``\``
-   and ``"`` escaped (``yamlString``). ``context.md`` is ``# <actorName>\n\n``
-   followed by ``<summary>\n``. The summary is never blank here, because both
-   entry points validate it first; the model is not part of these files, it
-   lives only in the agent file (``DES_ACTOR_WHOAMI``). The folder name is the
-   verbatim ``name`` (``REQ_ACTOR_SCHEMA`` AC-6); the group folder of a worktree
-   Actor is the verbatim ``worktree``. The command passes no ``worktree``
+   and ``"`` escaped (``yamlString``). ``context.md`` is seeded with:
+
+   .. code-block:: markdown
+
+      # <actorName>
+
+      <summary>
+
+      ## Actor-Skills
+
+      Before acting, read a matching linked `SKILL.md` in full — never rely on the index summary alone.
+
+   The trailing newline ends the file (``REQ_ACTOR_CREATE`` AC-12). The
+   summary is never blank here, because both entry points validate it first;
+   the model is not part of these files, it lives only in the agent file
+   (``DES_ACTOR_WHOAMI``). The folder name is the verbatim ``name``
+   (``REQ_ACTOR_SCHEMA`` AC-6); the group folder of a worktree Actor is the
+   verbatim ``worktree``. The command passes no ``worktree``
    (``REQ_ACTOR_WORKTREECREATE`` AC-9).
 
    **``jarvis.newActor`` flow** (``REQ_ACTOR_CREATE``):
@@ -1759,7 +1771,7 @@ Actor Design Specifications
 
 .. design:: Actor Session Initialization Prompt
    :id: DES_ACTOR_INITPROMPT
-   :status: approved
+   :status: implemented
    :details: REQ_ACTOR_INITPROMPT
    :links: DES_ACTOR_WHOAMI
 
@@ -1792,13 +1804,19 @@ Actor Design Specifications
 
       Use only `${contextPath}` as your persistent memory. Read it now.
 
-      Keep it minimal and action-oriented:
-      - Store only long-lived items under Decision / Finding / Next.
-      - One concise line per bullet. Prune aggressively.
-      - Replace outdated bullets — never append logs.
-      - Never store retries, raw tool output, or transient chatter.
-      - Before writing, ask: "Will this still matter in 2 weeks?" If no, skip.
-      - When a topic grows past ~5 bullets, move it to a dedicated file beside `context.md` and leave a one-line summary with a relative link in `context.md`.
+      Ensure it has a `## Actor-Skills` section near the top (create one if missing) with this line immediately under the heading and before any skill descriptions:
+      Before acting, read a matching linked `SKILL.md` in full — never rely on the index summary alone.
+      Preserve all existing skill links without losing or duplicating entries.
+
+      Store only long-lived items under Decision / Finding / Next.
+
+   Memory-discipline rules already carried by ``jarvis-actor.memory.instructions.md``
+   are intentionally omitted here so the startup prompt stays short while
+   preserving identity, memory path, and the non-duplicated
+   ``Decision / Finding / Next`` structure. When a user opts out of
+   provisioning ``jarvis-actor.memory.instructions.md``, chats receive only
+   this short prompt unless customized via
+   ``jarvis.agentSession.initPromptTemplate``.
 
    **Agent of the chat** (``REQ_ACTOR_INITPROMPT`` AC-6): ``ensureActorAgent``
    runs first (``DES_ACTOR_WHOAMI``); the agent is carried by each text that the
@@ -1832,9 +1850,12 @@ Actor Design Specifications
    commands, ``<available_skills>`` auto-discovery, or custom runtime
    skill-execution tools are added; Core runtime changes for this convention
    are limited to ``provisionModuleAssets`` wiring (``DES_MOD_ACTORRULES``,
-   ``DES_MOD_SKILL_PROVISION``, ``DES_MOD_SKILL_MANIFEST``) and reserving
+   ``DES_MOD_SKILL_PROVISION``, ``DES_MOD_SKILL_MANIFEST``), reserving
    ``skills`` (case-insensitive) in ``validateActorName`` (``DES_ACTOR_CREATE``)
-   and ``ActorScanner._scanRoot`` (``DES_ACTOR_SCANNER``).
+   and ``ActorScanner._scanRoot`` (``DES_ACTOR_SCANNER``), seeding the
+   ``## Actor-Skills`` read-in-full instruction on Actor creation
+   (``DES_ACTOR_CREATE``), and instructing existing Actors to align that
+   section in the default startup prompt (``DES_ACTOR_INITPROMPT``).
 
    **Two-level Actor-Skill layout:**
 
