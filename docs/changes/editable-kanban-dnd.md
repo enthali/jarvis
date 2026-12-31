@@ -1,9 +1,9 @@
 # Change Contract: editable-kanban-dnd
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
 **Contract owner:** Project Manager<br>
-**Current responsibility:** Project Manager<br>
+**Current responsibility:** —<br>
 **Current blocker:** none<br>
 **Created:** 2026-12-30<br>
 **Assigned crew:** Crew2<br>
@@ -27,13 +27,14 @@
 | 2026-12-30T23:52Z | Tester@Crew2 | Quality@Crew2 | Live EDH journey complete (`done @ a0c7a02c`): all 6 steps in `docs/acceptance/ac_kanban_edit.rst` passed through the real `jarvis-kanban` webview in an isolated Extension Development Host; verified column and diagonal DnD, label replace, detail edit-on-change/blur, sequential create + inline delete, and external-file watcher redraw. Marked the executed `ac` verified, released `hw-edh`, and restored the tracked fixture. |
 | 2026-12-30T23:56Z | Tester@Crew2 | Quality@Crew2 | Reconciled `Acceptance Testing` Goal status (`done @ 7b122b69`), updated Verification evidence commits (`5088373e` live result, `7b122b69` verified AC), and explicitly recorded that `# keep this comment` and untouched cards were observed preserved in `kanban.yaml` after step 1 and across all subsequent steps. |
 | 2026-12-31T00:00Z | Quality@Crew2 | Project Manager | Proceed to Integration & Closure. Round-1 findings resolved; Quality checked five Goals at `9fba5975`. Strict docs, Needs, lint, and the affected Core/Kanban VSIXs passed for the changed scope; Tester recorded all six live steps. User Validation remains waived. |
+| 2026-12-31T00:02Z | Project Manager | — | Squash-integrated as `c18f13e6` onto `development`, pushed, contract stats recorded (`.syspilot/stats/editable-kanban-dnd-stat.md`), Crew2 detached and released. Closed. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew2 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew2 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -52,7 +53,7 @@
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ 9fba5975 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 9fba5975 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ c18f13e6 |
 
 ## Records
 
