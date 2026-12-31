@@ -98,6 +98,11 @@ Resource Mutex Requirements
      per-Actor pause state, persistence across reload, and message archiving
      SHALL apply identically to other Jarvis messages, and the promoted Actor
      SHALL process the direct framed Resource wake-up message.
+   * AC-3: After a release or Force Release commits, Jarvis SHALL withdraw
+     the previous grant's unannounced inbox entries by recipient and wake-up
+     ID. It SHALL preserve unrelated messages, host batches and the archive.
+     A failed state write SHALL leave the previous wake-up intact. An inbox
+     failure during withdrawal SHALL be logged without blocking promotion.
 
 
 .. req:: Resource State Persistence And Operation Logging
@@ -170,7 +175,8 @@ Resource Mutex Requirements
      principle and workflow: acquiring a declared resource before touching it,
      exclusive ownership, ending the turn cleanly and staying idle on
      ``queued`` (never polling), processing the direct ``Resource`` wake-up
-     message, reliably releasing the resource once work is
+     message by checking the current holder and any reason once with
+     ``jarvis_listResources`` before acting on it, reliably releasing the resource once work is
      committed or aborted, and concise guidance for cross-actor pools of
      interchangeable resources: request pool members one by one and stop as
      soon as one is acquired; go idle only after every pool member has returned

@@ -11,6 +11,8 @@ import {
     appendMessage, markNotified, pauseDelivery, readDeliveryPaused, readQueue, resumeDelivery,
 } from '../../packages/core/src/engine/sessions/messageQueue';
 import { createAnnouncer } from '../../packages/core/src/engine/sessions/actorAnnouncements';
+import { ResourceStore } from '../../packages/core/src/engine/resources/resourceStore';
+import { createResourceWakeUps } from '../../packages/core/src/engine/resources/resourceWakeUps';
 
 const repoRoot = path.resolve(__dirname, '../..');
 const cleanups: string[] = [];
@@ -45,6 +47,25 @@ function deliverySystem(actorAddresses: string[]) {
 }
 
 describe('REQ_MSG_AUTODELIVER_CONFIG / CMDS: opt-out end to end', () => {
+    it.each([false, true])('announces only the current grant after resume (Force Release: %s)', async force => {
+        const { messagesDir, pausedPath, announced, announcer } = deliverySystem(['B', 'C']);
+        const resources = new ResourceStore({
+            statePath: path.join(messagesDir, '..', 'resources.yaml'),
+            logsDir: '',
+            ...createResourceWakeUps(() => messagesDir, () => undefined),
+        });
+        resources.create('User', 'browser', 'Shared browser');
+        pauseDelivery(pausedPath, 'B');
+        for (const actor of ['A', 'B', 'C']) { resources.acquire(actor, 'browser'); }
+        resources.release('A', 'browser');
+        await announcer.runAuto();
+        expect(announced).toEqual([]);
+        if (force) { resources.forceRelease('User', 'browser'); }
+        resumeDelivery(pausedPath, 'B');
+        await announcer.runAuto();
+        expect(announced).toEqual([{ destination: force ? 'C' : 'B', count: 1 }]);
+    });
+
     it('queues local and qualified cross-workspace sends while paused, preserves notified, then announces both immediately after resume', async () => {
         const system = deliverySystem(['Scout@lab']);
         pauseDelivery(system.pausedPath, 'Scout@lab');

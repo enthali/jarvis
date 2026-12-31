@@ -4,7 +4,7 @@ Resource Mutex Design Specifications
 .. design:: Resource Store, Atomic Persistence, And Logging
    :id: DES_RES_STORE
    :status: implemented
-   :details: REQ_RES_STATE_LOG; REQ_RES_TOOLS; REQ_RES_INSTRUCTIONS
+   :details: REQ_RES_STATE_LOG; REQ_RES_TOOLS; REQ_RES_INSTRUCTIONS; REQ_RES_WAKEUP
    :links: DES_CFG_PATHRESOLVER
 
    **Description:**
@@ -74,7 +74,8 @@ Resource Mutex Design Specifications
         ``pendingWakeUpId`` independently: invoke
         ``onPromote({ resource, actor, reason?, wakeUpId })`` (skipping
         publication if ``wakeUpId`` is already present in ``inbox/`` or
-        ``archive/``), then delete ``pendingWakeUpId`` and persist
+        ``archive/``), then rename ``pendingWakeUpId`` to the internal
+        ``publishedWakeUpId`` on that holder and persist
         ``resources.yaml`` for each delivered wake-up. If ``onPromote`` throws
         for one resource, its ``pendingWakeUpId`` remains durably persisted on
         ``holder`` for later retry, the failure is logged to ``[RES]`` (and
@@ -84,7 +85,7 @@ Resource Mutex Design Specifications
         drain.
      3. **Force Release during inbox outage:** Because ``forceRelease``
         commits holder eviction (discarding any undelivered ``pendingWakeUpId``
-        on the evicted holder so no stale grant is ever sent to it) and writes
+        on the evicted holder so publication is no longer retried) and writes
         its audit entry before draining pending wake-ups, Force Release always
         succeeds during an inbox outage.
      4. **Fault-model boundary (at-least-once across two files):** Across the
@@ -96,6 +97,20 @@ Resource Mutex Design Specifications
         later retry may deliver a duplicate wake-up message; the Resources
         sidebar view remains authoritative for User inspection and
         ``Force Release``.
+
+   **Release before announcement:** After committing and auditing either
+   release, call ``onRevoke`` with the previous Actor and published UUID
+   before draining promotions. Fall back to the pending UUID if the inbox
+   append succeeded but persisting the marker change failed. The adapter
+   in ``resourceWakeUps.ts`` claims and removes matching inbox entries
+   without archiving them. Skip entries marked notified or carrying a batch
+   ID, and never infer identity from text. Earlier holders without a UUID
+   require no migration. The public resource list omits both internal IDs.
+
+   Withdrawal is best effort across the two stores. A crash, unavailable
+   inbox or concurrent handoff can leave a wake-up in flight. A withdrawal
+   error is logged and the next promotion proceeds. The wake-up asks the
+   recipient to check current ownership with ``jarvis_listResources``.
 
    **Operation logging:**
 
@@ -169,8 +184,7 @@ Resource Mutex Design Specifications
      misreporting the committed transition, never blocks unrelated resource
      operations or ``syncResourceCatalog``, and recovers on retry or
      ``flushPendingWakeups()``; and ``forceRelease`` clears a committed holder
-     during an inbox outage without sending a stale grant to the evicted
-     holder.
+     during an inbox outage without retrying its pending publication.
    * AC-8: ``syncResourceCatalog`` runs synchronously within the single-writer
      store, reads committed state directly without draining wake-ups, and
      writes atomically so the generated catalog always reflects the latest
@@ -332,7 +346,8 @@ Resource Mutex Design Specifications
       calling ``jarvis_acquireResource(resource, reason?)`` before touching a
       declared resource, ending the turn cleanly and staying idle on
       ``queued`` (never polling), processing the direct ``Resource`` wake-up
-      message, calling ``jarvis_releaseResource(resource)``
+      message by checking the holder and any reason once with
+      ``jarvis_listResources``, calling ``jarvis_releaseResource(resource)``
       after committing or aborting work, and concise guidance for cross-actor
       pools of interchangeable resources: request pool members one by one and
       stop as soon as one is acquired; go idle only after every pool member has
