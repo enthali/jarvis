@@ -403,8 +403,13 @@ Outlook Requirements
      fixed script text of the operation, and SHALL NOT be concatenated into any
      script text or command line. Requests and responses SHALL be single-line
      JSON objects correlated by a request identifier, and the channel SHALL
-     carry nothing else; diagnostics SHALL NOT contain subjects, addresses or
-     mail text.
+     carry nothing else; diagnostics SHALL NOT contain subjects, addresses,
+     mail text or raw exception message text. An unexpected worker failure that
+     matches no ``PIM:<code>`` marker SHALL be logged at warning level using
+     only structured non-message metadata (exception type name and numeric
+     ``HResult`` when available) while still returning ``unavailable`` to the
+     caller; a known ``PIM:<code>`` marker SHALL log only its code at debug
+     level.
    * AC-3: The worker SHALL keep its Outlook session between requests. A request
      with ``background: true`` SHALL use a running Outlook only and fail with
      ``unavailable`` otherwise, never starting it; any other request SHALL start

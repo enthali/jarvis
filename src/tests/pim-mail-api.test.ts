@@ -306,8 +306,8 @@ describe('DES_PIM_MAILWRITE: write actions of runMailTool', () => {
         expect(raw.mail!.createReplyDraft).not.toHaveBeenCalled();
         expect(await runMailTool(registry, { action: 'reveal', ref })).toEqual({ revealed: true });
         expect(await runMailTool(registry, { action: 'ensureScope', scope: 'Proj', dryRun: true }))
-            .toEqual({ account: 'acc', scope: 'Proj', exists: false, created: true });
-        expect(firstArgs(raw.mail!.ensureScope)).toEqual(['Proj', { dryRun: true }]);
+            .toEqual({ results: [{ provider: 'p', account: 'acc', scope: 'Proj', exists: false, created: true }] });
+        expect(firstArgs(raw.mail!.ensureScope)).toEqual(['Proj', { account: 'acc', dryRun: true }]);
         expect(await runMailTool(registry, { action: 'reveal', ref: { ...ref, provider: 'nope' } }))
             .toEqual({ error: { code: 'notFound', message: 'Unknown provider: nope' } });
     });

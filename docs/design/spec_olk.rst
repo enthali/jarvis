@@ -782,10 +782,14 @@ Outlook Design Specifications
      ``out`` is the string the operation script returned, or ``{ id, ok: false,
      code }`` with ``code`` one of ``unavailable``, ``notFound``, ``staleRef``,
      ``needsUserInteraction``, ``unsupported`` (the ``PIM:<code>`` markers of
-     the scripts; every other failure is ``unavailable`` and its first
-     message line goes to the Debug log only). The worker writes nothing else
-     to stdout; stderr is read, its first line logged at Debug level and never
-     passed on.
+     the scripts; every other failure is ``unavailable`` and the worker emits
+     only structured non-message metadata (``type`` = exception type name and
+     hex ``hr`` = numeric ``HResult`` when available, never
+     ``$_.Exception.Message``), which the host logs at Warning level as an
+     unmatched worker error so it is visible without enabling Debug logging;
+     for known ``PIM:<code>`` markers the host logs only the marker code at
+     Debug level). The worker writes nothing else to stdout; raw stderr and
+     raw exception messages are never logged or passed back to the caller.
    * Every request runs in its own script scope, so no variable of one request
      reaches the next; only the Outlook session object is kept.
 

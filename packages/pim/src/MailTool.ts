@@ -461,6 +461,43 @@ async function proposeReply(
     };
 }
 
+interface EnsureScopeEntry { provider: string; account: string; scope: string; exists: boolean; created: boolean }
+
+/**
+ * Ensures a scope for one explicit account or sequentially across every account of the provider
+ * (so no concurrent writes hit one provider worker). Always returns `{ results, errors? }`.
+ */
+async function runEnsureScope(
+    provider: PimProvider, providerId: string, scope: string, account: string | undefined, dryRun: boolean | undefined,
+): Promise<{ results: EnsureScopeEntry[]; errors?: MailToolError[] }> {
+    const mail = provider.mail!;
+    const results: EnsureScopeEntry[] = [];
+    const errors: MailToolError[] = [];
+    const dryRunOpt = dryRun !== undefined ? { dryRun } : {};
+    const runOne = async (acc: string): Promise<void> => {
+        try {
+            const res = await mail.ensureScope!(scope, { account: acc, ...dryRunOpt });
+            results.push({ provider: providerId, account: res.account, scope: res.scope, exists: res.exists, created: res.created });
+        } catch (err) {
+            errors.push(failure(providerId, acc, err));
+        }
+    };
+    if (account !== undefined) {
+        await runOne(account);
+    } else {
+        let accounts: readonly { id: string }[];
+        try {
+            accounts = await provider.accounts();
+        } catch (err) {
+            return { results, errors: [failure(providerId, undefined, err)] };
+        }
+        for (const acc of accounts) {
+            await runOne(acc.id);
+        }
+    }
+    return errors.length > 0 ? { results, errors } : { results };
+}
+
 /** Runs a write action; a provider failure is returned as `{ error }`. */
 async function runWrite(
     registry: PimProviderRegistry, mailProviders: PimProvider[], action: string, input: Record<string, unknown>, env: MailToolEnv,
@@ -480,6 +517,15 @@ async function runWrite(
     } else {
         provider = mailProviders[0];
         providerId = provider.id;
+    }
+    if (action === 'ensureScope') {
+        if (!provider) {
+            return { results: [], errors: [{ provider: providerId, code: 'notFound', message: `Unknown provider: ${providerId}` }] };
+        }
+        if (!provider.mail) {
+            return { results: [], errors: [failure(providerId, params.account, new PimError('unsupported', `${provider.displayName} offers no mail`))] };
+        }
+        return runEnsureScope(provider, providerId, params.scope!, params.account, params.dryRun);
     }
     if (!provider) { return { error: { code: 'notFound', message: `Unknown provider: ${providerId}` } }; }
     const directory = action === 'saveAttachment' ? await resolveAttachmentDirectory(params.directory, env) : undefined;
@@ -504,17 +550,12 @@ async function runWrite(
             case 'reveal':
                 await mail.reveal!(params.ref!, { unlock: params.unlock === true });
                 return { revealed: true };
-            case 'saveAttachment': {
+            default: {
                 const saved = await mail.saveAttachment!(params.ref!, {
                     attachmentId: params.attachmentId!, directory: directory!, maxBytes: ATTACHMENT_MAX_BYTES,
                 });
                 return { attachment: await verifySavedAttachment(saved, directory!) };
             }
-            default:
-                return await mail.ensureScope!(params.scope!, {
-                    ...(params.account !== undefined && { account: params.account }),
-                    ...(params.dryRun !== undefined && { dryRun: params.dryRun }),
-                });
         }
     } catch (err) {
         if (err instanceof MissingReplyVersionError) { throw err; }

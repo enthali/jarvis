@@ -173,23 +173,65 @@ describe('REQ_PIM_MAILTOOL AC-12/AC-13: routing and results', () => {
         await expect(runMailTool(registryOf(writer('x'), writer('y')), { action: 'ensureScope', scope: 'T' })).rejects.toThrow(/provider/);
         await runMailTool(registryOf(one, two), { action: 'ensureScope', scope: 'T', provider: 'two' });
         expect(two.calls.ensureScope).toHaveBeenCalledTimes(1);
-        const ghost = await runMailTool(registryOf(one), { action: 'ensureScope', scope: 'T', provider: 'ghost' }) as { error: { code: string } };
-        expect(ghost.error.code).toBe('notFound');
+        const ghost = await runMailTool(registryOf(one), { action: 'ensureScope', scope: 'T', provider: 'ghost' }) as { results: unknown[]; errors: Array<{ provider: string; code: string }> };
+        expect(ghost.results).toEqual([]);
+        expect(ghost.errors[0]).toMatchObject({ provider: 'ghost', code: 'notFound' });
     });
 
-    it('leaves account to the provider when omitted and forwards dryRun and account when given', async () => {
-        const p = writer('p');
+    it('enumerates all accounts sequentially when account is omitted and forwards account and dryRun when given', async () => {
+        const order: string[] = [];
+        let active = 0;
+        let maxActive = 0;
+        const ensureScope = vi.fn(async (scope: string, params: { account?: string; dryRun?: boolean }) => {
+            active++;
+            maxActive = Math.max(maxActive, active);
+            order.push(`start:${params.account}`);
+            await new Promise(resolve => setTimeout(resolve, 5));
+            order.push(`end:${params.account}`);
+            active--;
+            if (params.account === 'b') { throw new PimError('notFound', 'missing store'); }
+            return { account: params.account!, scope, exists: params.account === 'a', created: params.account === 'c' && !params.dryRun };
+        });
+        const p = {
+            id: 'p', displayName: 'p',
+            capabilities: { mail: ['list', 'get', 'scopes', 'ensureScope'] },
+            accounts: vi.fn(async () => [{ id: 'a', displayName: 'A' }, { id: 'b', displayName: 'B' }, { id: 'c', displayName: 'C' }]),
+            mail: { listMessages: vi.fn(async () => []), getMessage: vi.fn(), listScopes: async () => [], getScopeStatus: async () => [], ensureScope },
+        } as unknown as PimProvider;
         const registry = registryOf(p);
-        await runMailTool(registry, { action: 'ensureScope', scope: 'T' });
-        expect(p.calls.ensureScope.mock.calls[0][1].account).toBeUndefined();
-        await runMailTool(registry, { action: 'ensureScope', scope: 'T', account: 'acc', dryRun: true });
-        expect(p.calls.ensureScope.mock.calls[1][1]).toMatchObject({ account: 'acc', dryRun: true });
+
+        const all = await runMailTool(registry, { action: 'ensureScope', scope: 'Jarvis' });
+        expect(maxActive).toBe(1);
+        expect(order).toEqual(['start:a', 'end:a', 'start:b', 'end:b', 'start:c', 'end:c']);
+        expect(all).toEqual({
+            results: [
+                { provider: 'p', account: 'a', scope: 'Jarvis', exists: true, created: false },
+                { provider: 'p', account: 'c', scope: 'Jarvis', exists: false, created: true },
+            ],
+            errors: [{ provider: 'p', account: 'b', code: 'notFound', message: 'missing store' }],
+        });
+
+        p.accounts = vi.fn(async () => { throw new Error('should not list'); });
+        const single = await runMailTool(registry, { action: 'ensureScope', scope: 'Jarvis', account: 'c', dryRun: true });
+        expect(p.accounts).not.toHaveBeenCalled();
+        expect(single).toEqual({
+            results: [{ provider: 'p', account: 'c', scope: 'Jarvis', exists: false, created: false }],
+        });
+        expect(ensureScope.mock.calls[3][1]).toEqual({ account: 'c', dryRun: true });
+
+        p.accounts = vi.fn(async () => { throw new PimError('unavailable', 'down'); });
+        expect(await runMailTool(registry, { action: 'ensureScope', scope: 'Jarvis' })).toEqual({
+            results: [],
+            errors: [{ provider: 'p', code: 'unavailable', message: 'down' }],
+        });
     });
 
     it('returns the fields of AC-13 and a plain failure object without raw provider text', async () => {
         const p = writer('p');
         const registry = registryOf(p);
-        expect(await runMailTool(registry, { action: 'ensureScope', scope: 'T' })).toEqual({ account: 'a', scope: 'Test1', exists: false, created: true });
+        expect(await runMailTool(registry, { action: 'ensureScope', scope: 'T' })).toEqual({
+            results: [{ provider: 'p', account: 'a', scope: 'Test1', exists: false, created: true }],
+        });
         expect(await runMailTool(registry, { action: 'reveal', ref: ref() })).toEqual({ revealed: true });
         for (const action of ['setRead', 'setFlag', 'assignScope']) {
             const result = await runMailTool(registry, { action, ...VALID[action] }) as { item: MailSummary };
@@ -220,10 +262,16 @@ describe('REQ_PIM_MAILTOOL AC-12/AC-13: routing and results', () => {
     it('answers unsupported for an operation the provider does not list, and never calls it', async () => {
         const p = writer('p', ['setRead']);
         const registry = registryOf(p);
-        for (const action of ['setFlag', 'assignScope', 'ensureScope', 'createReplyDraft', 'reveal']) {
+        for (const action of ['setFlag', 'assignScope', 'createReplyDraft', 'reveal']) {
             const result = await runMailTool(registry, { action, ...VALID[action] }) as { error: { code: string } };
             expect(result.error.code, action).toBe('unsupported');
         }
+        const unsupportedEnsure = await runMailTool(registry, { action: 'ensureScope', ...VALID.ensureScope }) as {
+            results: unknown[]; errors: Array<{ provider: string; account?: string; code: string }>;
+        };
+        expect(unsupportedEnsure.results).toEqual([]);
+        expect(unsupportedEnsure.errors[0]).toMatchObject({ provider: 'p', account: 'a', code: 'unsupported' });
+        expect(p.calls.ensureScope).not.toHaveBeenCalled();
         expect(p.calls.setFlag).not.toHaveBeenCalled();
         const ok = await runMailTool(registry, { action: 'setRead', ...VALID.setRead }) as { item: unknown };
         expect(ok.item).toBeDefined();
