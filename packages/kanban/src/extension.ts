@@ -10,6 +10,18 @@ import { KanbanEditorProvider, refreshKanbanEditors, activeKanbanEditorUri, isKa
 import { BoardData, detailsError, filterValues, selectItems } from './boardQuery';
 import { withPathLock, writeFileAtomic } from './atomicWrite';
 import { validateToolInput } from './toolInput';
+import {
+    addBoardItem,
+    computeBoardVersion,
+    configureDefaultSchemaPath,
+    deleteBoardItem,
+    guardedWrite as guardedBoardWrite,
+    loadSchemaFromPath,
+    semanticValidate,
+    staleRefFailure,
+    updateBoardItem,
+    ValidationFinding,
+} from './boardMutations';
 
 // ── Board index ────────────────────────────────────────────────────────
 
@@ -82,13 +94,19 @@ function resolveBoardPath(folder: string, boardName: string | undefined): string
     return path.join(folder, `${stem}.kanban.yaml`);
 }
 
-// lineWidth 0: yaml would otherwise re-fold long scalars at 80 columns.
-function serializeBoard(doc: import('yaml').Document): string {
-    return doc.toString({ lineWidth: 0 });
-}
-
 function errorResult(message: string): vscode.LanguageModelToolResult {
     return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify({ error: message }))]);
+}
+
+function mutationErrorResult(result: { code: string; error: string; currentVersion?: string }): vscode.LanguageModelToolResult {
+    if (result.code === 'staleRef') {
+        return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify({
+            error: result.error,
+            code: result.code,
+            currentVersion: result.currentVersion,
+        }))]);
+    }
+    return errorResult(result.error);
 }
 
 async function lockedBoardTool(
@@ -135,203 +153,17 @@ let extensionUri: vscode.Uri | undefined;
 function loadSchema(): object | { error: string } {
     if (kanbanSchema) { return kanbanSchema; }
     if (!extensionUri) { return { error: 'Extension URI not initialized' }; }
-    const schemaUri = vscode.Uri.joinPath(extensionUri, 'schemas', 'kanban.schema.json');
-    try {
-        kanbanSchema = JSON.parse(fs.readFileSync(schemaUri.fsPath, 'utf-8'));
-        return kanbanSchema!;
-    } catch {
-        return { error: 'Schema file not found in extension package' };
-    }
-}
-
-interface ValidationFinding {
-    field: string;
-    message: string;
-    item?: string;
-}
-
-interface ValidationResult {
-    board: string;
-    errors: ValidationFinding[];
-    warnings: ValidationFinding[];
-}
-
-// ── Write-side validation helper (DES_KAN_WRITEVALID) ─────────────────
-
-interface BoardFields {
-    fields: Array<{ name: string; type: string; options?: Array<{ name: string }> }>;
-}
-
-function validateItemValues(
-    values: Record<string, unknown>,
-    board: BoardFields
-): string | undefined {
-    if ('id' in values) {
-        return 'Cannot supply "id" — ids are auto-assigned.';
-    }
-
-    const fieldMap = new Map<string, { type: string; options?: Set<string> }>();
-    for (const field of board.fields) {
-        fieldMap.set(field.name, {
-            type: field.type,
-            options: field.options ? new Set(field.options.map(o => o.name)) : undefined,
-        });
-    }
-
-    const builtins = new Set(['name', 'status', 'labels', 'notes']);
-    for (const [key, value] of Object.entries(values)) {
-        if (builtins.has(key)) {
-            if (key === 'labels' && !(Array.isArray(value) && value.every(l => typeof l === 'string'))) {
-                return 'Invalid labels: must be an array of strings.';
-            }
-            if (key === 'status' && typeof value === 'string') {
-                const statusEntry = fieldMap.get('status');
-                if (statusEntry?.options && !statusEntry.options.has(value)) {
-                    return `Invalid status "${value}". Valid: ${[...statusEntry.options].join(', ')}`;
-                }
-            }
-            continue;
-        }
-        const fieldEntry = fieldMap.get(key);
-        if (!fieldEntry) {
-            const declared = board.fields.map(f => f.name).join(', ');
-            return `Unknown field "${key}". Declared fields: ${declared}`;
-        }
-        if (fieldEntry.type === 'single_select' && fieldEntry.options && typeof value === 'string') {
-            if (!fieldEntry.options.has(value)) {
-                return `Invalid value "${value}" for field "${key}". Valid: ${[...fieldEntry.options].join(', ')}`;
-            }
-        }
-    }
-    return undefined;
-}
-
-// ── Read-side semantic validation (DES_KAN_VERIFY) ────────────────────
-
-function semanticValidate(data: {
-    title: string;
-    fields: Array<{ name: string; type: string; options?: Array<{ name: string }> }>;
-    items: Array<Record<string, unknown>>;
-}, boardPath: string): ValidationResult {
-    const errors: ValidationFinding[] = [];
-    const warnings: ValidationFinding[] = [];
-
-    // Check exactly one status field
-    const statusFields = data.fields.filter(f => f.name === 'status');
-    if (statusFields.length === 0) {
-        errors.push({ field: 'fields', message: "No field named 'status' found. Exactly one is required." });
-    } else if (statusFields.length > 1) {
-        errors.push({ field: 'fields', message: `Found ${statusFields.length} fields named 'status'. Exactly one is required.` });
-    }
-
-    // Status must be single_select
-    if (statusFields.length === 1 && statusFields[0].type !== 'single_select') {
-        errors.push({ field: 'fields', message: "The 'status' field must be of type 'single_select'." });
-    }
-
-    // Build field map: name → { type, options? }
-    const fieldMap = new Map<string, { type: string; options?: Set<string> }>();
-    for (const field of data.fields) {
-        fieldMap.set(field.name, {
-            type: field.type,
-            options: field.options ? new Set(field.options.map(o => o.name)) : undefined,
-        });
-    }
-
-    const statusEntry = fieldMap.get('status');
-    const statusOptions = statusEntry?.options;
-
-    // Validate each item
-    for (const item of data.items) {
-        const itemName = (item.name as string) ?? '<unnamed>';
-
-        // Check status value
-        if (statusOptions && typeof item.status === 'string') {
-            if (!statusOptions.has(item.status)) {
-                errors.push({
-                    field: 'status',
-                    message: `Value "${item.status}" is not a defined status option.`,
-                    item: itemName,
-                });
-            }
-        }
-
-        // Check additional properties against defined fields
-        const knownKeys = new Set(['id', 'name', 'status', 'labels', 'notes']);
-        for (const [key, value] of Object.entries(item)) {
-            if (knownKeys.has(key)) { continue; }
-            const fieldEntry = fieldMap.get(key);
-            if (!fieldEntry) {
-                warnings.push({
-                    field: key,
-                    message: `Unknown field "${key}" — not defined in fields[].`,
-                    item: itemName,
-                });
-            } else if (fieldEntry.type === 'single_select' && fieldEntry.options) {
-                if (typeof value === 'string' && !fieldEntry.options.has(value)) {
-                    errors.push({
-                        field: key,
-                        message: `Value "${value}" is not a defined option for field "${key}".`,
-                        item: itemName,
-                    });
-                }
-            }
-            // text fields: any string accepted, no check
-        }
-    }
-
-    return { board: boardPath, errors, warnings };
+    const schemaPath = vscode.Uri.joinPath(extensionUri, 'schemas', 'kanban.schema.json').fsPath;
+    const loaded = loadSchemaFromPath(schemaPath);
+    if (!('error' in loaded)) { kanbanSchema = loaded; }
+    return loaded;
 }
 
 // ── Pre-write board guard (DES_KAN_SCHEMAGUARD) ───────────────────────
 
-type SchemaValidator = { (data: unknown): boolean; errors?: Array<{ instancePath: string; message?: string }> | null };
-let schemaValidator: SchemaValidator | undefined;
-
-async function compiledValidator(): Promise<SchemaValidator | undefined> {
-    if (schemaValidator) { return schemaValidator; }
-    const schema = loadSchema();
-    if ('error' in schema) { return undefined; }
-    const Ajv = (await import('ajv')).default;
-    schemaValidator = new Ajv({ allErrors: true }).compile(schema) as SchemaValidator;
-    return schemaValidator;
-}
-
-/** Schema errors plus semantic errors (warnings dropped), keyed `field | item | message`. */
-async function boardFindings(data: unknown, boardPath: string): Promise<Map<string, string>> {
-    const found = new Map<string, string>();
-    const validate = await compiledValidator();
-    if (validate && !validate(data)) {
-        for (const err of validate.errors ?? []) {
-            const field = err.instancePath || '/';
-            const message = err.message ?? 'validation error';
-            found.set(`${field} |  | ${message}`, `${field}: ${message}`);
-        }
-    }
-    const board = data as { fields?: unknown; items?: unknown } | null;
-    if (found.size === 0 && board && Array.isArray(board.fields) && Array.isArray(board.items)) {
-        for (const err of semanticValidate(data as Parameters<typeof semanticValidate>[0], boardPath).errors) {
-            found.set(`${err.field} | ${err.item ?? ''} | ${err.message}`, `${err.item ? `${err.item}: ` : ''}${err.field}: ${err.message}`);
-        }
-    }
-    return found;
-}
-
-/**
- * Writes the changed Document unless it carries an error the board did not have before; a refusal writes nothing.
- * Returns the error text, or `undefined` once the file is written.
- */
-async function guardedWrite(boardPath: string, before: unknown, doc: import('yaml').Document): Promise<string | undefined> {
-    const beforeFindings = await boardFindings(before, boardPath);
-    const afterFindings = await boardFindings(doc.toJSON(), boardPath);
-    const fresh = [...afterFindings].filter(([key]) => !beforeFindings.has(key)).map(([, text]) => text);
-    if (fresh.length > 0) { return `board would be invalid, nothing written: ${fresh.join('; ')}`; }
-    try {
-        await writeFileAtomic(boardPath, serializeBoard(doc));
-    } catch (e) {
-        return `write failed: ${e}`;
-    }
-    return undefined;
+async function guardedWrite(boardPath: string, before: unknown, doc: import('yaml').Document): Promise<{ ok: true; version: string } | { ok: false; error: string }> {
+    const schemaPath = extensionUri ? vscode.Uri.joinPath(extensionUri, 'schemas', 'kanban.schema.json').fsPath : undefined;
+    return guardedBoardWrite(boardPath, before, doc, schemaPath);
 }
 
 // ── Activation ─────────────────────────────────────────────────────────
@@ -378,6 +210,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
     // Store extensionUri for schema resolution (DES_KAN_MODULE AC-8)
     extensionUri = context.extensionUri;
+    configureDefaultSchemaPath(vscode.Uri.joinPath(context.extensionUri, 'schemas', 'kanban.schema.json').fsPath);
 
     // Core API guard (same pattern as flow/pim)
     const coreExt = vscode.extensions.getExtension('enthali.jarvis-core');
@@ -571,8 +404,9 @@ export function activate(context: vscode.ExtensionContext): void {
                     }
 
                     const title = input.boardName || 'Board';
+                    const initialYaml = skeletonYaml(title);
                     try {
-                        await writeFileAtomic(boardPath, skeletonYaml(title));
+                        await writeFileAtomic(boardPath, initialYaml);
                     } catch (error) {
                         return new vscode.LanguageModelToolResult([
                             new vscode.LanguageModelTextPart(JSON.stringify({ error: `write failed: ${error}` }))
@@ -581,7 +415,7 @@ export function activate(context: vscode.ExtensionContext): void {
                     rebuildIndex(api);
                     log.info(`[Kanban] created board: ${boardPath}`);
                     return new vscode.LanguageModelToolResult([
-                        new vscode.LanguageModelTextPart(JSON.stringify({ path: boardPath }))
+                        new vscode.LanguageModelTextPart(JSON.stringify({ path: boardPath, version: computeBoardVersion(initialYaml) }))
                     ]);
                 });
             }
@@ -697,7 +531,7 @@ export function activate(context: vscode.ExtensionContext): void {
             async (options, token) => {
                 const invalid = validateToolInput('jarvis_updateKanbanItem', options.input);
                 if (invalid) { return errorResult(invalid); }
-                const input = options.input as { itemId: number; changes: Record<string, string | string[]>; boardName?: string; ownerName?: string };
+                const input = options.input as { itemId: number; changes: Record<string, string | string[]>; expectedVersion: string; boardName?: string; ownerName?: string };
                 const ownerResult = await resolveOwner(input.ownerName, api, token);
                 if ('error' in ownerResult) {
                     return new vscode.LanguageModelToolResult([
@@ -706,73 +540,20 @@ export function activate(context: vscode.ExtensionContext): void {
                 }
 
                 const boardPath = resolveBoardPath(ownerResult.folder, input.boardName);
-                return lockedBoardTool(boardPath, async () => {
-                if (!fs.existsSync(boardPath)) {
-                    return new vscode.LanguageModelToolResult([
-                        new vscode.LanguageModelTextPart(JSON.stringify({ error: 'board not found' }))
-                    ]);
-                }
-
-                // 2. Read file and parse into round-trip representation (DES_KAN_UPDATE)
-                let rawContent: string;
-                try {
-                    rawContent = fs.readFileSync(boardPath, 'utf-8');
-                } catch (e) {
-                    return new vscode.LanguageModelToolResult([
-                        new vscode.LanguageModelTextPart(JSON.stringify({ error: `failed to read file: ${e}` }))
-                    ]);
-                }
-
-                const yaml = await import('yaml');
-                let doc: import('yaml').Document;
-                try {
-                    doc = yaml.parseDocument(rawContent);
-                } catch (e) {
-                    return new vscode.LanguageModelToolResult([
-                        new vscode.LanguageModelTextPart(JSON.stringify({ error: `YAML parse error: ${e}` }))
-                    ]);
-                }
-
-                // Read plain data from the document for lookup and validation
-                const data = doc.toJSON() as {
-                    items: Array<Record<string, unknown>>;
-                    fields: Array<{ name: string; type: string; options?: Array<{ name: string }> }>;
-                };
-
-                // 3. Find item by id
-                const itemIndex = data.items.findIndex(i => i.id === input.itemId);
-                if (itemIndex === -1) {
-                    return new vscode.LanguageModelToolResult([
-                        new vscode.LanguageModelTextPart(JSON.stringify({ error: `item with id ${input.itemId} not found` }))
-                    ]);
-                }
-
-                // Validate all changes via shared helper (DES_KAN_WRITEVALID)
-                const validationErr = validateItemValues(input.changes, data);
-                if (validationErr) {
-                    return new vscode.LanguageModelToolResult([
-                        new vscode.LanguageModelTextPart(JSON.stringify({ error: validationErr }))
-                    ]);
-                }
-
-                // 4. Apply changes to the round-trip representation (Document node)
-                const itemsSeq = doc.get('items') as import('yaml').YAMLSeq;
-                const itemNode = itemsSeq.get(itemIndex) as import('yaml').YAMLMap;
-                for (const [key, value] of Object.entries(input.changes)) {
-                    itemNode.set(key, value);
-                }
-
-                // 6. Serialize round-trip representation back to file, unless the change breaks the board
-                const writeError = await guardedWrite(boardPath, data, doc);
-                if (writeError) { return errorResult(writeError); }
+                const schemaPath = extensionUri ? vscode.Uri.joinPath(extensionUri, 'schemas', 'kanban.schema.json').fsPath : undefined;
+                const result = await updateBoardItem(boardPath, {
+                    itemId: input.itemId,
+                    changes: input.changes,
+                    expectedVersion: input.expectedVersion,
+                }, { schemaPath });
+                if (!result.ok) { return mutationErrorResult(result); }
 
                 log.info(`[Kanban] updated item #${input.itemId} in ${boardPath}`);
                 // Trigger 3: direct panel refresh after tool write
                 refreshKanbanPanel(boardPath);
                 return new vscode.LanguageModelToolResult([
-                    new vscode.LanguageModelTextPart(JSON.stringify({ path: boardPath, updated: true, itemId: input.itemId }))
+                    new vscode.LanguageModelTextPart(JSON.stringify({ path: boardPath, updated: true, itemId: input.itemId, version: result.version }))
                 ]);
-                });
             }
         ));
 
@@ -785,7 +566,7 @@ export function activate(context: vscode.ExtensionContext): void {
                 if (invalid) { return errorResult(invalid); }
                 const input = options.input as {
                     id?: unknown; name: string; status?: string; labels?: string[]; notes?: string;
-                    fields?: Record<string, string>; boardName?: string; ownerName?: string;
+                    fields?: Record<string, string>; expectedVersion?: string; boardName?: string; ownerName?: string;
                 };
                 const ownerResult = await resolveOwner(input.ownerName, api, token);
                 if ('error' in ownerResult) {
@@ -795,110 +576,43 @@ export function activate(context: vscode.ExtensionContext): void {
                 }
 
                 const boardPath = resolveBoardPath(ownerResult.folder, input.boardName);
-                return lockedBoardTool(boardPath, async () => {
-                if (!fs.existsSync(boardPath)) {
-                    return new vscode.LanguageModelToolResult([
-                        new vscode.LanguageModelTextPart(JSON.stringify({ error: 'board not found' }))
-                    ]);
-                }
-
-                let rawContent: string;
-                try { rawContent = fs.readFileSync(boardPath, 'utf-8'); }
-                catch (e) { return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify({ error: `failed to read: ${e}` }))]); }
-
-                const yaml = await import('yaml');
-                let doc: import('yaml').Document;
-                try { doc = yaml.parseDocument(rawContent); }
-                catch (e) { return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify({ error: `YAML parse error: ${e}` }))]); }
-
-                const data = doc.toJSON() as {
-                    nextId?: number;
-                    fields: Array<{ name: string; type: string; options?: Array<{ name: string }> }>;
-                    items: Array<Record<string, unknown>>;
-                };
-
                 // Rule 6: top-level keys outside the input schema; id is excluded here and keeps rule 1's error.
-                const schemaKeys = new Set(['name', 'status', 'labels', 'notes', 'fields', 'boardName', 'ownerName']);
-                for (const key of Object.keys(input)) {
-                    if (key !== 'id' && !schemaKeys.has(key)) {
+                const schemaKeys = new Set(['name', 'status', 'labels', 'notes', 'fields', 'expectedVersion', 'boardName', 'ownerName']);
+                const unknownTopKeys = Object.keys(input).filter(key => key !== 'id' && !schemaKeys.has(key));
+                if (unknownTopKeys.length > 0) {
+                    return lockedBoardTool(boardPath, async () => {
+                        if (!fs.existsSync(boardPath)) { return errorResult('board not found'); }
+                        let rawContent: string;
+                        try { rawContent = fs.readFileSync(boardPath, 'utf-8'); }
+                        catch (e) { return errorResult(`failed to read: ${e}`); }
+                        const yaml = await import('yaml');
+                        let data: { fields: Array<{ name: string }> };
+                        try { data = yaml.parse(rawContent) as { fields: Array<{ name: string }> }; }
+                        catch (e) { return errorResult(`YAML parse error: ${e}`); }
                         const declared = data.fields.map(f => f.name).join(', ');
-                        return new vscode.LanguageModelToolResult([
-                            new vscode.LanguageModelTextPart(JSON.stringify({
-                                error: `Unknown parameter "${key}". Declared fields: ${declared}. Field values go under "fields".`,
-                            }))
-                        ]);
-                    }
+                        return errorResult(`Unknown parameter "${unknownTopKeys[0]}". Declared fields: ${declared}. Field values go under "fields".`);
+                    });
                 }
 
-                // Reject builtin property names in input.fields
-                // id is left to validateItemValues, which owns its error (DES_KAN_WRITEVALID rule 1).
-                const builtinProps = new Set(['name', 'status', 'labels', 'notes']);
-                if (input.fields) {
-                    for (const key of Object.keys(input.fields)) {
-                        if (builtinProps.has(key)) {
-                            return new vscode.LanguageModelToolResult([
-                                new vscode.LanguageModelTextPart(JSON.stringify({
-                                    error: `"${key}" must be set as a top-level parameter, not via fields.`,
-                                }))
-                            ]);
-                        }
-                    }
-                }
+                const schemaPath = extensionUri ? vscode.Uri.joinPath(extensionUri, 'schemas', 'kanban.schema.json').fsPath : undefined;
+                const result = await addBoardItem(boardPath, {
+                    item: {
+                        ...('id' in input ? { id: input.id } : {}),
+                        name: input.name,
+                        status: input.status,
+                        labels: input.labels,
+                        notes: input.notes,
+                        fields: input.fields,
+                    },
+                    expectedVersion: input.expectedVersion,
+                }, { schemaPath });
+                if (!result.ok) { return mutationErrorResult(result); }
 
-                // Build values to validate
-                const values: Record<string, unknown> = { ...(input.fields || {}) };
-                if ('id' in input) { values.id = input.id; }
-                if (input.status !== undefined) { values.status = input.status; }
-                if (input.labels !== undefined) { values.labels = input.labels; }
-                if (input.notes !== undefined) { values.notes = input.notes; }
-                if (input.name !== undefined) { values.name = input.name; }
-
-                const err = validateItemValues(values, data);
-                if (err) {
-                    return new vscode.LanguageModelToolResult([
-                        new vscode.LanguageModelTextPart(JSON.stringify({ error: err }))
-                    ]);
-                }
-
-                // Determine id
-                let itemId: number;
-                if (data.nextId != null) {
-                    itemId = data.nextId;
-                } else {
-                    const ids = data.items.map(i => (i.id as number) || 0);
-                    itemId = ids.length > 0 ? Math.max(...ids) + 1 : 1;
-                }
-
-                // Default status
-                const statusField = data.fields.find(f => f.name === 'status');
-                const itemStatus = input.status ?? (statusField?.options?.[0]?.name ?? 'Backlog');
-
-                // Build item
-                const newItem: Record<string, unknown> = { id: itemId, name: input.name, status: itemStatus };
-                if (input.labels) { newItem.labels = input.labels; }
-                if (input.notes) { newItem.notes = input.notes; }
-                if (input.fields) {
-                    for (const [k, v] of Object.entries(input.fields)) {
-                        newItem[k] = v;
-                    }
-                }
-
-                // Append to items sequence
-                const itemsSeq = doc.get('items') as import('yaml').YAMLSeq;
-                itemsSeq.add(doc.createNode(newItem));
-
-                // Set nextId
-                doc.set('nextId', itemId + 1);
-
-                const writeError = await guardedWrite(boardPath, data, doc);
-                if (writeError) { return errorResult(writeError); }
-
-                log.info(`[Kanban] added item #${itemId} to ${boardPath}`);
+                log.info(`[Kanban] added item #${result.itemId} to ${boardPath}`);
                 refreshKanbanPanel(boardPath);
                 return new vscode.LanguageModelToolResult([
-                    new vscode.LanguageModelTextPart(JSON.stringify({ path: boardPath, added: true, itemId }))
+                    new vscode.LanguageModelTextPart(JSON.stringify({ path: boardPath, added: true, itemId: result.itemId, version: result.version }))
                 ]);
-                });
             }
         ));
 
@@ -909,7 +623,7 @@ export function activate(context: vscode.ExtensionContext): void {
             async (options, token) => {
                 const invalid = validateToolInput('jarvis_deleteKanbanItem', options.input);
                 if (invalid) { return errorResult(invalid); }
-                const input = options.input as { itemId: number; boardName?: string; ownerName?: string };
+                const input = options.input as { itemId: number; expectedVersion: string; boardName?: string; ownerName?: string };
                 const ownerResult = await resolveOwner(input.ownerName, api, token);
                 if ('error' in ownerResult) {
                     return new vscode.LanguageModelToolResult([
@@ -918,47 +632,25 @@ export function activate(context: vscode.ExtensionContext): void {
                 }
 
                 const boardPath = resolveBoardPath(ownerResult.folder, input.boardName);
-                return lockedBoardTool(boardPath, async () => {
-                if (!fs.existsSync(boardPath)) {
-                    return new vscode.LanguageModelToolResult([
-                        new vscode.LanguageModelTextPart(JSON.stringify({ error: 'board not found' }))
-                    ]);
+                const schemaPath = extensionUri ? vscode.Uri.joinPath(extensionUri, 'schemas', 'kanban.schema.json').fsPath : undefined;
+                const result = await deleteBoardItem(boardPath, {
+                    itemId: input.itemId,
+                    expectedVersion: input.expectedVersion,
+                }, { schemaPath });
+                if (!result.ok) {
+                    if (result.code === 'error' && result.error === 'item not found') {
+                        return new vscode.LanguageModelToolResult([
+                            new vscode.LanguageModelTextPart(JSON.stringify({ error: 'item not found', itemId: input.itemId }))
+                        ]);
+                    }
+                    return mutationErrorResult(result);
                 }
-
-                let rawContent: string;
-                try { rawContent = fs.readFileSync(boardPath, 'utf-8'); }
-                catch (e) { return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify({ error: `failed to read: ${e}` }))]); }
-
-                const yaml = await import('yaml');
-                let doc: import('yaml').Document;
-                try { doc = yaml.parseDocument(rawContent); }
-                catch (e) { return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify({ error: `YAML parse error: ${e}` }))]); }
-
-                const data = doc.toJSON() as { items: Array<Record<string, unknown>>; nextId?: number };
-                const itemIndex = data.items.findIndex(i => i.id === input.itemId);
-                if (itemIndex === -1) {
-                    return new vscode.LanguageModelToolResult([
-                        new vscode.LanguageModelTextPart(JSON.stringify({ error: 'item not found', itemId: input.itemId }))
-                    ]);
-                }
-
-                // Without this, a later add re-derives the deleted id as max(existing ids) + 1.
-                if (data.nextId == null) {
-                    doc.set('nextId', Math.max(...data.items.map(i => (i.id as number) || 0)) + 1);
-                }
-
-                const itemsSeq = doc.get('items') as import('yaml').YAMLSeq;
-                itemsSeq.delete(itemIndex);
-
-                const writeError = await guardedWrite(boardPath, data, doc);
-                if (writeError) { return errorResult(writeError); }
 
                 log.info(`[Kanban] deleted item #${input.itemId} from ${boardPath}`);
                 refreshKanbanPanel(boardPath);
                 return new vscode.LanguageModelToolResult([
-                    new vscode.LanguageModelTextPart(JSON.stringify({ path: boardPath, deleted: true, itemId: input.itemId }))
+                    new vscode.LanguageModelTextPart(JSON.stringify({ path: boardPath, deleted: true, itemId: input.itemId, version: result.version }))
                 ]);
-                });
             }
         ));
 
@@ -968,7 +660,7 @@ export function activate(context: vscode.ExtensionContext): void {
             api: JarvisCoreApi,
             input: { boardName?: string; ownerName?: string },
             token: vscode.CancellationToken
-        ): Promise<{ error: string } | { boardPath: string; data: BoardData }> {
+        ): Promise<{ error: string } | { boardPath: string; data: BoardData; version: string }> {
             const ownerResult = await resolveOwner(input.ownerName, api, token);
             if ('error' in ownerResult) { return { error: ownerResult.error }; }
 
@@ -980,7 +672,7 @@ export function activate(context: vscode.ExtensionContext): void {
             catch (e) { return { error: `failed to read: ${e}` }; }
 
             const yaml = await import('yaml');
-            try { return { boardPath, data: yaml.parse(rawContent) as BoardData }; }
+            try { return { boardPath, data: yaml.parse(rawContent) as BoardData, version: computeBoardVersion(rawContent) }; }
             catch (e) { return { error: `YAML parse error: ${e}` }; }
         }
 
@@ -1004,7 +696,7 @@ export function activate(context: vscode.ExtensionContext): void {
                 const selected = selectItems(loaded.data, { status: input.status, labels: input.labels, fields: input.fields, details: input.details === true });
                 if ('error' in selected) { return asResult({ error: selected.error }); }
 
-                return asResult({ path: loaded.boardPath, count: selected.items.length, items: selected.items });
+                return asResult({ path: loaded.boardPath, version: loaded.version, count: selected.items.length, items: selected.items });
             }
         ));
 
@@ -1021,7 +713,7 @@ export function activate(context: vscode.ExtensionContext): void {
                 const values = filterValues(loaded.data);
                 if ('error' in values) { return asResult({ error: values.error }); }
 
-                return asResult({ path: loaded.boardPath, statuses: values.statuses, fields: values.fields, labels: values.labels });
+                return asResult({ path: loaded.boardPath, version: loaded.version, statuses: values.statuses, fields: values.fields, labels: values.labels });
             }
         ));
 
@@ -1039,6 +731,7 @@ export function activate(context: vscode.ExtensionContext): void {
                     options?: Array<{ name: string; color?: string }>;
                     optionName?: string;
                     optionColor?: string;
+                    expectedVersion: string;
                     boardName?: string;
                     ownerName?: string;
                 };
@@ -1060,6 +753,11 @@ export function activate(context: vscode.ExtensionContext): void {
                 let rawContent: string;
                 try { rawContent = fs.readFileSync(boardPath, 'utf-8'); }
                 catch (e) { return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify({ error: `failed to read: ${e}` }))]); }
+
+                const currentVersion = computeBoardVersion(rawContent);
+                if (input.expectedVersion !== currentVersion) {
+                    return mutationErrorResult(staleRefFailure(input.expectedVersion, currentVersion));
+                }
 
                 const yaml = await import('yaml');
                 let doc: import('yaml').Document;
@@ -1167,13 +865,13 @@ export function activate(context: vscode.ExtensionContext): void {
                         return makeError(`Unknown operation "${input.operation}".`);
                 }
 
-                const writeError = await guardedWrite(boardPath, data, doc);
-                if (writeError) { return makeError(writeError); }
+                const written = await guardedWrite(boardPath, data, doc);
+                if (!written.ok) { return makeError(written.error); }
 
                 log.info(`[Kanban] ${input.operation} "${input.fieldName}" on ${boardPath}`);
                 refreshKanbanPanel(boardPath);
                 return new vscode.LanguageModelToolResult([
-                    new vscode.LanguageModelTextPart(JSON.stringify({ path: boardPath, updated: true, operation: input.operation }))
+                    new vscode.LanguageModelTextPart(JSON.stringify({ path: boardPath, updated: true, operation: input.operation, version: written.version }))
                 ]);
                 });
             }

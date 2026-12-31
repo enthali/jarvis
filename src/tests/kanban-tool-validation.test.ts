@@ -25,35 +25,38 @@ const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'packages', 'kan
 describe('validateToolInput (DES_KAN_INPUTVALID)', () => {
     const update = 'jarvis_updateKanbanItem';
     const fieldsTool = 'jarvis_updateKanbanFields';
+    const ver = '0123456789abcdef';
 
     it.each([
         [update, null, 'Tool input must be an object.'],
         [update, [], 'Tool input must be an object.'],
-        [update, { itemId: 1, ownerName: 'A' }, 'Missing required parameter "changes".'],
-        [update, { itemId: null, changes: {}, ownerName: 'A' }, 'Missing required parameter "itemId".'],
-        [update, { itemId: 1, changes: {}, ownerName: 'A', x: 1 },
-            'Unknown parameter "x". Valid parameters: itemId, changes, ownerName, boardName.'],
-        [update, { itemId: '3', changes: {}, ownerName: 'A' }, 'Invalid parameter "itemId": expected integer, got string.'],
-        [update, { itemId: 1.5, changes: {}, ownerName: 'A' }, 'Invalid parameter "itemId": expected integer, got number.'],
-        [update, { itemId: 1, changes: [], ownerName: 'A' }, 'Invalid parameter "changes": expected object, got array.'],
-        [update, { itemId: 1, changes: { priority: 2 }, ownerName: 'A' },
+        [update, { itemId: 1, expectedVersion: ver, ownerName: 'A' }, 'Missing required parameter "changes".'],
+        [update, { itemId: null, changes: {}, expectedVersion: ver, ownerName: 'A' }, 'Missing required parameter "itemId".'],
+        [update, { itemId: 1, changes: {}, expectedVersion: ver, ownerName: 'A', x: 1 },
+            'Unknown parameter "x". Valid parameters: itemId, changes, expectedVersion, ownerName, boardName.'],
+        [update, { itemId: '3', changes: {}, expectedVersion: ver, ownerName: 'A' }, 'Invalid parameter "itemId": expected integer, got string.'],
+        [update, { itemId: 1.5, changes: {}, expectedVersion: ver, ownerName: 'A' }, 'Invalid parameter "itemId": expected integer, got number.'],
+        [update, { itemId: 1, changes: [], expectedVersion: ver, ownerName: 'A' }, 'Invalid parameter "changes": expected object, got array.'],
+        [update, { itemId: 1, changes: { priority: 2 }, expectedVersion: ver, ownerName: 'A' },
             'Invalid parameter "changes.priority": expected string or array of strings, got integer.'],
+        [update, { itemId: 1, changes: {}, expectedVersion: '   ', ownerName: 'A' },
+            'Invalid parameter "expectedVersion": must be a non-empty string.'],
         ['jarvis_addKanbanItem', { name: 'n', fields: { a: 1 }, ownerName: 'A' },
             'Invalid parameter "fields.a": expected string, got integer.'],
-        [fieldsTool, { operation: 'x', fieldName: 'f', ownerName: 'A' },
+        [fieldsTool, { operation: 'x', fieldName: 'f', expectedVersion: ver, ownerName: 'A' },
             'Invalid parameter "operation": expected one of addField, removeField, addOption, removeOption.'],
-        [fieldsTool, { operation: 'addField', fieldName: 'f', ownerName: 'A' },
+        [fieldsTool, { operation: 'addField', fieldName: 'f', expectedVersion: ver, ownerName: 'A' },
             'Missing required parameter "fieldType" for operation "addField".'],
-        [fieldsTool, { operation: 'addOption', fieldName: 'f', ownerName: 'A' },
+        [fieldsTool, { operation: 'addOption', fieldName: 'f', expectedVersion: ver, ownerName: 'A' },
             'Missing required parameter "optionName" for operation "addOption".'],
-        [fieldsTool, { operation: 'addField', fieldName: 'f', fieldType: 'text', options: [{ color: 'red' }], ownerName: 'A' },
+        [fieldsTool, { operation: 'addField', fieldName: 'f', fieldType: 'text', options: [{ color: 'red' }], expectedVersion: ver, ownerName: 'A' },
             'Invalid parameter "options[0].name": expected string, got undefined.'],
     ])('%s %j -> message', (tool, input, message) => {
         expect(validateToolInput(tool, input)).toBe(message);
     });
 
     it('accepts well-formed input and unused operands', () => {
-        expect(validateToolInput(fieldsTool, { operation: 'removeField', fieldName: 'f', optionName: 'o', ownerName: 'A' })).toBeUndefined();
+        expect(validateToolInput(fieldsTool, { operation: 'removeField', fieldName: 'f', optionName: 'o', expectedVersion: ver, ownerName: 'A' })).toBeUndefined();
         expect(validateToolInput('jarvis_createKanbanBoard', { ownerName: 'A' })).toBeUndefined();
     });
 
@@ -104,14 +107,14 @@ describe('guarded write (DES_KAN_SCHEMAGUARD)', () => {
     afterAll(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
     it('rejects malformed input before touching the file', async () => {
-        const result = await call('jarvis_deleteKanbanItem', { itemId: 'x' });
+        const result = await call('jarvis_deleteKanbanItem', { itemId: 'x', expectedVersion: '0123456789abcdef' });
         expect(result).toEqual({ error: 'Invalid parameter "itemId": expected integer, got string.' });
         expect(readBoard()).toBe(sampleText);
     });
 
     it('refuses a change that introduces a semantic error and leaves the file byte-identical', async () => {
         // Removing the option still used by items is refused by the handler; adding a second status field breaks the board.
-        const result = await call('jarvis_updateKanbanFields', { operation: 'addField', fieldName: 'status', fieldType: 'text' });
+        const result = await call('jarvis_updateKanbanFields', { operation: 'addField', fieldName: 'status', fieldType: 'text', expectedVersion: '0123456789abcdef' });
         expect(String(result.error)).toBeTruthy();
         expect(readBoard()).toBe(sampleText);
         expect(leftovers()).toEqual([]);

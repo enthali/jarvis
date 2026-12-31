@@ -79,7 +79,7 @@ describe('jarvis_listKanbanItems: the real handler (DES_KAN_LIST, REQ_KAN_LIST A
     it('default list: { path, count, items }, each item exactly id, name, status, labels; no notes', async () => {
         const file = writeBoard('Alpha', sample);
         const r = await call('jarvis_listKanbanItems', { ownerName: 'Alpha' });
-        expect(Object.keys(r).sort()).toEqual(['count', 'items', 'path']);
+        expect(Object.keys(r).sort()).toEqual(['count', 'items', 'path', 'version']);
         expect(r.path).toBe(file);
         expect(r.count).toBe(4);
         for (const item of r.items ?? []) { expect(Object.keys(item).sort()).toEqual(['id', 'labels', 'name', 'status']); }
@@ -89,7 +89,7 @@ describe('jarvis_listKanbanItems: the real handler (DES_KAN_LIST, REQ_KAN_LIST A
 
     it('details true: full items with notes and declared-field values, same keys and count; false equals the default', async () => {
         const full = await call('jarvis_listKanbanItems', { ownerName: 'Alpha', details: true });
-        expect(Object.keys(full).sort()).toEqual(['count', 'items', 'path']);
+        expect(Object.keys(full).sort()).toEqual(['count', 'items', 'path', 'version']);
         expect(full.count).toBe(4);
         expect(full.items?.[0].notes).toContain('very long note');
         expect(full.items?.[0].priority).toBe('High');
@@ -130,7 +130,7 @@ describe('jarvis_listKanbanFilterValues: the real handler (DES_KAN_FILTERVALUES 
     it('sample board: declared order with counts, labels once, no card content', async () => {
         const file = writeBoard('Sample', sample);
         const r = await call('jarvis_listKanbanFilterValues', { ownerName: 'Sample' });
-        expect(Object.keys(r).sort()).toEqual(['fields', 'labels', 'path', 'statuses']);
+        expect(Object.keys(r).sort()).toEqual(['fields', 'labels', 'path', 'statuses', 'version']);
         expect(r.path).toBe(file);
         expect(r.statuses).toEqual(SAMPLE_STATUSES);
         expect(r.labels).toEqual([{ name: 'urgent', count: 2 }]);

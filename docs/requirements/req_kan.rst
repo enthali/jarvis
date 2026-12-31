@@ -60,9 +60,10 @@ Kanban Requirements
    :implements: US_KAN_BOARD
 
    **Description:**
-   The extension SHALL render a kanban board as a read-only webview panel,
-   styled with VS Code theme colors consistent with the Calendar and Tasks
-   webviews (and the existing Message Flow and Message Log webviews).
+   The extension SHALL render a kanban board as an interactive webview panel
+   (editable per ``REQ_KAN_EDIT``), styled with VS Code theme colors
+   consistent with the Calendar and Tasks webviews (and the existing Message
+   Flow and Message Log webviews).
 
    **Acceptance Criteria:**
 
@@ -80,8 +81,9 @@ Kanban Requirements
      id, name, a field value, a label or its notes; the text has no syntax, so
      ``priority:High`` is searched as that literal text and does not select a field.
      An empty filter SHALL show every card.
-   * AC-5: The renderer SHALL be read-only — no drag-and-drop, no inline
-     editing (Phase 1).
+   * AC-5: (``editable-kanban-dnd`` CR) Interactive editing and drag-and-drop
+     in the renderer are governed by ``REQ_KAN_EDIT`` and backed by
+     ``REQ_KAN_OPTIMISTIC`` (superseding Phase 1 read-only mode).
    * AC-6: Column header colors SHALL use the ``color`` property from the
      status field options when specified.
    * AC-7: The renderer SHALL use VS Code theme colors and be visually
@@ -107,15 +109,17 @@ Kanban Requirements
      both directions, with ties preserving YAML order. The sort order SHALL
      apply to both standard column and swimlane views without mutating board
      data or writing to the board file.
-   * AC-11: (``kanban-filter-detail-sort`` CR) Clicking or keyboard-activating
-     a card SHALL open a read-only detail pane displaying the card's ``id``
-     (when present), full ``name``, ``status``, ``labels``, declared non-empty
-     field values, and full untruncated ``notes``. The card list preview keeps
-     its existing truncation rule. The detail pane SHALL match the Calendar and
-     Tasks visual style, scroll independently without breaking AC-8, close via
-     a close control, ``Escape``, or re-clicking the selected card, and stay
-     strictly read-only. If a board refresh updates the selected card, the pane
-     SHALL show the updated data; if the card is removed, the pane SHALL close.
+   * AC-11: (``kanban-filter-detail-sort`` CR; ``editable-kanban-dnd`` CR)
+     Clicking or keyboard-activating a card SHALL open a card detail pane
+     displaying the card's ``id`` (when present), full ``name``, ``status``,
+     ``labels``, declared field values, and full untruncated ``notes``. The
+     card list preview keeps its existing truncation rule. The detail pane
+     SHALL match the Calendar and Tasks visual style, scroll independently
+     without breaking AC-8, close via a close control, ``Escape``, or
+     re-clicking the selected card, and support inline editing and deletion
+     per ``REQ_KAN_EDIT`` AC-5 and AC-6. If a board refresh updates the
+     selected card, the pane SHALL show the updated data; if the card is
+     removed, the pane SHALL close.
 
 
 .. req:: Convention-Based Board Discovery
@@ -194,7 +198,8 @@ Kanban Requirements
    * AC-5: If the owner cannot be resolved, the tool SHALL return
      ``{ error: "actor unknown" }``.
    * AC-6: The tool SHALL write a valid skeleton YAML file conforming to
-     ``REQ_KAN_SCHEMA`` and return ``{ path: "<absolutePath>" }``.
+     ``REQ_KAN_SCHEMA`` and return ``{ path: "<absolutePath>", version: "<hash>" }``
+     (``REQ_KAN_OPTIMISTIC`` AC-1).
    * AC-7: If the file already exists, the tool SHALL return
      ``{ error: "board already exists", path: "<absolutePath>" }`` without
      overwriting.
@@ -302,16 +307,20 @@ Kanban Requirements
 
    **Acceptance Criteria:**
 
-   * AC-1: The tool SHALL accept ``itemId`` (required integer) and ``changes``
-     (partial item object — any field except ``id``), plus optional
-     ``boardName`` and required ``ownerName``.
+   * AC-1: The tool SHALL accept ``itemId`` (required integer), ``changes``
+     (partial item object — any field except ``id``), and ``expectedVersion``
+     (required string per ``REQ_KAN_OPTIMISTIC``), plus optional ``boardName``
+     and required ``ownerName``.
    * AC-2: The tool SHALL find the item by ``id`` and merge ``changes`` into
      it.
    * AC-3: Owner resolution SHALL follow the uniform pattern
      (``REQ_KAN_CREATE`` AC-3/AC-4).
-   * AC-4: On success, the tool SHALL return ``{ path, updated: true, itemId }``.
-     On an unknown ``itemId`` → ``{ error: "item with id <itemId> not found" }``.
-     On unknown owner → ``{ error: "actor unknown" }``.
+   * AC-4: On success, the tool SHALL return
+     ``{ path, updated: true, itemId, version }`` (``REQ_KAN_OPTIMISTIC``).
+     On ``expectedVersion`` mismatch → ``{ error, code: "staleRef", currentVersion }``
+     without modifying the file. On an unknown ``itemId`` →
+     ``{ error: "item with id <itemId> not found" }``. On unknown owner →
+     ``{ error: "actor unknown" }``.
    * AC-5: Item IDs SHALL never be reassigned or reused — the ``id`` field
      is immutable.
    * AC-6: (**kanban-yaml-comment-preservation CR, GH #53**) The tool SHALL
@@ -407,8 +416,9 @@ Kanban Requirements
    **Description:**
    The board renderer SHALL offer a selector that groups the cards into
    horizontal lanes crossing the status columns, by a declared single-select field
-   or by label. Lanes are a read-only view of the board: choosing one changes
-   what the tab shows and nothing else (``REQ_KAN_RENDERER`` AC-5). The
+   or by label. Choosing or collapsing a lane changes only what the tab shows and
+   does not modify the board file (AC-9); dragging a card across lanes updates the
+   card's corresponding field or label per ``REQ_KAN_EDIT`` AC-2 to AC-4. The
    requirement applies to every webview that renders a board, whether opened as a
    custom editor or from a command or tool.
 
@@ -546,7 +556,7 @@ Kanban Requirements
 
 .. req:: jarvis_addKanbanItem Tool
    :id: REQ_KAN_ADD
-   :status: approved
+   :status: implemented
    :priority: required
    :implements: US_KAN_TOOLS
    :links: REQ_KAN_SCHEMA; REQ_KAN_WRITEVALID; REQ_ACTOR_WHOAMI
@@ -558,7 +568,8 @@ Kanban Requirements
    **Acceptance Criteria:**
 
    * AC-1: The tool SHALL accept ``name`` (required string) and optional
-     ``status``, ``labels``, ``notes``, plus optional ``boardName`` and required
+     ``status``, ``labels``, ``notes``, ``expectedVersion`` (optional string per
+     ``REQ_KAN_OPTIMISTIC`` AC-4), plus optional ``boardName`` and required
      ``ownerName``. Declared-field values SHALL be passed under ``fields``, an
      object that maps each declared field name to a string. They are not accepted
      as top-level keys.
@@ -577,7 +588,8 @@ Kanban Requirements
    * AC-5: When ``status`` is omitted, it SHALL default to the first declared
      option of the ``status`` field.
    * AC-6: All provided values SHALL be validated per ``REQ_KAN_WRITEVALID``.
-   * AC-7: On success the tool SHALL return ``{ path, added: true, itemId }``.
+   * AC-7: On success the tool SHALL return
+     ``{ path, added: true, itemId, version }`` (``REQ_KAN_OPTIMISTIC`` AC-1, AC-5).
    * AC-8: The write SHALL preserve unrelated file content per
      ``REQ_KAN_SCHEMA`` AC-9.
 
@@ -595,15 +607,19 @@ Kanban Requirements
 
    **Acceptance Criteria:**
 
-   * AC-1: The tool SHALL accept ``itemId`` (required integer) plus optional
-     ``boardName`` and required ``ownerName``.
+   * AC-1: The tool SHALL accept ``itemId`` (required integer) and
+     ``expectedVersion`` (required string per ``REQ_KAN_OPTIMISTIC``), plus
+     optional ``boardName`` and required ``ownerName``.
    * AC-2: Owner and board resolution SHALL follow the uniform pattern.
    * AC-3: When no item carries that ``id``, the tool SHALL return
      ``{ error: "item not found", itemId }`` and write nothing.
    * AC-4: ``nextId`` SHALL NOT be decremented, and the freed ``id`` SHALL NOT
      be reused (``REQ_KAN_SCHEMA`` AC-8). Remaining items SHALL NOT be
      renumbered.
-   * AC-5: On success the tool SHALL return ``{ path, deleted: true, itemId }``.
+   * AC-5: On success the tool SHALL return
+     ``{ path, deleted: true, itemId, version }`` (``REQ_KAN_OPTIMISTIC``). On
+     ``expectedVersion`` mismatch → ``{ error, code: "staleRef", currentVersion }``
+     without modifying the file.
    * AC-6: The write SHALL preserve unrelated file content per
      ``REQ_KAN_SCHEMA`` AC-9.
    * AC-7: The write SHALL keep the parsed values of every untouched item
@@ -643,7 +659,7 @@ Kanban Requirements
      the typo.
    * AC-7: The tool SHALL NOT modify the board file.
    * AC-8: On success the tool SHALL return
-     ``{ path, count, items: [...] }``.
+     ``{ path, version, count, items: [...] }`` (``REQ_KAN_OPTIMISTIC`` AC-1).
    * AC-9: The tool SHALL accept an optional boolean ``details``. Only ``true``
      requests the full contents; absent or ``false`` leaves the compact
      projection of AC-4. Any other value, ``null`` included, SHALL return the error
@@ -702,7 +718,8 @@ Kanban Requirements
      ``ownerName``, resolved as for ``jarvis_listKanbanItems`` (``REQ_KAN_LIST``
      AC-1).
    * AC-2: On success the tool SHALL return
-     ``{ path, statuses: [{ name, count }], fields: [{ name, options: [{ name, count }] }], labels: [{ name, count }] }``.
+     ``{ path, version, statuses: [{ name, count }], fields: [{ name, options: [{ name, count }] }], labels: [{ name, count }] }``
+     (``REQ_KAN_OPTIMISTIC`` AC-1).
    * AC-3: ``statuses`` SHALL hold every option declared for the board's
      ``status`` field, in the declared order, including options no card has
      (``count: 0``); ``count`` is the number of cards with that status. A board
@@ -750,7 +767,8 @@ Kanban Requirements
 
    * AC-1: The tool SHALL accept an operation selector covering exactly four
      actions — ``addField``, ``removeField``, ``addOption``, ``removeOption`` —
-     plus the operands each needs, and optional ``boardName`` and required
+     plus the operands each needs, ``expectedVersion`` (required string per
+     ``REQ_KAN_OPTIMISTIC``), and optional ``boardName`` and required
      ``ownerName``.
    * AC-2: ``addField`` SHALL accept a field ``name`` and ``type``; for
      ``single_select`` an initial ``options`` list SHALL be required, and for
@@ -770,7 +788,9 @@ Kanban Requirements
    * AC-8: ``removeOption`` SHALL be refused when it would leave a
      ``single_select`` field with no options (schema ``minItems: 1``).
    * AC-9: On success the tool SHALL return
-     ``{ path, updated: true, operation }``.
+     ``{ path, updated: true, operation, version }`` (``REQ_KAN_OPTIMISTIC``).
+     On ``expectedVersion`` mismatch →
+     ``{ error, code: "staleRef", currentVersion }`` without modifying the file.
    * AC-10: The write SHALL preserve unrelated file content per
      ``REQ_KAN_SCHEMA`` AC-9.
    * AC-11: Renaming a field or an option is **not** provided. With AC-4/AC-7 in
@@ -818,6 +838,12 @@ Kanban Requirements
    * AC-7: The ``modelDescription`` of every mutating tool SHALL end with one
      concise example call that is valid against that tool's input schema, so a
      caller can see the expected shape without a failed attempt.
+   * AC-8: (``editable-kanban-dnd`` CR) ``expectedVersion`` SHALL be validated
+     as a required non-empty string on ``jarvis_updateKanbanItem``,
+     ``jarvis_deleteKanbanItem``, and ``jarvis_updateKanbanFields``, and as an
+     optional non-empty string on ``jarvis_addKanbanItem`` (``REQ_KAN_OPTIMISTIC``).
+     A missing, null, empty, or non-string ``expectedVersion`` SHALL be refused
+     before resolving the owner or touching disk, naming ``expectedVersion``.
 
 
 .. req:: Kanban Pre-Write Board Guard
@@ -916,6 +942,14 @@ Kanban Requirements
      never loses a card, and that the archived card gets a new ``id`` (``REQ_KAN_ADD``
      AC-4). It SHALL state that a value under a declared field is accepted by the archive
      board only when that board declares the field (``REQ_KAN_WRITEVALID`` AC-3).
+   * AC-13 (``editable-kanban-dnd`` CR): The skill SHALL document whole-file
+     optimistic concurrency (``REQ_KAN_OPTIMISTIC``): every read and write
+     returns ``version``, callers MUST pass ``expectedVersion`` to
+     ``jarvis_updateKanbanItem``, ``jarvis_deleteKanbanItem``, and
+     ``jarvis_updateKanbanFields`` (and MAY pass it to ``jarvis_addKanbanItem``),
+     and on ``code: "staleRef"`` callers re-read the board, re-check their
+     change against the latest state, and retry with the returned
+     ``currentVersion``.
 
 
 .. req:: Kanban Instructions Asset Content
@@ -967,8 +1001,9 @@ Kanban Requirements
 
    * AC-1: Every Kanban write path — ``jarvis.createKanbanBoard``,
      ``jarvis_createKanbanBoard``, ``jarvis_updateKanbanItem``,
-     ``jarvis_addKanbanItem``, ``jarvis_deleteKanbanItem``, and
-     ``jarvis_updateKanbanFields`` — SHALL serialize its check/read–modify–write
+     ``jarvis_addKanbanItem``, ``jarvis_deleteKanbanItem``,
+     ``jarvis_updateKanbanFields``, and interactive webview mutations
+     (``REQ_KAN_EDIT``) — SHALL serialize its check/read–modify–write
      critical section per canonical real board file path (resolving symlinks
      and Windows directory junctions) using an in-process mutex, so parallel
      calls against the same underlying board file in one process never lose an
@@ -1030,3 +1065,122 @@ Kanban Requirements
      file, and SHALL NOT close an editor tab that is already open.
    * AC-8: The package SHALL NOT read ``jarvis.kanban.autoProvision`` any more;
      an existing value of it has no effect.
+
+
+.. req:: Kanban Optimistic Concurrency
+   :id: REQ_KAN_OPTIMISTIC
+   :status: implemented
+   :priority: required
+   :implements: US_KAN_BOARD; US_KAN_TOOLS
+   :specializes: REQ_ENG_OPTIMISTIC
+   :links: REQ_KAN_ATOMICWRITE; REQ_KAN_SCHEMAGUARD; REQ_KAN_INPUTVALID
+
+   **Description:**
+   Every Kanban board file SHALL carry a whole-file content hash (``version``)
+   used for optimistic concurrency across both interactive webview mutations
+   and LM/MCP board-mutation tools, preventing lost updates between the user
+   and concurrent actors.
+
+   **Acceptance Criteria:**
+
+   * AC-1: The board version SHALL be computed as the first 16 lowercase hex
+     characters of the SHA-256 digest of the raw UTF-8 YAML board file content.
+     Every board read (webview ``board`` payload, ``jarvis_listKanbanItems``,
+     ``jarvis_listKanbanFilterValues``) and every successful write
+     (``jarvis_createKanbanBoard``, ``jarvis_addKanbanItem``,
+     ``jarvis_updateKanbanItem``, ``jarvis_deleteKanbanItem``,
+     ``jarvis_updateKanbanFields``, and webview mutation results) SHALL return
+     ``version``.
+   * AC-2: ``expectedVersion`` (non-empty string) SHALL be required on every
+     webview card edit, drag-and-drop move, and card deletion, and on
+     ``jarvis_updateKanbanItem``, ``jarvis_deleteKanbanItem``, and
+     ``jarvis_updateKanbanFields``.
+   * AC-3: Inside the per-board mutex (``REQ_KAN_ATOMICWRITE``), the mutator
+     SHALL read the current file from disk, compute its live ``version``, and
+     compare it with ``expectedVersion``. On mismatch, the mutator SHALL NOT
+     modify the file and SHALL return
+     ``{ error: "Board was modified externally (expected version <expected>, found <current>). Reload and retry.", code: "staleRef", currentVersion: "<current>" }``
+     (and equivalent structured ``code: "staleRef"`` payload to the webview).
+   * AC-4: ``expectedVersion`` SHALL be optional on ``jarvis_addKanbanItem``
+     and on webview card creation: when supplied, it SHALL be enforced as in
+     AC-3; when omitted, the new item SHALL be appended atomically using the
+     live ``nextId`` inside the per-board mutex without requiring a prior read.
+   * AC-5: On a successful write, the returned ``version`` SHALL equal the hash
+     of the newly written YAML content, enabling immediate chained updates
+     without an extra read.
+
+
+.. req:: Interactive Board Editing and Drag-and-Drop
+   :id: REQ_KAN_EDIT
+   :status: implemented
+   :priority: required
+   :implements: US_KAN_BOARD; US_KAN_LANES
+   :links: REQ_KAN_RENDERER; REQ_KAN_LANES; REQ_KAN_OPTIMISTIC; REQ_KAN_ATOMICWRITE; REQ_KAN_SCHEMAGUARD; REQ_KAN_WRITEVALID
+
+   **Description:**
+   The Kanban webview (both ``CustomReadonlyEditorProvider`` tabs and panel
+   views opened via commands or tools) SHALL support direct interactive board
+   mutations — drag-and-drop across status columns and active swimlanes, inline
+   card detail editing, new-card creation, and card deletion — persisted via
+   direct comment-preserving atomic writes guarded by ``REQ_KAN_OPTIMISTIC``.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Dragging a card with a numeric ``id`` between status columns SHALL
+     update the card's ``status`` to the target column's status option and
+     persist immediately via a comment-preserving atomic write guarded by
+     ``expectedVersion``. Cards lacking a numeric ``id`` SHALL NOT be
+     draggable. Manual in-column card reordering is NOT provided; dropping a
+     card back onto its current column and lane SHALL be a no-op with no disk
+     write.
+   * AC-2: When the board is grouped by a declared ``single_select`` field
+     (``REQ_KAN_LANES``), dragging a card across swimlanes SHALL update that
+     field to the target lane's option, or remove/unset that field when dropped
+     into the ``Uncategorized`` lane.
+   * AC-3: When the board is grouped by ``Labels`` (``REQ_KAN_LANES``),
+     dragging a card from source label lane ``A`` to target label lane ``B``
+     SHALL replace ``A`` with ``B`` while preserving all other labels on the
+     card: dragging from ``Unlabelled`` to ``B`` SHALL add ``B``; dragging from
+     ``A`` to ``Unlabelled`` SHALL remove ``A``; if the card already carries
+     ``B``, ``A`` SHALL be removed without duplicating ``B``.
+   * AC-4: Diagonal drag-and-drop (changing both status column and swimlane in
+     one drop) SHALL update both ``status`` and the swimlane field or label in
+     a single atomic write guarded by one ``expectedVersion`` check.
+   * AC-5: The card detail pane (``REQ_KAN_RENDERER`` AC-11) SHALL provide
+     editable controls for ``name`` (required non-empty text), ``status``
+     (dropdown of declared status options), ``labels`` (editable label list),
+     every declared ``single_select`` field (dropdown with an empty/unset
+     option plus declared options), every declared ``text`` field (text input),
+     and ``notes`` (multiline text area). Dropdown changes (``status`` and
+     ``single_select`` fields) SHALL save immediately on change; text/list
+     fields (``name``, ``notes``, ``labels``, ``text`` fields) SHALL save on
+     blur only when the value changed. Clearing an optional field or ``notes``
+     SHALL unset or empty it cleanly without violating ``REQ_KAN_WRITEVALID``.
+     An empty ``name`` SHALL be rejected in the UI without writing.
+   * AC-6: The card detail pane SHALL provide a Delete action with an inline
+     confirmation step (confirm/cancel buttons inside the pane — never
+     ``window.confirm``, which is blocked in VS Code webviews). Confirming
+     SHALL delete the card guarded by ``expectedVersion``, close the detail
+     pane, and never reuse the deleted ``id`` (``REQ_KAN_DELETE`` AC-4).
+   * AC-7: The board header SHALL provide a ``+`` (New Card) button that opens
+     a card-creation form with a required ``name`` field, a ``status`` dropdown
+     defaulting to the first declared status option, optional ``labels``,
+     declared fields, and ``notes``, and an explicit Create button (never
+     auto-creating on blur). Submitting SHALL append the card atomically
+     assigning the next sequential ``id`` (``REQ_KAN_ADD`` AC-4), close the
+     form, and update the board.
+   * AC-8: Every webview mutation SHALL run through the same comment-preserving
+     atomic writer, per-board mutex, ``REQ_KAN_WRITEVALID`` validation, and
+     ``REQ_KAN_SCHEMAGUARD`` pre-write check as the LM tools. No VS Code
+     dirty-buffer save cycle (Ctrl+S) is required.
+   * AC-9: When a webview mutation is rejected with ``code: "staleRef"``, the
+     board file SHALL remain untouched, the extension host SHALL immediately
+     push the fresh disk state (including the new ``version``) to the webview
+     reverting any optimistic drag placement, and the webview SHALL show a
+     non-blocking dismissible banner explaining that the board was modified
+     externally and reloaded.
+   * AC-10: Interactive editing, drag-and-drop, creation, deletion, and conflict
+     recovery SHALL behave identically in both ``KanbanEditorProvider``
+     custom-editor tabs and ``kanbanPanel`` views opened via commands or tools.
+     Board schema/field editing remains outside the webview (YAML or
+     ``jarvis_updateKanbanFields``).

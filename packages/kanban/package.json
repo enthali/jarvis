@@ -183,13 +183,14 @@
         "toolReferenceName": "jarvis_kanban_updateKanbanItem",
         "icon": "$(edit)",
         "canBeReferencedInPrompt": true,
-        "modelDescription": "jarvis_kanban: Updates fields on an existing kanban board item by ID. Merges changes into the item, validates status values. ownerName is required. Example: {\"itemId\": 3, \"changes\": {\"status\": \"Done\"}, \"ownerName\": \"Architect\"}",
+        "modelDescription": "jarvis_kanban: Updates fields on an existing kanban board item by ID. Requires expectedVersion from a prior read; returns code staleRef on conflict. Example: {\"itemId\": 3, \"changes\": {\"status\": \"Done\"}, \"expectedVersion\": \"0123456789abcdef\", \"ownerName\": \"Architect\"}",
         "inputSchema": {
           "type": "object",
-          "required": ["itemId", "changes", "ownerName"],
+          "required": ["itemId", "changes", "expectedVersion", "ownerName"],
           "properties": {
             "itemId": { "type": "integer", "description": "The ID of the item to update." },
             "changes": { "type": "object", "description": "Key-value pairs of fields to update. Values are strings; 'labels' takes an array of strings. The 'id' field cannot be changed.", "additionalProperties": { "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] } },
+            "expectedVersion": { "type": "string", "minLength": 1, "description": "Board content version from the last read or write. Returns code 'staleRef' if the board changed on disk." },
             "boardName": { "type": "string", "description": "Board file name (without .kanban.yaml suffix). Omit for default 'kanban.yaml'." },
             "ownerName": { "type": "string", "description": "Name of the owning actor/project/event (required)." }
           }
@@ -202,7 +203,7 @@
         "toolReferenceName": "jarvis_kanban_addKanbanItem",
         "icon": "$(add)",
         "canBeReferencedInPrompt": true,
-        "modelDescription": "jarvis_kanban: Adds a new item to a kanban board. Auto-assigns id; validates values before writing. ownerName is required. Example: {\"name\": \"Write spec\", \"status\": \"Todo\", \"ownerName\": \"Architect\"}",
+        "modelDescription": "jarvis_kanban: Adds a new item to a kanban board. Auto-assigns id; validates values before writing. Optional expectedVersion guards against stale writes. Example: {\"name\": \"Write spec\", \"status\": \"Todo\", \"ownerName\": \"Architect\"}",
         "inputSchema": {
           "type": "object",
           "required": ["name", "ownerName"],
@@ -212,6 +213,7 @@
             "labels": { "type": "array", "items": { "type": "string" }, "description": "Labels/tags for the item." },
             "notes": { "type": "string", "description": "Freeform notes." },
             "fields": { "type": "object", "description": "Values for declared fields (key = field name, value = string).", "additionalProperties": { "type": "string" } },
+            "expectedVersion": { "type": "string", "minLength": 1, "description": "Optional board content version from the last read or write. Returns code 'staleRef' if the board changed on disk." },
             "boardName": { "type": "string", "description": "Board file name (without .kanban.yaml suffix). Omit for default 'kanban.yaml'." },
             "ownerName": { "type": "string", "description": "Name of the owning actor/project/event (required)." }
           }
@@ -224,12 +226,13 @@
         "toolReferenceName": "jarvis_kanban_deleteKanbanItem",
         "icon": "$(trash)",
         "canBeReferencedInPrompt": true,
-        "modelDescription": "jarvis_kanban: Deletes a kanban board item by ID. The deleted id is never reused. ownerName is required. Example: {\"itemId\": 3, \"ownerName\": \"Architect\"}",
+        "modelDescription": "jarvis_kanban: Deletes a kanban board item by ID. Deleted id is never reused. Requires expectedVersion from a prior read; returns staleRef on conflict. Example: {\"itemId\": 3, \"expectedVersion\": \"0123456789abcdef\", \"ownerName\": \"Architect\"}",
         "inputSchema": {
           "type": "object",
-          "required": ["itemId", "ownerName"],
+          "required": ["itemId", "expectedVersion", "ownerName"],
           "properties": {
             "itemId": { "type": "integer", "description": "The ID of the item to delete." },
+            "expectedVersion": { "type": "string", "minLength": 1, "description": "Board content version from the last read or write. Returns code 'staleRef' if the board changed on disk." },
             "boardName": { "type": "string", "description": "Board file name (without .kanban.yaml suffix). Omit for default 'kanban.yaml'." },
             "ownerName": { "type": "string", "description": "Name of the owning actor/project/event (required)." }
           }
@@ -280,10 +283,10 @@
         "toolReferenceName": "jarvis_kanban_updateKanbanFields",
         "icon": "$(symbol-field)",
         "canBeReferencedInPrompt": true,
-        "modelDescription": "jarvis_kanban: Adds or removes field definitions or options on a kanban board. Refuses to remove fields/options still referenced by items. ownerName is required. Example: {\"operation\": \"addOption\", \"fieldName\": \"status\", \"optionName\": \"Blocked\", \"ownerName\": \"Architect\"}",
+        "modelDescription": "jarvis_kanban: Adds or removes field definitions or options. Refuses referenced items. Requires expectedVersion; returns staleRef on conflict. Example: {\"operation\": \"addOption\", \"fieldName\": \"status\", \"optionName\": \"Blocked\", \"expectedVersion\": \"0123456789abcdef\", \"ownerName\": \"Architect\"}",
         "inputSchema": {
           "type": "object",
-          "required": ["operation", "fieldName", "ownerName"],
+          "required": ["operation", "fieldName", "expectedVersion", "ownerName"],
           "properties": {
             "operation": { "type": "string", "enum": ["addField", "removeField", "addOption", "removeOption"], "description": "The operation to perform." },
             "fieldName": { "type": "string", "description": "Target field name." },
@@ -291,6 +294,7 @@
             "options": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" }, "color": { "type": "string" } }, "required": ["name"] }, "description": "Initial options (addField with single_select)." },
             "optionName": { "type": "string", "description": "Option name (addOption/removeOption)." },
             "optionColor": { "type": "string", "description": "Option color (addOption)." },
+            "expectedVersion": { "type": "string", "minLength": 1, "description": "Board content version from the last read or write. Returns code 'staleRef' if the board changed on disk." },
             "boardName": { "type": "string", "description": "Board file name (without .kanban.yaml suffix). Omit for default 'kanban.yaml'." },
             "ownerName": { "type": "string", "description": "Name of the owning actor/project/event (required)." }
           }

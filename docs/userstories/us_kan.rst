@@ -22,8 +22,11 @@ Kanban User Stories
    * AC-3: Cards display the item name, and optionally labels and field values.
    * AC-4: The renderer supports client-side filtering (e.g. by label, by field
      value).
-   * AC-5: The board is read-only in Phase 1 — no drag-and-drop or inline
-     editing.
+   * AC-5: I can move cards directly on the board between columns (and across
+     active swimlanes) and edit, create, or delete cards directly in the board
+     view; every edit preserves hand-authored comments and untouched items in
+     the board file and refuses to overwrite external changes made since the
+     board was last loaded.
    * AC-6: The YAML file is a hand-authored, git-tracked source of truth.
      Comments and formatting I write by hand survive programmatic updates, and
      a tool-driven change produces a diff limited to what actually changed —
@@ -37,7 +40,8 @@ Kanban User Stories
    * AC-9: I can reorder cards between newest first and oldest first, with
      newest first as the default.
    * AC-10: I can inspect any card's complete details and full untruncated
-     notes in a read-only view without modifying the board file.
+     notes, edit its values, or remove the card directly from the board, and
+     add a new card without hand-editing the YAML file.
 
 
 .. story:: Group a Large Board into Lanes
@@ -55,8 +59,9 @@ Kanban User Stories
 
    **Context:**
    Boards of 30 or more cards, such as a project backlog, make every column long.
-   Grouping is a way of looking at the board, not a change to it: the board file
-   stays what the user and the tools made it (``US_KAN_BOARD`` AC-5).
+   Choosing or collapsing lanes is a way of looking at the board and does not
+   modify the board file; dragging a card across lanes updates the card's
+   corresponding field or label in the board file (``US_KAN_BOARD`` AC-5).
 
    **Acceptance Criteria:**
 
@@ -73,6 +78,9 @@ Kanban User Stories
    * AC-6: My choice of grouping and the groups I collapsed stay as they are for
      as long as the board stays open, also when the board is refreshed or
      updated; a board I open again starts without grouping.
+   * AC-7: While cards are grouped into lanes, I can drag a card across lanes
+     (and across columns at the same time) to update its grouping value and
+     status in one step.
 
 
 .. story:: Convention-Based Board Discovery
@@ -143,6 +151,10 @@ Kanban User Stories
      leave a board that no longer opens.
    * AC-13: Each tool's description shows one short example call, so I can see
      the expected shape before my first attempt.
+   * AC-14: When I update or remove an existing card or change the board's
+     fields, stale writes are refused without modifying the board if the board
+     changed since I last read it, so concurrent edits by the user or another
+     actor are never silently overwritten.
 
 
 .. story:: Query a Board Without Reading All of It
@@ -231,6 +243,9 @@ Kanban User Stories
      addresses that entity's board.
    * AC-5: The instructions file agrees with the schema on every claim it makes
      about required keys and property names.
+   * AC-6: The skill documents the read-before-write concurrency workflow so
+     actors pass the current board version when modifying or removing existing
+     items or fields and recover cleanly from stale-write refusals.
 
 
 .. story:: Named Freeform Text Fields

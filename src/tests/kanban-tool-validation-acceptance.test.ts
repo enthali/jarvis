@@ -8,6 +8,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { activate } from '../../packages/kanban/src/extension';
+import { computeBoardVersion } from '../../packages/kanban/src/boardMutations';
 import { refreshKanbanPanel } from '../../packages/kanban/src/kanbanPanel';
 import { validateToolInput } from '../../packages/kanban/src/toolInput';
 
@@ -57,13 +58,13 @@ describe('validateToolInput: manifest parity (AC-5, AC-3)', () => {
     it.each(['constructor', 'toString', 'hasOwnProperty', 'valueOf', '__proto__'])(
         'an inherited Object property name "%s" is still an unknown parameter',
         (key) => {
-            const input = JSON.parse(`{"itemId": 1, "changes": {}, "ownerName": "A", ${JSON.stringify(key)}: "x"}`);
+            const input = JSON.parse(`{"itemId": 1, "changes": {}, "expectedVersion": "0123456789abcdef", "ownerName": "A", ${JSON.stringify(key)}: "x"}`);
             expect(validateToolInput('jarvis_updateKanbanItem', input)).toContain(`Unknown parameter "${key}"`);
         },
     );
 
     it('does not mutate its input', () => {
-        const input = { itemId: '1', changes: { a: 'b' }, ownerName: 'A' };
+        const input = { itemId: '1', changes: { a: 'b' }, expectedVersion: '0123456789abcdef', ownerName: 'A' };
         const copy = JSON.parse(JSON.stringify(input));
         validateToolInput('jarvis_updateKanbanItem', input);
         expect(input).toEqual(copy);
@@ -78,7 +79,7 @@ describe('validateToolInput: edge cases (AC-1, AC-2, AC-4)', () => {
     const update = 'jarvis_updateKanbanItem';
     const add = 'jarvis_addKanbanItem';
     const fieldsTool = 'jarvis_updateKanbanFields';
-    const ok = { itemId: 1, changes: {}, ownerName: 'A' };
+    const ok = { itemId: 1, changes: {}, expectedVersion: '0123456789abcdef', ownerName: 'A' };
 
     it.each([
         ['NaN', NaN, 'number'], ['Infinity', Infinity, 'number'], ['-Infinity', -Infinity, 'number'],
@@ -112,22 +113,22 @@ describe('validateToolInput: edge cases (AC-1, AC-2, AC-4)', () => {
 
     it('names the index of the first bad label and the first bad option', () => {
         expect(validateToolInput(add, { name: 'n', labels: ['a', 'b', 3], ownerName: 'A' })).toBe('Invalid parameter "labels[2]": expected string, got integer.');
-        expect(validateToolInput(fieldsTool, { operation: 'addField', fieldName: 'f', fieldType: 'single_select', options: [{ name: 'a' }, null], ownerName: 'A' }))
+        expect(validateToolInput(fieldsTool, { operation: 'addField', fieldName: 'f', fieldType: 'single_select', options: [{ name: 'a' }, null], expectedVersion: '0123456789abcdef', ownerName: 'A' }))
             .toBe('Invalid parameter "options[1]": expected object, got null.');
-        expect(validateToolInput(fieldsTool, { operation: 'addField', fieldName: 'f', fieldType: 'single_select', options: [['a']], ownerName: 'A' }))
+        expect(validateToolInput(fieldsTool, { operation: 'addField', fieldName: 'f', fieldType: 'single_select', options: [['a']], expectedVersion: '0123456789abcdef', ownerName: 'A' }))
             .toBe('Invalid parameter "options[0]": expected object, got array.');
-        expect(validateToolInput(fieldsTool, { operation: 'addField', fieldName: 'f', fieldType: 'single_select', options: [{ name: 'a', color: 5 }], ownerName: 'A' }))
+        expect(validateToolInput(fieldsTool, { operation: 'addField', fieldName: 'f', fieldType: 'single_select', options: [{ name: 'a', color: 5 }], expectedVersion: '0123456789abcdef', ownerName: 'A' }))
             .toBe('Invalid parameter "options[0].color": expected string, got integer.');
     });
 
     it('reports a missing key before an unknown key before a wrong type (check order)', () => {
-        expect(validateToolInput(update, { changes: 'x', zzz: 1, ownerName: 'A' })).toBe('Missing required parameter "itemId".');
-        expect(validateToolInput(update, { itemId: 'x', zzz: 1, changes: {}, ownerName: 'A' })).toContain('Unknown parameter "zzz"');
-        expect(validateToolInput(update, { itemId: 'x', changes: { a: 1 }, ownerName: 'A' })).toContain('"itemId"');
+        expect(validateToolInput(update, { changes: 'x', zzz: 1, expectedVersion: '0123456789abcdef', ownerName: 'A' })).toBe('Missing required parameter "itemId".');
+        expect(validateToolInput(update, { itemId: 'x', zzz: 1, changes: {}, expectedVersion: '0123456789abcdef', ownerName: 'A' })).toContain('Unknown parameter "zzz"');
+        expect(validateToolInput(update, { itemId: 'x', changes: { a: 1 }, expectedVersion: '0123456789abcdef', ownerName: 'A' })).toContain('"itemId"');
     });
 
     it('treats an optional null as a wrong type, not as absent', () => {
-        expect(validateToolInput(fieldsTool, { operation: 'addField', fieldName: 'f', fieldType: null, ownerName: 'A' }))
+        expect(validateToolInput(fieldsTool, { operation: 'addField', fieldName: 'f', fieldType: null, expectedVersion: '0123456789abcdef', ownerName: 'A' }))
             .toBe('Invalid parameter "fieldType": expected string, got null.');
         expect(validateToolInput('jarvis_createKanbanBoard', { ownerName: 'A', boardName: null })).toContain('"boardName"');
     });
@@ -139,20 +140,20 @@ describe('validateToolInput: edge cases (AC-1, AC-2, AC-4)', () => {
     });
 
     it('requires the operand of the chosen operation and ignores an unused one', () => {
-        expect(validateToolInput(fieldsTool, { operation: 'removeOption', fieldName: 'f', ownerName: 'A' }))
+        expect(validateToolInput(fieldsTool, { operation: 'removeOption', fieldName: 'f', expectedVersion: '0123456789abcdef', ownerName: 'A' }))
             .toBe('Missing required parameter "optionName" for operation "removeOption".');
-        expect(validateToolInput(fieldsTool, { operation: 'removeField', fieldName: 'f', ownerName: 'A' })).toBeUndefined();
-        expect(validateToolInput(fieldsTool, { operation: 'addOption', fieldName: 'f', optionName: 'o', fieldType: 'text', options: [], ownerName: 'A' })).toBeUndefined();
-        expect(validateToolInput(fieldsTool, { operation: 'removeField', fieldName: 'f', fieldType: 5, ownerName: 'A' })).toContain('"fieldType"');
+        expect(validateToolInput(fieldsTool, { operation: 'removeField', fieldName: 'f', expectedVersion: '0123456789abcdef', ownerName: 'A' })).toBeUndefined();
+        expect(validateToolInput(fieldsTool, { operation: 'addOption', fieldName: 'f', optionName: 'o', fieldType: 'text', options: [], expectedVersion: '0123456789abcdef', ownerName: 'A' })).toBeUndefined();
+        expect(validateToolInput(fieldsTool, { operation: 'removeField', fieldName: 'f', fieldType: 5, expectedVersion: '0123456789abcdef', ownerName: 'A' })).toContain('"fieldType"');
     });
 
     it.each(['addfield', 'ADDFIELD', '', ' addField', 'add'])('operation "%s" is not one of the four values', (op) => {
-        expect(validateToolInput(fieldsTool, { operation: op, fieldName: 'f', ownerName: 'A' }))
+        expect(validateToolInput(fieldsTool, { operation: op, fieldName: 'f', expectedVersion: '0123456789abcdef', ownerName: 'A' }))
             .toBe('Invalid parameter "operation": expected one of addField, removeField, addOption, removeOption.');
     });
 
     it('a non-string operation is a type error, not an unknown-operation error', () => {
-        expect(validateToolInput(fieldsTool, { operation: 5, fieldName: 'f', ownerName: 'A' })).toBe('Invalid parameter "operation": expected string, got integer.');
+        expect(validateToolInput(fieldsTool, { operation: 5, fieldName: 'f', expectedVersion: '0123456789abcdef', ownerName: 'A' })).toBe('Invalid parameter "operation": expected string, got integer.');
     });
 });
 
@@ -191,8 +192,12 @@ describe('handlers (AC-6, DES_KAN_SCHEMAGUARD)', () => {
     let dir = '';
     let boardPath = '';
 
+    const NEEDS_EXPECTED_VERSION = new Set(['jarvis_updateKanbanItem', 'jarvis_deleteKanbanItem', 'jarvis_updateKanbanFields']);
     const call = async (name: string, input: Record<string, unknown>, owner: string | null = OWNER): Promise<Record<string, unknown>> => {
-        const payload = owner === null ? input : { ownerName: owner, ...input };
+        const withVersion = NEEDS_EXPECTED_VERSION.has(name) && !('expectedVersion' in input) && fs.existsSync(boardPath)
+            ? { expectedVersion: computeBoardVersion(read()), ...input }
+            : input;
+        const payload = owner === null ? withVersion : { ownerName: owner, ...withVersion };
         const result = await handlers.get(name)!({ input: payload }, new vscode.CancellationTokenSource().token);
         return JSON.parse(result.content[0].value) as Record<string, unknown>;
     };

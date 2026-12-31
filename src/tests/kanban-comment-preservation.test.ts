@@ -12,6 +12,7 @@ import * as path from 'path';
 import * as yaml from 'yaml';
 import * as vscode from 'vscode';
 import { activate } from '../../packages/kanban/src/extension';
+import { computeBoardVersion } from '../../packages/kanban/src/boardMutations';
 
 vi.mock('../../packages/kanban/src/kanbanPanel', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../packages/kanban/src/kanbanPanel')>()),
@@ -19,12 +20,12 @@ vi.mock('../../packages/kanban/src/kanbanPanel', async (importOriginal) => ({
 }));
 
 const kanbanSrcDir = path.resolve(__dirname, '..', '..', 'packages', 'kanban', 'src');
-const extensionSrc = fs.readFileSync(path.join(kanbanSrcDir, 'extension.ts'), 'utf-8');
+const boardMutationsSrc = fs.readFileSync(path.join(kanbanSrcDir, 'boardMutations.ts'), 'utf-8');
 
-// Extract the jarvis_updateKanbanItem tool handler section
-const toolStart = extensionSrc.indexOf("'jarvis_updateKanbanItem'");
-const toolEnd = extensionSrc.indexOf("// Tool: jarvis_addKanbanItem", toolStart);
-const toolHandlerSrc = extensionSrc.slice(toolStart, toolEnd);
+// Extract the updateBoardItem helper section
+const toolStart = boardMutationsSrc.indexOf('export async function updateBoardItem(');
+const toolEnd = boardMutationsSrc.indexOf('export async function addBoardItem(', toolStart);
+const toolHandlerSrc = boardMutationsSrc.slice(toolStart, toolEnd);
 
 describe('TC-1: updateKanbanItem uses Document-based round-trip', () => {
     it('uses yaml.parseDocument (not yaml.parse) for the write path', () => {
@@ -40,7 +41,7 @@ describe('TC-1: updateKanbanItem uses Document-based round-trip', () => {
     });
 
     it('delegates to validateItemValues for all change validation', () => {
-        expect(toolHandlerSrc).toContain('validateItemValues(input.changes');
+        expect(toolHandlerSrc).toContain('validateItemValues(req.changes');
     });
 });
 
@@ -103,7 +104,7 @@ describe('TC-1 (behavioural): an update write keeps comments and long scalars in
         const handler = handlers.get('jarvis_updateKanbanItem');
         expect(handler).toBeDefined();
         const result = await handler!(
-            { input: { ownerName: OWNER, itemId: 1, changes: { status: 'Done' } } },
+            { input: { ownerName: OWNER, itemId: 1, changes: { status: 'Done' }, expectedVersion: computeBoardVersion(boardYaml) } },
             new vscode.CancellationTokenSource().token
         );
         expect(JSON.parse(result.content[0].value)).toMatchObject({ path: boardPath, updated: true, itemId: 1 });

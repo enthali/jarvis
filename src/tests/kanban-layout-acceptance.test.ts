@@ -453,8 +453,8 @@ describe('REQ_KAN_RENDERER AC-9..AC-11 / DES_KAN_RENDERER: status filter, sort o
 
         host.clickCard('id:7');
         expect(host.rootEl.innerHTML).toContain('<aside class="kanban-detail"');
-        expect(host.rootEl.innerHTML).toContain(`<div class="kanban-detail-notes">${longNotes}</div>`);
-        expect(host.rootEl.innerHTML).toContain('<dt>rationale</dt><dd>Because reasons</dd>');
+        expect(host.rootEl.innerHTML).toContain(`>${longNotes}</textarea>`);
+        expect(host.rootEl.innerHTML).toContain('data-detail-field="rationale" value="Because reasons"');
 
         // Refresh with updated item keeps pane open with new data
         host.postBoard({

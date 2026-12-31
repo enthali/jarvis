@@ -218,12 +218,13 @@ Kanban Design Specifications
      ``out/webview/kanban.css`` (required because ``webview/`` is excluded from
      the VSIX by ``.vscodeignore``).
    * **Webview side** (``webview/kanban.ts`` + ``webview/kanban.css``):
-     receives board data, renders header controls, columns/lanes, cards, and
-     the read-only card detail pane, using VS Code theme tokens and the
-     Calendar/Tasks visual style (``packages/pim/webview/tasks.css`` and
-     ``calendar.css`` conventions: crisp toolbar, ``color-mix`` active states,
-     rounded popovers/badges, subtle shadows, dark/light/high-contrast
-     ``color-scheme``).
+     receives board data (including ``version``), renders header controls
+     (including ``+`` New Card), columns/lanes, draggable cards, conflict
+     banner, and the editable card detail pane (``DES_KAN_EDIT``), using VS
+     Code theme tokens and the Calendar/Tasks visual style
+     (``packages/pim/webview/tasks.css`` and ``calendar.css`` conventions:
+     crisp toolbar, ``color-mix`` active states, rounded popovers/badges,
+     subtle shadows, dark/light/high-contrast ``color-scheme``).
 
    **Rendering rules:**
 
@@ -949,10 +950,11 @@ Kanban Design Specifications
 
    **Description:**
    The webview script ``webview/kanban.ts`` groups the cards it already renders into
-   lanes. Everything happens in the webview, from the board data it already
-   receives; the extension host, the board file and the message protocol do not
-   change. Both hosts of the script (the custom editor and the command-opened
-   panel) get lanes.
+   lanes. Choosing or collapsing a lane happens solely in the webview without
+   modifying the board file; dragging a card across lanes posts a mutation
+   message to the extension host per ``DES_KAN_EDIT``. Both hosts of the script
+   (the custom editor and the command-opened panel) get lanes and cross-lane
+   drag-and-drop.
 
    **State** (module variables beside ``filterText``):
 
@@ -1758,16 +1760,16 @@ Kanban Design Specifications
         - ``ownerName`` (string)
         - ``boardName`` (string)
       * - ``jarvis_updateKanbanItem``
-        - ``itemId`` (integer), ``changes`` (object), ``ownerName`` (string)
+        - ``itemId`` (integer), ``changes`` (object), ``expectedVersion`` (non-empty string), ``ownerName`` (string)
         - ``boardName`` (string)
       * - ``jarvis_addKanbanItem``
         - ``name`` (string), ``ownerName`` (string)
-        - ``status`` (string), ``labels`` (array), ``notes`` (string), ``fields`` (object), ``boardName`` (string)
+        - ``status`` (string), ``labels`` (array), ``notes`` (string), ``fields`` (object), ``expectedVersion`` (non-empty string), ``boardName`` (string)
       * - ``jarvis_deleteKanbanItem``
-        - ``itemId`` (integer), ``ownerName`` (string)
+        - ``itemId`` (integer), ``expectedVersion`` (non-empty string), ``ownerName`` (string)
         - ``boardName`` (string)
       * - ``jarvis_updateKanbanFields``
-        - ``operation`` (string), ``fieldName`` (string), ``ownerName`` (string)
+        - ``operation`` (string), ``fieldName`` (string), ``expectedVersion`` (non-empty string), ``ownerName`` (string)
         - ``fieldType`` (string), ``options`` (array), ``optionName`` (string), ``optionColor`` (string), ``boardName`` (string)
 
    **Check order** (the first hit is returned, so the message is stable):
@@ -2284,3 +2286,206 @@ Kanban Design Specifications
      renders no board; the file content is unchanged.
    * AC-6: Turning the setting off closes no editor tab, writes no board file and
      reports no unowned-file warning.
+
+
+.. design:: Kanban Optimistic Concurrency
+   :id: DES_KAN_OPTIMISTIC
+   :status: implemented
+   :details: REQ_KAN_OPTIMISTIC
+   :links: DES_KAN_ATOMICWRITE; DES_KAN_SCHEMAGUARD; DES_KAN_INPUTVALID; DES_ENG_OPTIMISTIC
+
+   **Description:**
+   A pure helper exported from ``packages/kanban/src/boardMutations.ts``
+   (alongside the shared mutation helpers) computes the whole-file content
+   version and enforces optimistic concurrency across all Kanban read and write
+   paths.
+
+   **Hash Function:**
+
+   .. code-block:: ts
+
+      export function computeBoardVersion(rawUtf8: string): string {
+        return crypto.createHash('sha256').update(rawUtf8, 'utf8').digest('hex').slice(0, 16);
+      }
+
+   **Read Paths:**
+
+   * ``jarvis_listKanbanItems`` and ``jarvis_listKanbanFilterValues`` read the
+     raw UTF-8 board file, compute ``version = computeBoardVersion(raw)``, and
+     include ``version`` in their JSON response alongside ``path``.
+   * ``KanbanEditorProvider`` and ``kanbanPanel`` compute ``version`` from the
+     raw UTF-8 YAML read from disk and include ``version`` in the existing
+     ``{ type: 'board', payload, version }`` message posted to the webview.
+
+   **Write Paths & Version Check:**
+
+   * Inside ``withPathLock(filePath, ...)`` (``DES_KAN_ATOMICWRITE``), each
+     mutator reads the live file as UTF-8 and computes
+     ``currentVersion = computeBoardVersion(raw)``.
+   * When ``expectedVersion`` is required (``jarvis_updateKanbanItem``,
+     ``jarvis_deleteKanbanItem``, ``jarvis_updateKanbanFields``, and webview
+     ``updateItem`` / ``deleteItem``) or optionally supplied
+     (``jarvis_addKanbanItem`` and webview ``addItem``), if
+     ``expectedVersion !== currentVersion`` the mutator aborts immediately
+     without writing and returns:
+
+     .. code-block:: json
+
+        {
+          "error": "Board was modified externally (expected version <expected>, found <current>). Reload and retry.",
+          "code": "staleRef",
+          "currentVersion": "<current>"
+        }
+
+   * After ``yaml.parseDocument`` mutation, ``validateItemValues``
+     (``DES_KAN_WRITEVALID``), and ``guardBoardWrite`` (``DES_KAN_SCHEMAGUARD``)
+     succeed, the mutator serializes once via ``serializeBoard(doc)``
+     (``doc.toString({ lineWidth: 0 })``) inside ``guardedWrite``, writes it
+     via ``writeFileAtomic(filePath, nextYaml)``, and returns
+     ``version: computeBoardVersion(nextYaml)``.
+   * ``jarvis_createKanbanBoard`` returns
+     ``version: computeBoardVersion(skeletonYaml)``.
+
+   **Input Validation (``DES_KAN_INPUTVALID``):**
+
+   * ``toolInput.ts`` validates ``expectedVersion`` as a required non-empty
+     string (``typeof v === 'string' && v.trim().length > 0``) on
+     ``jarvis_updateKanbanItem``, ``jarvis_deleteKanbanItem``, and
+     ``jarvis_updateKanbanFields``, and as an optional non-empty string on
+     ``jarvis_addKanbanItem``.
+   * ``packages/kanban/package.json`` updates the ``inputSchema`` and
+     ``modelDescription`` examples of those four tools to declare
+     ``expectedVersion``.
+
+   **Acceptance Criteria:**
+
+   * AC-1: ``computeBoardVersion`` is deterministic, returns 16 lowercase hex
+     characters, and changes on any byte change to the YAML file.
+   * AC-2: Every read response and every successful write response carries
+     ``version`` matching ``computeBoardVersion`` of the disk content.
+   * AC-3: A mismatched ``expectedVersion`` returns ``code: "staleRef"`` and
+     ``currentVersion`` while leaving the file byte-identical.
+   * AC-4: Missing or empty required ``expectedVersion`` fails in
+     ``validateToolInput`` before touching disk.
+
+
+.. design:: Interactive Board Editing and Drag-and-Drop
+   :id: DES_KAN_EDIT
+   :status: implemented
+   :details: REQ_KAN_EDIT
+   :links: DES_KAN_RENDERER; DES_KAN_LANES; DES_KAN_OPTIMISTIC; DES_KAN_ATOMICWRITE; DES_KAN_SCHEMAGUARD; DES_KAN_WRITEVALID
+
+   **Description:**
+   Extracts shared board-mutation operations (``updateBoardItem``,
+   ``addBoardItem``, ``deleteBoardItem``) into a host-side module (e.g.
+   ``packages/kanban/src/boardMutations.ts``) called by both the LM tool
+   handlers in ``extension.ts`` and a shared webview message handler used by
+   both ``KanbanEditorProvider`` and ``kanbanPanel.ts``.
+
+   **Provider Choice:**
+
+   * ``KanbanEditorProvider`` remains a ``CustomReadonlyEditorProvider``. All
+     webview mutations perform direct comment-preserving atomic writes via
+     ``boardMutations.ts`` (``withPathLock`` + ``yaml.parseDocument`` +
+     ``validateItemValues`` + ``guardBoardWrite`` + ``writeFileAtomic``), with
+     no VS Code dirty buffer or save prompt.
+
+   **Webview ↔ Extension Host Protocol:**
+
+   * Host → Webview:
+
+     * ``{ type: 'board', payload, version }`` — full board state and
+       live content hash.
+     * ``{ type: 'mutationResult', requestId, ok: true, version, itemId? }`` —
+       confirms a mutation and advances the webview's cached ``currentVersion``
+       immediately so rapid sequential edits do not race the file watcher.
+     * ``{ type: 'mutationResult', requestId, ok: false, code: 'staleRef' | 'validation' | 'error', error, currentVersion? }`` —
+       reports a rejected mutation; on ``staleRef``, the host immediately also
+       posts a fresh ``board`` message from disk.
+
+   * Webview → Host:
+
+     * ``{ type: 'updateItem', requestId, itemId, changes, unsetFields?, expectedVersion }`` —
+       used by drag-and-drop and detail-pane edits; ``unsetFields`` lists
+       optional field keys (e.g. a cleared ``single_select`` or ``text`` field
+       or ``notes``) to delete from the YAML item map.
+     * ``{ type: 'addItem', requestId, item: { name, status?, labels?, notes?, fields? }, expectedVersion? }`` —
+       used by the ``+`` New Card form.
+     * ``{ type: 'deleteItem', requestId, itemId, expectedVersion }`` —
+       used by detail-pane inline-confirmed Delete.
+
+   **Drag-and-Drop Mechanics (``webview/kanban.ts``):**
+
+   * Cards with a numeric ``id`` set ``draggable="true"`` and carry
+     ``data-item-id``, ``data-status``, and (when grouped) ``data-lane-key`` /
+     ``data-lane-label``. Cards without a numeric ``id`` are non-draggable.
+   * Drop zones are each column container (when ``laneBy.kind === 'none'``) or
+     each ``(lane, status)`` grid cell (when grouped by a ``single_select``
+     field or ``Labels``). Visual highlight classes indicate the active drop
+     target during ``dragover``.
+   * On ``drop``:
+
+     1. Compute the delta: ``status`` change if target status differs; for
+        ``single_select`` lane, set ``changes[field] = targetOption`` or add
+        ``field`` to ``unsetFields`` when target is ``uncategorized``; for
+        ``Labels`` lane, compute ``nextLabels`` by replacing source label ``A``
+        with target label ``B`` (removing ``A`` when target is ``unlabelled``,
+        adding ``B`` when source is ``unlabelled``, deduplicating if ``B`` is
+        already present, preserving all other labels in order).
+     2. If no field actually changed (same column and same lane), return
+        without posting a message.
+     3. Post ``updateItem`` with ``expectedVersion: currentVersion``.
+
+   **Detail Pane Editing & Delete (``webview/kanban.ts``):**
+
+   * Clicking a card opens the detail pane with editable controls:
+
+     * ``name``: ``<input type="text">`` (save on blur if changed and
+       non-empty; inline validation message if empty).
+     * ``status``: ``<select>`` of declared status options (save immediately on
+       ``change``).
+     * ``labels``: comma-separated input or chip editor (save on blur / commit
+       when changed).
+     * Each declared ``single_select`` field: ``<select>`` with a blank
+       ``(none)`` option + declared options (save immediately on ``change``;
+       blank adds field to ``unsetFields``).
+     * Each declared ``text`` field: ``<input type="text">`` (save on blur if
+       changed; empty adds field to ``unsetFields``).
+     * ``notes``: ``<textarea>`` (save on blur if changed; empty adds
+       ``notes`` to ``unsetFields``).
+
+   * Delete button toggles an inline confirmation bar inside the detail pane
+     ("Delete card #<id>? [Confirm] [Cancel]"). Confirm posts ``deleteItem``
+     and closes the pane on success.
+
+   **New Card (``+``) Form (``webview/kanban.ts``):**
+
+   * Header ``+`` button toggles a creation modal/drawer with required
+     ``name``, ``status`` dropdown defaulting to the first declared status
+     option, optional ``labels``, declared fields, and ``notes``, plus
+     ``Create`` and ``Cancel`` buttons. Never auto-submits on blur.
+
+   **Conflict Banner & Watcher Interaction:**
+
+   * On ``mutationResult`` with ``code: 'staleRef'``, the webview renders a
+     non-blocking dismissible banner at the top of the board ("Board was
+     modified externally — reloaded latest state.") and applies the fresh
+     ``board`` payload pushed by the host.
+   * Known shortfall (documented in ``DOC_KANBAN``): if an external edit
+     arrives via the file watcher while the user has unsaved typing in a
+     focused detail-pane input, the incoming ``board`` redraw may discard that
+     in-flight unsaved text.
+
+   **Acceptance Criteria:**
+
+   * AC-1: Both ``KanbanEditorProvider`` and ``kanbanPanel.ts`` wire the shared
+     mutation handler and pass ``version`` on every ``board`` payload.
+   * AC-2: Pure helper functions for label-lane drop computation and drop-delta
+     calculation are unit-tested for all transitions (column-only,
+     single-select lane, Uncategorized, label A→B, Unlabelled→B, A→Unlabelled,
+     duplicate-label guard, diagonal drop, same-cell no-op).
+   * AC-3: Shared ``boardMutations.ts`` preserves YAML comments and untouched
+     items, enforces ``expectedVersion``, ``validateItemValues``, and
+     ``guardBoardWrite``, and never reuses deleted IDs.
+   * AC-4: Webview never calls ``window.confirm`` or ``window.alert``; inline
+     confirmation and non-blocking banner handle delete and ``staleRef``.

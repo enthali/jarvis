@@ -67,11 +67,16 @@ function writeVariant(mutate: (board: Board) => void): void {
     fs.writeFileSync(boardPath, yaml.stringify(board), 'utf-8');
 }
 
+const NEEDS_EXPECTED_VERSION = new Set(['jarvis_updateKanbanItem', 'jarvis_deleteKanbanItem', 'jarvis_updateKanbanFields']);
+
 async function call(name: string, input: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
     const handler = handlers.get(name);
     if (!handler) { throw new Error(`tool not registered: ${name}`); }
+    const withVersion = NEEDS_EXPECTED_VERSION.has(name) && !('expectedVersion' in input) && fs.existsSync(boardPath)
+        ? { expectedVersion: sha256(readBoard()).slice(0, 16), ...input }
+        : input;
     const result = await handler(
-        { input: { ownerName: OWNER, ...input } },
+        { input: { ownerName: OWNER, ...withVersion } },
         new vscode.CancellationTokenSource().token
     );
     return JSON.parse(result.content[0].value) as Record<string, unknown>;
@@ -174,7 +179,8 @@ describe('REQ_KAN_ADD and REQ_KAN_WRITEVALID: jarvis_addKanbanItem (T-1..T-6)', 
         const result = await call('jarvis_addKanbanItem', {
             name: 'New Task', status: 'Backlog', fields: { priority: 'High' },
         });
-        expect(result).toEqual({ path: boardPath, added: true, itemId: 5 });
+        expect(result).toMatchObject({ path: boardPath, added: true, itemId: 5 });
+        expect(result.version).toBe(sha256(readBoard()).slice(0, 16));
 
         const board = parsedBoard();
         expect(board.items[board.items.length - 1]).toEqual({
@@ -186,7 +192,7 @@ describe('REQ_KAN_ADD and REQ_KAN_WRITEVALID: jarvis_addKanbanItem (T-1..T-6)', 
 
     it('T-2: status defaults to the first declared option', async () => {
         const result = await call('jarvis_addKanbanItem', { name: 'Defaulted' });
-        expect(result).toEqual({ path: boardPath, added: true, itemId: 5 });
+        expect(result).toMatchObject({ path: boardPath, added: true, itemId: 5 });
 
         const board = parsedBoard();
         expect(board.items[board.items.length - 1]).toMatchObject({ id: 5, name: 'Defaulted', status: 'Backlog' });
@@ -196,7 +202,7 @@ describe('REQ_KAN_ADD and REQ_KAN_WRITEVALID: jarvis_addKanbanItem (T-1..T-6)', 
     it('T-3: nextId is derived from the maximum item id when absent, then written back', async () => {
         writeVariant(board => { delete board.nextId; });
         const result = await call('jarvis_addKanbanItem', { name: 'First After Remove' });
-        expect(result).toEqual({ path: boardPath, added: true, itemId: 5 });
+        expect(result).toMatchObject({ path: boardPath, added: true, itemId: 5 });
 
         const board = parsedBoard();
         expect(board.items[board.items.length - 1]).toMatchObject({ id: 5, name: 'First After Remove' });
@@ -253,7 +259,7 @@ describe('REQ_KAN_ADD and REQ_KAN_WRITEVALID: jarvis_addKanbanItem (T-1..T-6)', 
 
     it('T-6d (REQ_KAN_UPDATE AC-11): update writes a labels array; the published schema allows string or array values', async () => {
         const result = await call('jarvis_updateKanbanItem', { itemId: 1, changes: { labels: ['a', 'b'], status: 'Done' } });
-        expect(result).toEqual({ path: boardPath, updated: true, itemId: 1 });
+        expect(result).toMatchObject({ path: boardPath, updated: true, itemId: 1 });
         expect(parsedBoard().items.find(i => i.id === 1)).toMatchObject({ labels: ['a', 'b'], status: 'Done' });
 
         const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'packages', 'kanban', 'package.json'), 'utf-8'));
@@ -281,7 +287,7 @@ describe('REQ_KAN_ADD and REQ_KAN_WRITEVALID: jarvis_addKanbanItem (T-1..T-6)', 
 describe('REQ_KAN_DELETE: jarvis_deleteKanbanItem (T-7..T-9)', () => {
     it('T-7: removes the item, leaves nextId unchanged and refreshes the panel', async () => {
         const result = await call('jarvis_deleteKanbanItem', { itemId: 2 });
-        expect(result).toEqual({ path: boardPath, deleted: true, itemId: 2 });
+        expect(result).toMatchObject({ path: boardPath, deleted: true, itemId: 2 });
 
         const board = parsedBoard();
         expect(board.items.map(i => i.id)).toEqual([1, 3, 4]);
@@ -310,11 +316,11 @@ describe('REQ_KAN_DELETE: jarvis_deleteKanbanItem (T-7..T-9)', () => {
         writeVariant(board => { delete board.nextId; });
 
         const deleted = await call('jarvis_deleteKanbanItem', { itemId: 4 });
-        expect(deleted).toEqual({ path: boardPath, deleted: true, itemId: 4 });
+        expect(deleted).toMatchObject({ path: boardPath, deleted: true, itemId: 4 });
 
         const added = await call('jarvis_addKanbanItem', { name: 'After Delete' });
         expect(added.itemId).not.toBe(4);
-        expect(added).toEqual({ path: boardPath, added: true, itemId: 5 });
+        expect(added).toMatchObject({ path: boardPath, added: true, itemId: 5 });
     });
 });
 
@@ -323,14 +329,14 @@ describe('REQ_KAN_FIELDS: jarvis_updateKanbanFields (T-15..T-20)', () => {
         const first = await call('jarvis_updateKanbanFields', {
             operation: 'addField', fieldName: 'rationale', fieldType: 'text',
         });
-        expect(first).toEqual({ path: boardPath, updated: true, operation: 'addField' });
+        expect(first).toMatchObject({ path: boardPath, updated: true, operation: 'addField' });
         expect(refresh).toHaveBeenCalledTimes(1);
 
         const second = await call('jarvis_updateKanbanFields', {
             operation: 'addField', fieldName: 'severity', fieldType: 'single_select',
             options: [{ name: 'Low' }, { name: 'Medium' }, { name: 'High' }],
         });
-        expect(second).toEqual({ path: boardPath, updated: true, operation: 'addField' });
+        expect(second).toMatchObject({ path: boardPath, updated: true, operation: 'addField' });
         expect(refresh).toHaveBeenCalledTimes(2);
         expect(refresh).toHaveBeenCalledWith(boardPath);
 
@@ -356,7 +362,7 @@ describe('REQ_KAN_FIELDS: jarvis_updateKanbanFields (T-15..T-20)', () => {
         refresh.mockClear();
 
         const result = await call('jarvis_updateKanbanFields', { operation: 'removeField', fieldName: 'temp' });
-        expect(result).toEqual({ path: boardPath, updated: true, operation: 'removeField' });
+        expect(result).toMatchObject({ path: boardPath, updated: true, operation: 'removeField' });
         expect(refresh).toHaveBeenCalledWith(boardPath);
 
         expect(parsedBoard()).toEqual(yaml.parse(sampleText));
@@ -368,7 +374,7 @@ describe('REQ_KAN_FIELDS: jarvis_updateKanbanFields (T-15..T-20)', () => {
             options: [{ name: 'EU' }, { name: 'US' }],
         });
         const added = await call('jarvis_addKanbanItem', { name: 'Region item', fields: { region: 'EU' } });
-        expect(added).toEqual({ path: boardPath, added: true, itemId: 5 });
+        expect(added).toMatchObject({ path: boardPath, added: true, itemId: 5 });
 
         await expectRejected('jarvis_updateKanbanFields', { operation: 'removeField', fieldName: 'region' }, {
             error: 'Cannot remove field "region" — referenced by items: 5',
@@ -382,7 +388,7 @@ describe('REQ_KAN_FIELDS: jarvis_updateKanbanFields (T-15..T-20)', () => {
         const added = await call('jarvis_updateKanbanFields', {
             operation: 'addOption', fieldName: 'priority', optionName: 'Critical',
         });
-        expect(added).toEqual({ path: boardPath, updated: true, operation: 'addOption' });
+        expect(added).toMatchObject({ path: boardPath, updated: true, operation: 'addOption' });
         expect(refresh).toHaveBeenCalledWith(boardPath);
 
         await expectRejected('jarvis_updateKanbanFields', {

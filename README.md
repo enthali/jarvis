@@ -32,7 +32,7 @@ capability modules. Install only what you need.
 | **Jarvis Recorder** | Meeting recording with local speech recognition (Windows only): the transcript lands in the Actor's folder and the Actor is told |
 | **Jarvis MCP** | MCP server exposing Jarvis tools over HTTP transport |
 | **Jarvis Message Flow** | Interactive visualization and history of inter-actor message traffic |
-| **Jarvis Kanban** | Read-only kanban board renderer — convention-based YAML discovery, schema validation, and webview rendering |
+| **Jarvis Kanban** | Editable kanban board renderer — convention-based YAML discovery, drag-and-drop, optimistic concurrency, and schema validation |
 
 ## Features
 
@@ -70,8 +70,8 @@ capability modules. Install only what you need.
 ### Jarvis Kanban
 
 - **Convention-based discovery** — place a `kanban.yaml` (or `<name>.kanban.yaml`) in an Actor folder; click it under the Actor's **Context** category in ACTORS, or use **Jarvis: Open Kanban Board** in the Command Palette
-- **Read-only webview renderer** — GitHub-Projects-shaped schema (`fields[]` + `items[]`; `status` field drives columns); open via the Actor's **Context** category in ACTORS or Command Palette **Jarvis: Open Kanban Board**; read-only swimlanes by field or label, a Status column filter, newest/oldest sort (newest first by default), a read-only card detail pane with full notes, and a Refresh button in the editor title bar
-- **LM tools** — `jarvis_createKanbanBoard(boardName?, ownerName?)` creates the YAML file; `jarvis_verifyKanbanSchema(boardName?, ownerName?)` validates it; `jarvis_openKanbanBoard(boardName?, ownerName?)` opens the webview; `jarvis_updateKanbanItem(itemId, changes, boardName?, ownerName?)` updates an existing item by its stable integer ID; `jarvis_addKanbanItem`, `jarvis_deleteKanbanItem`, `jarvis_listKanbanItems` (compact by default; `details: true` returns full cards; filters by status, labels and declared fields), `jarvis_listKanbanFilterValues` (status values, single-select field options and labels with card counts, for building filters), and `jarvis_updateKanbanFields` provide full board management (add, delete, query, and update field definitions)
+- **Editable webview renderer** — GitHub-Projects-shaped schema (`fields[]` + `items[]`; `status` field drives columns); open via the Actor's **Context** category in ACTORS or Command Palette **Jarvis: Open Kanban Board**; drag-and-drop across columns and swimlanes (field or label), a **+** New Card drawer, a Status column filter, newest/oldest sort (newest first by default), an editable card detail pane with full notes and inline delete confirmation, a Refresh button in the editor title bar, and whole-file SHA-256 optimistic concurrency (`version` / `expectedVersion` / `staleRef`)
+- **LM tools** — `jarvis_createKanbanBoard(boardName?, ownerName?)` creates the YAML file; `jarvis_verifyKanbanSchema(boardName?, ownerName?)` validates it; `jarvis_openKanbanBoard(boardName?, ownerName?)` opens the webview; `jarvis_updateKanbanItem(itemId, changes, expectedVersion, boardName?, ownerName?)` updates an existing item by its stable integer ID; `jarvis_addKanbanItem`, `jarvis_deleteKanbanItem`, `jarvis_listKanbanItems` (compact by default; `details: true` returns full cards; filters by status, labels and declared fields), `jarvis_listKanbanFilterValues` (status values, single-select field options and labels with card counts, for building filters), and `jarvis_updateKanbanFields` provide full board management (add, delete, query, and update field definitions; reads and writes return `version`, and `update`/`delete`/`fields` require `expectedVersion`)
 - **Workspace toggle** — set `jarvis.kanban.enabled: false` to disable Kanban per workspace (live, no reload required): removes Kanban tools, commands, menus, and Jarvis-managed provisioned assets and opens board files as plain text without modifying existing boards
 
 ## Configuration

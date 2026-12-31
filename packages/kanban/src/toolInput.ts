@@ -16,15 +16,15 @@ const OWNER: Record<string, ParamType> = { ownerName: 'string' };
 /** Mirrors the `inputSchema` of each tool in packages/kanban/package.json. */
 const TABLES: Record<string, ToolTable> = {
     jarvis_createKanbanBoard: { required: { ...OWNER }, optional: { ...BOARD } },
-    jarvis_updateKanbanItem: { required: { itemId: 'integer', changes: 'object', ...OWNER }, optional: { ...BOARD } },
+    jarvis_updateKanbanItem: { required: { itemId: 'integer', changes: 'object', expectedVersion: 'string', ...OWNER }, optional: { ...BOARD } },
     jarvis_addKanbanItem: {
         required: { name: 'string', ...OWNER },
-        optional: { status: 'string', labels: 'array', notes: 'string', fields: 'object', ...BOARD },
+        optional: { status: 'string', labels: 'array', notes: 'string', fields: 'object', expectedVersion: 'string', ...BOARD },
         unknownByHandler: true,
     },
-    jarvis_deleteKanbanItem: { required: { itemId: 'integer', ...OWNER }, optional: { ...BOARD } },
+    jarvis_deleteKanbanItem: { required: { itemId: 'integer', expectedVersion: 'string', ...OWNER }, optional: { ...BOARD } },
     jarvis_updateKanbanFields: {
-        required: { operation: 'string', fieldName: 'string', ...OWNER },
+        required: { operation: 'string', fieldName: 'string', expectedVersion: 'string', ...OWNER },
         optional: {
             fieldType: 'string', options: 'array', optionName: 'string', optionColor: 'string', ...BOARD,
         },
@@ -118,6 +118,9 @@ export function validateToolInput(tool: string, input: unknown): string | undefi
         if (value !== undefined && !matches(value, type)) {
             return `Invalid parameter "${key}": expected ${type}, got ${typeOf(value)}.`;
         }
+    }
+    if (record.expectedVersion !== undefined && (record.expectedVersion as string).trim().length === 0) {
+        return 'Invalid parameter "expectedVersion": must be a non-empty string.';
     }
     const nested = nestedProblem(tool, record);
     if (nested) { return nested; }

@@ -76,10 +76,10 @@ describe('REQ_KAN_CREATE AC-3..AC-5: every real tool handler resolves ownerName 
     // The five mutating tools validate their input first (K118), so a missing ownerName is reported by that
     // check; the other tools still reach resolveOwner.
     const base: Record<string, Record<string, unknown>> = {
-        jarvis_updateKanbanItem: { itemId: 1, changes: {} },
+        jarvis_updateKanbanItem: { itemId: 1, changes: {}, expectedVersion: '0123456789abcdef' },
         jarvis_addKanbanItem: { name: 'x' },
-        jarvis_deleteKanbanItem: { itemId: 1 },
-        jarvis_updateKanbanFields: { operation: 'addField', fieldName: 'f', fieldType: 'text' },
+        jarvis_deleteKanbanItem: { itemId: 1, expectedVersion: '0123456789abcdef' },
+        jarvis_updateKanbanFields: { operation: 'addField', fieldName: 'f', fieldType: 'text', expectedVersion: '0123456789abcdef' },
     };
     const validated = new Set(['jarvis_createKanbanBoard', ...Object.keys(base)]);
 

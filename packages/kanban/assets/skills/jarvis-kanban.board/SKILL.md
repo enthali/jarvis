@@ -102,14 +102,15 @@ items:
 
 ## Workflow
 
-1. **Create** — `jarvis_createKanbanBoard`
-2. **Add items** — `jarvis_addKanbanItem` (id is auto-assigned, never supply it)
-3. **Edit items** — `jarvis_updateKanbanItem` to change field values
-4. **Delete items** — `jarvis_deleteKanbanItem` (deleted ids are never reused)
-5. **List/filter** — `jarvis_listKanbanFilterValues` first, to learn the status values (columns, empty ones included), the options of the other `single_select` fields and the labels of the board with their card counts and build a filter; then `jarvis_listKanbanItems` with that filter to inspect the board, ahead of reading the file. `fields` narrows by declared fields other than `status`, as `{ fieldName: value }`: a `single_select` value must be a declared option and matches exactly, a `text` value matches as a case-insensitive part of the text, and an item must match every entry; an unknown field or option returns an error, not an empty list. The result is a compact projection by default — `id`, `name`, `status`, `labels` — and `details: true` returns the full contents (every field, notes included) of the matching items only
-6. **Manage fields** — `jarvis_updateKanbanFields` to add/remove fields or options
-7. **Verify** — `jarvis_verifyKanbanSchema` — read both `errors` and `warnings`
-8. **View** — `jarvis_openKanbanBoard` to render in the webview
+1. **Create** — `jarvis_createKanbanBoard` (returns `path` and `version`)
+2. **Add items** — `jarvis_addKanbanItem` (id is auto-assigned, never supply it; optional `expectedVersion` guards against concurrent edits; returns `version`)
+3. **Edit items** — `jarvis_updateKanbanItem` with `expectedVersion` from the last read or write to change field values (returns updated `version`)
+4. **Delete items** — `jarvis_deleteKanbanItem` with `expectedVersion` from the last read or write (deleted ids are never reused; returns updated `version`)
+5. **List/filter** — `jarvis_listKanbanFilterValues` first, to learn the status values (columns, empty ones included), the options of the other `single_select` fields and the labels of the board with their card counts and build a filter; then `jarvis_listKanbanItems` with that filter to inspect the board, ahead of reading the file. Both return `version` for follow-up writes. `fields` narrows by declared fields other than `status`, as `{ fieldName: value }`: a `single_select` value must be a declared option and matches exactly, a `text` value matches as a case-insensitive part of the text, and an item must match every entry; an unknown field or option returns an error, not an empty list. The result is a compact projection by default — `id`, `name`, `status`, `labels` — and `details: true` returns the full contents (every field, notes included) of the matching items only
+6. **Manage fields** — `jarvis_updateKanbanFields` with `expectedVersion` to add/remove fields or options
+7. **Handle conflicts (`staleRef`)** — if a write returns `code: "staleRef"`, the board changed on disk after your last read; re-read with `jarvis_listKanbanItems` (using the returned `currentVersion` or new `version`), reconcile your change against the latest board state, and retry once.
+8. **Verify** — `jarvis_verifyKanbanSchema` — read both `errors` and `warnings`
+9. **View** — `jarvis_openKanbanBoard` to render in the webview
 
 **Archiving a large board.** No tool archives, and nothing defines "large": when a board has many finished cards, you decide. Move them to a second board of the same owner named `archive` (file `archive.kanban.yaml`) with the tools above, always passing `ownerName`:
 

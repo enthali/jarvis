@@ -262,6 +262,10 @@ describe('atomic write helpers', () => {
             path.resolve(__dirname, '../../packages/kanban/src/extension.ts'),
             'utf8'
         );
+        const mutations = fs.readFileSync(
+            path.resolve(__dirname, '../../packages/kanban/src/boardMutations.ts'),
+            'utf8'
+        );
         const handlers = [
             'jarvis.createKanbanBoard',
             'jarvis_createKanbanBoard',
@@ -273,10 +277,19 @@ describe('atomic write helpers', () => {
         for (const handler of handlers) {
             expect(extension, handler).toContain(handler);
         }
+        // extension.ts holds create command (withPathLock), create/add-check/updateFields tools (lockedBoardTool),
+        // and delegates update/add/delete item mutations to boardMutations.ts.
         expect(extension.match(/withPathLock\(boardPath,\s*async/g)).toHaveLength(1);
-        expect(extension.match(/lockedBoardTool\(boardPath,\s*async/g)).toHaveLength(5);
-        // Create command, create tool and guardedWrite; the four edit tools write through guardedWrite (K118).
-        expect(extension.match(/writeFileAtomic\(boardPath/g)).toHaveLength(3);
-        expect(extension.match(/await guardedWrite\(boardPath/g)).toHaveLength(4);
+        expect(extension.match(/lockedBoardTool\(boardPath,\s*async/g)).toHaveLength(3);
+        expect(extension.match(/writeFileAtomic\(boardPath/g)).toHaveLength(2);
+        expect(extension.match(/await guardedWrite\(boardPath/g)).toHaveLength(1);
+        expect(extension).toContain('await updateBoardItem(boardPath');
+        expect(extension).toContain('await addBoardItem(boardPath');
+        expect(extension).toContain('await deleteBoardItem(boardPath');
+
+        // boardMutations.ts locks updateBoardItem, addBoardItem, and deleteBoardItem (shared by tools and webviews).
+        expect(mutations.match(/withPathLock<MutationResult>\(boardPath,\s*async/g)).toHaveLength(3);
+        expect(mutations.match(/writeFileAtomic\(boardPath/g)).toHaveLength(1);
+        expect(mutations.match(/await guardedWrite\(boardPath/g)).toHaveLength(3);
     });
 });

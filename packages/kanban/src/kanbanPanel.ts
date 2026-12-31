@@ -5,6 +5,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as yaml from 'yaml';
+import { computeBoardVersion, handleWebviewMutation } from './boardMutations';
 
 const KANBAN_VIEWTYPE = 'jarvisKanbanBoard';
 const DOCS_COLUMN = vscode.ViewColumn.Two;
@@ -18,10 +19,10 @@ interface BoardData {
     items: Array<Record<string, unknown>>;
 }
 
-function parseBoard(filePath: string): BoardData | { error: string } {
+function parseBoard(filePath: string): { data: BoardData; version: string } | { error: string } {
     try {
         const raw = fs.readFileSync(filePath, 'utf-8');
-        return yaml.parse(raw) as BoardData;
+        return { data: yaml.parse(raw) as BoardData, version: computeBoardVersion(raw) };
     } catch (e) {
         return { error: `Failed to parse board: ${e}` };
     }
@@ -54,11 +55,11 @@ function renderHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
 export function refreshKanbanPanel(filePath: string): void {
     const panel = openPanels.get(filePath);
     if (panel) {
-        const data = parseBoard(filePath);
-        if ('error' in data) {
-            panel.webview.postMessage({ type: 'error', message: data.error });
+        const parsed = parseBoard(filePath);
+        if ('error' in parsed) {
+            panel.webview.postMessage({ type: 'error', message: parsed.error });
         } else {
-            panel.webview.postMessage({ type: 'board', payload: data });
+            panel.webview.postMessage({ type: 'board', payload: parsed.data, version: parsed.version });
         }
     }
 }
@@ -89,14 +90,26 @@ export function openKanbanPanel(
     panel.webview.html = renderHtml(panel.webview, context.extensionUri);
     openPanels.set(filePath, panel);
 
+    const schemaPath = vscode.Uri.joinPath(context.extensionUri, 'schemas', 'kanban.schema.json').fsPath;
+
     function postBoardData(): void {
-        const data = parseBoard(filePath);
-        if ('error' in data) {
-            panel.webview.postMessage({ type: 'error', message: data.error });
+        const parsed = parseBoard(filePath);
+        if ('error' in parsed) {
+            panel.webview.postMessage({ type: 'error', message: parsed.error });
         } else {
-            panel.webview.postMessage({ type: 'board', payload: data });
+            panel.webview.postMessage({ type: 'board', payload: parsed.data, version: parsed.version });
         }
     }
+
+    const messageListener = panel.webview.onDidReceiveMessage(msg => {
+        void handleWebviewMutation(
+            msg,
+            filePath,
+            m => panel.webview.postMessage(m),
+            postBoardData,
+            { schemaPath }
+        );
+    });
 
     // Initial data push
     postBoardData();
@@ -120,6 +133,7 @@ export function openKanbanPanel(
 
     panel.onDidDispose(() => {
         openPanels.delete(filePath);
+        messageListener.dispose();
         saveListener.dispose();
         fsWatcher.dispose();
     });

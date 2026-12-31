@@ -5,6 +5,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as yaml from 'yaml';
+import { computeBoardVersion, handleWebviewMutation } from './boardMutations';
 
 /** DES_KAN_ENABLE step 1: `jarvis.kanban.enabled`, true when unset. */
 export function isKanbanEnabled(): boolean {
@@ -17,10 +18,10 @@ interface BoardData {
     items: Array<Record<string, unknown>>;
 }
 
-function parseBoard(filePath: string): BoardData | { error: string } {
+function parseBoard(filePath: string): { data: BoardData; version: string } | { error: string } {
     try {
         const raw = fs.readFileSync(filePath, 'utf-8');
-        return yaml.parse(raw) as BoardData;
+        return { data: yaml.parse(raw) as BoardData, version: computeBoardVersion(raw) };
     } catch (e) {
         return { error: `Failed to parse board: ${e}` };
     }
@@ -91,14 +92,26 @@ export class KanbanEditorProvider implements vscode.CustomReadonlyEditorProvider
         };
         webviewPanel.webview.html = renderHtml(webviewPanel.webview, this.context.extensionUri);
 
+        const schemaPath = vscode.Uri.joinPath(this.context.extensionUri, 'schemas', 'kanban.schema.json').fsPath;
+
         const postBoardData = (): void => {
-            const data = parseBoard(filePath);
-            if ('error' in data) {
-                webviewPanel.webview.postMessage({ type: 'error', message: data.error });
+            const parsed = parseBoard(filePath);
+            if ('error' in parsed) {
+                webviewPanel.webview.postMessage({ type: 'error', message: parsed.error });
             } else {
-                webviewPanel.webview.postMessage({ type: 'board', payload: data });
+                webviewPanel.webview.postMessage({ type: 'board', payload: parsed.data, version: parsed.version });
             }
         };
+
+        const messageListener = webviewPanel.webview.onDidReceiveMessage(msg => {
+            void handleWebviewMutation(
+                msg,
+                filePath,
+                m => webviewPanel.webview.postMessage(m),
+                postBoardData,
+                { schemaPath }
+            );
+        });
 
         // Initial data push
         postBoardData();
@@ -123,6 +136,7 @@ export class KanbanEditorProvider implements vscode.CustomReadonlyEditorProvider
             const set = refreshers.get(key);
             set?.delete(postBoardData);
             if (set?.size === 0) { refreshers.delete(key); }
+            messageListener.dispose();
             saveListener.dispose();
             fsWatcher.dispose();
         });
