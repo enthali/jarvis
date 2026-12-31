@@ -1,9 +1,9 @@
 # Change Contract: pim-mail-scope-bugs
 
-**Status:** active<br>
+**Status:** closed<br>
 **Definitions:** `docs/Jarvis Contracts/change.md`. Read it first; this Contract applies.<br>
-**Current responsibility:** Project Manager<br>
-**Current blocker:** The User must decide whether to accept the K205 observability-only boundary under a revised Oracle or keep the original fix requirement. No integration approval.<br>
+**Current responsibility:** —<br>
+**Current blocker:** none<br>
 **Created:** 2026-12-31<br>
 **Assigned crew:** Crew1<br>
 **Branch:** feature/pim-mail-scope-bugs<br>
@@ -28,13 +28,14 @@
 | 2026-12-31T04:10Z | Quality@Crew1 | Tester@Crew1 | Round 2: checked Architecture & Specification and Implementation against `5e53326b`. Reopened Acceptance Testing: the current synthetic test passes via the missing-store branch, not the missing-folder branch. Fix the fixture and prove the test distinguishes the two paths. The original symptom remains unexplained; the User-owned Root Cause check is separate. |
 | 2026-12-31T04:13Z | Tester@Crew1 | Quality@Crew1 | Round 3 `Acceptance Testing` `done @ f6ba57ca` (fixture fix in `9337941a`: exposed `Session` and read fixture state via `$this`; `outlook-com-worker.test.ts` `15/15` and `eslint --max-warnings=0` passed; mutation checks proved `StoreOf` -> `staleRef` still passes while missing-folder `if (-not $target)` -> `unsupported` fails with `unsupported`). Prior full-suite `npm test` (`137/137`, `2325` passed, `3` skipped) ran at `2c4c5ae4` with no production delta. Does not reproduce the original intermittent K205 error; `Root Cause` awaits User check. Handing off for checks. |
 | 2026-12-31T04:15Z | Quality@Crew1 | Project Manager | Round 3: checked Acceptance Testing against `8f33cc29` for the delivered behavior. All Quality-owned checks passed; the Look-back confirmed K205 remains unexplained. Handing over to obtain the User decision on the observability-only boundary and record the `Root Cause` check; do not integrate on this review alone. |
+| 2026-12-31T04:21Z | Project Manager | — | User approved K205 observability-only boundary (`Root Cause` `checked @ f82d1836`) via `ask_user` (2026-12-31T04:21Z), keeping K205 as a Backlog watch item for future recurrence. Squash-integrated `feature/pim-mail-scope-bugs` (`88487d4b`) into `development` as `4832a276` (branch retained), recorded stats, pushed `development`, detached `Crew1` onto `development`, and released `development` and `Crew1`. Closed. |
 
 ## Resources
 
 | Resource | Held by | Status |
 |---|---|---|
-| Crew1 | Project Manager | held |
-| `development` | Project Manager | not held |
+| Crew1 | Project Manager | released |
+| `development` | Project Manager | released |
 
 ## Intent
 
@@ -49,12 +50,12 @@
 | **Architecture & Specification** | Architect | The project's impact skill script is authoritative for discovered Need IDs: `### Impact` records the query and a disposition for every reported ID, with directly identified artifacts outside the script's reach recorded separately. Affected Needs/artifacts and architecture match the settled intent; strict docs and graph checks pass. | Quality | checked @ 5e53326b |
 | **Design Review** | Developer | One round before `Implementation` (independent of `Infrastructure Impact`, sequential under single-writer `Current responsibility`): `### Design Review` records up to 3 simpler alternatives (or one row reading `"none"` when none are proposed) with what each drops, and Architect records accept/reject decisions with reasons. `n/a (reason)` is reserved for skipping the Goal itself. Exception: checked by Architect rather than Quality. | Architect | checked @ de0eb172 |
 | **Infrastructure Impact** | Admin | `### Infrastructure & Tooling` records directly confirmed changes or no-change assessments for affected infrastructure and tooling. | Quality | checked @ d394bea9 |
-| **Root Cause** | Architect | Causal chain traced with verified evidence to the root cause (or a verified upstream boundary) plus why it was not noticed earlier; fix removes the verified cause or explicitly justifies containment; failing repro precedes the fix. | User | done @ f82d1836 |
+| **Root Cause** | Architect | Causal chain traced with verified evidence to the root cause (or a verified upstream boundary) plus why it was not noticed earlier; fix removes the verified cause or explicitly justifies containment; failing repro precedes the fix. | User | checked @ f82d1836 |
 | **Implementation** | Developer | Code/templates realize the specification. | Quality | checked @ 5e53326b |
 | **User Documentation** | Technical Writer | Affected guides and available documentation links are coherent, reviewed, and build cleanly. | Quality | checked @ d394bea9 |
 | **Acceptance Testing** | Tester | Domain checks, adversarial unautomated-behavior walkthroughs, and one full-suite gate prove the outcome. | Quality | checked @ 8f33cc29 |
 | **User Validation** | Quality | Observable outcome is presented from the crew worktree and accepted directly by User. | User | n/a (not requested; validated before Release) |
-| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | open |
+| **Integration & Closure** | Project Manager | All other active Goals are checked; feature is squash-integrated, pushed, statistics recorded, and locks released. | — | done @ 4832a276 |
 
 ## Records
 
