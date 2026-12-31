@@ -1647,10 +1647,18 @@ PIM Design Specifications
      ``assignScope``, ``createReplyDraft``, ``createForwardDraft`` and ``reveal`` resolve
      ``ref.provider`` (``notFound`` for an unknown provider) and call the facet
      operation (``reveal`` passes ``{ unlock }``, default ``false``; ``unlock`` is
-     rejected on every other action), ``ensureScope`` resolves the named or only mail provider and
-     calls ``ensureScope(scope, { account, dryRun })``. Results are ``{ item }``
+     rejected on every other action), ``ensureScope`` resolves the named or only mail provider
+     (rejecting naming ``provider`` when several exist): with ``account`` given,
+     it calls ``mail.ensureScope(scope, { account, dryRun })`` once; with
+     ``account`` omitted, it calls ``provider.accounts()`` and invokes
+     ``mail.ensureScope(scope, { account: acc.id, dryRun })`` sequentially for
+     each account, keeping partial results when one account fails. The
+     ``MailFacet.ensureScope`` interface stays single-account (no breaking
+     ``JarvisPimApi`` change). Results are ``{ item }``
      with the fields of ``MailSummary`` for the four operations that return a
-     mail, ``{ account, scope, exists, created }`` for ``ensureScope`` and
+     mail, ``{ results: [{ provider, account, scope, exists, created }], errors? }``
+     for ``ensureScope`` (``errors`` omitted when empty, entries shaped
+     ``{ provider, account?, code, message }`` as in ``list``) and
      ``{ revealed: true }`` for ``reveal``. No call passes ``background``.
    * Batch (``refs`` on ``setRead``, ``setFlag`` or ``assignScope``): validate
      everything before any provider call: exactly one of ``ref`` and ``refs``;

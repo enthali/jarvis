@@ -142,6 +142,28 @@ describe('DES_OLK_WORKER: ComWorker', () => {
         worker.dispose();
     });
 
+    it('logs known PIM marker code at debug, structured metadata at warn, and never logs raw stderr text', async () => {
+        const debug = vi.fn();
+        const warn = vi.fn();
+        const worker = new ComWorker({ warn, debug });
+        const pending = worker.request('a', {});
+        await flush();
+        const stderr = (procs[0] as unknown as { stderr: EventEmitter }).stderr;
+        stderr.emit('data', 'PIM:notFound\r\n');
+        stderr.emit('data', '   \r\n');
+        stderr.emit('data', 'type=System.Runtime.InteropServices.COMException hr=0x80040119\r\n');
+        stderr.emit('data', 'Unexpected failure for secret@example.invalid\r\nsecond line\r\n');
+        expect(debug).toHaveBeenCalledTimes(1);
+        expect(debug).toHaveBeenCalledWith('[Outlook] worker: notFound');
+        expect(warn).toHaveBeenCalledTimes(2);
+        expect(warn).toHaveBeenNthCalledWith(1, '[Outlook] unmatched worker error: type=System.Runtime.InteropServices.COMException hr=0x80040119');
+        expect(warn).toHaveBeenNthCalledWith(2, '[Outlook] unmatched worker error: type=unknown');
+        expect(JSON.stringify([...debug.mock.calls, ...warn.mock.calls])).not.toContain('secret@example.invalid');
+        procs[0].send({ id: 1, ok: false, code: 'notFound' });
+        await expect(pending).rejects.toMatchObject({ code: 'notFound' });
+        worker.dispose();
+    });
+
     it('AC-6: the process exits after IDLE_MS without a request; dispose kills it and rejects waiting requests', async () => {
         const worker = new ComWorker(log);
         const done = worker.request('a', {});
@@ -189,6 +211,115 @@ describe.skipIf(process.platform !== 'win32')('DES_OLK_WORKER: worker script in 
             });
             expect(stdout.trim()).toBe('ok');
         });
+    }, 30000);
+
+    it('emits only marker code or structured type+hr (never raw exception text) through the real JSON-Lines loop', async () => {
+        const cp = await vi.importActual<typeof import('child_process')>('child_process');
+        // Replace Session() only so the real WORKER_SCRIPT JSON-Lines loop runs without touching live Outlook COM.
+        const stubbed = WORKER_SCRIPT.replace(
+            'function Session($background) {',
+            'function Session($background) { return [pscustomobject]@{ Name = "Stub" } } function UnusedSession($background) {',
+        );
+        const encoded = Buffer.from(stubbed, 'utf16le').toString('base64');
+        const child = cp.spawn('powershell', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], {
+            windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
+        });
+        let stdout = '';
+        let stderr = '';
+        child.stdout.setEncoding('utf8');
+        child.stderr.setEncoding('utf8');
+        child.stdout.on('data', chunk => { stdout += chunk; });
+        child.stderr.on('data', chunk => { stderr += chunk; });
+        const exited = new Promise<void>((resolve, reject) => {
+            child.on('error', reject);
+            child.on('close', () => resolve());
+        });
+        child.stdin.write(JSON.stringify({ id: 1, script: "throw 'PIM:notFound secret@example.invalid'", input: {}, background: true }) + '\n');
+        child.stdin.write(JSON.stringify({ id: 2, script: "throw 'Unexpected synthetic fault for secret@example.invalid'", input: {}, background: true }) + '\n');
+        child.stdin.end();
+        await exited;
+        const replies = stdout.trim().split(/\r?\n/).map(line => JSON.parse(line));
+        expect(replies).toEqual([
+            { id: 1, ok: false, code: 'notFound' },
+            { id: 2, ok: false, code: 'unavailable' },
+        ]);
+        const errLines = stderr.trim().split(/\r?\n/);
+        expect(errLines[0]).toBe('PIM:notFound');
+        expect(errLines[1]).toMatch(/^type=[A-Za-z0-9_.+`[\]]+ hr=(0x[0-9A-Fa-f]{8})?$/);
+        expect(stderr).not.toContain('secret@example.invalid');
+        expect(stderr).not.toContain('Unexpected synthetic fault');
+    }, 30000);
+
+    it('runs real OutlookMailFacet.assignScope/ASSIGN_SCRIPT on a synthetic secondary store through ComWorker', async () => {
+        const cp = await vi.importActual<typeof import('child_process')>('child_process');
+        const { OutlookMailFacet } = await import('../../packages/pim-outlook-com/src/OutlookMailFacet');
+        const { accountHandle } = await import('../../packages/pim-outlook-com/src/Handles');
+        const syntheticSession = `
+function Session($background) {
+    $makeFolder = {
+        param($id, $hasJarvis)
+        $folders = [pscustomobject]@{ HasJarvis = $hasJarvis }
+        $folders | Add-Member ScriptMethod Item { param($name) if ($this.HasJarvis -and $name -eq 'Jarvis') { return [pscustomobject]@{ EntryID = 'jarvis-id'; Name = 'Jarvis' } } throw 'not found' }
+        return [pscustomobject]@{ EntryID = $id; Folders = $folders }
+    }
+    $makeStore = {
+        param($storeId, $hasJarvis)
+        $s = [pscustomobject]@{
+            StoreID = $storeId
+            DisplayName = $storeId
+            ExchangeStoreType = 3
+            Inbox = & $makeFolder ($storeId + ':inbox') $hasJarvis
+            Sent = & $makeFolder ($storeId + ':sent') $false
+        }
+        $s | Add-Member ScriptMethod GetDefaultFolder {
+            param($kind)
+            if ($kind -eq 6) { return $this.Inbox }
+            if ($kind -eq 5) { return $this.Sent }
+            return $null
+        }
+        return $s
+    }
+    $primary = & $makeStore 'SYNTH-PRIMARY' $true
+    $secondary = & $makeStore 'SYNTH-SECONDARY' $false
+    $item = [pscustomobject]@{
+        EntryID = 'ITEM-2'
+        MessageClass = 'IPM.Note'
+        Parent = [pscustomobject]@{ EntryID = 'SYNTH-SECONDARY:inbox' }
+        Categories = ''
+    }
+    $ns = [pscustomobject]@{
+        Stores = @($primary, $secondary)
+        DefaultStore = $primary
+        Categories = @()
+        Items = @{ 'SYNTH-SECONDARY|ITEM-2' = $item }
+    }
+    $ns | Add-Member ScriptMethod GetItemFromID {
+        param($entryId, $storeId)
+        $key = "$storeId|$entryId"
+        if ($this.Items.ContainsKey($key)) { return $this.Items[$key] }
+        throw 'missing item'
+    }
+    return [pscustomobject]@{ Name = 'SyntheticOutlook'; Session = $ns; Inspectors = @() }
+}
+function UnusedSession($background) {`;
+        spawn.mockImplementation((cmd: string, args: string[], opts: Record<string, unknown>) => {
+            const decoded = Buffer.from(args[3], 'base64').toString('utf16le');
+            const patched = decoded.replace('function Session($background) {', syntheticSession);
+            const nextArgs = [...args];
+            nextArgs[3] = Buffer.from(patched, 'utf16le').toString('base64');
+            return cp.spawn(cmd, nextArgs, opts);
+        });
+        vi.useRealTimers();
+        const debug = vi.fn();
+        const warn = vi.fn();
+        const facet = new OutlookMailFacet({ warn, debug });
+        await expect(facet.assignScope(
+            { provider: 'outlook', account: accountHandle('SYNTH-SECONDARY'), id: 'e:ITEM-2' },
+            'Jarvis',
+            { background: true },
+        )).rejects.toMatchObject({ code: 'notFound' });
+        expect(debug).toHaveBeenCalledWith('[Outlook] worker: notFound');
+        expect(warn).not.toHaveBeenCalled();
     }, 30000);
 });
 

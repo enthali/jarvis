@@ -42,6 +42,8 @@ export async function timeoutFor(background: boolean | undefined): Promise<numbe
 export const IDLE_MS = 60_000;
 
 const MARKER_CODES = ['unavailable', 'notFound', 'staleRef', 'needsUserInteraction', 'unsupported'] as const;
+const MARKER_EXACT = new RegExp(`^PIM:(${MARKER_CODES.join('|')})$`);
+const META_PATTERN = /^type=([A-Za-z0-9_.+`[\]]{1,128}) hr=(0x[0-9A-Fa-f]{8})?$/;
 
 /**
  * The one fixed script of the worker: reads one JSON request per line, runs the operation script with `$in`,
@@ -81,9 +83,16 @@ while ($null -ne ($line = $reader.ReadLine())) {
         Reply ([ordered]@{ id = $id; ok = $true; out = (@($out) -join "\`n") })
     } catch {
         $first = (([string]$_.Exception.Message) -split '\\r?\\n')[0]
-        [Console]::Error.WriteLine($first)
         $m = [regex]::Match($first, 'PIM:(${MARKER_CODES.join('|')})')
-        Reply ([ordered]@{ id = $id; ok = $false; code = $(if ($m.Success) { $m.Groups[1].Value } else { 'unavailable' }) })
+        if ($m.Success) {
+            [Console]::Error.WriteLine($m.Value)
+            Reply ([ordered]@{ id = $id; ok = $false; code = $m.Groups[1].Value })
+        } else {
+            $errType = try { $_.Exception.GetType().FullName } catch { 'unknown' }
+            $errHr = try { if ($null -ne $_.Exception.HResult) { '0x{0:X8}' -f ($_.Exception.HResult) } else { '' } } catch { '' }
+            [Console]::Error.WriteLine("type=$errType hr=$errHr")
+            Reply ([ordered]@{ id = $id; ok = $false; code = 'unavailable' })
+        }
     }
 }
 `;
@@ -191,7 +200,19 @@ export class ComWorker {
         proc.stdout?.on('data', (chunk: string) => this.onData(proc, chunk));
         proc.stderr?.setEncoding('utf8');
         proc.stderr?.on('data', (chunk: string) => {
-            this.log.debug?.(`[Outlook] worker: ${chunk.trim().split(/\r?\n/)[0] ?? ''}`);
+            const first = chunk.trim().split(/\r?\n/)[0] ?? '';
+            if (!first) { return; }
+            const marker = MARKER_EXACT.exec(first);
+            if (marker) {
+                this.log.debug?.(`[Outlook] worker: ${marker[1]}`);
+                return;
+            }
+            const meta = META_PATTERN.exec(first);
+            if (meta) {
+                this.log.warn(`[Outlook] unmatched worker error: type=${meta[1]}${meta[2] ? ` hr=${meta[2]}` : ''}`);
+                return;
+            }
+            this.log.warn('[Outlook] unmatched worker error: type=unknown');
         });
         return proc;
     }

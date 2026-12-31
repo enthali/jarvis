@@ -633,8 +633,12 @@ PIM Requirements
    * AC-12: A write action that takes ``ref`` SHALL be routed to the provider
      named by ``ref.provider``; ``ensureScope`` SHALL be routed to the named
      ``provider`` or, when it is omitted, to the only registered mail provider,
-     and SHALL be rejected naming ``provider`` when several are registered; its
-     ``account`` defaults to the default account of that provider.
+     and SHALL be rejected naming ``provider`` when several are registered.
+     When ``account`` is given, ``ensureScope`` SHALL call that provider for
+     that account; when ``account`` is omitted, ``ensureScope`` SHALL enumerate
+     every account of that provider via ``accounts()`` and ensure the scope on
+     each account sequentially (so no concurrent writes hit one provider worker),
+     collecting per-account failures without aborting the remaining accounts.
    * AC-13: ``setRead``, ``setFlag`` and ``assignScope`` SHALL return ``{ item }``
      with the fields of AC-4 of the resulting mail (for ``assignScope`` with the
      new ``ref`` of the moved mail); ``createReplyDraft`` SHALL store the reply
@@ -644,9 +648,12 @@ PIM Requirements
      ``id``, ``originalRef``, ``subject``, ``scope``, ``replyAll``, ``cc``,
      ``storedOnly: true`` and ``version`` (content-hash concurrency token per
      ``REQ_ENG_OPTIMISTIC``); ``createForwardDraft`` SHALL
-     return ``{ item }`` of the draft; ``ensureScope`` SHALL return ``account``,
-     ``scope``, ``exists`` and ``created``; ``reveal`` SHALL return
-     ``revealed: true``. A failure SHALL be returned as in AC-7.
+     return ``{ item }`` of the draft; ``ensureScope`` SHALL always return
+     ``{ results: [{ provider, account, scope, exists, created }], errors? }``
+     (omitting ``errors`` when empty; each error carries ``{ provider,
+     account?, code, message }`` matching AC-3); ``reveal`` SHALL return
+     ``revealed: true``. A failure on single-target actions SHALL be returned as
+     in AC-7.
    * AC-14: The tool SHALL expose no action and no parameter that sends a mail,
      deletes a mail or turns a draft into a sent mail.
    * AC-15: ``saveAttachment`` SHALL take ``ref`` and ``attachmentId`` (both
