@@ -15,7 +15,7 @@ export function createResourceWakeUps(resolveMessagesPath: () => string, changed
                 messagesDir,
                 promotion.actor,
                 'Resource',
-                `You were granted resource "${promotion.resource}"${promotion.reason ? ` for "${promotion.reason}"` : ''}. Check jarvis_listResources before use. If you still own it, release it with jarvis_releaseResource when your work is committed or aborted.`,
+                `You were granted resource "${promotion.resource}"${promotion.reason ? ` for "${promotion.reason}"` : ''}. Check jarvis_listResources once. Ignore this message if you are no longer the holder. If you still hold it, release it with jarvis_releaseResource as soon as it is no longer needed. Ask the User if the current request is unclear.`,
                 undefined,
                 promotion.wakeUpId,
             );

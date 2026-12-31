@@ -82,7 +82,9 @@ describe('DES_RES_VIEW: Resources sidebar tree', () => {
         expect(staticRules).toContain('never poll');
         expect(staticRules).toContain('direct Resource wake-up in the chat');
         expect(staticRules).toContain('call `jarvis_listResources` once');
-        expect(staticRules).toContain('do not use or release the resource');
+        expect(staticRules).toContain('not the current holder, ignore the message');
+        expect(staticRules).toContain('no longer need it for any work, release it immediately');
+        expect(staticRules).toContain('ask the User to clarify before using or releasing');
         expect(staticRules).toContain('jarvis_releaseResource');
         expect(staticRules).toContain('request members one by one and stop as soon as one is acquired');
         expect(staticRules).toContain('if a member returns `queued`, keep trying the remaining unrequested members before going idle');

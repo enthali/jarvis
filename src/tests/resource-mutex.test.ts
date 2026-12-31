@@ -62,6 +62,15 @@ describe('REQ_RES_WAKEUP: release before inbox delivery', () => {
         return s;
     }
 
+    it('asks the recipient to check the current grant and release an unused hold', () => {
+        promote();
+        const { text } = readQueue(messages())[0];
+        expect(text).toContain('Check jarvis_listResources once');
+        expect(text).toContain('Ignore this message if you are no longer the holder');
+        expect(text).toContain('release it with jarvis_releaseResource as soon as it is no longer needed');
+        expect(text).toContain('Ask the User if the current request is unclear');
+    });
+
     it('withdraws only the unannounced grant after Force Release, even across a reload', () => {
         promote();
         const other = appendMessage(messages(), 'B', 'Resource', readQueue(messages())[0].text);

@@ -346,9 +346,10 @@ Resource Mutex Design Specifications
       calling ``jarvis_acquireResource(resource, reason?)`` before touching a
       declared resource, ending the turn cleanly and staying idle on
       ``queued`` (never polling), processing the direct ``Resource`` wake-up
-      message by checking the holder and any reason once with
-      ``jarvis_listResources``, calling ``jarvis_releaseResource(resource)``
-      after committing or aborting work, and concise guidance for cross-actor
+      message by checking ``jarvis_listResources`` once. Ignore a stale
+      wake-up if another Actor holds the resource or it is free. Release
+      an unused hold promptly. Use the reason as context and ask the User
+      if the current request is unclear. Include concise guidance for cross-actor
       pools of interchangeable resources: request pool members one by one and
       stop as soon as one is acquired; go idle only after every pool member has
       returned ``queued``; and once a member is granted (immediately or via
