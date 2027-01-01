@@ -49,7 +49,7 @@ describe('ensureActorAgent: create path (no matching agent discovered)', () => {
         expect(written).toContain('name: "Fresh Actor"');
         expect(written).toContain('You act as Actor Fresh Actor');
         expect(written).toContain(
-            'Your context memory is .jarvis/actors/Fresh Actor/context.md. Read it and the files it links if you did not do that already or after a compaction.'
+            'Your context memory is .jarvis/actors/Fresh Actor/context.md. Read it and the files it references directly if you did not do that already or after a compaction; open deeper links only when needed.'
         );
     }, 10_000);
 
@@ -150,7 +150,7 @@ describe('ensureActorAgent: restore path (exactly one agent discovered by identi
             '---\nname: "Existing Actor"\ndescription: "Already described"\n---\n' +
             'You act as Actor Existing Actor\n' +
             `Your context memory is ${path.join('Existing Actor', 'context.md').split(path.sep).join('/')}` +
-            '. Read it and the files it links if you did not do that already or after a compaction.\n';
+            '. Read it and the files it references directly if you did not do that already or after a compaction; open deeper links only when needed.\n';
         fs.writeFileSync(filePath, content, 'utf8');
         const before = fs.statSync(filePath).mtimeMs;
 
@@ -159,6 +159,41 @@ describe('ensureActorAgent: restore path (exactly one agent discovered by identi
 
         const after = fs.statSync(filePath).mtimeMs;
         expect(after).toBe(before);
+    });
+
+    it('replaces the previous line 2 with the refined one exactly once across repeated Setup', async () => {
+        const root = makeRoot();
+        fs.mkdirSync(agentsDir(root), { recursive: true });
+        const filePath = path.join(agentsDir(root), 'Existing Actor.agent.md');
+        const actorFolder = path.join(root, 'Existing Actor');
+        fs.writeFileSync(
+            filePath,
+            '---\nname: "Existing Actor"\n---\nYou act as Actor Existing Actor\n' +
+            'Your context memory is Existing Actor/context.md. Read it and the files it links if you did not do that already or after a compaction.\n',
+            'utf8'
+        );
+
+        await ensureActorAgent({ name: 'Existing Actor', folder: actorFolder });
+        await ensureActorAgent({ name: 'Existing Actor', folder: actorFolder });
+
+        const written = fs.readFileSync(filePath, 'utf8');
+        expect(written.match(/Your context memory is /g)?.length).toBe(1);
+        expect(written).not.toContain('files it links');
+        expect(written.match(/open deeper links only when needed/g)?.length).toBe(1);
+    });
+
+    it('leaves the Actor\'s learned context.md content untouched', async () => {
+        const root = makeRoot();
+        fs.mkdirSync(agentsDir(root), { recursive: true });
+        const actorFolder = path.join(root, 'Existing Actor');
+        fs.mkdirSync(actorFolder, { recursive: true });
+        const contextFile = path.join(actorFolder, 'context.md');
+        const learned = '# Existing Actor\n\n## Decision\n- Keep the release slot for v0.45.3.\n';
+        fs.writeFileSync(contextFile, learned, 'utf8');
+
+        await ensureActorAgent({ name: 'Existing Actor', folder: actorFolder });
+
+        expect(fs.readFileSync(contextFile, 'utf8')).toBe(learned);
     });
 });
 

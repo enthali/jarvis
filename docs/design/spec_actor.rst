@@ -1459,7 +1459,7 @@ Actor Design Specifications
       model: "<model>"
       ---
       You act as Actor <Actor name>
-      Your context memory is <rel>. Read it and the files it links if you did not do that already or after a compaction.
+      Your context memory is <rel>. Read it and the files it references directly if you did not do that already or after a compaction; open deeper links only when needed.
 
    The front matter is written only when the file is created; its values are
    double-quoted with ``\`` and ``"`` escaped (``yamlString``), and the
@@ -1963,14 +1963,15 @@ Actor Design Specifications
 
    **Bundled Core instruction update (``packages/core/assets/instructions/jarvis-actor.memory.instructions.md``):**
 
-   Update the link, ownership/write-boundary, and Actor-Skills bullets while
-   keeping the combined size of
+   Update the memory-first, link, ownership/write-boundary, and Actor-Skills
+   bullets while keeping the combined size of
    ``jarvis-actor.{kernel,memory,authoring}.instructions.md`` within the
    ``<= 5,000``-byte cap (``DES_MOD_ACTORRULES`` AC-7, raised from 4,500 for
    ``DES_ACTOR_MEMORYLEARNING``):
 
    .. code-block:: markdown
 
+      - Memory first: check `context.md` and the files it references directly before other project sources; open deeper links only when needed; add a qualifying answer that is missing before relying on it later.
       - Keep every node reachable from `context.md`. Links may reference documents outside the actor directory (relative links recommended, resolved against the file containing the link).
       - Only the owning actor may modify its own directory; change nothing outside it except under a Contract or on explicit User instruction.
       - Actor-Skills: use private `skills/<name>/SKILL.md` or shared `<actors-folder>/skills/<name>/SKILL.md`, indexed under `## Actor-Skills` in `context.md` as the single source (mirroring frontmatter; duplicate names resolved by the link; observed steps only, no secrets; `.github/skills/` for workspace-wide Copilot skills).

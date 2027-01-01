@@ -16,6 +16,10 @@ import * as vscode from 'vscode';
 import { JarvisEngine } from '../../packages/core/src/engine/core/coreApi';
 import { ActorScanner } from '../../packages/core/src/engine/actors/actorScanner';
 
+// Git writes a relative commondir with the separators of the platform; git itself reports real paths (macOS: /private/var).
+const COMMONDIR_TWO_UP = path.join('..', '..');
+const realTmpDir = (): string => fs.realpathSync(os.tmpdir());
+
 vi.mock('child_process', async (importOriginal) => {
     const childProcess = await importOriginal<typeof import('child_process')>();
     return { ...childProcess, execFileSync: vi.fn(childProcess.execFileSync) };
@@ -133,7 +137,7 @@ describe('DES_ENG_API AC-8: JarvisEngine.sendMessage', () => {
             try {
                 fs.mkdirSync(admin, { recursive: true });
                 if (kind === 'ancestor modules directory') {
-                    fs.writeFileSync(path.join(admin, 'commondir'), '..\\..');
+                    fs.writeFileSync(path.join(admin, 'commondir'), COMMONDIR_TWO_UP);
                 } else {
                     fs.writeFileSync(path.join(admin, 'commondir'), '');
                 }
@@ -155,7 +159,7 @@ describe('DES_ENG_API AC-8: JarvisEngine.sendMessage', () => {
             const admin = path.join(common, 'worktrees', 'Crew1');
             try {
                 fs.mkdirSync(admin, { recursive: true });
-                fs.writeFileSync(path.join(admin, 'commondir'), '..\\..');
+                fs.writeFileSync(path.join(admin, 'commondir'), COMMONDIR_TWO_UP);
                 fs.writeFileSync(path.join(worktree, '.git'), `gitdir: ${admin}\n`);
                 const { engine } = makeEngine();
                 expect(engine.resolveWorkspaceRoot(worktree)).toBe(path.normalize(main));
@@ -172,7 +176,7 @@ describe('DES_ENG_API AC-8: JarvisEngine.sendMessage', () => {
             const admin = path.join(common, 'worktrees', 'Crew1');
             try {
                 fs.mkdirSync(admin, { recursive: true });
-                fs.writeFileSync(path.join(admin, 'commondir'), '..\\..');
+                fs.writeFileSync(path.join(admin, 'commondir'), COMMONDIR_TWO_UP);
                 fs.writeFileSync(path.join(common, 'config'), '[core]\n\trepositoryformatversion = 0\n\tbare = true\n');
                 fs.writeFileSync(path.join(worktree, '.git'), `gitdir: ${admin}\n`);
                 const { engine } = makeEngine();
@@ -190,7 +194,7 @@ describe('DES_ENG_API AC-8: JarvisEngine.sendMessage', () => {
             const admin = path.join(common, 'worktrees', 'Crew1');
             try {
                 fs.mkdirSync(admin, { recursive: true });
-                fs.writeFileSync(path.join(admin, 'commondir'), '..\\..');
+                fs.writeFileSync(path.join(admin, 'commondir'), COMMONDIR_TWO_UP);
                 fs.writeFileSync(path.join(common, 'config'), '[core]\n\tbare = false\n');
                 fs.writeFileSync(path.join(worktree, '.git'), `gitdir: ${admin}\n`);
                 const { engine } = makeEngine();
@@ -276,7 +280,7 @@ describe('DES_ENG_API AC-8: JarvisEngine.sendMessage', () => {
             try {
                 fs.mkdirSync(admin, { recursive: true });
                 fs.mkdirSync(worktree);
-                fs.writeFileSync(path.join(admin, 'commondir'), '..\\..');
+                fs.writeFileSync(path.join(admin, 'commondir'), COMMONDIR_TWO_UP);
                 fs.writeFileSync(path.join(common, 'config'), config);
                 fs.writeFileSync(path.join(worktree, '.git'), `gitdir: ${admin}\n`);
                 const { engine } = makeEngine();
@@ -290,7 +294,7 @@ describe('DES_ENG_API AC-8: JarvisEngine.sendMessage', () => {
             { name: 'hexadecimal zero', bareLine: '\tbare = 0x0\n' },
             { name: 'continued false', bareLine: '\tbare = fal\\\nse\n' },
         ])('REQ_ENG_WORKTREEROOT AC-2: resolves a real worktree for Git-valid $name', ({ bareLine }) => {
-            const base = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-nonbare-'));
+            const base = fs.mkdtempSync(path.join(realTmpDir(), 'jarvis-nonbare-'));
             const main = path.join(base, 'main');
             const worktree = path.join(base, 'worktree');
             const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim();
@@ -368,7 +372,7 @@ describe('DES_ENG_API AC-8: JarvisEngine.sendMessage', () => {
         });
 
         it('REQ_ENG_WORKTREEROOT AC-2: resolves a real worktree when the last bare value is false', () => {
-            const base = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-nonbare-'));
+            const base = fs.mkdtempSync(path.join(realTmpDir(), 'jarvis-nonbare-'));
             const main = path.join(base, 'main');
             const worktree = path.join(base, 'worktree');
             const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim();
