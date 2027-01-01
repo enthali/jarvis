@@ -3,11 +3,12 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { ResourceStore } from '../../packages/core/src/engine/resources/resourceStore';
+import { ResourceStore, type ResourceState } from '../../packages/core/src/engine/resources/resourceStore';
 import { createResourceTools } from '../../packages/core/src/engine/resources/resourceTools';
 import { ActorScanner, canonicalAddress } from '../../packages/core/src/engine/actors/actorScanner';
 import { WORKSPACE_PATHS } from '../../packages/core/src/engine/core/configPaths';
-import { appendMessage, popMessage, readArchive, readQueue } from '../../packages/core/src/engine/sessions/messageQueue';
+import { appendMessage, markNotified, popMessage, readArchive, readQueue } from '../../packages/core/src/engine/sessions/messageQueue';
+import { createResourceWakeUps } from '../../packages/core/src/engine/resources/resourceWakeUps';
 
 let root: string;
 let statePath: string;
@@ -45,6 +46,103 @@ function pendingWakeUpId(name = 'main'): string | undefined {
     };
     return state.resources[name].holder?.pendingWakeUpId;
 }
+
+describe('REQ_RES_WAKEUP: release before inbox delivery', () => {
+    const messages = () => path.join(root, '.jarvis', 'messages');
+    const open = () => new ResourceStore({
+        statePath, logsDir, ...createResourceWakeUps(messages, () => undefined),
+    });
+
+    function promote() {
+        const s = open();
+        s.create('User', 'browser', 'Shared browser');
+        for (const actor of ['A', 'B', 'C']) { s.acquire(actor, 'browser'); }
+        s.release('A', 'browser');
+        expect(readQueue(messages())).toMatchObject([{ destination: 'B', resourceWakeUpId: expect.any(String) }]);
+        return s;
+    }
+
+    it('asks the recipient to check the current grant and release an unused hold', () => {
+        promote();
+        const { text } = readQueue(messages())[0];
+        expect(text).toContain('Check jarvis_listResources once');
+        expect(text).toContain('Ignore this message if you are no longer the holder');
+        expect(text).toContain('release it with jarvis_releaseResource as soon as it is no longer needed');
+        expect(text).toContain('Ask the User if the current request is unclear');
+    });
+
+    it('withdraws only the unannounced grant after Force Release, even across a reload', () => {
+        promote();
+        const other = appendMessage(messages(), 'B', 'Resource', readQueue(messages())[0].text);
+        const reloaded = open();
+        expect(reloaded.forceRelease('User', 'browser')).toMatchObject({ nextHolder: 'C' });
+        expect(readQueue(messages()).filter(m => m.destination === 'B').map(m => m.id)).toEqual([other]);
+        expect(readQueue(messages()).filter(m => m.destination === 'C')).toMatchObject([
+            { resourceWakeUpId: expect.any(String), text: expect.stringContaining('browser') },
+        ]);
+    });
+
+    it('keeps only the new grant when the same Actor is promoted again', () => {
+        const s = promote();
+        const first = readQueue(messages())[0].resourceWakeUpId;
+        s.release('B', 'browser');
+        s.acquire('B', 'browser');
+        s.release('C', 'browser');
+        const inbox = readQueue(messages());
+        expect(inbox).toMatchObject([{ destination: 'B', resourceWakeUpId: expect.any(String) }]);
+        expect(inbox[0].resourceWakeUpId).not.toBe(first);
+    });
+
+    it('leaves a batch already handed to the Agent Host available for reconciliation', () => {
+        const s = promote();
+        const id = readQueue(messages())[0].id;
+        markNotified(messages(), [id], 'jarvis:queued');
+        s.forceRelease('User', 'browser');
+        expect(readQueue(messages())).toContainEqual(expect.objectContaining({ id, batchId: 'jarvis:queued' }));
+    });
+
+    it('does not withdraw a valid grant when committing Force Release fails', () => {
+        promote();
+        const s = new ResourceStore({
+            statePath, logsDir, ...createResourceWakeUps(messages, () => undefined),
+            replaceState: () => { throw new Error('write blocked'); },
+        });
+        expect(() => s.forceRelease('User', 'browser')).toThrow('write blocked');
+        expect(readQueue(messages())).toMatchObject([{ destination: 'B' }]);
+    });
+
+    it('withdraws a published grant even when clearing the pending marker failed', () => {
+        const s = new ResourceStore({
+            statePath, logsDir, ...createResourceWakeUps(messages, () => undefined),
+            replaceState: (source, target) => {
+                if (readQueue(messages()).length) { throw new Error('state write blocked after append'); }
+                fs.renameSync(source, target);
+            },
+        });
+        s.create('User', 'browser', 'Shared browser');
+        s.acquire('A', 'browser');
+        s.acquire('B', 'browser');
+        expect(s.release('A', 'browser')).toMatchObject({
+            status: 'released', wakeUpError: 'browser: state write blocked after append',
+        });
+        const pending = pendingWakeUpId('browser');
+        expect(pending).toEqual(expect.any(String));
+        expect(readQueue(messages())).toMatchObject([{ destination: 'B', resourceWakeUpId: pending }]);
+        open().forceRelease('User', 'browser');
+        expect(readQueue(messages())).toEqual([]);
+    });
+
+    it('logs a failed withdrawal without blocking the next promotion', () => {
+        promote();
+        const logs: string[] = [];
+        const s = new ResourceStore({
+            statePath, logsDir, log: line => logs.push(line), ...createResourceWakeUps(messages, () => undefined),
+            onRevoke: () => { throw new Error('inbox unavailable'); },
+        });
+        expect(s.forceRelease('User', 'browser')).toMatchObject({ nextHolder: 'C', wakeUpsDelivered: 1 });
+        expect(logs.some(line => line.includes('inbox unavailable'))).toBe(true);
+    });
+});
 
 describe('DES_RES_STORE: resource persistence, FIFO and catalog', () => {
     it('creates lazily, grants, queues, preserves idempotence and promotes FIFO on release', () => {
@@ -453,6 +551,35 @@ describe('DES_RES_TOOLS: Actor-owned AHP resource tools', () => {
         expect(result.text).toContain('"actor"');
         expect(changed).toBe(0);
         expect(fs.existsSync(statePath)).toBe(false);
+    });
+
+    it('keeps pending and published wake-up IDs out of jarvis_listResources across reloads', async () => {
+        const s = store();
+        s.create('Admin', 'main', 'Main branch');
+        s.acquire('Developer', 'main');
+        s.acquire('Quality', 'main', 'review');
+        s.release('Developer', 'main', () => { throw new Error('inbox unavailable'); });
+        const id = pendingWakeUpId();
+        expect(id).toEqual(expect.any(String));
+
+        const checkPublicList = async () => {
+            const tools = createResourceTools({
+                scanner: scannerOf(), store: store(),
+                messagesChanged: () => undefined, resourcesChanged: () => undefined, syncCatalog: () => undefined,
+            });
+            const list = tools.find(tool => tool.name === 'jarvis_listResources')!;
+            const result = await list.handler(ctx(), {});
+            expect(JSON.parse(result.text)).toEqual({ resources: [{
+                name: 'main', description: 'Main branch', queue: [],
+                holder: { actor: 'Quality', reason: 'review', acquiredAt: expect.any(String) },
+            }] });
+        };
+        await checkPublicList();
+        expect(s.flushPendingWakeups()).toBe(1);
+        const saved = yaml.load(fs.readFileSync(statePath, 'utf8')) as ResourceState;
+        expect(saved.resources.main.holder?.publishedWakeUpId).toBe(id);
+        expect(saved.resources.main.holder?.pendingWakeUpId).toBeUndefined();
+        await checkPublicList();
     });
 
     it('rejects non-Actor chats and derives ownership only from the envelope', async () => {

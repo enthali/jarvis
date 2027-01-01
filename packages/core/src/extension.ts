@@ -21,7 +21,7 @@ import {
 import { isScheduledHeartbeat } from './engine/ahp/automations';
 import { JarvisEngine } from './engine/core/coreApi';
 import type { JarvisCoreApi } from './engine/core/types';
-import { deleteMessage, appendMessage, appendMessageRecord, archiveMessage, consumeMessages, hasArchivedBatchId, lookupBatchIds, readArchive, readDeliveryPaused, pauseDelivery, resumeDelivery, readQueue, markNotified, migrateLegacyMessageStore, setMessageStoreLogger } from './engine/sessions/messageQueue';
+import { deleteMessage, appendMessage, appendMessageRecord, archiveMessage, consumeMessages, hasArchivedBatchId, lookupBatchIds, readDeliveryPaused, pauseDelivery, resumeDelivery, readQueue, markNotified, migrateLegacyMessageStore, setMessageStoreLogger } from './engine/sessions/messageQueue';
 import { createCancelReminderHandler, createListRemindersHandler, createSetReminderHandler } from './apps/session/reminderRuntime';
 import { archiveCompletedAutomation } from './apps/session/messageActivity';
 import { DEFAULT_INIT_PROMPT } from './engine/sessions/actorStartupPrompt';
@@ -45,6 +45,7 @@ import { createAnnouncer } from './engine/sessions/actorAnnouncements';
 import { openActorChat } from './engine/sessions/openActorChat';
 import { resetActorSession } from './engine/sessions/resetActorSession';
 import { ResourceStore } from './engine/resources/resourceStore';
+import { createResourceWakeUps } from './engine/resources/resourceWakeUps';
 import { createResourceTools } from './engine/resources/resourceTools';
 import { ResourceTreeProvider, type ResourceTreeNode } from './apps/session/resourceTreeProvider';
 import * as workspaceRegistry from './engine/core/workspaceRegistry';
@@ -145,21 +146,7 @@ export function activate(context: vscode.ExtensionContext): JarvisCoreApi {
         statePath: configPaths.getResourcesPath() ?? '',
         logsDir: configPaths.getResourceLogsDir() ?? '',
         log: line => log.info(line),
-        onPromote: promotion => {
-            const messagesDir = resolveMessagesPath();
-            const alreadyPublished = [...readQueue(messagesDir), ...readArchive(messagesDir)]
-                .some(message => message.resourceWakeUpId === promotion.wakeUpId);
-            if (alreadyPublished) { return; }
-            appendMessage(
-                messagesDir,
-                promotion.actor,
-                'Resource',
-                `You now own resource "${promotion.resource}"${promotion.reason ? ` for "${promotion.reason}"` : ''}. Release it with jarvis_releaseResource when your work is committed or aborted.`,
-                undefined,
-                promotion.wakeUpId,
-            );
-            messageProvider.reload();
-        },
+        ...createResourceWakeUps(resolveMessagesPath, () => messageProvider.reload()),
     }) : undefined;
     const resourceProvider = resourceStore ? new ResourceTreeProvider(resourceStore) : undefined;
     if (resourceProvider) { context.subscriptions.push(resourceProvider); }

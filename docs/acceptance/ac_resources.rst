@@ -63,6 +63,16 @@ NOT RUN, not PASS.
       the acquire, queued, repeated, release/promote, User-action and delete
       operations with their actors and results.
 
+   8. **When** the tester recreates ``uat-resource``, pauses delivery to
+      ``TestTarget``, and queues ``TestTarget`` and a third Actor in that order
+      behind ``TestSender``, then ``TestSender`` releases the resource
+      **Then** ``TestTarget`` holds it and has one pending wake-up.
+
+   9. **When** the tester sends an unrelated message to ``TestTarget``,
+      reloads the window, clicks **Force Release** and resumes delivery
+      **Then** the third Actor holds the resource and receives its wake-up.
+      ``TestTarget`` receives only the unrelated message.
+
 .. ac:: The Resource Mutex surfaces and instructions follow the resources feature toggle across reload
    :id: AC_RES_FEATURE_TOGGLE_JOURNEY
    :status: approved

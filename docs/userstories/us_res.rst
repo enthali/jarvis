@@ -34,6 +34,8 @@ Resource Mutex User Stories
    * AC-5: Declared resources, current holders, and waiting queues survive a
      window reload and are shared across all worktrees of the workspace, and
      every resource operation is recorded for auditability.
+   * AC-6: If I lose a grant while my delivery is paused, resuming delivery
+     skips that obsolete wake-up and preserves my other messages.
 
 
 .. story:: Resource Catalog And Guidance

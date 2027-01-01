@@ -11,6 +11,7 @@ export interface ResourceHold {
     reason?: string;
     acquiredAt: string;
     pendingWakeUpId?: string;
+    publishedWakeUpId?: string;
 }
 
 export interface ResourceWaiter {
@@ -75,6 +76,7 @@ interface ResourceStoreOptions {
     log?: (line: string) => void;
     now?: () => Date;
     onPromote?: (promotion: ResourcePromotion) => void;
+    onRevoke?: (actor: string, wakeUpId: string) => void;
     replaceState?: (source: string, target: string) => void;
 }
 
@@ -86,6 +88,7 @@ export class ResourceStore {
     private readonly log: (line: string) => void;
     private readonly now: () => Date;
     private readonly onPromote: ((promotion: ResourcePromotion) => void) | undefined;
+    private readonly onRevoke: ResourceStoreOptions['onRevoke'];
     private readonly replaceState: (source: string, target: string) => void;
 
     constructor(options: ResourceStoreOptions) {
@@ -94,6 +97,7 @@ export class ResourceStore {
         this.log = options.log ?? (() => undefined);
         this.now = options.now ?? (() => new Date());
         this.onPromote = options.onPromote;
+        this.onRevoke = options.onRevoke;
         this.replaceState = options.replaceState ?? ((source, target) => fs.renameSync(source, target));
     }
 
@@ -168,10 +172,12 @@ export class ResourceStore {
         const resource = state.resources[name];
         if (!resource) { return this.unknown(actor, name, 'release', 'Unknown resource'); }
         if (resource.holder?.actor === actor) {
+            const previous = resource.holder;
             const promoted = this.promoteNext(resource);
             if (promoted) { promoted.pendingWakeUpId = randomUUID(); }
             this.writeState(state);
             this.record(actor, name, 'release', 'released', { promoted: promoted?.actor });
+            this.withdrawWakeUp(previous);
             const result: ResourceMutation = {
                 status: 'released',
                 resource: name,
@@ -244,10 +250,12 @@ export class ResourceStore {
             this.record(actor, name, 'forceRelease', 'not_held');
             return { status: 'not_held', resource: name, actor };
         }
+        const previous = resource.holder;
         const promoted = this.promoteNext(resource);
         if (promoted) { promoted.pendingWakeUpId = randomUUID(); }
         this.writeState(state);
         this.record(actor, name, 'forceRelease', 'released', { promoted: promoted?.actor });
+        this.withdrawWakeUp(previous);
         const result: ResourceMutation = {
             status: 'released',
             resource: name,
@@ -379,6 +387,7 @@ export class ResourceStore {
             ...(hold.reason ? { reason: String(hold.reason) } : {}),
             acquiredAt: hold.acquiredAt,
             ...(hold.pendingWakeUpId ? { pendingWakeUpId: String(hold.pendingWakeUpId) } : {}),
+            ...(hold.publishedWakeUpId ? { publishedWakeUpId: String(hold.publishedWakeUpId) } : {}),
         };
     }
 
@@ -404,6 +413,18 @@ export class ResourceStore {
         }
     }
 
+    private withdrawWakeUp(previous: ResourceHold): void {
+        // Publication can have succeeded even if replacing the pending marker failed.
+        const id = previous.publishedWakeUpId ?? previous.pendingWakeUpId;
+        if (!id || !this.onRevoke) { return; }
+        try {
+            this.onRevoke(previous.actor, id);
+        } catch (err) {
+            // The release already committed. Never block the next holder's wake-up.
+            this.log(`[RES] cannot withdraw wake-up ${id}: ${err instanceof Error ? err.message : err}`);
+        }
+    }
+
     private drainPendingWakeups(
         state: ResourceState,
         onPromote?: (promotion: ResourcePromotion) => void,
@@ -423,9 +444,11 @@ export class ResourceStore {
                     wakeUpId,
                 });
                 delete holder.pendingWakeUpId;
+                holder.publishedWakeUpId = wakeUpId;
                 try {
                     this.writeState(state);
                 } catch (err) {
+                    delete holder.publishedWakeUpId;
                     holder.pendingWakeUpId = wakeUpId;
                     throw err;
                 }
