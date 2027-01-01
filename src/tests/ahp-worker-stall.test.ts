@@ -8,6 +8,13 @@ import { BoundedEventQueue } from '../../packages/core/src/engine/ahp/workerMain
 
 const WORKER_SCRIPT = path.resolve(__dirname, '../../packages/core/out/ahpWorker.js');
 
+// `npm test` builds the bundle in its pretest step, which is skipped when npm runs with ignore-scripts.
+function requireWorkerBundle(): void {
+    if (!fs.existsSync(WORKER_SCRIPT)) {
+        throw new Error(`Worker bundle missing: ${WORKER_SCRIPT}. Run "npm run compile:packages && npm run bundle --workspace jarvis-core" first.`);
+    }
+}
+
 const tempDirs: string[] = [];
 const cleanups: (() => Promise<void> | void)[] = [];
 
@@ -225,6 +232,7 @@ describe('AHP worker process isolation (K169)', () => {
     });
 
     it('survives a >30 s synchronous parent event-loop stall with keepalive, ordered delivery, and clean shutdown', async () => {
+        requireWorkerBundle();
         const token = 'stall-test-token';
         const userDataDir = mkTmp();
         const host = await startOutOfProcessFakeHost(token);
@@ -286,6 +294,7 @@ describe('AHP worker process isolation (K169)', () => {
     }, 120_000);
 
     it('recovers from unexpected worker exit and reuses the same clientId', async () => {
+        requireWorkerBundle();
         const token = 'crash-test-token';
         const userDataDir = mkTmp();
         const host = await startOutOfProcessFakeHost(token);

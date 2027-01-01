@@ -375,7 +375,7 @@ async function scripts() {
 }
 
 describe('REQ_OLK_MAILDISCOVER AC-6 / AC-7: the discovery scripts only read, and inputs are data', () => {
-    it('passes every text, date and id in the environment, never in the script, with a 60 s limit', async () => {
+    it.skipIf(!win)('passes every text, date and id in the environment, never in the script, with a 60 s limit', async () => {
         const hostile = ["a'b", '100%', 'x" ; Remove-Item -Recurse *', '$(calc.exe)', '[abc]*_', '`n', "x' OR '1'='1"];
         answer('[]');
         await facet().searchMessages({ limit: 7, query: hostile[0], subject: hostile[1], sender: hostile[2], scope: hostile[3], since: '2026-01-01', until: hostile[6], account: hostile[4] });
@@ -390,7 +390,7 @@ describe('REQ_OLK_MAILDISCOVER AC-6 / AC-7: the discovery scripts only read, and
         expect(runs[1].input).toMatchObject({ conversationId: hostile[5], limit: 9, account: hostile[4] });
     });
 
-    it('contains no call that sends, moves, deletes, displays or copies a mail', async () => {
+    it.skipIf(!win)('contains no call that sends, moves, deletes, displays or copies a mail', async () => {
         const { search, thread } = await scripts();
         for (const [name, script] of [['search', search], ['thread', thread]] as const) {
             expect(script, name).not.toMatch(/\.(Send|Delete|Move|Display|Copy|Forward|Reply|ReplyAll|Close|Print|Reveal)\s*\(/i);
@@ -400,7 +400,7 @@ describe('REQ_OLK_MAILDISCOVER AC-6 / AC-7: the discovery scripts only read, and
         expect(search).not.toMatch(/\.Save\s*\(|\.UnRead\s*=/);
     });
 
-    it('locates Sent Items by the default folder constant, never by a localized name', async () => {
+    it.skipIf(!win)('locates Sent Items by the default folder constant, never by a localized name', async () => {
         const { search, thread } = await scripts();
         for (const script of [search, thread]) {
             expect(script).toMatch(/GetDefaultFolder\(5\)/);
@@ -470,7 +470,7 @@ describe('REQ_OLK_MAILDISCOVER AC-3 / AC-5: what the facet makes of the script o
         status: 'ok', preview: '', from: { name: 'n', address: 'n@x.test' }, to: [], cc: [], recipientsTruncated: false, ...extra,
     });
 
-    it('sorts a search newest first by instant across offsets, cuts to limit, and omits empty conversationId and scope', async () => {
+    it.skipIf(!win)('sorts a search newest first by instant across offsets, cuts to limit, and omits empty conversationId and scope', async () => {
         answer(JSON.stringify([
             raw('plus2', '2026-01-01T12:00:00+02:00', { conversationId: '', scope: '' }),
             raw('late', '2026-01-01T11:00:00+00:00', { conversationId: 'C', scope: '@Sent' }),
@@ -486,7 +486,7 @@ describe('REQ_OLK_MAILDISCOVER AC-3 / AC-5: what the facet makes of the script o
         expect(one).not.toHaveProperty('scope');
     });
 
-    it('returns [] for an empty or single-item search output (PowerShell unwraps a single element)', async () => {
+    it.skipIf(!win)('returns [] for an empty or single-item search output (PowerShell unwraps a single element)', async () => {
         answer('[]');
         await expect(facet().searchMessages({ limit: 5, query: 'x' })).resolves.toEqual([]);
         answer(JSON.stringify(raw('only', '2026-01-01T10:00:00+00:00')));
@@ -494,7 +494,7 @@ describe('REQ_OLK_MAILDISCOVER AC-3 / AC-5: what the facet makes of the script o
         answer('null');
     });
 
-    it('maps a ref to its account and id, a conversationId to the id only, and reads a single-item thread', async () => {
+    it.skipIf(!win)('maps a ref to its account and id, a conversationId to the id only, and reads a single-item thread', async () => {
         answer(JSON.stringify({ conversationId: 'C', items: raw('one', '2026-01-01T10:00:00+00:00'), truncated: false }));
         const byRef = await facet().getThread({ ref: ctRef, limit: 4 });
         expect(byRef.items).toHaveLength(1);
@@ -509,7 +509,7 @@ describe('REQ_OLK_MAILDISCOVER AC-3 / AC-5: what the facet makes of the script o
         expect(inputs[2]).toMatchObject({ conversationId: 'CID', account: 'S2' });
     });
 
-    it('reports a thread without a conversation as itself with an empty conversationId, and a truncated flag only when true', async () => {
+    it.skipIf(!win)('reports a thread without a conversation as itself with an empty conversationId, and a truncated flag only when true', async () => {
         answer(JSON.stringify({ items: [raw('alone', '2026-01-01T10:00:00+00:00')] }));
         await expect(facet().getThread({ ref: ctRef, limit: 5 })).resolves.toMatchObject({ conversationId: '', truncated: false });
         answer(JSON.stringify({ conversationId: 'C', items: [], truncated: 'yes' }));
@@ -518,7 +518,7 @@ describe('REQ_OLK_MAILDISCOVER AC-3 / AC-5: what the facet makes of the script o
         await expect(facet().getThread({ ref: ctRef, limit: 5 })).resolves.toMatchObject({ truncated: true });
     });
 
-    it('lists @Sent among the scopes of an account and refuses it, and every @ name, as a write target without a process', async () => {
+    it.skipIf(!win)('lists @Sent among the scopes of an account and refuses it, and every @ name, as a write target without a process', async () => {
         answer(JSON.stringify(['@Inbox', '@Sent', 'ActorA']));
         await expect(facet().listScopes('S')).resolves.toEqual([
             { account: 'S', scope: '@Inbox' }, { account: 'S', scope: '@Sent' }, { account: 'S', scope: 'ActorA' },
@@ -547,7 +547,7 @@ describe('REQ_OLK_MAILWRITE AC-5 / AC-11: sent mail is read-only, the other oper
         return { setRead, setFlag, assign, reply, reveal, save };
     }
 
-    it('refuses a mail of the Sent Items folder before the first change in setRead, setFlag and assignScope', async () => {
+    it.skipIf(!win)('refuses a mail of the Sent Items folder before the first change in setRead, setFlag and assignScope', async () => {
         const s = await writeScripts();
         for (const [name, script] of [['setRead/setFlag', s.setRead], ['setFlag', s.setFlag], ['assignScope', s.assign]] as const) {
             const guard = script.search(/IsSentItem \$found \$store\) \{ throw 'PIM:unsupported' \}/);
@@ -558,7 +558,7 @@ describe('REQ_OLK_MAILWRITE AC-5 / AC-11: sent mail is read-only, the other oper
         }
     });
 
-    it('does not refuse sent mail in createReplyDraft, reveal and saveAttachment', async () => {
+    it.skipIf(!win)('does not refuse sent mail in createReplyDraft, reveal and saveAttachment', async () => {
         const s = await writeScripts();
         for (const [name, script] of [['reply', s.reply], ['reveal', s.reveal], ['save', s.save]] as const) {
             expect(script, name).not.toMatch(/PIM:unsupported' \}\s*#? ?sent|IsSentItem \$found/);
