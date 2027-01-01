@@ -104,7 +104,7 @@ export interface MailScopeInfo {
 }
 
 export interface ScopeStatus {
-    account: string;      // the default account
+    account: string;      // account handle
     scope: string;        // exact scope name as passed in
     unread: number;
     flagged: boolean;     // at least one open follow-up flag; false when not looked up

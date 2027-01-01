@@ -225,7 +225,7 @@ PIM Design Specifications
       export interface MailScopeInfo { account: string; scope: string }
 
       export interface ScopeStatus {
-          account: string;      // the default account
+          account: string;      // account handle
           scope: string;        // exact scope name as passed in
           unread: number;
           flagged: boolean;     // at least one open follow-up flag; false when not looked up
@@ -277,9 +277,11 @@ PIM Design Specifications
      or has an open flag, once.
    * AC-3: ``listMessages`` returns ``[]`` when nothing matches and orders
      results as in the design notes.
-   * AC-4: ``getScopeStatus`` reports the default account only and returns one
-     ``ScopeStatus`` per existing scope; a scope that does not exist yields no
-     entry.
+   * AC-4: ``getScopeStatus`` covers every configured account that has an Inbox
+     (not only the default account) and returns one ``ScopeStatus`` per
+     ``(account, scope)`` pair; a scope that does not exist on an account yields
+     no entry for that account (in category mode, one entry per store with an
+     Inbox per requested scope).
    * AC-5: A meeting invitation or cancellation carries ``meeting`` with its
      ``kind`` in ``listMessages`` and ``getMessage``, with ``start``, ``end``,
      ``organizer`` and ``responseStatus`` only in ``getMessage`` (``null`` in
@@ -2080,13 +2082,20 @@ PIM Design Specifications
       ``REQ_ACTOR_MAIL`` AC-10). Per provider, keep the last successful result
       (per Actor ``unread`` and ``flagged``); a failed read reuses it, and a
       provider without one contributes nothing.
-   4. Merge results per Actor name across all providers: if any provider reports
+   4. Merge results per Actor name within each provider and across all
+      providers: within one provider, multiple ``ScopeStatus`` entries for the
+      same ``scope`` (for example, one per mailbox/account) are aggregated by
+      summing ``unread`` and OR-ing every confirmed positive
+      ``flagged === true`` — including on partial entries where
+      ``checked === false`` (never discarding a found flag or overwriting one
+      account's entry with another's). Use ``checked === false`` only when no
+      entry for that ``scope`` reports ``flagged: true``, to OR with that
+      provider's last successful ``flagged`` value for the Actor (``false`` when
+      it has none) instead of clearing it; ``unread`` comes from the new
+      entries. Track whether any provider returned an entry with
+      ``checked: false``. Across providers, if any provider reports
       ``flagged: true`` for a candidate name, desired kind is ``flag``; else if
       any provider reports ``unread > 0``, desired kind is ``mail``; else none.
-      For an entry with ``checked: false``, take ``flagged`` from that
-      provider's last successful result for the Actor (``false`` when it has
-      none) and ``unread`` from the new entry. Track whether any provider
-      returned an entry with ``checked: false``.
    5. Reconcile. Per Actor: keep the held indicator when its kind equals the
       desired kind; otherwise dispose it and, when a kind is desired, create one
       with ``api.indicateActor(id, icon, priority)`` using the 4-tier ranking

@@ -18,7 +18,8 @@ import { JarvisEngine } from '../../packages/core/src/engine/core/coreApi';
 import { ActorScanner } from '../../packages/core/src/engine/actors/actorScanner';
 import { ActorTreeProvider } from '../../packages/core/src/engine/actors/actorTreeProvider';
 import { ActorMailStatus } from '../../packages/pim/src/ActorMailStatus';
-import { READ_SCRIPT, parseFolderMail } from '../../packages/pim-outlook-com/src/OutlookActorMail';
+import { READ_SCRIPT, READ_SCRIPT_CATEGORIES, parseFolderMail } from '../../packages/pim-outlook-com/src/OutlookActorMail';
+import { CATEGORY_PREFIX } from '../../packages/pim-outlook-com/src/OutlookScopeSync';
 import { createOutlookProvider } from '../../packages/pim-outlook-com/src/OutlookProvider';
 
 const root = path.resolve(__dirname, '../..');
@@ -219,8 +220,9 @@ $global:fakeInbox = [pscustomobject]@{ StoreID = 'S1'; Folders = @(foreach ($s i
     }
     $o
 }) }
-$session = [pscustomobject]@{}
-$session | Add-Member -MemberType ScriptMethod -Name GetDefaultFolder -Value { param($n) $global:fakeInbox }
+$store1 = [pscustomobject]@{ StoreID = 'S1' }
+$store1 | Add-Member -MemberType ScriptMethod -Name GetDefaultFolder -Value { param($n) $global:fakeInbox }
+$session = [pscustomobject]@{ Stores = @($store1) }
 $ol = [pscustomobject]@{ Session = $session }
 $in = [pscustomobject]@{ names = @(ConvertFrom-Json $env:JARVIS_ACTOR_NAMES | ForEach-Object { $_ }) }
 `;
@@ -236,7 +238,8 @@ $in = [pscustomobject]@{ names = @(ConvertFrom-Json $env:JARVIS_ACTOR_NAMES | Fo
 
     it('the script takes the Outlook session from the worker instead of attaching itself', () => {
         expect(READ_SCRIPT).not.toContain('GetActiveObject');
-        expect(READ_SCRIPT).toContain('$ol.Session.GetDefaultFolder(6)');
+        expect(READ_SCRIPT).toContain('$ol.Session.Stores');
+        expect(READ_SCRIPT).toContain('$store.GetDefaultFolder(6)');
     });
 
     it('flags only candidate folders: marked counts, none does not, case differs, non-candidates are not looked up', () => {
@@ -277,6 +280,169 @@ $in = [pscustomobject]@{ names = @(ConvertFrom-Json $env:JARVIS_ACTOR_NAMES | Fo
         expect(rows.map(r => [r.name, r.unread, r.checked])).toEqual([['A', 1, true], ['B', 2, true], ['C', 7, false]]);
         expect(rows[2].flagged).toBe(false);
     }, 30000);
+
+    it('READ_SCRIPT reads every store with an Inbox and skips stores without one', () => {
+        const multiFake = `
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+function MakeStore($id, $mode, $folders) {
+    $inbox = [pscustomobject]@{ StoreID = $id; Folders = @(foreach ($s in $folders) {
+        $o = [pscustomobject]@{ Name = $s.name; UnReadItemCount = $s.unread; Mode = $s.flag }
+        $o | Add-Member -MemberType ScriptMethod -Name GetTable -Value {
+            param($filter)
+            if ($filter -ne '[FlagStatus] >= 2') { throw 'wrong filter' }
+            [pscustomobject]@{ EndOfTable = ($this.Mode -ne 'marked') }
+        }
+        $o
+    }) }
+    $st = [pscustomobject]@{ StoreID = $id; FakeInbox = $inbox; StoreMode = $mode }
+    $st | Add-Member -MemberType ScriptMethod -Name GetDefaultFolder -Value {
+        param($n)
+        if ($this.StoreMode -eq 'throw') { throw 'no inbox' }
+        if ($this.StoreMode -eq 'null') { return $null }
+        return $this.FakeInbox
+    }
+    return $st
+}
+$s1 = MakeStore 'S1' 'ok' @([pscustomobject]@{ name = 'Alpha'; unread = 1; flag = 'none' })
+$sSkip1 = MakeStore 'SKIP1' 'throw' @()
+$sSkip2 = MakeStore 'SKIP2' 'null' @()
+$s2 = MakeStore 'S2' 'ok' @([pscustomobject]@{ name = 'Alpha'; unread = 2; flag = 'marked' }, [pscustomobject]@{ name = 'Beta'; unread = 3; flag = 'none' })
+$ol = [pscustomobject]@{ Session = [pscustomobject]@{ Stores = @($s1, $sSkip1, $sSkip2, $s2) } }
+$in = [pscustomobject]@{ names = @('Alpha', 'Beta') }
+`;
+        const stdout = childProcess.execFileSync('powershell', ['-NoProfile', '-Command', multiFake + READ_SCRIPT], {
+            encoding: 'utf8', windowsHide: true,
+        });
+        expect(parseFolderMail(stdout)).toEqual([
+            { account: 'S1', name: 'Alpha', unread: 1, flagged: false, checked: true },
+            { account: 'S2', name: 'Alpha', unread: 2, flagged: true, checked: true },
+            { account: 'S2', name: 'Beta', unread: 3, flagged: false, checked: true },
+        ]);
+    }, 20000);
+
+    it('READ_SCRIPT_CATEGORIES iterates every store with an Inbox, skips stores without one, and deduplicates EntryID per store', () => {
+        const multiCatFake = `
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+function MakeItem($eid, $unread, $flagStatus, $cats) {
+    return [pscustomobject]@{ EntryID = $eid; UnRead = $unread; FlagStatus = $flagStatus; Categories = $cats }
+}
+function MakeFolder($fid, $name, $items, $children) {
+    $itemsObj = [pscustomobject]@{ Items = $items }
+    $itemsObj | Add-Member -MemberType ScriptMethod -Name Restrict -Value { param($q) return $this.Items }
+    return [pscustomobject]@{ EntryID = $fid; Name = $name; Items = $itemsObj; Folders = $children }
+}
+function MakeCatStore($id, $mode, $items) {
+    $inbox = MakeFolder ($id + ':inbox') 'Inbox' $items @()
+    $st = [pscustomobject]@{ StoreID = $id; FakeInbox = $inbox; StoreMode = $mode }
+    $st | Add-Member -MemberType ScriptMethod -Name GetDefaultFolder -Value {
+        param($n)
+        if ($n -ne 6) { return $null }
+        if ($this.StoreMode -eq 'throw') { throw 'no inbox' }
+        if ($this.StoreMode -eq 'null') { return $null }
+        return $this.FakeInbox
+    }
+    return $st
+}
+$s1 = MakeCatStore 'S1' 'ok' @(
+    (MakeItem 'SAME-ID' $true 0 '${CATEGORY_PREFIX}Alpha'),
+    (MakeItem 'SAME-ID' $true 0 '${CATEGORY_PREFIX}Alpha')
+)
+$sSkip = MakeCatStore 'SKIP' 'throw' @()
+$s2 = MakeCatStore 'S2' 'ok' @(
+    (MakeItem 'SAME-ID' $false 2 '${CATEGORY_PREFIX}Alpha')
+)
+$ol = [pscustomobject]@{ Session = [pscustomobject]@{ Stores = @($s1, $sSkip, $s2) } }
+$in = [pscustomobject]@{ names = @('Alpha'); useFolders = $false; useCategories = $true }
+`;
+        const stdout = childProcess.execFileSync('powershell', ['-NoProfile', '-Command', multiCatFake + READ_SCRIPT_CATEGORIES], {
+            encoding: 'utf8', windowsHide: true,
+        });
+        expect(parseFolderMail(stdout)).toEqual([
+            { account: 'S1', name: 'Alpha', unread: 1, flagged: false, checked: true },
+            { account: 'S2', name: 'Alpha', unread: 0, flagged: true, checked: true },
+        ]);
+    }, 20000);
+
+    it('READ_SCRIPT_CATEGORIES isolates folder Restrict errors per store and stops remaining stores only at the clock budget', () => {
+        const errorIsolationFake = `
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+function MakeItem($eid, $unread, $flagStatus, $cats) {
+    return [pscustomobject]@{ EntryID = $eid; UnRead = $unread; FlagStatus = $flagStatus; Categories = $cats }
+}
+function MakeFolder($fid, $name, $items, $shouldThrow, $pauseMs, $children = @()) {
+    $itemsObj = [pscustomobject]@{ Items = $items; ShouldThrow = $shouldThrow; PauseMs = $pauseMs }
+    $itemsObj | Add-Member -MemberType ScriptMethod -Name Restrict -Value {
+        param($q)
+        if ($this.PauseMs) { Start-Sleep -Milliseconds $this.PauseMs }
+        if ($this.ShouldThrow) { throw 'restrict boom' }
+        return $this.Items
+    }
+    return [pscustomobject]@{ EntryID = $fid; Name = $name; Items = $itemsObj; Folders = $children }
+}
+function MakeCatStore($id, $folder) {
+    $st = [pscustomobject]@{ StoreID = $id; FakeInbox = $folder }
+    $st | Add-Member -MemberType ScriptMethod -Name GetDefaultFolder -Value {
+        param($n)
+        if ($n -ne 6) { return $null }
+        return $this.FakeInbox
+    }
+    return $st
+}
+$sErr = MakeCatStore 'S1' (MakeFolder 'S1:inbox' 'Inbox' @() $true 0)
+$sOk = MakeCatStore 'S2' (MakeFolder 'S2:inbox' 'Inbox' @((MakeItem 'M2' $true 2 '${CATEGORY_PREFIX}Alpha')) $false 0)
+$ol = [pscustomobject]@{ Session = [pscustomobject]@{ Stores = @($sErr, $sOk) } }
+$in = [pscustomobject]@{ names = @('Alpha'); useFolders = $false; useCategories = $true }
+`;
+        const isolatedOut = childProcess.execFileSync('powershell', ['-NoProfile', '-Command', errorIsolationFake + READ_SCRIPT_CATEGORIES], {
+            encoding: 'utf8', windowsHide: true,
+        });
+        expect(parseFolderMail(isolatedOut)).toEqual([
+            { account: 'S1', name: 'Alpha', unread: 0, flagged: false, checked: false },
+            { account: 'S2', name: 'Alpha', unread: 1, flagged: true, checked: true },
+        ]);
+
+        const budgetFake = `
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+function MakeItem($eid, $unread, $flagStatus, $cats) {
+    return [pscustomobject]@{ EntryID = $eid; UnRead = $unread; FlagStatus = $flagStatus; Categories = $cats }
+}
+function MakeFolder($fid, $name, $items, $pauseMs, $children = @()) {
+    $itemsObj = [pscustomobject]@{ Items = $items; PauseMs = $pauseMs }
+    $itemsObj | Add-Member -MemberType ScriptMethod -Name Restrict -Value {
+        param($q)
+        if ($this.PauseMs) { Start-Sleep -Milliseconds $this.PauseMs }
+        return $this.Items
+    }
+    return [pscustomobject]@{ EntryID = $fid; Name = $name; Items = $itemsObj; Folders = $children }
+}
+function MakeCatStore($id, $folder) {
+    $st = [pscustomobject]@{ StoreID = $id; FakeInbox = $folder }
+    $st | Add-Member -MemberType ScriptMethod -Name GetDefaultFolder -Value {
+        param($n)
+        if ($n -ne 6) { return $null }
+        return $this.FakeInbox
+    }
+    return $st
+}
+$slowChild = MakeFolder 'S1:child' 'SlowChild' @() 1200
+$sSlow = MakeCatStore 'S1' (MakeFolder 'S1:inbox' 'Inbox' @((MakeItem 'M1' $true 2 '${CATEGORY_PREFIX}Alpha')) 0 @($slowChild))
+$global:lateFoldersRead = $false
+$lateInbox = [pscustomobject]@{ EntryID = 'S2:inbox'; Name = 'Inbox' }
+$lateInbox | Add-Member -MemberType ScriptProperty -Name Folders -Value { $global:lateFoldersRead = $true; return @() }
+$lateInbox | Add-Member -MemberType ScriptProperty -Name Items -Value { $global:lateFoldersRead = $true; return @() }
+$sLate = MakeCatStore 'S2' $lateInbox
+$ol = [pscustomobject]@{ Session = [pscustomobject]@{ Stores = @($sSlow, $sLate) } }
+$in = [pscustomobject]@{ names = @('Alpha'); useFolders = $false; useCategories = $true }
+`;
+        const shortBudgetScript = READ_SCRIPT_CATEGORIES.replaceAll('ElapsedMilliseconds -ge 50000', 'ElapsedMilliseconds -ge 800');
+        const budgetOut = childProcess.execFileSync('powershell', ['-NoProfile', '-Command', budgetFake + shortBudgetScript + '\nif ($global:lateFoldersRead) { throw "late store folders were enumerated after cutoff" }'], {
+            encoding: 'utf8', windowsHide: true,
+        });
+        expect(parseFolderMail(budgetOut)).toEqual([
+            { account: 'S1', name: 'Alpha', unread: 1, flagged: true, checked: true },
+            { account: 'S2', name: 'Alpha', unread: 0, flagged: false, checked: false },
+        ]);
+    }, 20000);
 });
 
 describe('Documents: moved Needs, journey, guides', () => {

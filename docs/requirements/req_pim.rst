@@ -109,7 +109,9 @@ PIM Requirements
      ``list``, ``get``, ``scopes`` and ``scopeStatus``.
    * AC-2: Each scope status record SHALL carry ``account: string``,
      ``scope: string``, ``unread: number``, ``flagged: boolean`` and
-     ``checked: boolean``; ``getScopeStatus`` reports the default account only.
+     ``checked: boolean``; ``getScopeStatus`` SHALL cover every configured
+     account of the provider (not only the default account), returning one
+     record per ``(account, scope)`` pair where applicable.
    * AC-3: Providers are stateless and own their own logging and backend
      connectivity; ``ActorMailStatus`` passes the uniquely named Actor
      candidate names as scopes and reconciles returned states against Actor
@@ -1052,7 +1054,7 @@ PIM Requirements
 
    * AC-1: An icon SHALL be shown on the Actor whose ``name`` (``REQ_ACTOR_TREE`` AC-3)
      equals the scope ``scope`` returned by ``getScopeStatus`` of a registered mail facet (for
-     the Outlook COM provider, a direct child folder of the Inbox of the default mail
+     the Outlook COM provider, a direct child folder of the Inbox of any configured mail
      store, or a category of an Actor when the User assigns mail by category,
      ``REQ_OLK_SCOPEMODE`` AC-10).
    * AC-2: The name comparison SHALL be exact and case-sensitive, as the name rule of

@@ -174,9 +174,10 @@ describe('DES_ACTOR_SCANNER: onDidScan', () => {
 });
 
 describe('DES_ACTOR_MAIL: read script', () => {
-    it('reads the direct Inbox children only (T-15)', () => {
+    it('reads the direct Inbox children of every store with an Inbox (T-15)', () => {
         const code = codeOf(READ_SCRIPT);
-        expect(code).toContain('GetDefaultFolder(6)');
+        expect(code).toContain('$ol.Session.Stores');
+        expect(code).toContain('$store.GetDefaultFolder(6)');
         expect(code.match(/GetDefaultFolder\(/g)).toHaveLength(1);
         expect(code).toContain('$inbox.Folders');
         expect(code.match(/\.Folders\b/g)).toHaveLength(1);
@@ -187,7 +188,7 @@ describe('DES_ACTOR_MAIL: read script', () => {
         const readOnly = new Set([
             'Application', 'Diagnostics', 'ElapsedMilliseconds', 'Encoding', 'EndOfTable', 'Folders',
             'GetActiveObject', 'GetDefaultFolder', 'GetTable', 'InteropServices', 'Marshal', 'Name',
-            'Runtime', 'Session', 'Stopwatch', 'StartNew', 'StoreID', 'Text', 'UnReadItemCount', 'account', 'env', 'f', 'name', 'names', 'unread',
+            'Runtime', 'Session', 'Stopwatch', 'StartNew', 'StoreID', 'Stores', 'Text', 'UnReadItemCount', 'account', 'env', 'f', 'name', 'names', 'unread',
         ]);
         const members = [...code.matchAll(/\.([A-Za-z_]\w*)/g)].map(m => m[1]);
         expect(members.filter(m => !readOnly.has(m))).toEqual([]);
@@ -276,6 +277,64 @@ describe('DES_ACTOR_MAIL: ActorMailStatus reads', () => {
         await scan();
         expect(shown('id0')).toBe('mail');
         expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('aggregates multiple accounts per scope: sums unread, ORs flagged, and preserves prior flag on partial unchecked', async () => {
+        const { scan, shown, warn } = await setup(['Alpha', 'Beta', 'Gamma']);
+        mockExecFile({ stdout: JSON.stringify([
+            { account: 'S1', name: 'Alpha', unread: 0, flagged: true, checked: true },
+            { account: 'S2', name: 'Alpha', unread: 2, flagged: false, checked: true },
+            { account: 'S1', name: 'Beta', unread: 0, flagged: false, checked: true },
+            { account: 'S2', name: 'Beta', unread: 1, flagged: false, checked: true },
+            { account: 'S1', name: 'Gamma', unread: 0, flagged: true, checked: true },
+        ]) });
+        await scan();
+        expect([shown('id0'), shown('id1'), shown('id2')]).toEqual(['flag', 'mail', 'flag']);
+        expect(warn).not.toHaveBeenCalled();
+
+        // Next read: Alpha has unchecked S1 and checked S2 (false) -> preserves prior flag;
+        // Beta has unchecked S1 and checked S2 (true) -> shows new flag immediately;
+        // Gamma has unchecked S1 and checked S2 (false) -> preserves prior flag.
+        mockExecFile({ stdout: JSON.stringify([
+            { account: 'S1', name: 'Alpha', unread: 0, flagged: false, checked: false },
+            { account: 'S2', name: 'Alpha', unread: 1, flagged: false, checked: true },
+            { account: 'S1', name: 'Beta', unread: 0, flagged: false, checked: false },
+            { account: 'S2', name: 'Beta', unread: 0, flagged: true, checked: true },
+            { account: 'S1', name: 'Gamma', unread: 0, flagged: false, checked: false },
+        ]) });
+        await scan();
+        expect([shown('id0'), shown('id1'), shown('id2')]).toEqual(['flag', 'flag', 'flag']);
+        expect(warn).toHaveBeenCalledTimes(1);
+
+        // Next read: all checked and clear -> icons cleared.
+        mockExecFile({ stdout: JSON.stringify([
+            { account: 'S1', name: 'Alpha', unread: 0, flagged: false, checked: true },
+            { account: 'S2', name: 'Alpha', unread: 0, flagged: false, checked: true },
+            { account: 'S2', name: 'Beta', unread: 0, flagged: false, checked: true },
+            { account: 'S1', name: 'Gamma', unread: 0, flagged: false, checked: true },
+        ]) });
+        await scan();
+        expect([shown('id0'), shown('id1'), shown('id2')]).toEqual([undefined, undefined, undefined]);
+    });
+
+    it('preserves confirmed flagged: true on partial checked: false results (cold and warm)', async () => {
+        const { scan, shown, warn } = await setup(['Cold', 'Warm']);
+        // Cold scan: no prior state for Cold; Warm starts clear.
+        mockExecFile({ stdout: JSON.stringify([
+            { account: 'S1', name: 'Cold', unread: 1, flagged: true, checked: false },
+            { account: 'S1', name: 'Warm', unread: 0, flagged: false, checked: true },
+        ]) });
+        await scan();
+        expect([shown('id0'), shown('id1')]).toEqual(['flag', undefined]);
+        expect(warn).toHaveBeenCalledTimes(1);
+
+        // Warm scan: Warm previously had flagged: false, now partial result reports flagged: true.
+        mockExecFile({ stdout: JSON.stringify([
+            { account: 'S1', name: 'Warm', unread: 0, flagged: true, checked: false },
+        ]) });
+        await scan();
+        expect(shown('id1')).toBe('flag');
+        expect(warn).toHaveBeenCalledTimes(2);
     });
 
     it.each([

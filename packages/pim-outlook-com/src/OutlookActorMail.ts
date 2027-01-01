@@ -22,10 +22,14 @@ export const READ_SCRIPT = `
 $ErrorActionPreference = 'Stop'
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $wanted = @($in.names)
-$inbox = $ol.Session.GetDefaultFolder(6)                                        # olFolderInbox
-$account = $inbox.StoreID
-$rows = @(foreach ($f in $inbox.Folders) {
-    [pscustomobject]@{ f = $f; name = $f.Name; unread = $f.UnReadItemCount }
+$rows = @(foreach ($store in $ol.Session.Stores) {
+    $inbox = $null
+    try { $inbox = $store.GetDefaultFolder(6) } catch { continue }              # olFolderInbox; skip stores without one
+    if (-not $inbox) { continue }
+    $account = [string]$store.StoreID
+    foreach ($f in $inbox.Folders) {
+        [pscustomobject]@{ account = $account; f = $f; name = $f.Name; unread = $f.UnReadItemCount }
+    }
 })
 $list = @(foreach ($r in $rows) {
     $flagged = $false; $checked = $true
@@ -35,7 +39,7 @@ $list = @(foreach ($r in $rows) {
             catch { $checked = $false }
         } else { $checked = $false }
     }
-    [pscustomobject]@{ account = $account; name = $r.name; unread = $r.unread; flagged = $flagged; checked = $checked }
+    [pscustomobject]@{ account = $r.account; name = $r.name; unread = $r.unread; flagged = $flagged; checked = $checked }
 })
 ConvertTo-Json -InputObject $list -Compress
 `;
@@ -65,42 +69,46 @@ $useCategories = [bool]$in.useCategories
 $wanted = @($in.names)
 $wantedSet = @{}
 foreach ($w in $wanted) { if ($w) { $wantedSet[[string]$w] = $true } }
-$inbox = $ns.GetDefaultFolder(6)
-$store = $inbox.Store
-if (-not $store) { $store = $ns.DefaultStore }
-$account = $inbox.StoreID
-$hier = InboxHierarchy $store
-$direct = $hier.direct
-$seen = @{}
-$counts = @{}
-$flags = @{}
-$checked = @{}
-foreach ($w in $wanted) {
-    if ($w) { $counts[[string]$w] = 0; $flags[[string]$w] = $false; $checked[[string]$w] = $true }
-}
 $overBudget = $false
-foreach ($f in @($hier.folders)) {
-    if ($clock.ElapsedMilliseconds -ge ${FLAG_BUDGET_MS}) { $overBudget = $true; break }
-    $fid = [string]$f.EntryID
-    $fname = [string]$f.Name
-    $items = @()
-    try { $items = $f.Items.Restrict('[UnRead] = true OR [FlagStatus] >= 2') } catch { $overBudget = $true; continue }
-    foreach ($it in @($items)) {
-        if ($clock.ElapsedMilliseconds -ge ${FLAG_BUDGET_MS}) { $overBudget = $true; break }
-        $eid = ''
-        try { $eid = [string]$it.EntryID } catch { }
-        if ($eid -and $seen.ContainsKey($eid)) { continue }
-        if ($eid) { $seen[$eid] = $true }
-        $scope = DerivedScope $it $store $fid $fname $direct $useFolders $useCategories
-        if (-not $wantedSet.ContainsKey($scope)) { continue }
-        try { if ([bool]$it.UnRead) { $counts[$scope] = $counts[$scope] + 1 } } catch { }
-        try { if ([int]$it.FlagStatus -ge 2) { $flags[$scope] = $true } } catch { }
+$list = @(foreach ($store in $ns.Stores) {
+    $inbox = InboxOf $store
+    if (-not $inbox) { continue }                                               # skip stores without an Inbox
+    $account = [string]$store.StoreID
+    $counts = @{}
+    $flags = @{}
+    foreach ($w in $wanted) {
+        if ($w) { $counts[[string]$w] = 0; $flags[[string]$w] = $false }
     }
-}
-$list = @(foreach ($w in $wanted) {
-    if (-not $w) { continue }
-    $k = [string]$w
-    [pscustomobject]@{ account = $account; name = $k; unread = [int]$counts[$k]; flagged = [bool]$flags[$k]; checked = (-not $overBudget) }
+    if ($clock.ElapsedMilliseconds -ge ${FLAG_BUDGET_MS}) { $overBudget = $true }
+    $storeOver = $overBudget
+    if (-not $storeOver) {
+        $hier = InboxHierarchy $store
+        $direct = $hier.direct
+        $seen = @{}
+        foreach ($f in @($hier.folders)) {
+            if ($clock.ElapsedMilliseconds -ge ${FLAG_BUDGET_MS}) { $overBudget = $true; $storeOver = $true; break }
+            $fid = [string]$f.EntryID
+            $fname = [string]$f.Name
+            $items = @()
+            try { $items = $f.Items.Restrict('[UnRead] = true OR [FlagStatus] >= 2') } catch { $storeOver = $true; continue }
+            foreach ($it in @($items)) {
+                if ($clock.ElapsedMilliseconds -ge ${FLAG_BUDGET_MS}) { $overBudget = $true; $storeOver = $true; break }
+                $eid = ''
+                try { $eid = [string]$it.EntryID } catch { }
+                if ($eid -and $seen.ContainsKey($eid)) { continue }
+                if ($eid) { $seen[$eid] = $true }
+                $scope = DerivedScope $it $store $fid $fname $direct $useFolders $useCategories
+                if (-not $wantedSet.ContainsKey($scope)) { continue }
+                try { if ([bool]$it.UnRead) { $counts[$scope] = $counts[$scope] + 1 } } catch { }
+                try { if ([int]$it.FlagStatus -ge 2) { $flags[$scope] = $true } } catch { }
+            }
+        }
+    }
+    foreach ($w in $wanted) {
+        if (-not $w) { continue }
+        $k = [string]$w
+        [pscustomobject]@{ account = $account; name = $k; unread = [int]$counts[$k]; flagged = [bool]$flags[$k]; checked = (-not $storeOver) }
+    }
 })
 ConvertTo-Json -InputObject $list -Compress
 `;

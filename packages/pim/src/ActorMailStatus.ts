@@ -111,13 +111,21 @@ export class ActorMailStatus implements vscode.Disposable {
             let current: Map<string, ProviderState> | undefined;
             try {
                 const statuses = await mail.getScopeStatus(candidates.map(actor => actor.name), { background: true });
-                current = new Map();
+                const aggregated = new Map<string, { unread: number; flagged: boolean; unchecked: boolean }>();
                 for (const status of statuses) {
                     providerScopes++;
                     if (!status.checked) { checkedMissing = true; }
-                    // A skipped or failed flag lookup keeps the flag state this provider last reported.
-                    const flagged = status.checked ? status.flagged : previous?.get(status.scope)?.flagged ?? false;
-                    current.set(status.scope, { unread: status.unread, flagged });
+                    const acc = aggregated.get(status.scope) ?? { unread: 0, flagged: false, unchecked: false };
+                    acc.unread += status.unread;
+                    if (status.flagged) { acc.flagged = true; }
+                    if (!status.checked) { acc.unchecked = true; }
+                    aggregated.set(status.scope, acc);
+                }
+                current = new Map();
+                for (const [scope, acc] of aggregated) {
+                    // A skipped or failed flag lookup preserves the last known flag when no other store reported true.
+                    const flagged = acc.flagged || (acc.unchecked && (previous?.get(scope)?.flagged ?? false));
+                    current.set(scope, { unread: acc.unread, flagged });
                 }
             } catch (err) {
                 const reason = err instanceof Error ? err.message : String(err);

@@ -448,11 +448,12 @@ Outlook Design Specifications
    * Uses the worker's attach-only session for ``background: true`` and never
      starts Outlook, which is how ``ActorMailStatus`` calls it
      (``REQ_ACTOR_MAIL`` AC-9).
-   * Reads direct children of the default store's Inbox
-     (``GetDefaultFolder(6)``, ``Folders``) only; runs the follow-up flag lookup
+   * Reads direct children of the Inbox (``GetDefaultFolder(6)``, ``Folders``)
+     of every store in ``$ol.Session.Stores`` that has an Inbox (skipping stores
+     without an Inbox without failing the read); runs the follow-up flag lookup
      ``GetTable('[FlagStatus] >= 2')`` only for folders matching a candidate
-     name within a 50 000 ms budget, shorter than the 60 000 ms limit of the
-     whole read (``REQ_ACTOR_MAIL`` AC-17); a lookup that exceeds it reports
+     name within a shared 50 000 ms budget, shorter than the 60 000 ms limit of
+     the whole read (``REQ_ACTOR_MAIL`` AC-17); a lookup that exceeds it reports
      ``checked: false`` for the affected scopes.
    * Read-only: changes no item, flag, folder, or store (``REQ_ACTOR_MAIL``
      AC-8).
@@ -1446,16 +1447,23 @@ Outlook Design Specifications
    * ``listScopes``: ``@Inbox``, ``@Sent`` and the union of the direct child folder
      names (folders on) and the ``CATEGORY_PREFIX`` category names of ``store.Categories``
      (categories on), each once.
-   * ``getScopeStatus(names)``: one pass per folder of the hierarchy (folders on and
-     categories off: only the direct children, as today). Per folder one
+   * ``getScopeStatus(names)``: iterates every store in ``$ns.Stores`` that has
+     an Inbox (skipping stores without one safely), with one pass per folder of
+     that store's hierarchy (folders on and categories off: only the direct
+     children, as in ``DES_OLK_ACTORMAIL``). Per folder one
      ``Restrict`` (``[UnRead] = true OR [FlagStatus] >= 2``, narrowed with the
      Keywords ``LIKE`` over the requested names when categories are on); each
-     returned mail is assigned its derived scope, keyed by ``EntryID`` so it counts
-     once, and only mails whose derived scope is a requested name are counted. The
-     flag lookup and the 50 000 ms budget of ``DES_OLK_ACTORMAIL`` apply to the whole
-     pass; at the budget the unread state of the finished folders is returned and
-     the rest is ``checked: false``. The result records the requested names for
-     ``DES_OLK_SCOPESYNC``; nothing else is stored and nothing is written.
+     returned mail is assigned its derived scope within its store, keyed by
+     ``EntryID`` per store so it counts once, and only mails whose derived scope
+     is a requested name are counted. Emits one entry per ``(account, scope)``
+     per store with an Inbox. A folder query error marks only that store
+     partial (``checked: false``) without skipping subsequent healthy stores;
+     only exceeding the shared 50 000 ms clock budget of ``DES_OLK_ACTORMAIL``
+     stops scanning remaining stores and marks them ``checked: false``. At the
+     budget the unread state and any flags already found in the finished folders
+     are returned (even when ``checked: false``). The result records the
+     requested names for ``DES_OLK_SCOPESYNC``; nothing else is stored and
+     nothing is written.
 
    **Writes** (all with the S/MIME pre-check and the Sent Items refusal of
    ``DES_OLK_MAILWRITE``):
