@@ -152,7 +152,7 @@ async function _ensureActorAgent(
     const contextFile = path.join(actor.folder, 'context.md');
     const contextRel = actor.worktree ? contextFile.split(path.sep).join('/') : toWorkspaceRelative(contextFile, root);
     const line1 = `${LINE1_PREFIX}${actor.name}`;
-    const line2 = `${LINE2_PREFIX}${contextRel}. Read it and the files it links if you did not do that already or after a compaction.`;
+    const line2 = `${LINE2_PREFIX}${contextRel}. Read it and the files it references directly if you did not do that already or after a compaction; open deeper links only when needed.`;
 
     if (candidates.length === 1) {
         const match = candidates[0];
